@@ -13,3 +13,4 @@
 - Do not write assembly instructions such as tightening torque or threadlocker notes.
 - Live Fusion tests: take the machine's Fusion lock first, and never touch other people's open
   documents. The smoke test in `dev/fusion_smoke.py` closes its own design without saving.
+- Project memory (notes only: preferences, machine facts, gotchas; no status): <Projects>\_claude\Claude Projects\Working Memory\memory\sr-cadlib\INDEX.md
