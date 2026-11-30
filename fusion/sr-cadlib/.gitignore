@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# workstation-core: branch checklist, never committed
+TASK.md
