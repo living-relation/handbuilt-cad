@@ -13,7 +13,9 @@ Declaring what changed - `spec['rev_marks']` (a list) and/or `<part no>.REVMARKS
     {"rev": "C", "view": "front", "at": [x,y,z]} a model point (mm) as seen in that view (part drawings: front/top/right/iso;
                                                  assemblies: front/top/right/iso)
     {"rev": "C", "page": [x, y]}                 a page point (mm)
-    optional on any: "sheet": 2 (default 1), "note_text": "free text for the record"
+    optional on any: "sheet": "step:3" (default 1; a "bom" mark finds the sheet its row is on, sheet 1 or a BOM sheet;
+                     assemblies take a sheet anchor, DRAWING-RULES 13b, and refuse a typed number other than 1),
+                     "note_text": "free text for the record"
 
 Old triangles accumulate by default (owner decision N42 = B): when Rev C comes out the Rev B and older triangles stay on the sheet. Set
 `spec['rev_marks_accumulate'] = False` (or `"accumulate": false` in the file) to show only the current letter's. Marks for a letter
@@ -103,6 +105,8 @@ class _Obstacles:
                 geoms.append(_text_poly(it))
             elif it[0] == 'tri' and len(it[1]) >= 3:
                 geoms.append(Polygon([tuple(q) for q in it[1]]))
+        for _, r in getattr(sh, 'keepout', []):        # title block, tolerance block, rev log: solid, not just their lines
+            geoms.append(sbox(*r))
         self.geoms = geoms
         self.tree = STRtree(geoms) if geoms else None
         self.placed = []
@@ -188,8 +192,32 @@ def _draw(sh, poly, letter):
     sh.txt(c.x, c.y - 0.2, letter, h=2.4 if len(letter) == 1 else 1.9, bold=True)
 
 
-def apply(spec, sheets, rev, revlog_path=None, PW=420.0, PH=297.0):
-    """Draw the triangles for `rev` on `sheets`; returns the checks.json fields (see the module docstring)."""
+def _bom_sheet(sheets, m):
+    """index of the sheet that holds the BOM row of a 'bom' mark (the BOM can continue onto BOM sheets), else 0."""
+    for i, sh in enumerate(sheets):
+        an = getattr(sh, 'anch', {}).get('bom', {})
+        if m['bom'] in an or str(m['bom']) in an:
+            return i
+    return 0
+
+
+def _sheet_index(sheets, m, anchors):
+    """0-based sheet of a mark, or a 'why' string. With anchors (assemblies, DRAWING-RULES 13b) "sheet" is a sheet anchor
+    ("step:3", "label:1", "bom:2"); a typed number other than 1 is refused, since sheets renumber."""
+    if 'sheet' not in m:
+        return _bom_sheet(sheets, m) if 'bom' in m else 0
+    s = m['sheet']
+    if anchors is not None:
+        if isinstance(s, str) and not s.strip().isdigit():
+            return anchors[s.strip()] - 1 if s.strip() in anchors else f"sheet anchor '{s}' does not resolve"
+        if int(s) != 1:
+            return f"typed sheet number {s}: use a sheet anchor (DRAWING-RULES 13b)"
+    return int(s) - 1
+
+
+def apply(spec, sheets, rev, revlog_path=None, PW=431.8, PH=279.4, anchors=None):
+    """Draw the triangles for `rev` on `sheets`; returns the checks.json fields (see the module docstring).
+    anchors: {sheet anchor: sheet no} (sheetrefs.anchor_map) for marks whose "sheet" names an anchor."""
     marks, acc = load(spec, revlog_path)
     rep = dict(rev_marks={}, rev_marks_unplaced=[], rev_marks_accumulate=acc)
     if not marks or not rev or rev in ('-', ''):
@@ -199,7 +227,10 @@ def apply(spec, sheets, rev, revlog_path=None, PW=420.0, PH=297.0):
         views_by_sheet[i] = getattr(sh, 'anch', {}).get('view', {})
     obs = {}
     for m in select(marks, rev, acc):
-        si = int(m.get('sheet', 1)) - 1
+        si = _sheet_index(sheets, m, anchors)
+        if isinstance(si, str):
+            rep['rev_marks_unplaced'].append(dict(m, why=si))
+            continue
         if si >= len(sheets):
             rep['rev_marks_unplaced'].append(dict(m, why='no such sheet'))
             continue

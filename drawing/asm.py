@@ -4,6 +4,7 @@ from scipy.spatial import cKDTree
 from dwg import *
 from dwg import _tw, write_checks
 from part import text_rect, Occ
+import sheetrefs as SR
 
 def load_children(path):
     s=import_step(path); out={}
@@ -262,23 +263,47 @@ def _cross(p1,p2,p3,p4):
     def o(a,b,c): return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
     return o(p1,p2,p3)*o(p1,p2,p4)<0 and o(p3,p4,p1)*o(p3,p4,p2)<0
 
-def bom_table(sh,items,x1,ytop,colw=(9,9,44,80,40),h=2.0,title='BILL OF MATERIALS'):
-    """draws BOM growing down from ytop, right edge x1. returns bottom y"""
-    heads=['ITEM','QTY','PART NUMBER','DESCRIPTION','MATERIAL / SPEC']
-    W=sum(colw); x0=x1-W; rh=h*2.1
-    rows=[]
+BOM_COLS=(9,9,44,80,40)
+BOM_HEADS=['ITEM','QTY','PART NUMBER','DESCRIPTION','MATERIAL / SPEC']
+BOM_NOTE_H=2.6               # "BOM CONTINUED ON SHEET N" text height
+BOM_COL_GAP=12.0             # between BOM columns on a continuation sheet: room for a revision triangle left of a row
+BOM_CONT_X0=24.0             # left edge of the first column on a continuation sheet (room for its triangles too)
+
+def bom_rows(items,colw=BOM_COLS,h=2.0):
+    """[(item, wrapped cell lines, row height)] and the base row height: the BOM laid out, not drawn."""
+    rh=h*2.1; rows=[]
     for it in items:
-        desc=it['desc'];
+        desc=it['desc']
         if not it.get('shapes'): desc=desc+' (NOT SHOWN)' if not it.get('shown') else desc
-        rows.append([str(it['item']),str(it['qty']),it.get('pn',''),desc,it.get('mat','')])
-    y=ytop
+        r=[str(it['item']),str(it['qty']),it.get('pn',''),desc,it.get('mat','')]
+        wrapped=[textwrap.wrap(str(c),max(3,int(colw[i]/(h*0.80))))or[''] for i,c in enumerate(r)]
+        nl=max(len(w) for w in wrapped)
+        rows.append((it,wrapped,rh*(1+0.75*(nl-1))))
+    return rows,rh
+
+def bom_note_h():
+    return BOM_NOTE_H*1.6+1.5
+
+def bom_fit(rows,rh,ytop,ybot):
+    """how many rows fit between ytop and ybot under the header row. When not all fit, room is kept below the last row
+    for the 'BOM CONTINUED ON SHEET N' note."""
+    avail=ytop-rh*1.2-ybot
+    if sum(r[2] for r in rows)<=avail+1e-9: return len(rows)
+    avail-=bom_note_h(); n=0; s=0.0
+    for r in rows:
+        if s+r[2]>avail+1e-9: break
+        s+=r[2]; n+=1
+    return n
+
+def bom_draw(sh,rows,rh,x1,ytop,colw=BOM_COLS,h=2.0,note=None):
+    """one BOM column: header row (repeated on every column), then rows, right edge x1, growing down from ytop.
+    note: printed under the last row (e.g. 'BOM CONTINUED ON SHEET 4'). Returns the bottom y."""
+    W=sum(colw); x0=x1-W; y=ytop
     sh.pl([(x0,y),(x1,y),(x1,y-rh*1.2),(x0,y-rh*1.2)],'tb',closed=True)
     xs=np.cumsum([x0]+list(colw))
-    for i,hd in enumerate(heads): sh.txt((xs[i]+xs[i+1])/2,y-rh*0.6,hd,h=h,bold=True)
+    for i,hd in enumerate(BOM_HEADS): sh.txt((xs[i]+xs[i+1])/2,y-rh*0.6,hd,h=h,bold=True)
     y-=rh*1.2
-    for it,r in zip(items,rows):
-        wrapped=[textwrap.wrap(str(c),max(3,int(colw[i]/(h*0.80))))or[''] for i,c in enumerate(r)]
-        nl=max(len(w) for w in wrapped); hh=rh*(1+0.75*(nl-1))
+    for it,wrapped,hh in rows:
         sh.pl([(x0,y),(x1,y),(x1,y-hh),(x0,y-hh)],'thin',closed=True)
         for i,w in enumerate(wrapped):
             t='\n'.join(w)
@@ -289,7 +314,34 @@ def bom_table(sh,items,x1,ytop,colw=(9,9,44,80,40),h=2.0,title='BILL OF MATERIAL
     for xx in xs[1:-1]: sh.line((xx,ytop),(xx,y),'thin')
     sh.pl([(x0,ytop),(x1,ytop),(x1,y),(x0,y)],'tb',closed=True)
     sh.rects.append((x0,y,x1,ytop))
+    if note:
+        sh.txt(x0,y-1.5,note,h=BOM_NOTE_H,ha='left',va='top',bold=True)
+        y-=bom_note_h()
     return y
+
+def bom_table(sh,items,x1,ytop,colw=BOM_COLS,h=2.0,title='BILL OF MATERIALS'):
+    """draws the whole BOM growing down from ytop, right edge x1, with no height limit. returns bottom y.
+    make_assembly uses bom_fit / bom_plan instead, so the BOM stops above the title block and continues on BOM sheets."""
+    rows,rh=bom_rows(items,colw,h)
+    return bom_draw(sh,rows,rh,x1,ytop,colw,h)
+
+def bom_plan(rows,rh,ytop1,colw=BOM_COLS,ko1=None):
+    """Splits the BOM: (rows on sheet 1, [continuation sheets: [(x1, ytop, rows) per column]]).
+    Sheet 1: right-aligned under the rev log, down to KEEP_GAP above the title block. Continuation sheets: columns left to
+    right from BOM_CONT_X0, each down to KEEP_GAP above whatever is under it (tolerance block, title block, border)."""
+    W=sum(colw); x1=PW-FRAME_M
+    n1=bom_fit(rows,rh,ytop1,floor_under(x1-W,x1,ytop1,ko1))
+    rest=rows[n1:]; pages=[]
+    ytop=PH-FRAME_M-14.0              # under the sheet title
+    while rest:
+        cols=[]; x0=BOM_CONT_X0
+        while rest and x0+W<=PW-FRAME_M+1e-6:
+            n=bom_fit(rest,rh,ytop,floor_under(x0,x0+W,ytop))
+            if n==0: raise ValueError(f"BOM row {rest[0][0]['item']} is taller than a whole BOM column")
+            cols.append((x0+W,ytop,rest[:n])); rest=rest[n:]; x0+=W+BOM_COL_GAP
+        if not cols: raise ValueError(f"BOM columns {W:.0f} mm wide do not fit on a sheet")
+        pages.append(cols)
+    return rows[:n1],pages
 
 def explode_lines(sh,view,pairs):
     """dotted assembly lines: where each moved part came from to where it is drawn."""
@@ -378,16 +430,24 @@ def _label_entries(v,items,lv,drawn,log):
             if np.linalg.norm(ents[i]['anchor']-ents[j]['anchor'])<0.3: ents[i]['anchor']=ents[i]['anchor']+np.array([0.0,0.8])
     return ents
 
+def _wrap_cell(t,w,h):
+    """wrap t to w mm at text height h (same width estimate as the layout check, so wrapped text passes it)."""
+    return textwrap.wrap(str(t),max(8,int(w/(h*0.82))),break_long_words=True) or ['']
+
+def stage_chunks(groups):
+    """the steps on each install sheet: at most 4 steps (2 x 2) on a sheet, so each step view is big enough to read."""
+    chunks=[]
+    for stages in groups:
+        for k in range(0,len(stages),4): chunks.append(stages[k:k+4])
+    return chunks
+
 def stage_sheet_count(groups):
-    return sum(-(-len(g)//4) for g in groups)
+    return len(stage_chunks(groups))
 
 def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=None):
     """one sheet per group of exploded install steps (2 x n cells), balloons on the parts that move in each step (and the base
     parts not ballooned yet), dotted lines from each part to its place. notes: {item: text} printed beside its balloon."""
-    chunks=[]     # at most 4 steps (2 x 2) on a sheet, so each step view is big enough to read
-    for stages in groups:
-        for k in range(0,len(stages),4): chunks.append(stages[k:k+4])
-    for stages in chunks:
+    for stages in stage_chunks(groups):
         sh=Sheet()
         n=len(stages); cols=2 if n>1 else 1; rows=math.ceil(n/cols)
         gx0,gy0,gx1,gy1=14,66,PW-14,PH-14
@@ -401,7 +461,11 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
             shs,moving,pairs=exploded_shapes(items,st,ctx)
             if not shs: continue
             v=View(Compound(shs),st.get('view',iso),1.0)
-            title_h=12
+            # step title and subtitle wrap to the cell width (a long subtitle ran off the sheet, DRAWING-RULES 13a)
+            tl=_wrap_cell(f"STEP {st['no']}: {st['title']}",cw-8,3.2)
+            sl=_wrap_cell(st.get('subtitle',"EXPLODED TRIMETRIC (NOT TO SCALE)"),cw-8,2.4)
+            sub_y=2+len(tl)*3.2*1.6+0.4
+            title_h=12 if len(tl)==1 and len(sl)==1 else sub_y+len(sl)*2.4*1.6+1.0
             sc=min((cw-40)/(v.umax-v.umin),(ch-30-title_h)/(v.vmax-v.vmin))
             v.scale=sc; v.w=(v.umax-v.umin)*sc; v.h=(v.vmax-v.vmin)*sc
             v.place((cx0+cx1)/2,(cy0+cy1)/2-4)
@@ -414,8 +478,8 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
             log.view(f"STEP {st['no']}")
             out=balloon_view(sh,v,sbk,log,margin=9,bounds=(cx0+2,cy0+2,cx1-2,cy1-title_h),drawn=shs,notes=notes)
             _done.update(i for i,_,_ in out)
-            sh.txt((cx0+cx1)/2,cy1-2,f"STEP {st['no']}: {st['title']}",h=3.2,bold=True,va='top')
-            sh.txt((cx0+cx1)/2,cy1-7.5,st.get('subtitle',"EXPLODED TRIMETRIC (NOT TO SCALE)"),h=2.4,va='top')
+            sh.txt((cx0+cx1)/2,cy1-2,'\n'.join(tl),h=3.2,bold=True,va='top')
+            sh.txt((cx0+cx1)/2,cy1-(7.5 if len(tl)==1 else sub_y),'\n'.join(sl),h=2.4,va='top')
             if st.get('note'): sh.txt(cx0+4,cy0+4,st['note'],h=2.4,ha='left',va='bottom')
         frame(sh,dict(info,scale='AS SHOWN'),len(sheets)+1,nsheets)
         sheets.append(sh)
@@ -428,7 +492,6 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     bb=comp.bounding_box()
     sheets=[]; log=BalloonLog()
     lviews=spec.get('label_views',[])
-    nsheets=1+len(lviews)+stage_sheet_count(spec.get('stage_sheets',[]))
     info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',source=spec.get('source',''),project=spec.get('project'),drawn=spec.get('drawn'))
     if spec.get('tol'): info['tol']=spec['tol']
     # ---- sheet 1
@@ -436,8 +499,25 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     info.update(rev=rev or '-',revlog=revrows,drawn=spec['_drawn'])
     sh=Sheet(); occ=Occ(); occ.rects=sh.rects
     rlr=revlog_rect(revrows)      # rev log top right; BOM starts below it
-    ybot=bom_table(sh,items,PW-10,rlr[1]-3,colw=spec.get('bom_cols',(9,9,44,80,40)),h=spec.get('bom_h',2.0))
-    bom_x0=PW-10-sum(spec.get('bom_cols',(9,9,44,80,40)))
+    # BOM: as many rows as fit above the title block on sheet 1; the rest on BOM sheets right after sheet 1, header row
+    # repeated on every column, "BOM CONTINUED ON SHEET N" notes
+    bcol=spec.get('bom_cols',BOM_COLS); bh=spec.get('bom_h',2.0)
+    brows,brh=bom_rows(items,bcol,bh)
+    rows1,bpages=bom_plan(brows,brh,rlr[1]-3,bcol,keepouts(1,revrows))
+    # sheet order is fixed now (sheet 1, BOM sheets, label sheets, install sheets): every sheet reference in the spec is an
+    # anchor resolved against it, and a typed sheet number fails the build (DRAWING-RULES 13b)
+    order=SR.sheet_order(len(bpages),lviews,[[st['no'] for st in c] for c in stage_chunks(spec.get('stage_sheets',[]))])
+    nsheets=len(order); ref=SR.Resolver(SR.anchor_map(order))
+    spec=_resolve_sheet_refs(spec,ref)
+    if ref.problems:
+        raise SR.SheetRefError(f"{spec['pn']}: sheet references (DRAWING-RULES 13b): {ref.problems}")
+    lviews=spec.get('label_views',[])
+    if rows1:
+        ybot=bom_draw(sh,rows1,brh,PW-FRAME_M,rlr[1]-3,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom}") if bpages else None)
+    else:
+        ybot=rlr[1]-3; sh.txt(PW-FRAME_M-sum(bcol),ybot,ref("BILL OF MATERIALS: SEE {sheet:bom}"),h=BOM_NOTE_H,ha='left',va='top',bold=True)
+        ybot-=bom_note_h()
+    bom_x0=PW-FRAME_M-sum(bcol)
     # views region
     bx0=bom_x0-6
     V={n:View(comp,n,1.0,name=n) for n in ['front','top','right']}
@@ -520,6 +600,17 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     frame(sh,info1,1,nsheets)
     sh.anch['view'].update(V); sh.anch['view']['iso']=iso
     sheets.append(sh)
+    # ---- BOM continuation sheets, right after sheet 1
+    bom_sheets=[]
+    for pi,cols in enumerate(bpages):
+        sh=Sheet(); no_=len(sheets)+1
+        frm="{sheet:main}" if pi==0 else "{sheet:bom:%d}"%pi
+        sh.txt(PW/2,PH-FRAME_M-4,ref(f"BILL OF MATERIALS (CONTINUED FROM {frm})"),h=3.6,bold=True,va='top')
+        for ci,(x1c,ytc,rs) in enumerate(cols):
+            last=ci==len(cols)-1 and pi<len(bpages)-1
+            bom_draw(sh,rs,brh,x1c,ytc,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom:%d}"%(pi+2)) if last else None)
+        frame(sh,dict(info,scale='NONE'),no_,nsheets)
+        sheets.append(sh); bom_sheets.append(no_)
     # ---- label sheets: one view, every fuse / relay ballooned with the circuit it serves, every harness wire
     #      connection point labelled with the harness drawing's wire-end label (DRAWING-RULES 27, 28)
     for li,lv in enumerate(lviews):
@@ -541,13 +632,48 @@ def make_assembly(spec,out_pdf,png_prefix=None):
         frame(sh,dict(info,scale=scale_str(sc)),len(sheets)+1,nsheets)
         sheets.append(sh)
     add_stage_sheets(sheets,items,spec.get('stage_sheets',[]),ctx,info,nsheets,log,iso=spec.get('iso','iso'),notes=spec.get('stage_notes'))
+    assert len(sheets)==nsheets and [s.sheet_no for s in sheets]==[o[0] for o in order], "sheet order drifted from the plan"
     import revmarks as _RM
-    rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None)
+    rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None,PW=PW,PH=PH,anchors=ref.amap)
     _RM.warn_if_missing(spec,rev,rm)
+    # nothing may touch the title block, tolerance block, rev log or border (tables, notes, views, balloons, triangles)
+    lay=[p for i,s in enumerate(sheets) for p in layout_problems(s,i+1)]
+    # every sheet number printed outside the title block came from an anchor; rev marks placed by anchor, not by number
+    srp=ref.drawn_problems(sheets)+[dict(where='rev_marks',text=str(m),problem=m['why']) for m in rm.get('rev_marks_unplaced',[])
+                                    if str(m.get('why','')).startswith(('typed sheet','sheet anchor'))]
     render(sheets,out_pdf,None,png_prefix)
     want=[it['item'] for it in items if it.get('shapes') and not it.get('hide_in_asm') and not it.get('no_balloon')]
     nb=[i for i in want if i not in log.ballooned]
-    return write_checks(out_pdf,spec['pn'],log,spec.get('notes'),info.get('tol'),dict(not_ballooned=nb,**rm))
+    sord=[dict(sheet=no_,kind=k,**{a:b for a,b in inf.items() if b is not None}) for no_,k,inf in order]
+    ck=write_checks(out_pdf,spec['pn'],log,spec.get('notes'),info.get('tol'),
+                    dict(not_ballooned=nb,sheets=len(sheets),sheet_order=sord,bom_sheets=bom_sheets,layout_overlaps=lay,
+                         sheet_refs=ref.refs,sheet_ref_problems=srp,**rm))
+    if lay:
+        raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
+                            f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")
+    if srp:
+        raise SR.SheetRefError(f"{spec['pn']}: sheet references (DRAWING-RULES 13b): {srp}")
+    return ck
+
+def _resolve_sheet_refs(spec,ref):
+    """a copy of spec with every sheet anchor in its printed text resolved (notes, step titles / subtitles / notes, balloon
+    notes, label-view titles, iso labels); typed sheet numbers are recorded as problems by ref."""
+    s=dict(spec)
+    if s.get('notes'): s['notes']=[ref(n,f"notes[{i+1}]") for i,n in enumerate(s['notes'])]
+    if s.get('stage_notes'): s['stage_notes']={k:ref(v,f"stage_notes[{k}]") for k,v in s['stage_notes'].items()}
+    def st_(st):
+        st=dict(st)
+        for k in ('title','subtitle','note'):
+            if st.get(k) is not None: st[k]=ref(st[k],f"step {st.get('no')} {k}")
+        return st
+    if s.get('stage_sheets'): s['stage_sheets']=[[st_(st) for st in g] for g in s['stage_sheets']]
+    if s.get('label_views'):
+        s['label_views']=[dict(lv,**({'title':ref(lv['title'],f"label_views[{i+1}] title")} if lv.get('title') else {}))
+                          for i,lv in enumerate(s['label_views'])]
+    if s.get('open_label'): s['open_label']=ref(s['open_label'],'open_label')
+    if s.get('exploded') and s['exploded'].get('label'):
+        s['exploded']=dict(s['exploded'],label=ref(s['exploded']['label'],'exploded label'))
+    return s
 
 def byno(items,i):
     for it in items:

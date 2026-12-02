@@ -54,6 +54,8 @@ Hole and thread callouts go in capped assembly sections/details, not standalone 
    - construction sketches, planes, stale circles, superseded hole marks, dangling annotations and obsolete views are absent;
    - title block filled; rev letter, Rev log and revision triangles match the model's rev;
    - one consistent BOM/balloon identity agrees with all sheet quantities and the actual assembly;
+   - the BOM stops above the title block and any rest is on BOM sheets right after sheet 1 ("BOM CONTINUED ON SHEET N"); `layout_overlaps` in `<pdf>.checks.json` is empty (the engine fails the run otherwise, DRAWING-RULES 13a);
+   - every sheet reference in notes, step text and revision marks is an anchor (`{sheet:step:3}`, `{sheets:step:1..step:7}`, `{sheet:bom}`), never a typed number, and each one points at the right sheet; `sheet_ref_problems` is empty (DRAWING-RULES 13b);
    - printed parts list is one page and every printed part has a readable thumbnail;
    - skipped-fillet notes present where needed; if chamfers or fillets are modeled, their actual dimensions are annotated, with no general edge-break note; approved unmodeled cut-risk edges use a leader `BREAK ALL EDGES, STD` or the user-given length, never a default title-block note.
 6. Fix problems in the spec (or the model, via the redline order), regenerate and recheck every sheet. Never hand-edit PDFs or DXFs. Log the problem/reason, source revision and output revision; review dependency changes model, then assembly, then drawing, then PDF.

@@ -499,9 +499,34 @@ def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8):
             sh.txt(at,pos,fmt(v,2),h=h,ha='left' if sgn>0 else 'right')
 
 # ---------------- frame ----------------
+FRAME_M=10.0               # border inset from the sheet edge
+TB_W,TB_H=178.0,52.0       # title block, bottom right inside the border
+TOL_W,TOL_H=92.0,40.0      # "unless otherwise specified" block, left of the title block
+KEEP_GAP=3.0               # clear space a table or note keeps from the title block, tolerance block, rev log and border
+
+def title_block_rect():
+    x1=PW-FRAME_M; return (x1-TB_W,FRAME_M,x1,FRAME_M+TB_H)
+
+def tol_block_rect():
+    x0=PW-FRAME_M-TB_W; return (x0-TOL_W,FRAME_M,x0,FRAME_M+TOL_H)
+
+def keepouts(sheet_no=1,revlog=None):
+    """[(name, rect)] of the frame's own blocks that nothing else may touch: title block, tolerance block and,
+    on sheet 1, the rev log."""
+    k=[('title block',title_block_rect()),('tolerance block',tol_block_rect())]
+    if sheet_no==1 and revlog is not None: k.append(('rev log',revlog_rect(revlog)))
+    return k
+
+def floor_under(x0,x1,ytop,ko=None,gap=KEEP_GAP):
+    """lowest y a table spanning x0..x1 and starting at ytop may reach: gap above every keep-out under it
+    (title block, tolerance block), else gap above the border."""
+    ys=[r[3] for _,r in (ko if ko is not None else keepouts(2)) if r[0]<x1 and r[2]>x0 and r[3]<=ytop]
+    return max(ys+[FRAME_M])+gap
+
 def frame(sh,info,sheet_no,n_sheets,proj=True):
     info=title_info(info)   # project / drawn-by: spec, then DRAWING_* env, then local.toml [drawing], then neutral defaults
-    m=10.0
+    i0=len(sh.items)
+    m=FRAME_M
     sh.pl([(m,m),(PW-m,m),(PW-m,PH-m),(m,PH-m)],'border',closed=True)
     sh.pl([(5,5),(PW-5,5),(PW-5,PH-5),(5,PH-5)],'thin',closed=True)
     # zones 8 x 4
@@ -514,7 +539,7 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     for j in range(4):
         y=m+(j+.5)*(PH-2*m)/4; L='ABCD'[j]; sh.txt(7.5,y,L,h=2.5); sh.txt(PW-7.5,y,L,h=2.5)
     # title block 178 x 52 at bottom right
-    x1=PW-m; x0=x1-178; y0=m; y1=y0+52
+    x0,y0,x1,y1=title_block_rect()
     sh.pl([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],'tb',closed=True)
     def box(a,b,c,d,label,val,vh=3.2,bold=False):
         sh.pl([(a,b),(c,b),(c,d),(a,d)],'thin',closed=True)
@@ -542,13 +567,15 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     sh.circle((cx+4,cy),2.2,'thin'); sh.circle((cx+4,cy),1.0,'thin')
     sh.txt(a+27,cy,"3RD ANGLE",h=1.8)
     # tolerance block left of title block
-    tx0=x0-92; tx1=x0
-    sh.pl([(tx0,y0),(tx1,y0),(tx1,y0+40),(tx0,y0+40)],'tb',closed=True)
+    tx0,_,tx1,ty1=tol_block_rect()
+    sh.pl([(tx0,y0),(tx1,y0),(tx1,ty1),(tx0,ty1)],'tb',closed=True)
     sh.txt(tx0+2,y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
     tol=info.get('tol') or DEFAULT_TOL
     sh.txt(tx0+2,y0+33.5,tol,h=2.2,ha='left',va='top')
     if sheet_no==1 and info.get('revlog') is not None:
         revlog_table(sh,info['revlog'])
+    sh.frame_span=(i0,len(sh.items)); sh.sheet_no=sheet_no
+    sh.keepout=keepouts(sheet_no,info.get('revlog') if sheet_no==1 else None)
 
 # ---------------- rev log (top right, sheet 1) ----------------
 REVLOG_COLS=(9,66,18,15)     # Rev | Description | By | Date  (108 mm wide)
@@ -652,6 +679,54 @@ def overlap_warnings(sh,rect,styles=('vis','dim'),pad=0.5):
             if ((p[:,0]>x0-pad)&(p[:,0]<x1+pad)&(p[:,1]>y0-pad)&(p[:,1]<y1+pad)).any(): bad+=1
     return bad
 
+class LayoutOverlap(ValueError):
+    """a table, note, view, balloon or revision triangle runs into the title block, tolerance block, rev log or border."""
+
+def _text_box(it):
+    """page box of a 'tx' item (same size rule as Sheet.txt)."""
+    _,x,y,t,h,ha,va,rot=it[:8]
+    t=str(t); w=_tw(t,h); H=(t.count('\n')+1)*h*1.6
+    if rot==90: w,H=H,w
+    x0={'left':x,'right':x-w,'center':x-w/2}.get(ha,x-w/2) if rot!=90 else x-w/2
+    y0={'bottom':y,'top':y-H,'center':y-H/2}.get(va,y-H/2) if rot!=90 else (y if va=='bottom' else y-H)
+    return (x0,y0,x0+w,y0+H)
+
+def layout_problems(sh,sheet_no=None,tol=0.05):
+    """everything on a sheet that is not the frame itself (frame(), which records sh.frame_span and sh.keepout) and touches
+    the title block, the tolerance block, the rev log (sheet 1) or lies outside the border. Lines, text (box from its size)
+    and filled triangles. Returns [{sheet, kind, what, bbox, hits}]; empty = clean."""
+    from shapely.geometry import LineString, Polygon, box as sbox
+    span=getattr(sh,'frame_span',(len(sh.items),len(sh.items)))
+    ko=[(n,r,sbox(*r).buffer(-tol)) for n,r in getattr(sh,'keepout',[])]
+    m=FRAME_M; area=(m-tol,m-tol,PW-m+tol,PH-m+tol)
+    sn=sheet_no if sheet_no is not None else getattr(sh,'sheet_no',None)
+    out=[]
+    for i,it in enumerate(sh.items):
+        if span[0]<=i<span[1]: continue
+        if it[0]=='pl':
+            p=it[1]
+            if len(p)<1: continue
+            bb=(p[:,0].min(),p[:,1].min(),p[:,0].max(),p[:,1].max()); what=it[2]
+        elif it[0]=='tx':
+            if not str(it[3]).strip(): continue
+            bb=_text_box(it); what=str(it[3]).split('\n')[0][:40]
+        elif it[0]=='tri':
+            p=it[1]; bb=(p[:,0].min(),p[:,1].min(),p[:,0].max(),p[:,1].max()); what='arrowhead'
+        else: continue
+        hits=[]
+        if bb[0]<area[0] or bb[1]<area[1] or bb[2]>area[2] or bb[3]>area[3]: hits.append('border')
+        for n,r,g in ko:
+            if bb[0]>=r[2] or bb[2]<=r[0] or bb[1]>=r[3] or bb[3]<=r[1]: continue       # boxes apart: no shapely needed
+            if it[0]=='pl' and len(it[1])>=2:
+                q=[tuple(v) for v in (np.vstack([it[1],it[1][:1]]) if it[3] else it[1])]
+                geo=LineString(q)
+            elif it[0]=='tri': geo=Polygon([tuple(v) for v in it[1]])
+            else: geo=sbox(*bb)
+            if geo.intersects(g): hits.append(n)
+        if hits: out.append(dict(sheet=sn,kind={'pl':'line','tx':'text','tri':'arrowhead'}[it[0]],what=what,
+                                 bbox=[round(float(v),1) for v in bb],hits=hits))
+    return out
+
 def notes_block(sh,x,y,notes,h=2.6,title='NOTES:',width=136):
     import textwrap
     sh.txt(x,y,title,h=3.0,ha='left',va='top',bold=True)
@@ -669,7 +744,7 @@ def notes_block(sh,x,y,notes,h=2.6,title='NOTES:',width=136):
 def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     """<pdf minus .pdf>.checks.json: what the engine's drawing rules found, plus the printed notes, for project gates."""
     sha=hashlib.sha256(open(out_pdf,'rb').read()).hexdigest()[:16]
-    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-10-18',tangent_edges_in_pictorial=True,dotted_explode_lines=True,
+    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-11-30',tangent_edges_in_pictorial=True,dotted_explode_lines=True,
            notes=list(notes or []),tol_block=tol or DEFAULT_TOL)
     if log is not None:
         d['balloon_views']=log.views
@@ -678,6 +753,13 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
                  and all(not v['hidden'] for v in log.views if v['view'].startswith('LABELS')))
     else: d['ok']=True
     d.update({k:v for k,v in (extra or {}).items() if k!='not_ballooned'})
+    if d.get('sheet_ref_problems'):
+        d['ok']=False
+        print(f"WARNING: {pn}: sheet references (DRAWING-RULES 13b): {d['sheet_ref_problems'][:5]}")
+    if d.get('layout_overlaps'):
+        d['ok']=False
+        print(f"WARNING: {pn}: {len(d['layout_overlaps'])} item(s) touch the title block, tolerance block, rev log or border: "
+              f"{d['layout_overlaps'][:5]}")
     p=os.path.splitext(out_pdf)[0]+'.checks.json'
     json.dump(d,open(p,'w'),indent=1)
     bad=[] if d['ok'] else [v for v in d.get('balloon_views',[]) if v['overlaps'] or v['crowded'] or (v['view'].startswith('LABELS') and v['hidden'])]
