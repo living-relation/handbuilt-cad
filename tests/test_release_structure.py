@@ -1,4 +1,4 @@
-"""tools/checks/release_structure.py: version folders, AP242 STEP only, one solid per made part, external parts."""
+"""tools/checks/release_structure.py: version folders, AP242 STEP only, multi-solid parts warned, external parts."""
 import os
 import sys
 from pathlib import Path
@@ -73,13 +73,18 @@ def _release(ver, parts=(("leg", 10.0), ("plate", 30.0))):
     write_assembly(ver / "bracket.step", [(n, BRepPrimAPI_MakeBox(x, 20.0, 5.0).Shape()) for n, x in parts])
 
 
-def test_one_solid_part_passes_and_fused_part_fails(tmp_path):
+def test_one_solid_part_passes_and_multi_solid_part_is_warned(tmp_path):
     ver = tmp_path / "revA"
     ver.mkdir()
     _box(ver / "leg.step")
-    assert rs.check_release(tmp_path) == []
+    warns = []
+    assert rs.check_release(tmp_path, warns) == []
+    assert warns == []
     _two(ver / "leg.step")
-    assert any("has 2 solids" in f for f in rs.check_release(tmp_path))
+    warns = []
+    assert rs.check_release(tmp_path, warns) == []
+    assert any("has 2 solids" in w for w in warns)
+    assert rs.main([str(tmp_path)]) == 0
 
 
 def test_external_release_passes(tmp_path):
@@ -88,11 +93,13 @@ def test_external_release_passes(tmp_path):
     assert rs.check_release(tmp_path / "revA") == []
 
 
-def test_embedded_parts_fail_fasteners_may_stay(tmp_path):
+def test_embedded_parts_warned_fasteners_may_stay(tmp_path):
     ver = tmp_path / "revA"
     ver.mkdir()
     _embedded(ver / "bracket.step", names=("leg", "plate", "SHCS M4"))
-    assert any("has 2 solids besides fasteners" in f for f in rs.check_release(tmp_path))
+    warns = []
+    assert rs.check_release(tmp_path, warns) == []
+    assert any("has 2 solids besides fasteners" in w for w in warns)
     _embedded(ver / "bracket.step", names=("leg", "SHCS M4", "washer M4"))
     assert rs.check_release(tmp_path) == []
 
@@ -177,4 +184,6 @@ def test_cli_exit_code(tmp_path):
     ver = tmp_path / "revA"
     ver.mkdir()
     _two(ver / "arm.step")
-    assert rs.main([str(tmp_path)]) == 1
+    assert rs.main([str(tmp_path)]) == 0  # multi-solid part is only a warning
+    (ver / "arm.stl").write_text("solid x")
+    assert rs.main([str(tmp_path)]) == 1  # a real failure still exits 1
