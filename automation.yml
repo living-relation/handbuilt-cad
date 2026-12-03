@@ -73,6 +73,17 @@ automations:
     run_cmd: python3 scripts/check_no_claude_md.py
     check_cmd: python3 scripts/check_no_claude_md.py
     owner: maintainer
+  - id: state-files-gate
+    script: .github/workflows/state-files-gate.yml
+    helpers: [.github/state-files-gate.sh]
+    trigger: pull_request
+    reads: ["STATE-*.md"]
+    writes: []
+    committed: no
+    auto_commit: false
+    enabled: true
+    run_cmd: bash .github/state-files-gate.sh HEAD
+    owner: maintainer
   - id: cad-rules-session-hook
     script: hooks/hooks.json
     helpers: [hooks/cad_rules_pointer.py]
