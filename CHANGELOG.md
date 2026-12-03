@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-02: multi-solid parts are only flagged
+
+- `tools/checks/release_structure.py` reports a made part with more than one solid as a WARN line and exits 0 when nothing else fails. A part with no solid, an invalid solid, and every other check still fail. `check_release(folder, warnings)` collects the warnings.
+
+
 ## 2026-11-23: retire skill zip tooling
 
 - Removed `scripts/pack-skill-zips.sh` / `.ps1`, `scripts/pack_skill_zips.py`, `scripts/stage-skill-zips.sh`, `.github/workflows/skill-zips.yml`, and committed `skills/*.zip`. Skills install from the handbuilt-cad plugin only. The pre-commit guard now blocks skill zips like any other archive.

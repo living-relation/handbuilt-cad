@@ -7,17 +7,19 @@ A job folder holds version folders `rev<LETTER>/` (clerical `rev<LETTER>.<NN>/`,
 `rev<N>/`). Each version folder is checked; a folder with no version folders is checked as one.
 A version holds its assembly AP242 STEP at the root, `Parts/` beside it (made parts, subassemblies
 and bought maker STEPs), `drawings/`, `SUMMARY.md` and `REVLOG.md`. Scripts, runs, scans and working
-notes stay in the parts home (`tools/paths.py`). Exit 1 on any failure.
+notes stay in the parts home (`tools/paths.py`). Exit 1 on any failure; warnings alone exit 0.
 
 Automated:
 - More than two model versions in a job fails (keep the two newest; `tools/rev.py <job> --prune`).
 - Model files are AP242 STEP only. Any other model format, a STEP header that is not AP242, or two
   STEP files with the same name in one version fails.
-- A made part STEP is one valid solid. Bought parts listed under "## Bought parts" in SUMMARY.md
-  (`- name: Parts/<file>.stp`) must exist, are exempt from the one-solid check.
+- A made part STEP holds valid solids. More than one solid is a warning, not a failure (the user,
+  2026-12-02): the design rule is still one part, one solid, but third-party or reference parts may
+  stay multi-body. Bought parts listed under "## Bought parts" in SUMMARY.md
+  (`- name: Parts/<file>.stp`) must exist, are exempt from the solid-count warning.
 - An assembly STEP (one with external references) must reference parts that exist. Embedded bodies other
-  than named fasteners (SR Fasteners) fail. A STEP without external references is a made part: one solid
-  besides named fastener bodies. A part in
+  than named fasteners (SR Fasteners) fail. A STEP without external references is a made part: more than one
+  solid besides named fastener bodies is a warning. A part in
   `Parts/` that no assembly references fails.
 - A script, source file, run, scan, or working note fails.
 
@@ -138,8 +140,10 @@ def assembly_failures(step: Path, text: str, ver: Path) -> tuple[list[str], set[
     return fails, refs
 
 
-def check_version(ver: Path) -> list[str]:
+def check_version(ver: Path, warnings: list[str] | None = None) -> list[str]:
+    """Failure messages for one version folder. Warnings (multi-solid made parts) go to `warnings`."""
     fails = []
+    warns = warnings if warnings is not None else []
     for p in sorted(ver.rglob("*")):
         if p.is_file():
             reason = blocked_reason(p.relative_to(ver))
@@ -174,8 +178,10 @@ def check_version(ver: Path) -> list[str]:
             fails.append(f"{p.name}: {err}")
         elif not valid:
             fails.append(f"{p.name}: invalid solid")
-        elif made != 1:
-            fails.append(f"{p.name}: made part has {made} solids besides fasteners; a part is one solid. "
+        elif made < 1:
+            fails.append(f"{p.name}: made part has no solid besides fasteners")
+        elif made > 1:
+            warns.append(f"{p.name}: made part has {made} solids besides fasteners; a part is one solid. "
                          "Several pieces are an assembly with each part an external STEP in Parts/")
     for p in parts:
         if p.resolve() not in referenced:
@@ -183,20 +189,26 @@ def check_version(ver: Path) -> list[str]:
     return fails
 
 
-def check_release(folder: Path) -> list[str]:
-    """Failure messages for a job folder (each version) or one version folder. Empty means pass."""
+def check_release(folder: Path, warnings: list[str] | None = None) -> list[str]:
+    """Failure messages for a job folder (each version) or one version folder. Empty means pass.
+
+    Pass a list as `warnings` to collect flags that do not fail the check (multi-solid made parts).
+    """
+    warns = warnings if warnings is not None else []
     folder = Path(folder)
     if not folder.is_dir():
         return [f"{folder} is not a folder"]
     model, clerical = rev.versions(folder)
     vers = model + [p for ps in clerical.values() for p in ps]
     if not vers:
-        return check_version(folder)
+        return check_version(folder, warns)
     fails = []
     if len(model) > 2:
         fails.append(f"{len(model)} model versions; keep the two newest (tools/rev.py {folder.name} --prune)")
     for v in sorted(vers):
-        fails += [f"{v.name}/{f}" for f in check_version(v)]
+        vw: list[str] = []
+        fails += [f"{v.name}/{f}" for f in check_version(v, vw)]
+        warns += [f"{v.name}/{w}" for w in vw]
     return fails
 
 
@@ -206,14 +218,17 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     bad = 0
     for raw in args.job:
-        fails = check_release(Path(raw))
+        warns: list[str] = []
+        fails = check_release(Path(raw), warns)
         if fails:
             bad += 1
             print(f"BAD {raw}")
             for f in fails:
                 print(f"  - {f}")
         else:
-            print(f"OK  {raw}")
+            print(f"OK  {raw}" + (f" ({len(warns)} warnings)" if warns else ""))
+        for w in warns:
+            print(f"  ! WARN {w}")
     return 1 if bad else 0
 
 
