@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04: show the proposal
+
+- `AGENTS.md` rule 33: every proposed new part or configuration comes with renders (a few trimetric, isometric or other clear views, modeled first if needed), never only words; the SessionStart hook points at rules 1-33.
+
 ## 2026-12-04: weldments, tube stock, show the problem
 
 - `AGENTS.md` rules 31 (weldments and tube stock) and 32 (render the problem area); rule 26 and drawing rule 40 name the weldment exception; `skills/cad-drawing` notes it; the SessionStart hook points at rules 1-32.
