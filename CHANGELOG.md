@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04: weldments, tube stock, show the problem
+
+- `AGENTS.md` rules 31 (weldments and tube stock) and 32 (render the problem area); rule 26 and drawing rule 40 name the weldment exception; `skills/cad-drawing` notes it; the SessionStart hook points at rules 1-32.
+
 ## 2026-12-02: update plugins after every merge
 
 - `AGENTS.md` item 6 and toolkit-patch-handoff step 9: whoever merges pulls the local clone, updates the installed plugins on that computer and restarts Claude Code; every other computer with the plugin gets a `[BKLG]` "update plugins" line on the PR branch.
