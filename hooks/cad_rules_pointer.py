@@ -1,6 +1,6 @@
 """SessionStart hook: point the agent at the handbuilt-cad CAD rules (the user's G9 a, 2026-11-25).
 
-The plugin's rules live in AGENTS.md ("CAD and drawing rules" 1-32) and drawing/DRAWING-RULES.md. Nothing loaded
+The plugin's rules live in AGENTS.md ("CAD and drawing rules" 1-33) and drawing/DRAWING-RULES.md. Nothing loaded
 them on their own, so sessions doing CAD work in other repos never read them. This hook adds a short pointer to
 every session's context:
 - the working folder shows CAD work (model files, a cad/ or models folder, MADE-WITH.md, a Fusion build script):
@@ -68,13 +68,13 @@ def message(signals):
     rules = PLUGIN / 'drawing' / 'DRAWING-RULES.md'
     if signals:
         return ('HANDBUILT-CAD RULES: this folder shows CAD work (%s). Before any CAD change (models, drawings, '
-                'BOMs, fasteners, Fusion or script builds), read the CAD rules in %s ("CAD and drawing rules" 1-32) '
+                'BOMs, fasteners, Fusion or script builds), read the CAD rules in %s ("CAD and drawing rules" 1-33) '
                 'and %s, and load the matching handbuilt-cad skill (cad-drawing, cnc-part-check, '
                 'primary-source-spec-check, publish-to-models, sim-stack ...). Key rules: 22 fasteners from SR '
                 'Fasteners; 28 rebuild with the method that created the model; 30 BOMs and parts lists come from the '
-                'model; 31 weldments: one part per welded piece, a drawing for each; 32 show a render of any problem area. The project\'s own rules still bind where they are stricter.' % (', '.join(signals), agents, rules))
+                'model; 31 weldments: one part per welded piece, a drawing for each; 32 show a render of any problem area; 33 show renders (trimetric/iso views) of every proposed part or configuration. The project\'s own rules still bind where they are stricter.' % (', '.join(signals), agents, rules))
     return ('HANDBUILT-CAD RULES: if this session turns to CAD work (models, drawings, STEP or Fusion files, '
-            'fasteners, BOMs), read the CAD rules in %s ("CAD and drawing rules" 1-32) first.' % agents)
+            'fasteners, BOMs), read the CAD rules in %s ("CAD and drawing rules" 1-33) first.' % agents)
 
 
 def main(argv):
