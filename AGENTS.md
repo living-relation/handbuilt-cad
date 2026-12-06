@@ -1,4 +1,4 @@
-# Agent guide (Claude, Cursor, Grok Bot and any other agent)
+# Agent guide (Claude, Cursor and any other agent)
 
 ## Read first, before starting work or asking
 Before starting work or asking the maintainer anything, read in order: (1) this repo's agent guide
