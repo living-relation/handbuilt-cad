@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 1ba1b74
-Updated: 2026-11-23 (state-in-repo PR)
+Updated: 2026-11-23 -- Claude Code (state-in-repo PR)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin (handbuilt-models is retired). Rules: AGENTS.md; decisions: DECISIONS.md; history: archives/.
