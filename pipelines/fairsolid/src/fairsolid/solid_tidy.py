@@ -1,0 +1,140 @@
+"""Fuse the kept cells into one solid and tidy it (stage 60).
+
+Kept cells share faces with each other; fusing them removes those inner walls.
+The fitted surfaces were split into many pieces by the cell cut, so faces that
+lie on the same surface are merged back (ShapeUpgrade_UnifySameDomain): one
+fitted plane, one face. The result is checked (valid, one solid, closed) and
+every final face is traced back to the stage-30 area whose surface it lies on,
+so the report can say which fits made it into the part and which did not.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+# A final face belongs to an area when its sample point lies this close to the
+# area's surface, mm. The faces come from those very surfaces, so this only
+# absorbs round-off.
+SOURCE_TOL_MM = 1e-3
+
+
+class AssemblyError(RuntimeError):
+    """The kept cells could not be made into one valid solid."""
+
+
+@dataclass
+class Assembled:
+    shape: object
+    report: dict
+
+
+def _iter(shape, kind):
+    from OCP.TopExp import TopExp_Explorer
+    ex = TopExp_Explorer(shape, kind)
+    while ex.More():
+        yield ex.Current()
+        ex.Next()
+
+
+def _volume(shape) -> float:
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    g = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, g)
+    return float(g.Mass())
+
+
+def _closed(shape) -> bool:
+    """True when the shape has shells, every shell is closed and no edge is free."""
+    from OCP.BRep import BRep_Tool
+    from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_SHELL
+    shells = list(_iter(shape, TopAbs_SHELL))
+    if not shells or not all(BRep_Tool.IsClosed_s(sh) for sh in shells):
+        return False
+    free = ShapeAnalysis_FreeBounds(shape, 1e-6, False, False)
+    for wires in (free.GetOpenWires(), free.GetClosedWires()):
+        if any(True for _ in _iter(wires, TopAbs_EDGE)):
+            return False
+    return True
+
+
+def _face_point(face):
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepTools import BRepTools
+    from OCP.BRepClass import BRepClass_FaceClassifier
+    from OCP.gp import gp_Pnt2d
+    from OCP.TopAbs import TopAbs_IN
+    import numpy as np
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
+    surf = BRepAdaptor_Surface(face)
+    rng = np.random.default_rng(0)
+    for _ in range(200):
+        u, v = rng.uniform(u0, u1), rng.uniform(v0, v1)
+        if BRepClass_FaceClassifier(face, gp_Pnt2d(u, v), 1e-7).State() == TopAbs_IN:
+            return surf.Value(u, v)
+    return surf.Value((u0 + u1) / 2, (v0 + v1) / 2)
+
+
+def _sources(shape, sources: dict) -> tuple[list[int], int]:
+    from OCP.BRep import BRep_Tool
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopoDS import TopoDS
+    surfs = {aid: BRep_Tool.Surface_s(f) for aid, f in sources.items()}
+    used, orphans = set(), 0
+    for f in _iter(shape, TopAbs_FACE):
+        p = _face_point(TopoDS.Face_s(f))
+        best, best_d = None, float("inf")
+        for aid, s in surfs.items():
+            proj = GeomAPI_ProjectPointOnSurf(p, s)
+            if proj.NbPoints() and proj.LowerDistance() < best_d:
+                best, best_d = aid, proj.LowerDistance()
+        if best is not None and best_d <= SOURCE_TOL_MM:
+            used.add(best)
+        else:
+            orphans += 1
+    return sorted(used), orphans
+
+
+def fuse_cells(cells, *, sources: dict) -> Assembled:
+    """One tidy solid from the kept cells, plus a report of what it is made of."""
+    from OCP.BOPAlgo import BOPAlgo_Builder
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+    from OCP.TopTools import TopTools_ListOfShape
+
+    cells = list(cells)
+    if not cells:
+        raise AssemblyError("no cell was voted part; nothing to build")
+    shape = cells[0]
+    if len(cells) > 1:
+        args, tools = TopTools_ListOfShape(), TopTools_ListOfShape()
+        args.Append(cells[0])
+        for c in cells[1:]:
+            tools.Append(c)
+        fuse = BRepAlgoAPI_Fuse()
+        fuse.SetArguments(args)
+        fuse.SetTools(tools)
+        fuse.Build()
+        if not fuse.IsDone():
+            raise AssemblyError("OCC could not fuse the kept cells")
+        shape = fuse.Shape()
+    unify = ShapeUpgrade_UnifySameDomain(shape, True, True, True)
+    unify.Build()
+    shape = unify.Shape()
+
+    solids = list(_iter(shape, TopAbs_SOLID))
+    used, orphans = _sources(shape, sources)
+    report = {
+        "n_solids": len(solids),
+        "valid": bool(BRepCheck_Analyzer(shape).IsValid()),
+        "closed": _closed(shape),
+        "n_faces": sum(1 for _ in _iter(shape, TopAbs_FACE)),
+        "volume_mm3": round(_volume(shape), 6),
+        "areas_used": used,
+        "areas_unused": sorted(set(sources) - set(used)),
+        "faces_without_area": orphans,
+    }
+    return Assembled(shape=shape, report=report)

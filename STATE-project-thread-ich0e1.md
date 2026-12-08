@@ -13,7 +13,7 @@ Updated: 2026-12-08 -- Claude Code (s60 assemble)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Cell maker, cell picker and glue/tidy (tests first), then the synthetic-fixture checkpoint CP1.
+- [NEXT] s60 stage runner on real s30 output (synthetic scans), fillets last, primary rule, drop the faceted fallback; then the DANSPC check.
 
 ## Pointers
 - Branch_States: this file
