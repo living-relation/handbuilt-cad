@@ -1,0 +1,731 @@
+{
+ "stage": "fit",
+ "units": {
+  "choice": "auto",
+  "table": "metric",
+  "guess": "metric",
+  "guess_detail": {
+   "median_error_mm": {
+    "metric": 0.0029025328897631653,
+    "inch": 0.09084746711023683
+   },
+   "n_holes": 1,
+   "reason": "smaller median distance to a standard size"
+  },
+  "note": "the unit setting only picks the hole-size table; nothing is scaled"
+ },
+ "tolerance": {
+  "value_mm": 0.1,
+  "band": "large object (0.1-0.2 mm)",
+  "band_mm": [
+   0.1,
+   0.2
+  ],
+  "set_by": "default",
+  "in_band": true,
+  "reason": "longest side 70.1 mm -> large object (0.1-0.2 mm); 2 x measured noise 0.0113 mm, clamped to the band"
+ },
+ "noise_floor_mm": 0.01127,
+ "status": "OK",
+ "summary": {
+  "n_areas": 14
+ },
+ "snaps": {
+  "direction_groups": [
+   {
+    "direction": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "relation": [
+     "exactly on the Z axis",
+     "parallel across 5 areas"
+    ],
+    "areas": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    "snapped": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   {
+    "direction": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "relation": [
+     "exactly on the X axis",
+     "square to 1 other direction group(s)",
+     "parallel across 2 areas"
+    ],
+    "areas": [
+     5,
+     6
+    ],
+    "snapped": [
+     5,
+     6
+    ]
+   },
+   {
+    "direction": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "relation": [
+     "exactly on the Y axis",
+     "square to 2 other direction group(s)",
+     "parallel across 2 areas"
+    ],
+    "areas": [
+     7,
+     8
+    ],
+    "snapped": [
+     7,
+     8
+    ]
+   }
+  ],
+  "direction_refused": [],
+  "coaxial": [
+   {
+    "areas": [
+     2,
+     3
+    ],
+    "snapped": [
+     2,
+     3
+    ],
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point_mm": [
+     -0.0006,
+     0.0007,
+     0.0
+    ]
+   }
+  ],
+  "hole_sizes": [
+   {
+    "area": 3,
+    "from_mm": 11.9971,
+    "to_mm": 12.0
+   }
+  ]
+ },
+ "areas": [
+  {
+   "id": 0,
+   "type": "flat",
+   "kind": "plane",
+   "n_faces": 14045,
+   "area_mm2": 4697.64,
+   "snaps": [
+    "direction made exact (exactly on the Z axis; parallel across 5 areas), moved 0.0011 mm"
+   ],
+   "fit": {
+    "normal": [
+     -1.8e-05,
+     1.5e-05,
+     1.0
+    ],
+    "offset_mm": 28.0121,
+    "rms_mm": 0.02859,
+    "mean_abs_mm": 0.02087,
+    "p95_mm": 0.05865,
+    "max_mm": 0.13641,
+    "n_points": 7295
+   },
+   "final": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "offset_mm": 28.0121,
+    "rms_mm": 0.02859,
+    "mean_abs_mm": 0.02087,
+    "p95_mm": 0.05869,
+    "max_mm": 0.1364,
+    "n_points": 7295
+   },
+   "within_tol": true,
+   "within_tol_raw": true
+  },
+  {
+   "id": 1,
+   "type": "flat",
+   "kind": "plane",
+   "n_faces": 17331,
+   "area_mm2": 4122.81,
+   "snaps": [
+    "direction made exact (exactly on the Z axis; parallel across 5 areas), moved 0.0004 mm"
+   ],
+   "fit": {
+    "normal": [
+     4e-06,
+     7e-06,
+     -1.0
+    ],
+    "offset_mm": -19.9947,
+    "rms_mm": 0.02163,
+    "mean_abs_mm": 0.01597,
+    "p95_mm": 0.04426,
+    "max_mm": 0.16434,
+    "n_points": 8871
+   },
+   "final": {
+    "normal": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "offset_mm": -19.9947,
+    "rms_mm": 0.02265,
+    "mean_abs_mm": 0.0167,
+    "p95_mm": 0.04781,
+    "max_mm": 0.16432,
+    "n_points": 9070
+   },
+   "within_tol": true,
+   "within_tol_raw": true
+  },
+  {
+   "id": 2,
+   "type": "round",
+   "kind": "boss",
+   "n_faces": 8136,
+   "area_mm2": 1835.28,
+   "snaps": [
+    "axis made exact (exactly on the Z axis; parallel across 5 areas), moved 0.0013 mm",
+    "made exactly coaxial with areas [3], moved 0.0003 mm"
+   ],
+   "standard_size": {
+    "table": "metric",
+    "nearest_mm": 30.0,
+    "note": "bosses are reported, not snapped"
+   },
+   "fit": {
+    "axis": [
+     0.000127,
+     7e-06,
+     1.0
+    ],
+    "point_mm": [
+     -0.0008,
+     0.0009,
+     9.9841
+    ],
+    "diameter_mm": 29.9903,
+    "length_mm": 19.75,
+    "rms_mm": 0.02922,
+    "mean_abs_mm": 0.01842,
+    "p95_mm": 0.05276,
+    "max_mm": 0.18412,
+    "n_points": 4288
+   },
+   "final": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point_mm": [
+     -0.0006,
+     0.0007,
+     9.9841
+    ],
+    "diameter_mm": 29.9903,
+    "rms_mm": 0.02969,
+    "mean_abs_mm": 0.01869,
+    "p95_mm": 0.05598,
+    "max_mm": 0.18338,
+    "n_points": 4305
+   },
+   "within_tol": true,
+   "within_tol_raw": true
+  },
+  {
+   "id": 3,
+   "type": "round",
+   "kind": "hole",
+   "n_faces": 4932,
+   "area_mm2": 1046.9,
+   "snaps": [
+    "axis made exact (exactly on the Z axis; parallel across 5 areas), moved 0.0006 mm",
+    "made exactly coaxial with areas [2], moved 0.0006 mm",
+    "diameter 11.9971 -> 12 mm (metric), moved 0.0015 mm"
+   ],
+   "standard_size": {
+    "table": "metric",
+    "diameter_mm": 12.0
+   },
+   "fit": {
+    "axis": [
+     2.3e-05,
+     -3.4e-05,
+     1.0
+    ],
+    "point_mm": [
+     -0.0003,
+     0.0001,
+     13.815
+    ],
+    "diameter_mm": 11.9971,
+    "length_mm": 27.867,
+    "rms_mm": 0.0187,
+    "mean_abs_mm": 0.01262,
+    "p95_mm": 0.03921,
+    "max_mm": 0.12671,
+    "n_points": 2496
+   },
+   "final": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "point_mm": [
+     -0.0006,
+     0.0007,
+     13.815
+    ],
+    "diameter_mm": 12.0,
+    "rms_mm": 0.02038,
+    "mean_abs_mm": 0.01352,
+    "p95_mm": 0.04476,
+    "max_mm": 0.12574,
+    "n_points": 2552
+   },
+   "within_tol": true,
+   "within_tol_raw": true
+  },
+  {
+   "id": 4,
+   "type": "flat",
+   "kind": "plane",
+   "n_faces": 2902,
+   "area_mm2": 560.0,
+   "snaps": [
+    "direction made exact (exactly on the Z axis; parallel across 5 areas), moved 0.0022 mm"
+   ],
+   "fit": {
+    "normal": [
+     -0.000137,
+     4.1e-05,
+     -1.0
+    ],
+    "offset_mm": -0.0117,
+    "rms_mm": 0.03962,
+    "mean_abs_mm": 0.02667,
+    "p95_mm": 0.10915,
+    "max_mm": 0.14231,
+    "n_points": 1647
+   },
+   "final": {
+    "normal": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "offset_mm": -0.0117,
+    "rms_mm": 0.04004,
+    "mean_abs_mm": 0.02698,
+    "p95_mm": 0.10806,
+    "max_mm": 0.14394,
+    "n_points": 1655
+   },
+   "within_tol": false,
+   "within_tol_raw": false
+  },
+  {
+   "id": 5,
+   "type": "flat",
+   "kind": "plane",
+   "n_faces": 2308,
+   "area_mm2": 522.23,
+   "snaps": [
+    "direction made exact (exactly on the X axis; square to 1 other direction group(s); parallel across 2 areas), moved 0.0144 mm"
+   ],
+   "fit": {
+    "normal": [
+     -0.999994,
+     1.7e-05,
+     0.003401
+    ],
+    "offset_mm": 35.0674,
+    "rms_mm": 0.03514,
+    "mean_abs_mm": 0.02463,
+    "p95_mm": 0.07972,
+    "max_mm": 0.16597,
+    "n_points": 1302
+   },
+   "final": {
+    "normal": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "offset_mm": 34.9856,
+    "rms_mm": 0.03644,
+    "mean_abs_mm": 0.02545,
+    "p95_mm": 0.08893,
+    "max_mm": 0.1704,
+    "n_points": 1305
+   },
+   "within_tol": true,
+   "within_tol_raw": true
+  },
+  {
+   "id": 6,
+   "type": "flat",
+   "kind": "plane",
+   "n_faces": 2386,
+   "area_mm2": 524.69,
+   "snaps": [
+    "direction made exact (exactly on the X axis; square to 1 other direction group(s); parallel across 2 areas), moved 0.0092 mm"
+   ],
+   "fit": {
+    "normal": [
+     0.999998,
+     4.6e-05,
+     0.001921
+    ],
+    "offset_mm": 35.0344,
+    "rms_mm": 0.0344,
+    "mean_abs_mm": 0.02244,
+    "p95_mm": 0.07653,
+    "max_mm": 0.17442,
+    "n_points": 1333
+   },
+   "final": {
+    "normal": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "offset_mm": 34.9882,
+    "rms_mm": 0.03509,
+    "mean_abs_mm": 0.02271,
+    "p95_mm": 0.08627,
+    "max_mm": 0.16722,
+    "n_points": 1340
+   },
+   "within_tol": true,
+   "within_tol_raw": true
+  },
+  {
+   "id": 7,
+   "type": "flat",
+   "kind": "plane",
+   "n_faces": 2374,
+   "area_mm2": 524.27,
+   "snaps": [
+    "direction made exact (exactly on the Y axis; square to 2 other direction group(s); parallel across 2 areas), moved 0.0081 mm"
+   ],
+   "fit": {
+    "normal": [
+     -2.7e-05,
+     -0.999998,
+     0.001797
+    ],
+    "offset_mm": 35.0308,
+    "rms_mm": 0.03504,
+    "mean_abs_mm": 0.02352,
+    "p95_mm": 0.07352,
+    "max_mm": 0.18822,
+    "n_points": 1327
+   },
+   "final": {
+    "normal": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "offset_mm": 34.9877,
+    "rms_mm": 0.03578,
+    "mean_abs_mm": 0.02419,
+    "p95_mm": 0.08431,
+    "max_mm": 0.18169,
+    "n_points": 1334
+   },
+   "within_tol": true,
+   "within_tol_raw": true
+  },
+  {
+   "id": 8,
+   "type": "flat",
+   "kind": "plane",
+   "n_faces": 2315,
+   "area_mm2": 522.21,
+   "snaps": [
+    "direction made exact (exactly on the Y axis; square to 2 other direction group(s); parallel across 2 areas), moved 0.0112 mm"
+   ],
+   "fit": {
+    "normal": [
+     -6.8e-05,
+     0.999998,
+     0.002219
+    ],
+    "offset_mm": 35.0422,
+    "rms_mm": 0.03359,
+    "mean_abs_mm": 0.02293,
+    "p95_mm": 0.0747,
+    "max_mm": 0.15278,
+    "n_points": 1301
+   },
+   "final": {
+    "normal": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "offset_mm": 34.9888,
+    "rms_mm": 0.03417,
+    "mean_abs_mm": 0.02338,
+    "p95_mm": 0.0836,
+    "max_mm": 0.14629,
+    "n_points": 1302
+   },
+   "within_tol": true,
+   "within_tol_raw": true
+  },
+  {
+   "id": 9,
+   "type": "freeform",
+   "kind": "spline",
+   "n_faces": 224,
+   "area_mm2": 20.56,
+   "snaps": [],
+   "fit": {
+    "degree": 2,
+    "n_control": 9,
+    "stiffness": 1.0,
+    "normal": [
+     0.599034,
+     -0.000144,
+     0.800723
+    ],
+    "origin_mm": [
+     34.8023,
+     0.0609,
+     27.9576
+    ]
+   },
+   "final": {
+    "rms_mm": 0.03774,
+    "mean_abs_mm": 0.02632,
+    "p95_mm": 0.07246,
+    "max_mm": 0.23782,
+    "n_points": 222
+   },
+   "within_tol": true,
+   "within_tol_raw": true
+  },
+  {
+   "id": 10,
+   "type": "freeform",
+   "kind": "spline",
+   "n_faces": 278,
+   "area_mm2": 22.85,
+   "snaps": [],
+   "fit": {
+    "degree": 2,
+    "n_control": 9,
+    "stiffness": 1.0,
+    "normal": [
+     -0.815166,
+     0.000192,
+     0.579227
+    ],
+    "origin_mm": [
+     -34.8425,
+     -3.624,
+     27.9037
+    ]
+   },
+   "final": {
+    "rms_mm": 0.02691,
+    "mean_abs_mm": 0.02169,
+    "p95_mm": 0.05302,
+    "max_mm": 0.09765,
+    "n_points": 266
+   },
+   "within_tol": true,
+   "within_tol_raw": true
+  },
+  {
+   "id": 11,
+   "type": "freeform",
+   "kind": "spline",
+   "n_faces": 286,
+   "area_mm2": 25.36,
+   "snaps": [],
+   "fit": {
+    "degree": 2,
+    "n_control": 9,
+    "stiffness": 1.0,
+    "normal": [
+     -0.000105,
+     0.760579,
+     0.649245
+    ],
+    "origin_mm": [
+     -1.1125,
+     34.8391,
+     27.9141
+    ]
+   },
+   "final": {
+    "rms_mm": 0.02621,
+    "mean_abs_mm": 0.02042,
+    "p95_mm": 0.04924,
+    "max_mm": 0.09891,
+    "n_points": 266
+   },
+   "within_tol": true,
+   "within_tol_raw": true
+  },
+  {
+   "id": 12,
+   "type": "round",
+   "kind": "fillet",
+   "n_faces": 400,
+   "area_mm2": 60.0,
+   "snaps": [
+    "radius 2.9876 -> 3 mm (metric), moved 0.0124 mm"
+   ],
+   "standard_size": {
+    "table": "metric",
+    "radius_mm": 3.0,
+    "nearest_radius_mm": 3.0
+   },
+   "fillet": {
+    "between_flats": [
+     0,
+     5
+    ],
+    "angle_between_deg": 90.0,
+    "convex": true,
+    "tangent_to_both": true,
+    "arc_coverage": 0.98,
+    "rms_mm": 0.03,
+    "radius_mm": 2.9876
+   },
+   "fit": {
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "point_mm": [
+     32.0,
+     0.0,
+     25.0
+    ],
+    "diameter_mm": 5.9752,
+    "length_mm": 60.0,
+    "rms_mm": 0.03,
+    "mean_abs_mm": 0.02,
+    "p95_mm": 0.06,
+    "max_mm": 0.15,
+    "n_points": 900
+   },
+   "final": {
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "point_mm": [
+     32.0,
+     0.0,
+     25.0
+    ],
+    "diameter_mm": 6.0,
+    "rms_mm": 0.03,
+    "mean_abs_mm": 0.02,
+    "p95_mm": 0.06,
+    "max_mm": 0.15,
+    "n_points": 900
+   },
+   "within_tol": true,
+   "within_tol_raw": true
+  },
+  {
+   "id": 13,
+   "type": "blend",
+   "kind": "level_blend",
+   "n_faces": 120,
+   "area_mm2": 30.0,
+   "snaps": [],
+   "blend": {
+    "between_flats": [
+     1,
+     6
+    ],
+    "profile": "chamfer",
+    "step_mm": 1.5021,
+    "width_mm": 1.4988,
+    "angle_deg": 45.07,
+    "tangent_to_both": false,
+    "length_mm": 30.0,
+    "level_normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "across": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "along": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "fit": {
+    "profile": "chamfer",
+    "step_mm": 1.5021,
+    "width_mm": 1.4988,
+    "angle_deg": 45.07,
+    "rms_mm": 0.03,
+    "mean_abs_mm": 0.02,
+    "p95_mm": 0.21,
+    "max_mm": 0.4,
+    "n_points": 900
+   },
+   "final": {
+    "profile": "chamfer",
+    "step_mm": 1.5021,
+    "width_mm": 1.4988,
+    "angle_deg": 45.07,
+    "rms_mm": 0.03,
+    "mean_abs_mm": 0.02,
+    "p95_mm": 0.21,
+    "max_mm": 0.4,
+    "n_points": 900
+   },
+   "within_tol": false,
+   "within_tol_raw": false
+  }
+ ]
+}

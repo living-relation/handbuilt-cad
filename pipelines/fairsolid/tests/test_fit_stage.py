@@ -250,3 +250,22 @@ def test_plate_dimensions_from_parallel_faces(plate):
     dists = np.array([p["distance_mm"] for p in rep["parallel_pairs"] if p["exactly_parallel"]])
     for want in (80.0, 50.0, 12.0):
         assert np.min(np.abs(dists - want)) <= tol, (want, sorted(dists))
+
+
+def test_fit_writes_the_hard_point_table(stepped_run):
+    """System: the pipeline's fit step leaves fits/fits.csv that matches its own report."""
+    import csv
+
+    res = fit(stepped_run)
+    table = Path(res["fits_csv"]["path"])
+    assert table == Run(stepped_run).fits_csv and table.exists()
+    rows = list(csv.DictReader(table.open(newline="", encoding="utf-8")))
+    report = json.loads(Path(res["report"]).read_text())
+    assert len(rows) == res["fits_csv"]["rows"] == len(report["areas"])
+    tol = report["tolerance"]["value_mm"]
+    bores = [r for r in rows if r["kind"] == "hole"]
+    assert len(bores) == 1
+    assert abs(float(bores[0]["nominal_mm"]) - BORE_D) < 1e-9
+    assert abs(float(bores[0]["measured_mm"]) - BORE_D) <= tol
+    assert bores[0]["nominal_source"].startswith("TBD")
+    assert Run(stepped_run).state()["fit"]["fits_csv"]["rows"] == len(rows)
