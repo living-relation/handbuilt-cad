@@ -129,6 +129,7 @@ The project title block stays as in `drawing/dwg.py` (`X ±0.5`, `X.X ±0.2`, `X
 - **CNC-WALL-PLASTIC:** minimum **0.060" (1.52 mm)** (guide's mm). A thinner plastic/composite CNC wall **fails**. (p21, p36)
 - Thicker is better; don't design to the minimum. (p36)
 - Project rules may set a **stricter** (thicker) minimum; they may not set a looser one. 3D printed walls stay on the structural-or-critical, never-assumed rule in `AGENTS.md` item 7.
+- **Structural minimum** (`AGENTS.md` rule 34): these floors are machinability limits, not strength limits. A project may set a structural minimum wall (`cnc_check.py --structural-min-wall`); thinner walls are **flagged** for the user to fix or approve (`approved_thin`), and load-carrying parts also get FEA before they are shown.
 
 ## Text
 
@@ -177,7 +178,7 @@ The project title block stays as in `drawing/dwg.py` (`X ±0.5`, `X.X ±0.2`, `X
 
 | Check | Enforced now | Documented only (flag in the skill / this file) |
 |---|---|---|
-| `tools/cnc_check.py` (process `machined`, default) | CNC wall floor (metal 0.762 mm / plastic 1.52 mm, or a stricter `--min-wall`); inside corners under 1.3× nearest standard/configured tool radius; exact standard tool sizes; sharp concave corners; setups | hole and cavity ratios, hole-to-wall, thread depth, 45° edge breaks, text, undercuts |
+| `tools/cnc_check.py` (process `machined`, default) | CNC wall floor (metal 0.762 mm / plastic 1.52 mm, or a stricter `--min-wall`); project structural minimum (`--structural-min-wall`, flag, `approved_thin` skips approved spots); inside corners under 1.3× nearest standard/configured tool radius; exact standard tool sizes; sharp concave corners; setups | hole and cavity ratios, hole-to-wall, thread depth, 45° edge breaks, text, undercuts |
 | `tools/cnc_check.py` (process `printed`) | no default wall; `--min-wall` / spec / walls config required or walls are "not checked"; thin spots are candidates to classify | same geometric screen otherwise |
 | `skills/cnc-part-check` | CNC walls under the floor **fail**; printed structural/critical walls fail, others flagged; judge the part against this file in step 6 | — |
 | `drawing/part.py` `hole_callouts` | actual thread and hole depths on the drawing; through = `THRU` with no depth; missing `thread_depth` flagged, not invented; under 1.5×D recorded in `hole_flags` / `<pdf>.checks.json` | matching-hole same-depth is an agent/project rule; over 2×D is never flagged |

@@ -4,6 +4,7 @@
     .venv/bin/python tools/cnc_check.py part.step --material plastic    # CNC plastic wall floor (1.52 mm)
     .venv/bin/python tools/cnc_check.py part.step --process printed --min-wall 2.0
     .venv/bin/python tools/cnc_check.py part.step --min-wall 2.0        # stricter CNC floor (never looser than the guide)
+    .venv/bin/python tools/cnc_check.py part.step --structural-min-wall 6   # project structural minimum: thinner walls are flagged
     .venv/bin/python tools/cnc_check.py part.step --spec cnc_spec.json  # your tools / rules
     .venv/bin/python tools/cnc_check.py part.step --strict              # exit 1 if anything is flagged or failed
     .venv/bin/python tools/cnc_check.py part.step --stl part.stl
@@ -19,6 +20,10 @@ Spec JSON (every key optional; defaults shown):
      "process": "machined",              # "machined" (CNC wall floor applies and thin walls FAIL) or "printed"
      "material": "metal",                # "metal" or "plastic" (CNC floors 0.762 mm / 1.52 mm). Ignored for printed
      "min_wall_mm": null,                # CNC: default is the guide floor (or a stricter value you set). Printed: no default
+     "structural_min_wall_mm": null,     # project structural minimum (e.g. 6 for a heavy steel frame). Walls under it are
+                                         # FLAGGED (not failed) for the user to fix or approve. Never assumed: the project sets it
+     "approved_thin": [],                # spots the user approved: [{"at": [x, y, z], "r_mm": 5, "t_mm": 4.26, "note": "...", "date": "..."}]
+                                         # a structural spot within r_mm of "at" is listed as approved, not flagged
      "spindle_axis": "z",
      "wall_samples": 20000,
      "reach_samples": 20000,
@@ -29,6 +34,9 @@ Spec JSON (every key optional; defaults shown):
 
 CNC machined parts (default): walls under 0.030" (0.762 mm) metal or 0.060" (1.52 mm) plastic FAIL
 (docs/CNC-MACHINING-RULES.md). A stricter --min-wall / spec / walls-config is kept; a looser one is raised to the floor.
+Structural minimum (--structural-min-wall / spec structural_min_wall_mm): the machining floor says what a shop can cut,
+not what carries load. A project may set a structural minimum (AGENTS.md rule 34); walls under it are flagged, spots the
+user approved (spec approved_thin) are listed but not flagged. It is a screen only: load-carrying parts also get FEA.
 3D printed parts (--process printed): no assumed minimum; pass --min-wall, spec min_wall_mm or --walls-config or
 walls are "not checked". Thin printed spots are candidates to classify, never auto-failed here.
 
@@ -52,7 +60,8 @@ from OCP.BRepTools import BRepTools
 from OCP.TopAbs import TopAbs_IN
 from OCP.gp import gp_Pnt
 
-DEFAULTS = dict(tool_radii_mm=[3.0, 5.0, 6.0], lip_max_mm=0.1, min_wall_mm=None, process="machined", material="metal",
+DEFAULTS = dict(tool_radii_mm=[3.0, 5.0, 6.0], lip_max_mm=0.1, min_wall_mm=None, structural_min_wall_mm=None, approved_thin=[],
+                process="machined", material="metal",
                 spindle_axis="z", wall_samples=20000, reach_samples=20000, reach_min_gain_pct=0.25, ray_chunk=1000,
                 mesh_tol_mm=0.02, max_listed=25)
 AXES = {"x": Vector(1, 0, 0), "y": Vector(0, 1, 0), "z": Vector(0, 0, 1)}
@@ -405,15 +414,28 @@ def find_thin_walls(m, spec):
     hit = it >= 0; cos = np.zeros(len(pts)); cos[hit] = -np.einsum("ij,ij->i", m.face_normals[it[hit]], nr[hit])
     wall = (cos > 0.8) & np.isfinite(d)                         # opposite face roughly parallel = a real wall
     thin = wall & (d < spec["min_wall_mm"])
+    res = dict(samples=int(len(pts)), wall_samples=int(wall.sum()),
+               min_wall_mm=round(float(d[wall].min()), 2) if wall.any() else None,
+               thin_samples=int(thin.sum()), thin_spots=group_spots(pts[thin], d[thin]))
+    smin = spec.get("structural_min_wall_mm")
+    if smin is not None:
+        under = wall & (d < float(smin)) & ~thin                   # under the structural minimum, above the CNC floor
+        flagged, approved = [], []
+        for s in group_spots(pts[under], d[under]):
+            ok = [a for a in spec.get("approved_thin") or [] if np.linalg.norm(np.array(s["at"]) - np.array(a["at"], float))
+                  <= float(a.get("r_mm", 5.0))]
+            (approved if ok else flagged).append(dict(s, approved_note=ok[0].get("note")) if ok else s)
+        res["structural"] = dict(min_mm=float(smin), source=spec.get("structural_source", "spec structural_min_wall_mm"),
+                                 spots=flagged, approved=approved)
+    return res
+
+def group_spots(pts, d):
+    """Thin samples grouped into 5 mm cells, thinnest first."""
     spots = {}
-    for p, t_ in zip(pts[thin], d[thin]):                       # group thin samples into 5 mm cells
+    for p, t_ in zip(pts, d):
         k = tuple(np.round(p / 5.0).astype(int))
         if k not in spots or t_ < spots[k][0]: spots[k] = (t_, p)
-    spots = sorted(spots.values(), key=lambda s: s[0])
-    return dict(samples=int(len(pts)), wall_samples=int(wall.sum()),
-                min_wall_mm=round(float(d[wall].min()), 2) if wall.any() else None,
-                thin_samples=int(thin.sum()),
-                thin_spots=[dict(t_mm=round(float(t_), 2), at=np.round(p, 1).tolist()) for t_, p in spots])
+    return [dict(t_mm=round(float(t_), 2), at=np.round(p, 1).tolist()) for t_, p in sorted(spots.values(), key=lambda s: s[0])]
 
 # ------------------------------------------------------------------ reach
 def parse_dirs(text):
@@ -529,6 +551,15 @@ def report_text(name, part, spec, setups, small, sharp, walls, mesh, reach, lips
                            "features only. Classify each one (structural = fix; other or unclear = flag for the user to "
                            "change or approve); never auto-fix or auto-fail.")
     else: out += ["", "4. Walls: not checked (no usable mesh)"]
+    st = (walls or {}).get("structural")
+    if st:
+        out += ["", f"4b. Walls under the structural minimum {st['min_mm']} mm ({st['source']}): {len(st['spots'])} spot(s), "
+                f"{len(st['approved'])} approved"]
+        out += [f"   - {s['t_mm']} mm at {s['at']}" for s in st["spots"][:L]]
+        out += [f"   - approved: {s['t_mm']} mm at {s['at']} ({s.get('approved_note') or 'no note'})" for s in st["approved"][:L]]
+        if st["spots"]:
+            out.append("   FLAG: thicker than the machining floor but under the project's structural minimum. Fix it, or get the "
+                       "user's approval and add the spot to spec approved_thin. A load-carrying part also needs FEA (AGENTS.md rule 34).")
     msrc = f"mesh: {mesh['source']}" + (f" ({mesh['method']})" if mesh.get("method") else "") + (f", {mesh['triangles']} triangles, {mesh['open_edges']} open edge(s)" if mesh.get("triangles") else "")
     out.append("   " + msrc); out += [f"   note: {t}" for t in mesh["notes"]]
     if reach:
@@ -542,7 +573,8 @@ def report_text(name, part, spec, setups, small, sharp, walls, mesh, reach, lips
         out.append(f"   unreachable from every direction tried: {reach['unreachable_pct']}% (~{reach['unreachable_mm2']} mm2)")
         out += [f"   - ~{a['mm2']} mm2 around {a['around']}" for a in reach["unreachable_areas"][:L]]
     failed = bool(walls and walls.get("fail_thin") and walls.get("thin_spots"))
-    flagged = bool(small or guide_corners or [c for c in sharp if not c["round_edge"]] or vert or (walls and walls.get("thin_spots")) or failed)
+    flagged = bool(small or guide_corners or [c for c in sharp if not c["round_edge"]] or vert or (walls and walls.get("thin_spots")) or failed
+                   or (walls and (walls.get("structural") or {}).get("spots")))
     if failed and flagged:
         result = "FAIL (see walls above); other items to look at"
     elif failed:
@@ -574,6 +606,8 @@ def main(argv=None):
                     "is kept, a looser one is raised to the floor. Printed: required or walls are not checked")
     ap.add_argument("--walls-config", metavar="TOML", help="the project's wall-check config (tools/checks/walls.example.toml format); "
                     "its min_wall is used when --min-wall and spec min_wall_mm are not given")
+    ap.add_argument("--structural-min-wall", type=float, metavar="MM", help="project structural minimum wall (AGENTS.md rule 34): "
+                    "walls under it are flagged unless listed in spec approved_thin. Never assumed")
     ap.add_argument("--strict", action="store_true", help="exit 1 if anything is flagged")
     a = ap.parse_args(argv)
     spec = dict(DEFAULTS, **(json.load(open(a.spec)) if a.spec else {}))
@@ -582,6 +616,13 @@ def main(argv=None):
     try:
         spec["min_wall_mm"], spec["min_wall_source"], wall_meta = resolve_min_wall(spec, a.min_wall, a.walls_config)
     except (ValueError, OSError) as ex: sys.exit(f"cnc_check: {ex}")
+    if a.structural_min_wall is not None:
+        spec["structural_min_wall_mm"], spec["structural_source"] = a.structural_min_wall, "--structural-min-wall"
+    if spec.get("structural_min_wall_mm") is not None:
+        smin = float(spec["structural_min_wall_mm"])
+        if not smin > 0: sys.exit(f"cnc_check: structural minimum wall must be > 0 mm (got {smin})")
+        if spec["min_wall_mm"] is not None and smin < spec["min_wall_mm"]:
+            sys.exit(f"cnc_check: structural minimum {smin} mm is under the wall minimum {spec['min_wall_mm']} mm")
     spec["process"] = wall_meta["process"]
     spec["material"] = wall_meta["material"]
     if spec["spindle_axis"] not in AXES: sys.exit("spindle_axis must be x, y or z")
