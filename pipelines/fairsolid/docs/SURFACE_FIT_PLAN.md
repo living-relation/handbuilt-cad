@@ -116,6 +116,23 @@ stitched into one closed solid.
   Likely candidates are Create Mesh Section Sketch with Fit Curves To Mesh Section (built in),
   to be confirmed.
 
+Method chosen 2026-12-08 (stage 60, `s60_assemble`; owner approved the C1 b plan). This
+replaces the open-body and rough-fill bullets above:
+- **Pick cells, not faces.** Each fitted surface is grown a margin past its own scan points so
+  neighbours cross. OCC's volume maker (`BOPAlgo_MakerVolume`) cuts space into closed cells
+  along those surfaces. Each cell is voted part or air by sampling points inside it against the
+  cleaned scan. The part cells are fused and same-surface faces merged. A union of closed cells
+  is closed, so the result is always watertight. This replaces a PolyFit-style face choice
+  (GPL, needs a solver).
+- **Topology hint.** Only areas that touch on the scan (`30_labels.npy` plus face adjacency,
+  across thin unlabelled bands) may trim each other, which keeps the cell count down.
+- **Fillets last.** The sharp solid is built from flats and rounds first. Fitted fillets are
+  then added on the edge between their two flats; a fillet that fails is skipped and listed.
+  Level blends and freeform areas are listed, not filled, until real B-spline patches land.
+- **Nothing for a failed part.** If no route passes the deviation check there is no primary
+  result, no faceted stand-in and no open body (owner, 2026-12-08, C2 c and J4 b). Gaps the scan
+  never saw are never guessed: they show up as a failed or flagged run.
+
 ## 7. Output (decided 2026-10-08)
 - A STEP file of the solid, always.
 - Optionally, an STL of the smooth result (for printing).
