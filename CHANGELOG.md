@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09: freeform patches are real B-spline surfaces
+
+- Fairsolid stage 30 stores each freeform patch as a Bezier B-spline (same fit, same stiff default, same pass check) and writes every patch, trimmed to its outline, to `30_freeform.step` as smooth faces. A patch that cannot be trimmed is listed, never replaced by triangles. The surface builder, outlines and trimming moved to `fairsolid.surfaces`, shared with reference scan mode (stage 40).
+
 ## 2026-12-04: show the proposal
 
 - `AGENTS.md` rule 33: every proposed new part or configuration comes with renders (a few trimetric, isometric or other clear views, modeled first if needed), never only words; the SessionStart hook points at rules 1-33.
