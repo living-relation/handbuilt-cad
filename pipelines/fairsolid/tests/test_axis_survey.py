@@ -139,10 +139,27 @@ def test_layer_bounds_snap_to_measured_flats(turned):
 
 # -- refusal ---------------------------------------------------------------------------
 
-def test_open_mesh_is_refused(l_block):
+def test_scan_pinholes_are_closed_and_measure_the_same(l_block):
+    """A real cleaned scan keeps a few pinholes; they are capped, not a reason to stop."""
+    from fairsolid.axis_survey import close_small_holes
+    fine = l_block.subdivide_to_size(max_edge=2.0)
+    holed = fine.copy()
+    holed.update_faces(np.arange(len(holed.faces)) != len(holed.faces) // 2)
+    assert not holed.is_watertight
+    closed, n = close_small_holes(holed)
+    assert n == 1 and closed.is_watertight and closed.is_winding_consistent
+    assert closed.volume > 0
+    assert abs(closed.volume - fine.volume) < 1e-3 * fine.volume
+    res = survey(holed, _holes_report(), TOL)
+    assert res["scan_gaps_closed"] == 1
+    assert res["main_axis"] == survey(fine, _holes_report(), TOL)["main_axis"]
+
+
+def test_a_large_opening_is_refused(l_block):
     m = l_block.copy()
-    m.update_faces(np.arange(len(m.faces)) > 10)
-    with pytest.raises(SurveyError):
+    big = np.argsort(m.area_faces)[-4:]
+    m.update_faces(~np.isin(np.arange(len(m.faces)), big))
+    with pytest.raises(SurveyError, match="open area|could not"):
         survey(m, _holes_report(), TOL)
 
 

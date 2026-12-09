@@ -36,6 +36,7 @@ LAYER_SAMPLES = (0.1, 0.3, 0.5, 0.7, 0.9)
 SNAP_REACH_MM = 2.0
 AXIS_PARALLEL = 0.999
 EDGE_ROUND_MM = 1.5
+HOLE_FILL_MAX_FRACTION = 0.2
 
 
 class SurveyError(ValueError):
@@ -175,15 +176,71 @@ def _pick(axes: dict) -> str:
                                     abs(1 - axes[a]["volume_ratio"]), -AXES.index(a)))
 
 
+def _boundary_loops(mesh: trimesh.Trimesh) -> list[list[tuple[int, int]]]:
+    """Open edges of the scan surface, chained into loops of oriented edges."""
+    open_rows = trimesh.grouping.group_rows(mesh.edges_sorted, require_count=1)
+    if len(open_rows) == 0:
+        return []
+    nxt: dict[int, tuple[int, int]] = {}
+    for a, b in mesh.edges[open_rows]:
+        if int(a) in nxt:
+            raise SurveyError("the scan surface is pinched at an open edge; repair it in cleanup")
+        nxt[int(a)] = (int(a), int(b))
+    loops, seen = [], set()
+    for start in nxt:
+        if start in seen:
+            continue
+        loop, v = [], start
+        while v not in seen:
+            if v not in nxt:
+                raise SurveyError("an open edge of the scan surface does not form a loop")
+            seen.add(v)
+            loop.append(nxt[v])
+            v = nxt[v][1]
+        if v != start:
+            raise SurveyError("an open edge of the scan surface does not form a loop")
+        loops.append(loop)
+    return loops
+
+
+def close_small_holes(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, int]:
+    """Close the small gaps a real scan surface keeps after cleanup.
+
+    Each gap is capped with a fan around its centre, wound to match the surface. A gap
+    longer around than a fifth of the part's diagonal is missing data, not a pinhole, and
+    is refused rather than guessed.
+    """
+    if mesh.is_watertight:
+        return mesh, 0
+    loops = _boundary_loops(mesh)
+    limit = HOLE_FILL_MAX_FRACTION * float(np.linalg.norm(mesh.extents))
+    verts = [np.asarray(mesh.vertices, dtype=float)]
+    faces = [np.asarray(mesh.faces, dtype=np.int64)]
+    n = len(mesh.vertices)
+    for loop in loops:
+        ring = np.array([mesh.vertices[a] for a, _ in loop], dtype=float)
+        perimeter = float(np.linalg.norm(np.roll(ring, -1, axis=0) - ring, axis=1).sum())
+        if perimeter > limit:
+            raise SurveyError(f"the scan surface has an open area {perimeter:.1f} mm around; "
+                              "fill it in cleanup before sketching")
+        verts.append(ring.mean(axis=0)[None, :])
+        faces.append(np.array([[b, a, n] for a, b in loop], dtype=np.int64))
+        n += 1
+    closed = trimesh.Trimesh(np.vstack(verts), np.vstack(faces), process=True)
+    if not closed.is_watertight:
+        raise SurveyError("mesh is not closed and its gaps could not be capped")
+    return closed, len(loops)
+
+
 def survey(mesh: trimesh.Trimesh, report: dict, tol: float) -> dict:
     """Survey all three axes. Raises SurveyError on bad input."""
     if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not math.isfinite(tol) or tol <= 0:
         raise SurveyError(f"tolerance must be a finite number above zero, not {tol!r}")
     if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
         raise SurveyError("no mesh")
-    if not mesh.is_watertight:
-        raise SurveyError("mesh is not closed; survey needs the cleaned, closed scan surface")
     rounds, flats = _report_parts(report)
+    mesh, holes_closed = close_small_holes(mesh)
     volume = float(abs(mesh.volume))
     axes = {a: _survey_axis(mesh, a, rounds, flats, tol, volume) for a in AXES}
-    return {"tolerance_mm": tol, "volume_mm3": volume, "axes": axes, "main_axis": _pick(axes)}
+    return {"tolerance_mm": tol, "volume_mm3": volume, "axes": axes, "main_axis": _pick(axes),
+            "scan_gaps_closed": holes_closed}

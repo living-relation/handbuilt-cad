@@ -114,3 +114,23 @@ def test_a_failed_build_keeps_its_working_files(tmp_path, l_run, monkeypatch):
     assert "primary" not in Run(tmp_path).state()
     note = (tmp_path / "55_failure.md").read_text()
     assert rejected.name in note and "NOT a part" in note
+
+
+def test_a_stage_error_is_a_handled_failure(tmp_path, l_run, monkeypatch):
+    """A survey refusal (say an open scan) leaves a failure note, keeps the fit, sets no primary."""
+    import shutil
+    import fairsolid.pipeline as pipeline
+    from fairsolid.subproc import StageError
+    d, _ = l_run
+    for name in ("10_clean.ply", "20_frame.json", "30_fit.json"):
+        shutil.copy(d / name, tmp_path / name)
+
+    def fake(module, args, **kw):
+        raise StageError(f"{module} exited 1\n--- stderr ---\nTraceback...\n"
+                         "fairsolid.axis_survey.SurveyError: the scan surface has an open area 90.0 mm around")
+    monkeypatch.setattr(pipeline, "run_module", fake)
+    res = sketch(tmp_path, cad_py=tmp_path / "fake-python")
+    assert "open area" in res["error"] and "primary" not in Run(tmp_path).state()
+    note = (tmp_path / "55_failure.md").read_text()
+    assert "open area" in note and "30_fit.json" in note
+    assert (tmp_path / "30_fit.json").exists()

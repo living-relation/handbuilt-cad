@@ -307,11 +307,24 @@ def fit(run_dir: Path, *, tol: float | None = None, units: str = "auto") -> dict
     return res
 
 
+def _stage_error_reason(text: str) -> str:
+    """The last 'SomethingError: message' line of a failed stage, or its last line."""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    for ln in reversed(lines):
+        head = ln.split(":", 1)[0]
+        if ":" in ln and head.endswith("Error") and " " not in head:
+            return ln[:500]
+    return (lines[-1] if lines else "stage 55 failed")[:500]
+
+
 def _sketch_failure_note(res: dict, why: str) -> str:
-    lines = ["# Stage 55 starter script did not pass", "",
-             f"Why: {why}", "",
-             f"The draft script is `{Path(res.get('script', '55_starter.py')).name}`. Edit it by hand "
-             "(build123d, CAD python) and grade it again; no faceted file is made.", ""]
+    lines = ["# Stage 55 starter script did not pass", "", f"Why: {why}", ""]
+    if res.get("script"):
+        lines += [f"The draft script is `{Path(res['script']).name}`. Edit it by hand "
+                  "(build123d, CAD python) and grade it again; no faceted file is made.", ""]
+    else:
+        lines += ["No starter script was written. Build the part by hand from `30_fit.json` and "
+                  "`fits/fits.csv`; no faceted file is made.", ""]
     if res.get("rejected_attempt"):
         lines += [f"The rejected build is kept as `{Path(res['rejected_attempt']).name}` to compare "
                   "against. It is NOT a part: never hand it over, publish it or make it primary.",
@@ -343,7 +356,14 @@ def sketch(run_dir: Path, *, cad_py: Path | None = None, tol: float | None = Non
         args += ["--cad-py", str(cad_py)]
     if run.sketch_failure.exists():
         run.sketch_failure.unlink()
-    res = run_module("fairsolid.stages.s55_sketch", args)
+    try:
+        res = run_module("fairsolid.stages.s55_sketch", args)
+    except StageError as exc:
+        why = _stage_error_reason(str(exc))
+        res = {"stage": "sketch", "error": why, "failure_note": str(run.sketch_failure)}
+        run.sketch_failure.write_text(_sketch_failure_note(res, why), encoding="utf-8")
+        run.save(sketch=res)
+        return res
     grade_tol = tol if tol is not None else res["tolerance_mm"]
     why = None
     if res.get("step"):
