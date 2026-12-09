@@ -20,10 +20,11 @@ Fairsolid is Grok Bot's private helper tool (see README). It is not meant for ma
 - Never rescale a scan. If a size or units check stops a run, report it; don't "fix" it with
   a scale factor. `fit --units` only picks the hole-size table.
 - Closed part: `prepare SCAN --run runs\X`, show `runs\X\20_previews\*.png`, then `choose N --run runs\X`,
-  then `fit --run runs\X`. Use `run SCAN --run runs\X` for unattended runs.
+  then `fit --run runs\X`, then `assemble --run runs\X`. Use `run SCAN --run runs\X` for unattended runs.
 - Open space (reference scan): `prepare SCAN --run runs\X`, then `refscan --run runs\X`
   (`--knit`, `--patch-box x0,y0,z0,x1,y1,z1`, `--no-tidy`, `--cell MM`).
-- Which STEP to hand over: the `"primary"` entry in `runs\X\state.json` for parts. Solid bodies only:
+- Which STEP to hand over: the `"primary"` entry in `runs\X\state.json` for parts (`primary_route` says
+  s50 or s60; the better passing one wins). Solid bodies only:
   if the build fails there is no `"primary"`, only `runs\X\FAILED.md` (where and by how much it missed, with the
   miss map). The run's working files and `50_rejected_attempt_NOT_A_PART.step` stay so the part can be retried;
   never hand that over. Delete a failed run only when it is a blob or nowhere near the intended part.
@@ -31,8 +32,13 @@ Fairsolid is Grok Bot's private helper tool (see README). It is not meant for ma
   the scan triangles wrapped in STEP, openable but not editable. You choose per part whether that is
   acceptable (the owner, 2026-12-09); if you hand it over, say it is a mesh in STEP. `--no-faceted` skips it.
   Then build the part by hand from the fits (scan-to-parametric skill). Never hand over a mesh as a part.
+  A failed `assemble` keeps its solid as `60_rejected_attempt_NOT_A_PART.step` (never hand it over).
   `choose N --mesh-fallback` also writes `80_mesh_only_NOT_A_SOLID.stl`; only when the user asks for a mesh.
   For reference scans, use `40_ref_surfaces.step` and `40_ref_datums.step`.
+- Pick the route per part (the owner, 2026-12-09). Mostly flats, holes and rounds: also run `fit` then
+  `assemble` (stage 60, closed solid, true faces). Mostly curved / freeform (most real castings today):
+  stage 60 refuses them until curved patches are added, so skip it and use the stage-50 result or the
+  faceted fallback. `60_assemble.json` `surfaces_skipped` shows how much was left out.
 - Pictures for the user: shaded result next to a plain grey scan render from the same angles.
   Always report the numbers (median, p95, % within tolerance).
 - Deviation heatmaps (scan coloured by distance from the model) go only in check reports for parts made

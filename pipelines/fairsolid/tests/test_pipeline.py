@@ -91,9 +91,9 @@ def test_passing_part_is_a_solid_with_no_mesh_or_failure(result):
     """Solids only: a passing run delivers 50_part.step and nothing mesh-like."""
     state, run = result
     assert state["primary"] == str(run.step_param)
-    assert "failed" not in state and "mesh_only" not in state
-    assert not (run.root / "80_part_faceted.step").exists()
-    assert not run.mesh_only.exists()
+    assert state["primary_route"] == "s50"
+    assert "failed" not in state and "mesh_only" not in state and "fallback" not in state
+    assert not list(run.root.glob("80_*"))
     assert state["reconstruct"]["axis"] in {"x", "y", "z"}
 
 
@@ -135,6 +135,8 @@ def test_cli_prepare_and_choose_run_clean(tmp_path):
          "--target-faces", "40000"],
         ["choose", "0", "--run", str(run_dir), "--tol", "0.3",
          "--out", str(tmp_path / "part.step")],
+        ["fit", "--run", str(run_dir)],
+        ["assemble", "--run", str(run_dir), "--out", str(tmp_path / "primary.step")],
         ["status", "--run", str(run_dir)],
         ["licenses"],
     ):
@@ -152,3 +154,4 @@ def test_cli_prepare_and_choose_run_clean(tmp_path):
             f"`fairsolid {args[0]}` printed a traceback:\n{proc.stdout[-3000:]}"
         )
     assert (tmp_path / "part.step").stat().st_size > 1000
+    assert (tmp_path / "primary.step").stat().st_size > 1000

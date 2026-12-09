@@ -202,3 +202,63 @@ def test_faceted_fallback_export_is_a_valid_single_shell_solid(tmp_path):
     res = build_faceted(tmp_path / "m.ply", frame, tmp_path / "fb.step")
     assert res["is_solid"] and res["is_valid"] and res["n_shells"] == 1
     assert res["fragment_warning"] is False
+
+
+def _fit_files(run_dir):
+    for name in ("20_frame.json", "30_fit.json", "30_labels.npy"):
+        (run_dir / name).write_text("stand-in")
+
+
+def _stub_s60(monkeypatch, verdict):
+    """On top of _stub: stage 60 writes a solid stand-in, graded with `verdict`."""
+    base = pipeline.run_module
+
+    def fake(module, args, **kw):
+        if module.endswith("s60_assemble"):
+            Path(args[4]).write_text("closed solid")
+            return {"solid": {"n_solids": 1}}
+        if module.endswith("s70_deviate") and Path(args[0]).name == "60_part.step":
+            return _dev(*verdict)
+        return base(module, args, **kw)
+    monkeypatch.setattr(pipeline, "run_module", fake)
+
+
+def test_passing_s60_after_failed_s50_becomes_primary_and_clears_the_failure(
+        monkeypatch, run_dir):
+    fail = ("FAIL", 0.40)
+    _stub(monkeypatch, {"z": fail, "x": fail, "y": fail}, [])
+    st = finish(run_dir)
+    assert Path(st["fallback"]["step"]).exists() and Path(st["failure_note"]).exists()
+    _fit_files(run_dir)
+    _stub_s60(monkeypatch, ("PASS", 0.98))
+    st = pipeline.assemble(run_dir, tol=0.15)
+    assert st["primary_route"] == "s60" and st["primary"].endswith("60_part.step")
+    for key in ("failed", "failure_note", "fallback"):
+        assert key not in st
+    assert not (run_dir / "FAILED.md").exists()
+    assert not (run_dir / "80_part_faceted_NOT_EDITABLE.step").exists()
+    assert (run_dir / "50_rejected_attempt_NOT_A_PART.step").exists()
+
+
+def test_failed_s60_is_kept_renamed_and_never_primary(monkeypatch, run_dir):
+    fail = ("FAIL", 0.40)
+    _stub(monkeypatch, {"z": fail, "x": fail, "y": fail}, [])
+    finish(run_dir)
+    _fit_files(run_dir)
+    _stub_s60(monkeypatch, ("FAIL", 0.30))
+    st = pipeline.assemble(run_dir, tol=0.15)
+    assert "primary" not in st
+    assert not (run_dir / "60_part.step").exists()
+    assert Path(st["rejected_assembled"]).name == "60_rejected_attempt_NOT_A_PART.step"
+    assert Path(st["fallback"]["step"]).exists() and Path(st["failure_note"]).exists()
+
+
+def test_new_orientation_voids_the_old_fit_and_s60(monkeypatch, run_dir):
+    _fit_files(run_dir)
+    (run_dir / "60_part.step").write_text("old")
+    Run(run_dir).save(fit={"status": "OK"}, assemble={"x": 1}, primary_route="s60")
+    _stub(monkeypatch, {"z": ("PASS", 0.99), "x": ("PASS", 1.0), "y": ("PASS", 1.0)}, [])
+    st = finish(run_dir)
+    assert "fit" not in st and "assemble" not in st and st["primary_route"] == "s50"
+    assert not (run_dir / "60_part.step").exists()
+    assert not (run_dir / "30_fit.json").exists()

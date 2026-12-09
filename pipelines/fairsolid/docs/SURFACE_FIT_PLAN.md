@@ -132,6 +132,29 @@ stitched into one closed solid.
   Likely candidates are Create Mesh Section Sketch with Fit Curves To Mesh Section (built in),
   to be confirmed.
 
+Method chosen 2026-12-08 (stage 60, `s60_assemble`; owner approved the C1 b plan). This
+replaces the open-body and rough-fill bullets above:
+- **Pick cells, not faces.** Each fitted surface is grown a margin past its own scan points so
+  neighbours cross. OCC's volume maker (`BOPAlgo_MakerVolume`) cuts space into closed cells
+  along those surfaces. Each cell is voted part or air by sampling points inside it against the
+  cleaned scan. The part cells are fused and same-surface faces merged. A union of closed cells
+  is closed, so the result is always watertight. This replaces a PolyFit-style face choice
+  (GPL, needs a solver).
+- **Small margins.** Each surface grows only a small margin (plus the setback of any fillet on
+  it), so in practice only areas that touch on the scan cross. The area graph (`30_labels.npy`
+  plus face adjacency, across thin unlabelled bands) is reported with the result so gaps show.
+- **Fillets last.** The sharp solid is built from flats and rounds first. Fitted fillets are
+  then added on the edge between their two flats; a fillet that fails is skipped and listed.
+  Level blends and freeform areas are listed, not filled, until real B-spline patches land.
+- **A failed part.** If no route passes the deviation check there is no primary result and no
+  open body. The failed solids are kept, renamed `*_rejected_attempt_NOT_A_PART.step`, for a retry
+  (M1 a, 2026-12-09), beside `FAILED.md` and the labelled faceted fallback (owner, 2026-12-09).
+  Gaps the scan never saw are never guessed: they show up as a failed or flagged run.
+- **First real-scan check (2026-12-09).** Five archived castings (pedal adapter, bezel, fuel pump,
+  knuckle, dash housing) were all refused: about 60% of their areas are freeform, so the flats and
+  rounds alone enclose only scraps. Next: feed the stage-30 B-spline patches (`30_freeform.step`)
+  in as cell walls. Until then the agent uses stage 60 only for mostly flat-and-round parts.
+
 ## 7. Output (decided 2026-10-08)
 - A STEP file of the solid, always.
 - Optionally, an STL of the smooth result (for printing).
