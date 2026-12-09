@@ -8,7 +8,7 @@ description: >-
 ## When to use
 File usable AP242 STEP models and drawings into the user's models home as a new version folder. Runs on the user's machine.
 
-Models home (the only one): `[paths] models_dir` in the toolkit repo's `local.toml` (or `MODELS_DIR`). Empty means `<Desktop>/models`, which the repo's setup step resolves from the system's Desktop folder (cloud-synced Desktops included) and creates if missing. Never hard-code a user or cloud-drive path; if the folder can't be resolved, stop and ask the user. Scripts, runs, scans and working notes stay in the parts home (`HBCAD_PARTS_HOME`, default `~/cad-parts/<job>/`, `tools/paths.py`).
+Models home (the only one): `[paths] models_dir` in the toolkit repo's `local.toml` (or `MODELS_DIR`). Empty means `<Desktop>/models`, which the repo's setup step resolves from the system's Desktop folder (cloud-synced Desktops included) and creates if missing. Never hard-code a user or cloud-drive path; if the folder can't be resolved, stop and ask the user. Build scripts and working notes stay in the project repo, and runs and scans in the parts home (`HBCAD_PARTS_HOME`, default `~/cad-parts/<job>/`, `tools/paths.py`); see `CAD-RULES.md` "Where files go".
 
 The project's own rules (AGENTS.md, decision log, revision register) win over this skill wherever they differ.
 
@@ -24,7 +24,7 @@ The project's own rules (AGENTS.md, decision log, revision register) win over th
 Publish straight from the user's machine into the models home, never through the agent's own computer. If that machine is offline, stop and tell the user. On Windows + WSL, write from WSL out to `/mnt/c/...`; never write through `\\wsl.localhost` paths from Windows. If a file must be staged, stage it in the parts home (`~/cad-parts/<job>/runs/<stamp>/`), never in the models folder. Always delete your own scratch and test files when finished; don't touch the user's unrelated files.
 
 ## Sources and runs
-Part build scripts live in the parts home (`~/cad-parts/<job>/src/`). Working outputs live in `~/cad-parts/<job>/runs/<stamp>/`. Do not copy either into the models folder. After a successful publish, regenerable run outputs may be deleted; costly ones go to `~/cad-parts/_archive/<job>/`. Agents clean up their own leftovers there.
+Part build scripts live in the project repo (`CAD-RULES.md` "Where files go"; older jobs may still have them in `~/cad-parts/<job>/src/`). Working outputs live in `~/cad-parts/<job>/runs/<stamp>/`. Do not copy either into the models folder. After a successful publish, regenerable run outputs may be deleted; costly ones go to `~/cad-parts/_archive/<job>/`. Agents clean up their own leftovers there.
 
 ## Files others add are expected
 Drawings dropped into a job folder are legitimate. Do not add scripts, runs, scans, or working notes. Never edit a version folder this run did not just create. Unless the user asks for a cleanup, don't delete, move or overwrite files you didn't write. The only routine deletion is an assembly version older than the 2 latest (step 7).

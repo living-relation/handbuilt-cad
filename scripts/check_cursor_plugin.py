@@ -20,8 +20,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+DESCRIPTION = "CAD rules, skills and tools for hand-built parts: build, check, draw, simulate and file solid-body models."
 CLAUDE_PLUGIN = {
     "name": "handbuilt-cad",
+    "description": DESCRIPTION,
     "repository": "https://github.com/living-relation/handbuilt-cad",
 }
 CLAUDE_MARKETPLACE = {
@@ -32,6 +34,7 @@ CLAUDE_MARKETPLACE = {
 }
 CURSOR_PLUGIN = {
     "name": "handbuilt-cad",
+    "description": DESCRIPTION,
     "skills": "./skills/",
 }
 CURSOR_MARKETPLACE = {
