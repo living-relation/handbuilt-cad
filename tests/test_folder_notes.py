@@ -9,7 +9,7 @@ import folder_notes as fn
 
 def layout(tmp_path):
     ph, md = tmp_path / "cad-parts", tmp_path / "models"
-    for d in ("a_part_0101/src", "a_part_0101/runs", "_archive"):
+    for d in ("a_part_0101/src", "a_part_0101/runs"):
         (ph / d).mkdir(parents=True)
     (ph / "AGENTS.md").write_text("owner")
     (md / "a_part_0101" / "revA").mkdir(parents=True)
@@ -24,7 +24,7 @@ def test_adds_every_note_then_idempotent(tmp_path):
     ph, md = layout(tmp_path)
     assert fn.missing(ph, md)
     log = fn.run(ph, md)
-    assert sum(l.startswith("added") for l in log) == 7  # incl. the models-root AGENTS.md
+    assert sum(l.startswith("added") for l in log) == 6  # incl. the models-root AGENTS.md
     assert fn.missing(ph, md) == []
     before = {p: p.read_text() for p in tmp_path.rglob("README.md")}
     log2 = fn.run(ph, md)
@@ -51,7 +51,7 @@ def test_models_note_content(tmp_path):
 def test_dry_run_and_check(tmp_path):
     ph, md = layout(tmp_path)
     fn.run(ph, md, dry=True)
-    assert not (ph / "_archive" / "README.md").exists()
+    assert not (ph / "a_part_0101" / "README.md").exists()
     assert (ph / "a_part_0101" / "runs") in fn.missing(ph, md)
 
 
@@ -180,7 +180,7 @@ def test_notes_say_who_uses_and_what_breaks(tmp_path):
     for p in [ph / "AGENTS.md", md / "README.md"]:
         p.unlink()
     fn.run(ph, md)
-    notes = [ph / "AGENTS.md", ph / "_archive" / "README.md", ph / "a_part_0101" / "README.md",
+    notes = [ph / "AGENTS.md", ph / "a_part_0101" / "README.md",
              ph / "a_part_0101" / "src" / "README.md", ph / "a_part_0101" / "runs" / "README.md",
              md / "AGENTS.md", md / "README.md", md / "a_part_0101" / "README.md"]
     for p in notes:

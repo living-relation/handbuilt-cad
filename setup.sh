@@ -137,14 +137,15 @@ else mkdir -p "$MODELS"; echo "models folder: created $MODELS"; fi
 # 5b. ownership notes in the models folder: written by tools/folder_notes.py in step 5d (single writer).
 
 # 5c. part-scripts home (WSL/Linux only). Order: $HBCAD_PARTS_HOME, then [paths] parts_home in local.toml, then ~/cad-parts.
-#     Creates <home>/ and <home>/_archive/ only when missing; step 5d adds the owner notes.
+#     Creates <home>/ only when missing; step 5d adds the owner notes. No _archive folder: git holds old
+#     scripts and the cad-cleanup skill decides which runs stay.
 local_parts=$(toml_paths parts_home)
 PARTS="${HBCAD_PARTS_HOME:-${local_parts:-$HOME/cad-parts}}"
-for d in "$PARTS" "$PARTS/_archive"; do
+for d in "$PARTS"; do
   if [ -d "$d" ]; then echo "parts home: $d (exists, left as is)"; else mkdir -p "$d"; echo "parts home: created $d"; fi
 done
 
-# 5d. owner notes in every layout folder: parts home (AGENTS.md), _archive, each job/src/runs, the models folder
+# 5d. owner notes in every layout folder: parts home (AGENTS.md), each job/src/runs, the models folder
 #     (AGENTS.md, README.md) and each models job. Add-only. A failure stops setup with folder_notes.py's exit status.
 fn_args=(--quiet --parts-home "$PARTS")
 if [ "$NO_MODELS" != 1 ] && [ -d "$MODELS" ]; then fn_args+=(--models "$MODELS"); else fn_args+=(--no-models); fi
@@ -200,7 +201,7 @@ MARK='[ -f "$HOME/.config/handbuilt-cad/env.sh" ] && . "$HOME/.config/handbuilt-
 if [ "$PROFILE" = 1 ]; then
   for LF in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do [ -f "$LF" ] && break; done
   if grep -qF "$MARK" "$LF" 2>/dev/null; then echo "login file: $LF (already loads it)"
-  else [ -f "$LF" ] && cp -p "$LF" "$LF.hbcad-bak-$(date +%Y%m%d-%H%M%S)"; printf '\n%s\n' "$MARK" >> "$LF"; echo "login file: added the env line to $LF"; fi
+  else printf '\n%s\n' "$MARK" >> "$LF"; echo "login file: added the env line to $LF"; fi
   # SIM_VENV in the login file too, unless some export SIM_VENV= line is already there (no duplicates).
   if [ "$SIM_VENV" = "$HOME/simvenv" ] && ! grep -qE '^[[:space:]]*export[[:space:]]+SIM_VENV=' "$LF" 2>/dev/null; then
     printf '%s\n' 'export SIM_VENV="$HOME/simvenv"  # handbuilt-cad setup' >> "$LF"; echo "login file: added SIM_VENV to $LF"; fi

@@ -140,7 +140,7 @@ else {
          "if [ -L `"`$l`" ]; then " +
            "if [ `"`$(readlink -f `"`$l`")`" = `"`$(readlink -f `"`$t`")`" ]; then echo `"WSL setup: link `$l -> `$t (exists, left as is)`"; " +
            "else echo `"WSL setup: STOP: `$l is a link to `$(readlink `"`$l`"), not this clone (`$t). Nothing changed. Fix or remove that link yourself, then re-run.`"; exit 3; fi; " +
-         "elif [ -e `"`$l`" ]; then echo `"WSL setup: STOP: `$l is a real folder or file (an old WSL clone?). Nothing changed. Move it to an archive yourself (e.g. ~/cad-parts/_archive/handbuilt-cad-wsl-<date>), then re-run.`"; exit 3; " +
+         "elif [ -e `"`$l`" ]; then echo `"WSL setup: STOP: `$l is a real folder or file (an old WSL clone?). Nothing changed. Delete it yourself once nothing in it is needed (git holds the repo), then re-run.`"; exit 3; " +
          "else mkdir -p `"`$(dirname `"`$l`")`"; ln -s `"`$t`" `"`$l`"; echo `"WSL setup: linked `$l -> `$t`"; fi; " +
          "export UV_PROJECT_ENVIRONMENT=`"`${UV_PROJECT_ENVIRONMENT:-`$HOME/.venvs/handbuilt-cad}`"; " +
          "cd `"`$l`"; ${envPrefix}bash setup.sh $($shArgs -join ' ')"

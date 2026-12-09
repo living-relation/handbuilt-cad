@@ -12,7 +12,6 @@ Writes (this is the only writer of these notes):
   <models>/AGENTS.md, <models>/README.md     owner notes (templates/models-folder/)
 and, from templates/notes/*.md:
   <parts_home>/<job>/README.md               the job: src/, runs/, paired models folder
-  <parts_home>/_archive/README.md            what is archived and why
   <parts_home>/<job>/src/README.md           the build scripts, how to run, paired models folder
   <parts_home>/<job>/runs/README.md          working outputs only, cleanup rule
   <models>/<job>/README.md                   the job, its version folders (one line each from SUMMARY.md), paired parts-home folder
@@ -133,7 +132,6 @@ def run(parts_home: Path, models: Path | None, dry=False, warn=_stderr):
     log = []
     if parts_home.is_dir():
         write_new(parts_home / "AGENTS.md", (ROOT / "templates" / "parts-home" / "AGENTS.md").read_text(), dry, log)
-        write_new(parts_home / "_archive" / "README.md", tpl("archive.md"), dry, log)
         for job in jobs(parts_home, warn):
             mpath = (show(models / job.name) + f" ($MODELS_DIR/{job.name})") if models else "$MODELS_DIR/" + job.name
             write_new(job / "README.md", tpl("job.md", job=job.name, models=mpath), dry, log)
@@ -158,7 +156,7 @@ def has_note(d: Path):
 def layout_dirs(parts_home: Path, models: Path | None, warn=None):
     out = []
     if parts_home.is_dir():
-        out += [parts_home, parts_home / "_archive"]
+        out += [parts_home]
         for job in jobs(parts_home, warn):
             out += [job, job / "src", job / "runs"]
     if models and models.is_dir():
