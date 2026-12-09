@@ -41,5 +41,7 @@ jobs:
           tar xzf .tools/uv.tgz -C .tools --strip-components=1
       - name: venv from uv.lock
         run: ../../.tools/uv sync --frozen --extra test
+      - name: test scan fixture (deterministic, too big for git)
+        run: .venv/bin/python tests/make_fixture.py
       - name: pytest
         run: xvfb-run -a .venv/bin/python -m pytest -q -rfE
