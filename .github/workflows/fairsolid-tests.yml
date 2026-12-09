@@ -40,6 +40,6 @@ jobs:
           echo "$sha  .tools/uv.tgz" | sha256sum -c -
           tar xzf .tools/uv.tgz -C .tools --strip-components=1
       - name: venv from uv.lock
-        run: ../../.tools/uv sync --frozen
+        run: ../../.tools/uv sync --frozen --extra test
       - name: pytest
         run: xvfb-run -a .venv/bin/python -m pytest -q -rfE
