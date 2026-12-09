@@ -38,6 +38,17 @@ automations:
     enabled: true
     run_cmd: xvfb-run -a .venv/bin/python -m pytest -q
     owner: maintainer
+  - id: fairsolid-tests
+    script: .github/workflows/fairsolid-tests.yml
+    helpers: []
+    trigger: pull_request and push to main touching pipelines/fairsolid
+    reads: [setup.sh, pipelines/fairsolid/uv.lock, "pipelines/fairsolid/**"]
+    writes: []
+    committed: no
+    auto_commit: false
+    enabled: true
+    run_cmd: cd pipelines/fairsolid && xvfb-run -a .venv/bin/python -m pytest -q -rfE
+    owner: maintainer
   - id: setup
     script: [setup.ps1, setup.sh, install.cmd, install-plugins.ps1, install-plugins.cmd, install-plugins.sh]
     helpers: [scripts/fetch-gitleaks.sh, scripts/hbcad-env.sh, scripts/verify-install.sh, tools/folder_notes.py]

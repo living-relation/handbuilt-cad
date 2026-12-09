@@ -1,0 +1,47 @@
+# Fairsolid's own test suite (scan -> solid pipeline), in its own venv.
+# The root `tests` workflow does not reach it, so a Fairsolid break used to
+# show up only on the owner's PC. Runs when Fairsolid files change.
+name: fairsolid-tests
+on:
+  pull_request:
+    paths:
+      - "pipelines/fairsolid/**"
+      - ".github/workflows/fairsolid-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "pipelines/fairsolid/**"
+      - ".github/workflows/fairsolid-tests.yml"
+permissions: {}
+concurrency:
+  group: fairsolid-tests-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+jobs:
+  fairsolid:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: pipelines/fairsolid
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: system libraries (pymeshlab and Open3D need OpenGL/EGL)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libopengl0 libegl1 libglu1-mesa xvfb
+      - name: pinned uv (version and hash from setup.sh)
+        working-directory: .
+        run: |
+          ver=$(sed -n 's/^UV_VERSION=//p' setup.sh); sha=$(sed -n 's/^UV_SHA=\([0-9a-f]*\).*/\1/p' setup.sh)
+          mkdir -p .tools
+          curl -fsSL -o .tools/uv.tgz "https://github.com/astral-sh/uv/releases/download/$ver/uv-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$sha  .tools/uv.tgz" | sha256sum -c -
+          tar xzf .tools/uv.tgz -C .tools --strip-components=1
+      - name: venv from uv.lock
+        run: ../../.tools/uv sync --frozen --extra test
+      - name: test scan fixture (deterministic, too big for git)
+        run: .venv/bin/python tests/make_fixture.py
+      - name: pytest
+        run: xvfb-run -a .venv/bin/python -m pytest -q -rfE
