@@ -27,6 +27,7 @@ Always run inside the venv. Put each scan in its own new folder under `runs\`.
     .venv\Scripts\fairsolid.exe choose N --run runs\X
     .venv\Scripts\fairsolid.exe fit --run runs\X --units metric
     .venv\Scripts\fairsolid.exe fits-csv --run runs\X [--out JOB\fits\fits.csv]
+    .venv\Scripts\fairsolid.exe sketch --run runs\X [--cad-py CAD_PYTHON]
     .venv\Scripts\fairsolid.exe refscan --run runs\X [--knit] [--patch-box x0,y0,z0,x1,y1,z1] [--no-tidy]
 
 Tests: `.venv\Scripts\python.exe -m pytest -q` (about 8 minutes). See `AGENTS.md` for working rules.
@@ -66,6 +67,7 @@ To share a whole job (model, test data, rebuild scripts) use the toolkit's `tool
 | `s30_fit` | area map, surface fits, snapping, size check; the hard-point table `fits/fits.csv` |
 | `s40_refscan` | open B-spline surfaces and datums for reference scans |
 | `s50_reconstruct` | prismatic rebuild |
+| `s55_sketch` | three-axis slice sketches, named feature list `55_features.json`, build123d starter script `55_starter.py`, built with `$CAD_PY` and graded |
 | `s70_deviate` | grade against the cleaned scan |
 | `s75_review` | pictures of results |
 | `s80_export` | faceted fallback solid |

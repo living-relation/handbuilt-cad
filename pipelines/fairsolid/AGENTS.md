@@ -23,7 +23,7 @@ Fairsolid is Grok Bot's private helper tool (see README). It is not meant for ma
   then `fit --run runs\X`. Use `run SCAN --run runs\X` for unattended runs.
 - Open space (reference scan): `prepare SCAN --run runs\X`, then `refscan --run runs\X`
   (`--knit`, `--patch-box x0,y0,z0,x1,y1,z1`, `--no-tidy`, `--cell MM`).
-- Which STEP to hand over: the `"primary"` entry in `runs\X\state.json` for parts.
+- Which STEP to hand over: the `"primary"` entry in `runs\X\state.json` for parts. After `fit`, `sketch --run runs\X` writes the feature list and a build123d starter script (`55_starter.py`, run with the CAD python, `$CAD_PY`); a result that passes the deviation check becomes `"primary"`, a failure leaves `55_failure.md` and the script as a draft. The starter script, `fits/fits.csv` and `55_features.json` go into the working project repo; STEP and scans stay out of git.
   For reference scans, use `40_ref_surfaces.step` and `40_ref_datums.step`.
 - Pictures for the user: shaded result next to a plain grey scan render from the same angles.
   No heat maps or coloured-deviation images. Still report the numbers (median, p95, % within tolerance).

@@ -48,8 +48,11 @@ def test_feature_list_and_script_are_written(l_run):
     assert Path(res["script"]).exists()
     assert plan["main_axis"] == res["main_axis"]
     report = json.loads((d / "30_fit.json").read_text())
-    holes = [a for a in report["areas"] if a["kind"] == "hole"]
-    assert len([f for f in plan["features"] if f["op"] == "hole"]) == len(holes)
+    fitted = [a for a in report["areas"] if a["kind"] == "hole"]
+    hole_features = [f for f in plan["features"] if f["op"] == "hole"]
+    assert len(hole_features) == 3
+    assert sorted(f["source_area"] for f in hole_features if f["source_area"] is not None) == \
+        sorted(a["id"] for a in fitted)
     assert Run(d).state()["sketch"]["features"] == res["features"]
 
 
