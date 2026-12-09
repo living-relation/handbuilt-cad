@@ -43,57 +43,63 @@ def l_run(tmp_path_factory):
 
 
 def test_feature_list_and_script_are_written(l_run):
-    d, res = l_run
-    plan = json.loads(Path(res["features"]).read_text())
-    assert Path(res["script"]).exists()
-    assert plan["main_axis"] == res["main_axis"]
+    d, st = l_run
+    sk = st["sketch"]
+    plan = json.loads(Path(sk["features"]).read_text())
+    assert Path(sk["script"]).exists()
+    assert plan["main_axis"] == sk["main_axis"]
     report = json.loads((d / "30_fit.json").read_text())
     fitted = [a for a in report["areas"] if a["kind"] == "hole"]
     hole_features = [f for f in plan["features"] if f["op"] == "hole"]
     assert len(hole_features) == 3
     assert sorted(f["source_area"] for f in hole_features if f["source_area"] is not None) == \
         sorted(a["id"] for a in fitted)
-    assert Run(d).state()["sketch"]["features"] == res["features"]
+    assert Run(d).state()["sketch"]["features"] == sk["features"]
 
 
 def test_side_hole_axis_is_kept(l_run):
-    d, res = l_run
-    plan = json.loads(Path(res["features"]).read_text())
+    d, st = l_run
+    plan = json.loads(Path(st["sketch"]["features"]).read_text())
     axes = {tuple(f["axis"]) for f in plan["features"] if f["op"] == "hole"}
     assert len(axes) >= 2
 
 
 @needs_cad
 def test_starter_builds_one_solid_that_matches_the_scan(l_run):
-    d, res = l_run
-    assert res["build"]["ok"], res["build"]
-    assert res["build"]["solids"] == 1 and res["build"]["valid"]
-    assert res["deviation"]["verdict"] in ("PASS", "MARGINAL")
-    assert Run(d).state()["primary"] == res["step"]
-    assert not (d / "55_failure.md").exists()
-    assert not list(d.glob("*faceted*"))
+    d, st = l_run
+    build = st["sketch"]["build"]
+    assert build["ok"], build
+    assert build["solids"] == 1 and build["valid"]
+    assert st["sketch_deviation"]["verdict"] in ("PASS", "MARGINAL")
+    assert st["primary"] == str(d / "55_starter.step") and st["primary_route"] == "s55"
+    assert not (d / "FAILED.md").exists() and "failed" not in st
+    assert not list(d.glob("*NOT_A_PART*"))
 
 
-def test_without_cad_python_a_failure_note_is_left(tmp_path, l_run, monkeypatch):
+def _copy_fit(d, to):
     import shutil
-    d, _ = l_run
     for name in ("10_clean.ply", "20_frame.json", "30_fit.json"):
-        shutil.copy(d / name, tmp_path / name)
+        shutil.copy(d / name, to / name)
+
+
+def test_without_cad_python_the_failure_points_at_the_draft(tmp_path, l_run, monkeypatch):
+    d, _ = l_run
+    _copy_fit(d, tmp_path)
     monkeypatch.delenv("CAD_PY", raising=False)
-    res = sketch(tmp_path, cad_py=tmp_path / "no-such-python")
-    assert res.get("step") is None and "primary" not in Run(tmp_path).state()
-    note = (tmp_path / "55_failure.md").read_text()
-    assert "CAD python" in note and "55_starter.py" in note
+    st = sketch(tmp_path, cad_py=tmp_path / "no-such-python")
+    assert "primary" not in st and st["failed"]
+    assert "CAD python" in st["sketch"]["build"]["error"]
+    note = (tmp_path / "FAILED.md").read_text()
+    assert "55_starter.py" in note and "did not build" in note
+    assert not list(tmp_path.glob("55_*.step"))
 
 
 def test_a_failed_build_keeps_its_working_files(tmp_path, l_run, monkeypatch):
     """User rule M1 a: a failed try keeps the script, feature list and the rejected build
     (renamed NOT_A_PART, never primary) so it can be retried."""
-    import shutil
     import fairsolid.pipeline as pipeline
     d, _ = l_run
-    for name in ("10_clean.ply", "20_frame.json", "30_fit.json"):
-        shutil.copy(d / name, tmp_path / name)
+    _copy_fit(d, tmp_path)
     real = pipeline.run_module
 
     def fake(module, args, **kw):
@@ -103,34 +109,58 @@ def test_a_failed_build_keeps_its_working_files(tmp_path, l_run, monkeypatch):
             step.write_text("ISO-10303-21;", encoding="utf-8")
             return {**res, "build": {"ok": True, "solids": 1, "valid": True}, "step": str(step)}
         if module.endswith("s70_deviate"):
-            return {"verdict": "FAIL", "fraction_within_tol": 0.62, "tolerance_mm": 0.1}
+            return {"verdict": "FAIL", "fraction_within_tol": 0.62, "tolerance_mm": 0.1,
+                    "median_mm": 0.2}
         return real(module, args, **kw)
     monkeypatch.setattr(pipeline, "run_module", fake)
-    res = sketch(tmp_path, cad_py=tmp_path / "fake-python")
-    rejected = tmp_path / "55_starter_rejected_NOT_A_PART.step"
-    assert res["step"] is None and res["rejected_attempt"] == str(rejected) and rejected.exists()
+    st = sketch(tmp_path, cad_py=tmp_path / "fake-python")
+    rejected = tmp_path / "55_rejected_attempt_NOT_A_PART.step"
+    assert st["rejected_sketch"] == str(rejected) and rejected.exists()
     assert not (tmp_path / "55_starter.step").exists()
-    assert Path(res["script"]).exists() and Path(res["features"]).exists()
-    assert "primary" not in Run(tmp_path).state()
-    note = (tmp_path / "55_failure.md").read_text()
-    assert rejected.name in note and "NOT a part" in note
+    assert Path(st["sketch"]["script"]).exists() and Path(st["sketch"]["features"]).exists()
+    assert "primary" not in st
+    note = (tmp_path / "FAILED.md").read_text()
+    assert rejected.name in note and "NOT a part" in note and "62.0%" in note
+
+
+def test_a_passing_starter_clears_an_earlier_failure(tmp_path, l_run, monkeypatch):
+    """One failure path: once any route passes, FAILED.md goes and the best passing one is primary."""
+    import fairsolid.pipeline as pipeline
+    d, _ = l_run
+    _copy_fit(d, tmp_path)
+    (tmp_path / "FAILED.md").write_text("old", encoding="utf-8")
+    Run(tmp_path).save(failed=True, failure_note=str(tmp_path / "FAILED.md"))
+    real = pipeline.run_module
+
+    def fake(module, args, **kw):
+        if module.endswith("s55_sketch"):
+            res = real(module, [a for a in args if a != "--cad-py"][:4])
+            step = tmp_path / "55_starter.step"
+            step.write_text("ISO-10303-21;", encoding="utf-8")
+            return {**res, "step": str(step)}
+        if module.endswith("s70_deviate"):
+            return {"verdict": "PASS", "fraction_within_tol": 0.97, "tolerance_mm": 0.1,
+                    "median_mm": 0.02}
+        return real(module, args, **kw)
+    monkeypatch.setattr(pipeline, "run_module", fake)
+    st = sketch(tmp_path, cad_py=tmp_path / "fake-python")
+    assert st["primary_route"] == "s55" and "failed" not in st
+    assert not (tmp_path / "FAILED.md").exists()
 
 
 def test_a_stage_error_is_a_handled_failure(tmp_path, l_run, monkeypatch):
-    """A survey refusal (say an open scan) leaves a failure note, keeps the fit, sets no primary."""
-    import shutil
+    """A survey refusal (say a large open area) is written into FAILED.md; the fit is kept."""
     import fairsolid.pipeline as pipeline
     from fairsolid.subproc import StageError
     d, _ = l_run
-    for name in ("10_clean.ply", "20_frame.json", "30_fit.json"):
-        shutil.copy(d / name, tmp_path / name)
+    _copy_fit(d, tmp_path)
 
     def fake(module, args, **kw):
         raise StageError(f"{module} exited 1\n--- stderr ---\nTraceback...\n"
                          "fairsolid.axis_survey.SurveyError: the scan surface has an open area 90.0 mm around")
     monkeypatch.setattr(pipeline, "run_module", fake)
-    res = sketch(tmp_path, cad_py=tmp_path / "fake-python")
-    assert "open area" in res["error"] and "primary" not in Run(tmp_path).state()
-    note = (tmp_path / "55_failure.md").read_text()
+    st = sketch(tmp_path, cad_py=tmp_path / "fake-python")
+    assert "open area" in st["sketch_error"] and "primary" not in st
+    note = (tmp_path / "FAILED.md").read_text()
     assert "open area" in note and "30_fit.json" in note
     assert (tmp_path / "30_fit.json").exists()

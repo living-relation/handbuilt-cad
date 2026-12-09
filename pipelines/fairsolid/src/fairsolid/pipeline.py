@@ -62,15 +62,33 @@ class Run:
     @property
     def step_param(self) -> Path: return self.root / "50_part.step"
     @property
-    def step_faceted(self) -> Path: return self.root / "80_part_faceted.step"
+    def step_assembled(self) -> Path: return self.root / "60_part.step"
+    @property
+    def assemble_report(self) -> Path: return self.root / "60_assemble.json"
+    @property
+    def labels(self) -> Path: return self.root / "30_labels.npy"
+    @property
+    def mesh_only(self) -> Path: return self.root / "80_mesh_only_NOT_A_SOLID.stl"
+    @property
+    def failure_note(self) -> Path: return self.root / "FAILED.md"
+    @property
+    def faceted_fallback(self) -> Path:
+        return self.root / "80_part_faceted_NOT_EDITABLE.step"
+    @property
+    def rejected_attempt(self) -> Path:
+        return self.root / "50_rejected_attempt_NOT_A_PART.step"
+    @property
+    def rejected_assembled(self) -> Path:
+        return self.root / "60_rejected_attempt_NOT_A_PART.step"
     @property
     def fit_report(self) -> Path: return self.root / "30_fit.json"
     @property
     def fits_csv(self) -> Path: return self.root / "fits" / "fits.csv"
     @property
-    def sketch_failure(self) -> Path: return self.root / "55_failure.md"
+    def step_sketch(self) -> Path: return self.root / "55_starter.step"
     @property
-    def sketch_rejected(self) -> Path: return self.root / "55_starter_rejected_NOT_A_PART.step"
+    def rejected_sketch(self) -> Path:
+        return self.root / "55_rejected_attempt_NOT_A_PART.step"
     @property
     def review(self) -> Path:
         """Pictures of anything that failed or came out marginal."""
@@ -83,9 +101,18 @@ class Run:
             return json.loads(self.state_file.read_text())
         return {}
 
-    def save(self, **kw) -> dict:
+    def save(self, *, drop: tuple[str, ...] = (), **kw) -> dict:
         st = self.state()
+        for key in drop:
+            st.pop(key, None)
         st.update(kw)
+        self.state_file.write_text(json.dumps(st, indent=2))
+        return st
+
+    def drop(self, *keys: str) -> dict:
+        st = self.state()
+        for k in keys:
+            st.pop(k, None)
         self.state_file.write_text(json.dumps(st, indent=2))
         return st
 
@@ -168,18 +195,102 @@ def prepare(
     )
 
 
+PASSING = ("PASS", "MARGINAL")
+
+# Keys finish() owns. Cleared before each finish so a re-run never inherits a
+# stale "primary" (or a stale failure) from an earlier attempt. A new
+# orientation also voids the fit and the s60 result measured in the old frame.
+FINISH_KEYS = (
+    "primary", "primary_route", "reconstruct", "reconstruct_error", "deviation",
+    "rejected_parametric", "failed", "failure_note", "mesh_only", "rejected_attempt",
+    "fallback",
+    "review", "review_error",
+    "faceted", "faceted_warning", "review_faceted",
+    "fit", "assemble", "assemble_error", "assemble_deviation", "rejected_assembled",
+    "sketch", "sketch_error", "sketch_deviation", "rejected_sketch",
+)
+
+# Keys that only describe "no solid passed". Dropped once a route passes.
+FAILURE_KEYS = ("failed", "failure_note", "fallback", "mesh_only")
+
+
+def pick_primary(candidates: dict[str, dict]) -> str | None:
+    """Route whose STEP becomes "primary": the best one that passed s70, else none.
+
+    `candidates` maps a route name to {"step": path, "deviation": s70 result}.
+    PASS beats MARGINAL; then the larger share within tolerance; then the
+    smaller median. A route that failed, or has no STEP on disk, never wins,
+    and neither does the faceted fallback (it is never "primary").
+    """
+    ok = []
+    for name, c in candidates.items():
+        dev = c.get("deviation") or {}
+        if dev.get("verdict") in PASSING and Path(c.get("step", "")).is_file():
+            ok.append((dev["verdict"] != "PASS", -float(dev.get("fraction_within_tol", 0)),
+                       float(dev.get("median_mm", float("inf"))), name))
+    return min(ok)[3] if ok else None
+
+
+def _grade(run: Run, step: Path, tol: float) -> dict:
+    """s70 against the CLEANED scan, never the idealised one.
+
+    Grading a model against a mesh we already smoothed to match it would be
+    marking our own homework.
+    """
+    return run_module("fairsolid.stages.s70_deviate", [
+        str(step), str(run.clean), str(run.frame), "--tol", str(tol),
+    ])
+
+
+def _set_primary(run: Run) -> dict:
+    """Re-pick primary from s50, s55 and s60. Once a solid passes, the failure files go."""
+    st = run.state()
+    cands = {}
+    if "reconstruct" in st:
+        cands["s50"] = {"step": str(run.step_param), "deviation": st.get("deviation")}
+    if "assemble" in st:
+        cands["s60"] = {"step": str(run.step_assembled),
+                        "deviation": st.get("assemble_deviation")}
+    if "sketch" in st:
+        cands["s55"] = {"step": str(run.step_sketch), "deviation": st.get("sketch_deviation")}
+    best = pick_primary(cands)
+    if best is None:
+        return run.drop("primary", "primary_route")
+    for stale in (run.failure_note, run.faceted_fallback, run.mesh_only):
+        stale.unlink(missing_ok=True)
+    return run.save(drop=FAILURE_KEYS, primary=cands[best]["step"], primary_route=best)
+
+
 def finish(
     run_dir: Path,
     *,
     choice: int = 0,
     tol: float = 0.15,
-    faceted: bool = True,
-    facet_budget: int = 8_000,
+    mesh_fallback: bool = False,
+    faceted_fallback: bool = True,
+    mesh_budget: int = 8_000,
 ) -> dict:
-    """Commit to an orientation, reconstruct, export, and grade the result."""
+    """Commit to an orientation, run the prismatic rebuild (s50), grade it.
+
+    Only a passing solid is ever "primary". When the parametric solid fails
+    its accuracy check the run writes FAILED.md (where and by how much it
+    missed), keeps the rejected build, and by default writes a clearly
+    labelled faceted fallback: the scan triangles sewn into a STEP, openable
+    but not editable, recorded under "fallback" and never "primary" (owner,
+    2026-12-09). The agent decides per part whether that fallback is
+    acceptable. `faceted_fallback=False` skips it; `mesh_fallback=True` also
+    writes a labelled STL.
+    """
     run = Run(run_dir)
     if not run.clean.exists():
         raise FileNotFoundError(f"run {run_dir} not prepared yet")
+    for stale in (run.step_param, run.step_assembled, run.assemble_report,
+                  run.fit_report, run.labels, run.failure_note, run.mesh_only,
+                  run.rejected_attempt, run.rejected_assembled, run.faceted_fallback,
+                  run.step_sketch, run.rejected_sketch,
+                  run.root / "80_part_faceted.step"):
+        stale.unlink(missing_ok=True)
+    run.drop(*FINISH_KEYS)
     mesh = run.modelling
 
     frame = run_module("fairsolid.stages.s20_frame", [
@@ -189,31 +300,18 @@ def finish(
 
     out: dict = {"stage": "finished", "choice": choice, "frame": frame}
 
-    # The parametric route is the deliverable, but it assumes a prismatic
-    # part. Record why it failed rather than losing the run - the faceted
-    # export below still produces a usable solid body.
     try:
-        recon = run_module("fairsolid.stages.s50_reconstruct", [
-            str(mesh), str(run.frame), str(run.step_param),
-        ])
+        recon, dev = _reconstruct_best_axis(run, mesh, tol)
         out["reconstruct"] = recon
-        # Deviation is measured against the CLEANED scan, never the idealised
-        # one. Grading a model against a mesh we already smoothed to match it
-        # would be marking our own homework.
-        dev = run_module("fairsolid.stages.s70_deviate", [
-            str(run.step_param), str(run.clean), str(run.frame),
-            "--tol", str(tol),
-        ])
         out["deviation"] = dev
         if dev["verdict"] != "PASS":
             out.update(_review_step(run, run.step_param, tol, "50", dev["verdict"]))
         # Only promote the parametric result if it actually matches the scan.
-        # Previously `primary` was set whenever reconstruct did not THROW, so
-        # a FAIL verdict still shipped: on a real casting that delivered a
-        # 7%-accurate sliver while reporting success. Not raising is not the
-        # same as being right.
-        if dev["verdict"] in ("PASS", "MARGINAL"):
+        # Not raising is not the same as being right: a FAIL verdict once
+        # shipped a 7%-accurate sliver of a real casting as a success.
+        if dev["verdict"] in PASSING:
             out["primary"] = str(run.step_param)
+            out["primary_route"] = "s50"
         else:
             out["rejected_parametric"] = (
                 f"verdict {dev['verdict']}: only "
@@ -222,24 +320,212 @@ def finish(
             )
     except Exception as exc:
         out["reconstruct_error"] = _clip_error(exc)
+    if "primary" not in out:
+        out.update(_record_failure(run, out, tol, mesh, faceted_fallback=faceted_fallback,
+                                   mesh_fallback=mesh_fallback, mesh_budget=mesh_budget))
+    return run.save(drop=FINISH_KEYS, **out)
 
-    if faceted or "primary" not in out:
+
+def _record_failure(run: Run, out: dict, tol: float, mesh: Path, *,
+                    faceted_fallback: bool = True, mesh_fallback: bool = False,
+                    mesh_budget: int = 8_000) -> dict:
+    """No solid passed: keep the rejected build, write the fallback and FAILED.md."""
+    rec: dict = {"failed": True}
+    # Kept so the part can be retried or improved (owner decision M1 a,
+    # 2026-12-09), but renamed so nothing takes it for the part. Throw the
+    # run out only when it is a blob or nowhere near the intended part.
+    if run.step_param.exists():
+        run.step_param.replace(run.rejected_attempt)
+        rec["rejected_attempt"] = str(run.rejected_attempt)
+    if faceted_fallback:
         fac = run_module("fairsolid.stages.s80_export", [
-            str(mesh), str(run.frame), str(run.step_faceted),
-            "--faces", str(facet_budget),
+            str(mesh), str(run.frame), str(run.faceted_fallback),
+            "--faces", str(mesh_budget), "--faceted",
         ])
-        out["faceted"] = fac
-        if fac.get("fragment_warning"):
-            out["faceted_warning"] = (
-                f"sewn solid spans only {fac['size_ratio'] * 100:.0f}% of the "
-                f"input in its smallest dimension across {fac.get('n_shells')} "
-                f"shells - likely a fragment, not the whole part"
-            )
-            rv = _review_step(run, run.step_faceted, tol, "80", "FRAGMENT")
-            out["review_faceted"] = rv.get("review", rv.get("review_error"))
-        out.setdefault("primary", str(run.step_faceted))
+        rec["fallback"] = dict(fac, kind="faceted mesh in STEP, not editable",
+                               step=str(run.faceted_fallback))
+    if mesh_fallback:
+        rec["mesh_only"] = run_module("fairsolid.stages.s80_export", [
+            str(mesh), str(run.frame), str(run.mesh_only),
+            "--faces", str(mesh_budget),
+        ])
+    rec["failure_note"] = str(write_failure_note(run, {**out, **rec}, tol))
+    return rec
 
-    return run.save(**out)
+
+def assemble(run_dir: Path, *, tol: float | None = None, margin: float | None = None) -> dict:
+    """Stage 60: one closed solid from the stage-30 fits, graded, primary re-picked.
+
+    Needs `fit` first (30_fit.json and 30_labels.npy in the chosen frame). The
+    better passing result of s50 and s60 becomes primary (owner's J1 a). An s60
+    solid that fails its accuracy check is kept, renamed so nothing takes it
+    for the part (M1 a); a refused s60 writes no STEP at all.
+    """
+    run = Run(run_dir)
+    if not (run.fit_report.exists() and run.labels.exists() and run.frame.exists()):
+        raise FileNotFoundError(f"run {run_dir} needs `fit` before `assemble`")
+    st = run.state()
+    if tol is None:
+        tol = float((st.get("deviation") or {}).get("tolerance_mm", 0.15))
+    for stale in (run.step_assembled, run.assemble_report, run.rejected_assembled):
+        stale.unlink(missing_ok=True)
+    run.drop("assemble", "assemble_error", "assemble_deviation", "rejected_assembled")
+    args = [str(run.clean), str(run.frame), str(run.fit_report), str(run.labels),
+            str(run.step_assembled)]
+    if margin is not None:
+        args += ["--margin", str(margin)]
+    out: dict = {}
+    try:
+        out["assemble"] = run_module("fairsolid.stages.s60_assemble", args, timeout=3600)
+        out["assemble_deviation"] = _grade(run, run.step_assembled, tol)
+    except Exception as exc:
+        out["assemble_error"] = _clip_error(exc)
+    if (out.get("assemble_deviation") or {}).get("verdict") not in PASSING \
+            and run.step_assembled.exists():
+        run.step_assembled.replace(run.rejected_assembled)
+        out["rejected_assembled"] = str(run.rejected_assembled)
+    run.save(**out)
+    return _set_primary(run)
+
+
+VERDICT_RANK = {"PASS": 2, "MARGINAL": 1, "FAIL": 0}
+BUILD_AXES = ("z", "x", "y")
+
+
+def _axis_score(dev: dict) -> tuple:
+    return (VERDICT_RANK.get(dev["verdict"], -1), dev["fraction_within_tol"],
+            -dev["median_mm"])
+
+
+def _reconstruct_best_axis(run: Run, mesh: Path, tol: float) -> tuple[dict, dict]:
+    """Stage 50 along Z; if that does not PASS, also along X and Y. Keep the best.
+
+    Z (the frame's own up) is tried first and kept outright when it passes, so
+    a part that already works costs nothing extra. Each attempt is graded by
+    stage 70 against the cleaned scan, never the idealised mesh. The winner is
+    written to 50_part.step; the other attempts' files are deleted.
+    """
+    tried: list[dict] = []
+    best = None
+    for axis in BUILD_AXES:
+        step = run.root / f"50_part_axis-{axis}.step"
+        try:
+            recon = run_module("fairsolid.stages.s50_reconstruct", [
+                str(mesh), str(run.frame), str(step), "--axis", axis,
+            ])
+            dev = run_module("fairsolid.stages.s70_deviate", [
+                str(step), str(run.clean), str(run.frame), "--tol", str(tol),
+            ])
+        except Exception as exc:
+            tried.append({"axis": axis, "error": _clip_error(exc, 300)})
+            step.unlink(missing_ok=True)
+            continue
+        tried.append({"axis": axis, "verdict": dev["verdict"],
+                      "fraction_within_tol": dev["fraction_within_tol"],
+                      "median_mm": dev["median_mm"]})
+        if best is None or _axis_score(dev) > _axis_score(best[1]):
+            if best is not None:
+                Path(best[2]).unlink(missing_ok=True)
+            best = (recon, dev, step)
+        else:
+            step.unlink(missing_ok=True)
+        if axis == "z" and dev["verdict"] == "PASS":
+            break
+    if best is None:
+        raise RuntimeError("stage 50 failed along every axis: "
+                           + "; ".join(f"{t['axis']}: {t.get('error', '')[-200:]}"
+                                       for t in tried))
+    recon, dev, step = best
+    run.step_param.unlink(missing_ok=True)
+    step.replace(run.step_param)
+    recon = dict(recon, step=str(run.step_param), axes_tried=tried)
+    dev = dict(dev, step=str(run.step_param))
+    return recon, dev
+
+
+def write_failure_note(run: Run, out: dict, tol: float) -> Path:
+    """Plain-language note for a run that produced no solid body."""
+    lines = [
+        "# Fairsolid: no solid body made",
+        "",
+        "The automatic build did not produce a solid that matches the scan, so "
+        "this run has no deliverable. Nothing here is a finished part.",
+        "",
+        "## What failed",
+    ]
+    dev = out.get("deviation")
+    if "reconstruct_error" in out:
+        last = out["reconstruct_error"].strip().splitlines() or ["(no message)"]
+        lines.append(f"- The layered build (stage 50) stopped with an error: {last[-1]}")
+    elif dev:
+        lines += [
+            f"- Accuracy check: {dev['verdict']}. "
+            f"{dev['fraction_within_tol'] * 100:.1f}% of the surface is within "
+            f"{dev['tolerance_mm']} mm of the scan.",
+            f"- Distance from the scan: median {dev['median_mm']:.3f} mm, "
+            f"p95 {dev.get('p95_mm', float('nan')):.3f} mm, "
+            f"max {dev.get('max_mm', float('nan')):.3f} mm "
+            f"(allowed {tol} mm).",
+        ]
+    if out.get("sketch_error"):
+        lines.append(f"- The starter script (stage 55) stopped: {out['sketch_error']}")
+    elif out.get("sketch_deviation"):
+        sd = out["sketch_deviation"]
+        lines.append(f"- The starter script's solid (stage 55): {sd['verdict']}, "
+                     f"{sd['fraction_within_tol'] * 100:.1f}% of the surface within "
+                     f"{sd['tolerance_mm']} mm.")
+    elif (out.get("sketch") or {}).get("build", {}).get("error"):
+        lines.append(f"- The starter script (stage 55) did not build: "
+                     f"{out['sketch']['build']['error']}")
+    recon = out.get("reconstruct") or {}
+    if recon.get("axis"):
+        tried = ", ".join(
+            f"{t['axis']}: {t.get('verdict', 'error')}"
+            for t in recon.get("axes_tried", []))
+        lines.append(f"- Build direction used: {recon['axis']}"
+                     + (f" (tried {tried})" if tried else "") + ".")
+    review = out.get("review") or []
+    if review:
+        lines.append("- Miss map (deviation heatmap, full colour = the tolerance) and "
+                      "problem-area pictures: " + ", ".join(Path(p).name for p in review)
+                      + " (in review/).")
+    lines += [
+        "",
+        "## Kept for another try",
+        "- The run's working files stay here so the part can be retried or improved"
+        + (f", including the rejected build ({run.rejected_attempt.name})."
+           if out.get("rejected_attempt") else ".")
+        + (f" The starter script's rejected build is {run.rejected_sketch.name}."
+           if out.get("rejected_sketch") else ""),
+        "- A rejected build is NOT a part: never hand it over or publish it.",
+        "- Delete the run only if the result is a blob or nowhere near the intended part.",
+        "",
+        "## Next",
+        "- Build the part by hand, feature-based from the measured hard points "
+        "(scan-to-parametric skill): run `fairsolid fit` and work from 30_fit.json.",
+    ]
+    sk = out.get("sketch") or {}
+    if sk.get("script") and Path(sk["script"]).exists():
+        lines.append(f"- Start from the draft {Path(sk['script']).name} (build123d, named sizes, "
+                     "run with the CAD python) and its feature list "
+                     f"{Path(sk.get('features', '55_features.json')).name}; fix what the open "
+                     "items list, then grade it again with `fairsolid sketch`.")
+    fb = out.get("fallback")
+    if fb:
+        warn = " It may be only a fragment of the part." if fb.get("fragment_warning") else ""
+        lines.append(f"- Faceted fallback: {run.faceted_fallback.name}. The scan's triangles "
+                     "wrapped in a STEP: it opens in CAD but is not editable (no features, "
+                     "one flat face per triangle). Use it only where a mesh-in-STEP is "
+                     "acceptable for this part, and say so." + warn)
+    if out.get("mesh_only"):
+        lines.append(f"- Mesh written because it was asked for: {run.mesh_only.name}. "
+                     "MESH ONLY, NOT A SOLID BODY. Do not deliver it as a part.")
+    else:
+        lines.append("- No mesh was written. Ask for one only if you need it "
+                     "(`fairsolid choose N --mesh-fallback`): it is an STL, not a solid body.")
+    lines.append("")
+    run.failure_note.write_text("\n".join(lines), encoding="utf-8")
+    return run.failure_note
 
 
 def _review_step(run: Run, step: Path, tol: float, tag: str, verdict: str) -> dict:
@@ -312,82 +598,52 @@ def _stage_error_reason(text: str) -> str:
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     for ln in reversed(lines):
         head = ln.split(":", 1)[0]
-        if ":" in ln and head.endswith("Error") and " " not in head:
+        if ":" in ln and head.split(".")[-1].endswith("Error") and " " not in head:
             return ln[:500]
     return (lines[-1] if lines else "stage 55 failed")[:500]
-
-
-def _sketch_failure_note(res: dict, why: str) -> str:
-    lines = ["# Stage 55 starter script did not pass", "", f"Why: {why}", ""]
-    if res.get("script"):
-        lines += [f"The draft script is `{Path(res['script']).name}`. Edit it by hand "
-                  "(build123d, CAD python) and grade it again; no faceted file is made.", ""]
-    else:
-        lines += ["No starter script was written. Build the part by hand from `30_fit.json` and "
-                  "`fits/fits.csv`; no faceted file is made.", ""]
-    if res.get("rejected_attempt"):
-        lines += [f"The rejected build is kept as `{Path(res['rejected_attempt']).name}` to compare "
-                  "against. It is NOT a part: never hand it over, publish it or make it primary.",
-                  "Delete the run only if the result is a blob or nowhere near the intended part.", ""]
-    build = res.get("build") or {}
-    if build.get("stderr_tail"):
-        lines += ["Build error (end):", "", "```", build["stderr_tail"].strip()[-1500:], "```", ""]
-    items = build.get("open_items") or [f"{f['code']}: areas {f['areas']}" for f in res.get("flags", [])]
-    if items:
-        lines += ["Open items:", ""] + [f"- {i}" for i in items] + [""]
-    return "\n".join(lines)
 
 
 def sketch(run_dir: Path, *, cad_py: Path | None = None, tol: float | None = None) -> dict:
     """Stage 55: feature list + build123d starter script, built and graded against the scan.
 
-    A script result that passes (or is marginal) becomes the run's primary STEP unless a
-    non-faceted primary is already set. A failure writes 55_failure.md and keeps the working
-    files (script, feature list, and a failed build renamed NOT_A_PART) for the next try;
-    nothing faceted is produced.
+    Needs `fit` first. Its solid is one more candidate for "primary" beside s50 and s60: the
+    best passing one wins. A solid that fails its accuracy check is kept, renamed NOT_A_PART
+    (M1 a); the script and feature list stay as the draft for the hand build (K1 a). When no
+    route has passed, FAILED.md is rewritten to include this stage and point at the draft.
     """
     run = Run(run_dir)
     if not run.fit_report.exists():
         raise FileNotFoundError(f"run {run_dir} needs fit first")
     if cad_py is None and os.environ.get("CAD_PY"):
         cad_py = Path(os.environ["CAD_PY"])
+    st = run.state()
+    if tol is None:
+        tol = (st.get("deviation") or {}).get("tolerance_mm")
+    for stale in (run.step_sketch, run.rejected_sketch):
+        stale.unlink(missing_ok=True)
+    run.drop("sketch", "sketch_error", "sketch_deviation", "rejected_sketch")
     args = [str(run.modelling), str(run.frame), str(run.fit_report), str(run.root)]
     if cad_py is not None:
         args += ["--cad-py", str(cad_py)]
-    if run.sketch_failure.exists():
-        run.sketch_failure.unlink()
+    out: dict = {}
     try:
-        res = run_module("fairsolid.stages.s55_sketch", args)
+        out["sketch"] = run_module("fairsolid.stages.s55_sketch", args)
+        if out["sketch"].get("step"):
+            grade_tol = tol if tol is not None else out["sketch"]["tolerance_mm"]
+            out["sketch_deviation"] = _grade(run, run.step_sketch, grade_tol)
     except StageError as exc:
-        why = _stage_error_reason(str(exc))
-        res = {"stage": "sketch", "error": why, "failure_note": str(run.sketch_failure)}
-        run.sketch_failure.write_text(_sketch_failure_note(res, why), encoding="utf-8")
-        run.save(sketch=res)
-        return res
-    grade_tol = tol if tol is not None else res["tolerance_mm"]
-    why = None
-    if res.get("step"):
-        dev = run_module("fairsolid.stages.s70_deviate", [
-            res["step"], str(run.clean), str(run.frame), "--tol", str(grade_tol)])
-        res["deviation"] = dev
-        if dev["verdict"] in ("PASS", "MARGINAL"):
-            primary = run.state().get("primary")
-            if not primary or Path(primary).name == run.step_faceted.name:
-                run.save(primary=res["step"])
-                res["primary"] = True
-        else:
-            why = (f"deviation {dev['verdict']}: {dev['fraction_within_tol'] * 100:.1f}% of the "
-                   f"surface within {dev['tolerance_mm']} mm")
-            Path(res["step"]).replace(run.sketch_rejected)
-            res["rejected_attempt"] = str(run.sketch_rejected)
-            res["step"] = None
-    else:
-        why = (res.get("build") or {}).get("error") or "the script did not build exactly one valid solid"
-    if why:
-        res["failure_note"] = str(run.sketch_failure)
-        run.sketch_failure.write_text(_sketch_failure_note(res, why), encoding="utf-8")
-    run.save(sketch=res)
-    return res
+        out["sketch_error"] = _stage_error_reason(str(exc))
+    if (out.get("sketch_deviation") or {}).get("verdict") not in PASSING \
+            and run.step_sketch.exists():
+        run.step_sketch.replace(run.rejected_sketch)
+        out["rejected_sketch"] = str(run.rejected_sketch)
+    run.save(**out)
+    st = _set_primary(run)
+    if "primary" not in st:
+        note_tol = tol if tol is not None else (out.get("sketch") or {}).get("tolerance_mm")
+        st = run.save(failed=True,
+                      failure_note=str(write_failure_note(run, st, note_tol)))
+    return st
 
 
 def refscan(run_dir: Path, *, cell: float | None = None, knit: bool = False,

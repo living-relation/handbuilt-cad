@@ -29,6 +29,18 @@ SURFACE_SAMPLES = 400_000
 MAX_PROBLEM_CLOSEUPS = 6
 
 
+def heatmap_limit(tol: float) -> float:
+    """Colour-scale end for deviation heatmaps: the tolerance, never the data.
+
+    A scale stretched to the data's own p95 makes a tiny miss look as red as a
+    big one. Fixed to the tolerance, full colour always means "at or past the
+    allowed error" (scan-to-parametric skill, step 5; owner decision C3 a).
+    """
+    if not tol > 0:
+        raise ValueError(f"tolerance must be positive, got {tol}")
+    return float(tol)
+
+
 def review(step_path: Path, scan_path: Path, frame_path: Path, out_dir: Path, *,
            tol: float, tag: str, verdict: str = "") -> dict:
     import cadquery as cq
@@ -63,7 +75,7 @@ def review(step_path: Path, scan_path: Path, frame_path: Path, out_dir: Path, *,
         old.unlink()
     absd = np.abs(dev)
     within = float((absd <= tol).mean())
-    limit = max(3 * tol, float(np.percentile(absd, 95)))
+    limit = heatmap_limit(tol)
     head = f"{verdict + ': ' if verdict else ''}{step_path.name}"
     paths = [render_views(
         recon, np.tile([0.55, 0.68, 0.85], (len(recon.faces), 1)),
@@ -77,7 +89,7 @@ def review(step_path: Path, scan_path: Path, frame_path: Path, out_dir: Path, *,
                   f"solid -> scan); {within * 100:.1f}% within {tol} mm; median "
                   f"{np.median(absd):.3f}  p95 {np.percentile(absd, 95):.3f}  "
                   f"max {absd.max():.3f} mm"),
-        limit=limit, cbar_label="scan minus model (mm)"))
+        limit=limit, cbar_label=f"scan minus model (mm), full colour = {tol} mm tolerance"))
     regions = problem_regions(scan, absd > tol, top=MAX_PROBLEM_CLOSEUPS)
     for k, m in enumerate(regions):
         a = float(np.asarray(scan.area_faces)[m].sum())
@@ -88,7 +100,7 @@ def review(step_path: Path, scan_path: Path, frame_path: Path, out_dir: Path, *,
                   f"({a:.0f} mm2 outside {tol} mm)",
             subtitle=(f"worst {absd[m].max():.3f} mm, median "
                       f"{np.median(absd[m]):.3f} mm in this patch"),
-            limit=limit, cbar_label="scan minus model (mm)"))
+            limit=limit, cbar_label=f"scan minus model (mm), full colour = {tol} mm tolerance"))
     return {"step": str(step_path), "tolerance_mm": tol,
             "fraction_within_tol": within,
             "median_mm": float(np.median(absd)),
