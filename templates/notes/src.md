@@ -9,4 +9,4 @@ Deleting, moving or renaming this folder breaks those tools and loses the editab
 - Run with the handbuilt-cad venv from this folder, e.g. `$CAD_HOME/.venv/bin/python <part>.py`. Part scripts find other parts and tools through handbuilt-cad `tools/paths.py`.
 - Working outputs go to `../runs/<YYYYMMDD-HHMM>/`, never here.
 - Finished results are published with publish-to-models to the paired models folder: `@MODELS@`.
-- Old versions: `../../_archive/@JOB@/`.
+- Old versions: git history (move these scripts into the project repo to get it).

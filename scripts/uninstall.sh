@@ -46,9 +46,8 @@ for LF in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
   n=$(grep -cF "$LINE_TAG" "$LF" || true)
   [ "$n" -gt 0 ] || continue
   if [ "$APPLY" = 1 ]; then
-    cp -p "$LF" "$LF.hbcad-bak-$(date +%Y%m%d-%H%M%S)"
     grep -vF "$LINE_TAG" "$LF" > "$LF.hbcad-tmp" && cat "$LF.hbcad-tmp" > "$LF" && rm -f "$LF.hbcad-tmp"
-    echo "  removed $n tagged line(s) from $LF (backup saved beside it)"
+    echo "  removed $n tagged line(s) from $LF (edited in place, no copy kept)"
   else echo "  would remove $n tagged line(s) from $LF"; fi
   if grep -qE '^[[:space:]]*export[[:space:]]+SIM_VENV="\$HOME/simvenv"[[:space:]]*$' "$LF"; then
     keep "an untagged 'export SIM_VENV' line in $LF (older setup; delete it by hand if you want)"; fi

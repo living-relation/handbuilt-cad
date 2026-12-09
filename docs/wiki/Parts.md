@@ -8,7 +8,7 @@ Part build scripts are not kept in this repo. They live in the working project r
 |---|---|---|
 | Build scripts, inputs, params, interface JSON, notes | the working project repo (else `cad/<job>/`); older jobs: `$HBCAD_PARTS_HOME/<job>/src/` | the editable source of a part |
 | Working outputs (meshes, solver files, iteration STEPs, topo `.npz`, renders, interim JSON) | `$HBCAD_PARTS_HOME/<job>/runs/<YYYYMMDD-HHMM>/` | disposable; `tools/paths.py run_dir()` |
-| Iteration history, superseded versions, costly results | `$HBCAD_PARTS_HOME/_archive/<job>/` | read-only by convention |
+| Old versions of build scripts | git history of the working project repo | no `_archive` folder |
 | Finished STEP and drawings | `$MODELS_DIR/<job>/rev<LETTER>/` | AP242 STEP; assembly references `Parts/`; 2 latest versions kept; .f3d only when needed; no scripts |
 
-Cleanup: once a run is published or superseded, delete its regenerable outputs; keep only results that are costly to regenerate, in `_archive/<job>/`. Logs and caches are deleted.
+Cleanup: the cad-cleanup skill (`tools/cad_sweep.py`) lists which runs stay and which go, report first, and deletes only after the user's yes. Runs are never moved aside to an archive.

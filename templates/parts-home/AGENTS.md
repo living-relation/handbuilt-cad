@@ -8,7 +8,7 @@ Deleting, moving or renaming this folder breaks those tools and loses the part b
 - `<job>/src/` : part build scripts, inputs, params, interface JSON, notes, for older jobs. New jobs keep their build scripts in their project repo (handbuilt-cad `CAD-RULES.md` "Where files go"). Job names match the models folder.
 - `<job>/runs/<YYYYMMDD-HHMM>/` : working outputs (meshes, solver files, iteration STEPs, topo .npz, renders, interim JSON). Disposable.
 - Finished AP242 STEP and drawings (plus the version's SUMMARY.md) are published to the models folder with publish-to-models. Review views, strength summaries and working notes stay here.
-- Once a run is published or superseded, delete its regenerable outputs. Keep only costly-to-regenerate results, in `_archive/<job>/`.
+- Old runs are cleaned by the cad-cleanup skill (`tools/cad_sweep.py`), report first. Nothing is moved aside to an archive.
 - Logs and caches are deleted, not kept.
-- `_archive/` : iteration history and superseded versions. Read-only by convention.
+- Old script versions live in git (the project repo), not here.
 - Never commit anything here to a public repo.
