@@ -8,4 +8,4 @@ Deleting, moving or renaming this folder breaks those tools and loses this part'
 - `src/`: build scripts, inputs, params, notes, for older jobs. New jobs keep their build scripts in their project repo (handbuilt-cad `CAD-RULES.md` "Where files go").
 - `runs/<YYYYMMDD-HHMM>/`: working outputs, regenerable.
 - Paired models folder (finished deliverables, publish-to-models): `@MODELS@`.
-- History: `../_archive/@JOB@/`.
+- History: git, in the project repo that holds the build scripts.

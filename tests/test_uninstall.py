@@ -92,7 +92,7 @@ def test_apply_removes_only_our_items(tmp_path):
     profile = (home / ".profile").read_text()
     assert TAG not in profile
     assert "export EDITOR=vim" in profile and "alias ll='ls -l'" in profile
-    assert list(home.glob(".profile.hbcad-bak-*"))
+    assert not list(home.glob(".profile.hbcad-bak-*"))  # no backups
 
 
 def test_never_calls_a_package_manager(tmp_path):
