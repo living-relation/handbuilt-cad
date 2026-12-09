@@ -70,6 +70,7 @@ def extract_planes(
     n_samples: int = 120_000,
     max_planes: int = 24,
     seed: int = 0,
+    local_radius: float = 4.0,
 ) -> list[Plane]:
     """Find planar regions by RANSAC on point-to-plane DISTANCE.
 
@@ -83,6 +84,12 @@ def extract_planes(
     thresh          mm; inlier band half-width. Set from measured scan noise,
                     roughly 2-3x the p95 point error.
     min_area_frac   stop once a plane supports less than this share of samples
+    local_radius    mm; each candidate plane is drawn through a sample and two
+                    neighbours within this radius, so the three points nearly
+                    always lie on one face. Three samples drawn from the whole
+                    part rarely do, which let a slicing plane win and take a
+                    narrow face's points: the test plate lost an end face on
+                    about 1 run in 4.
     """
     rng = np.random.default_rng(seed)
     pts = sample_surface(mesh, n_samples, seed=seed)
@@ -104,9 +111,13 @@ def extract_planes(
         pool = pts[idx_pool]
 
         best_normal, best_offset, best_count = None, 0.0, 0
+        pool_tree = cKDTree(pool)
         n_iter = 400
         for _ in range(n_iter):
-            tri = pool[rng.integers(0, len(pool), 3)]
+            near = pool_tree.query_ball_point(pool[rng.integers(0, len(pool))], local_radius)
+            if len(near) < 3:
+                continue
+            tri = pool[rng.choice(near, 3, replace=False)]
             v1, v2 = tri[1] - tri[0], tri[2] - tri[0]
             nrm = np.cross(v1, v2)
             norm_len = np.linalg.norm(nrm)
