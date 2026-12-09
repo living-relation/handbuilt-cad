@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09: sweep old CAD working files
+
+- `tools/cad_sweep.py` and the `cad-cleanup` skill list old run folders (parts home, Fairsolid runs) with size, age and a keep/delete reason, and delete only on `--apply` plus a typed yes. Failed runs stay for a retry until stale; scans, unpublished passed results, links and git repos are never touched (a git-ignored runs folder is fine). Knobs in `local.toml` `[cleanup]`.
+
 ## 2026-12-09: freeform patches are real B-spline surfaces
 
 - Fairsolid stage 30 stores each freeform patch as a Bezier B-spline (same fit, same stiff default, same pass check) and writes every patch, trimmed to its outline, to `30_freeform.step` as smooth faces. A patch that cannot be trimmed is listed, never replaced by triangles. The surface builder, outlines and trimming moved to `fairsolid.surfaces`, shared with reference scan mode (stage 40).

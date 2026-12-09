@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# handbuilt-cad setup for WSL/Linux. Safe to re-run. Touches only this repo, ~/.cache/uv,
+# handbuilt-cad setup for WSL/Linux. Safe to re-run. scripts/uninstall.sh undoes only what is the plugin's own. Touches only this repo, ~/.cache/uv,
 # uv's Python store, and (unless --no-models) creates <Desktop>/models if it is missing. By default it also installs
 # the sim tools (apt-sim.txt via sudo apt-get, the sim venv), uv in ~/.local/bin, and an env file loaded by login
 # shells; then scripts/verify-install.sh checks everything and fails loudly if anything is missing.
@@ -41,6 +41,9 @@ echo "uv: $("$UV" --version)"
 echo "venv: $VENV"
 "$UV" python install "$(cat .python-version)"
 "$UV" sync --frozen
+# Mark the venv as made by this setup when it sits at one of setup's own default paths, so uninstall can tell
+# it apart from a venv you pointed UV_PROJECT_ENVIRONMENT at yourself (uninstall removes only marked ones).
+case "$VENV" in "$HOME/.venvs/handbuilt-cad"|"$ROOT/.venv") : > "$VENV/.handbuilt-cad-owned";; esac
 [ "$WITH_FS" = 1 ] && (cd pipelines/fairsolid && env -u UV_PROJECT_ENVIRONMENT "$UV" sync --frozen --extra test)
 
 # 2b. uv on PATH for agents: copy the pinned uv into ~/.local/bin if no uv is there (never replaces one).
@@ -83,17 +86,19 @@ if [ "$SIM" = 1 ]; then
   if [ -x "$SIM_VENV/bin/python" ] && ! "$SIM_VENV/bin/python" -c "import sys; v='$SIM_PY'.split('.'); sys.exit(sys.version_info[:2] != (int(v[0]), int(v[1])))" 2>/dev/null; then
     old="$SIM_VENV.old-$(date +%Y%m%d-%H%M%S)"; mv "$SIM_VENV" "$old"; echo "sim venv: wrong Python, moved to $old (not deleted)"
   fi
-  [ -x "$SIM_VENV/bin/python" ] || env -u UV_PROJECT_ENVIRONMENT "$UV" venv "$SIM_VENV" --python "$SIM_PY"
+  if [ ! -x "$SIM_VENV/bin/python" ]; then
+    env -u UV_PROJECT_ENVIRONMENT "$UV" venv "$SIM_VENV" --python "$SIM_PY" && : > "$SIM_VENV/.handbuilt-cad-owned"
+  elif [ "$SIM_VENV" = "$HOME/simvenv" ]; then : > "$SIM_VENV/.handbuilt-cad-owned"; fi
   env -u UV_PROJECT_ENVIRONMENT "$UV" pip install --python "$SIM_VENV/bin/python" -r requirements-sim.txt
   echo "sim venv: $SIM_VENV ($("$SIM_VENV/bin/python" -V))"
 fi
 
 # 3. hooks: pinned gitleaks + core.hooksPath so the hooks run on a fresh clone
 sh scripts/fetch-gitleaks.sh
-#    Set the hooks path only when nothing is set: a shared hook pack set there chains to .githooks itself.
+#    Set the hooks path only when nothing is set: another hook manager set there keeps its place.
 HP=$(git config --get core.hooksPath || true)
 if [ -z "$HP" ] || [ "$HP" = .githooks ]; then git config core.hooksPath .githooks; echo "hooks path: .githooks"
-else echo "hooks path: kept $HP (not changed). If it is a shared hook pack, point its chain setting at .githooks so this repo's guard still runs."; fi
+else echo "hooks path: kept $HP (not changed). To keep this repo's guard and gitleaks, have that hook manager also run .githooks."; fi
 
 # 4. local settings
 [ -f local.toml ] || cp local.toml.example local.toml
@@ -198,7 +203,7 @@ if [ "$PROFILE" = 1 ]; then
   else [ -f "$LF" ] && cp -p "$LF" "$LF.hbcad-bak-$(date +%Y%m%d-%H%M%S)"; printf '\n%s\n' "$MARK" >> "$LF"; echo "login file: added the env line to $LF"; fi
   # SIM_VENV in the login file too, unless some export SIM_VENV= line is already there (no duplicates).
   if [ "$SIM_VENV" = "$HOME/simvenv" ] && ! grep -qE '^[[:space:]]*export[[:space:]]+SIM_VENV=' "$LF" 2>/dev/null; then
-    printf '%s\n' 'export SIM_VENV="$HOME/simvenv"' >> "$LF"; echo "login file: added SIM_VENV to $LF"; fi
+    printf '%s\n' 'export SIM_VENV="$HOME/simvenv"  # handbuilt-cad setup' >> "$LF"; echo "login file: added SIM_VENV to $LF"; fi
 else echo "login file: not changed (--no-profile). Add this line yourself: $MARK"; fi
 # end 7
 

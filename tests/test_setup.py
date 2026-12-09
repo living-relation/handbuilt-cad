@@ -217,8 +217,9 @@ def test_env_file_loads_in_bash_lc(tmp_path):
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
     for _ in range(2):  # idempotent
         subprocess.run(["bash", "-c", "set -euo pipefail\n" + pre + blk], env=env, check=True, capture_output=True)
-    assert (home / ".profile").read_text().count("handbuilt-cad setup") == 1
+    assert (home / ".profile").read_text().count("handbuilt-cad/env.sh\"  # handbuilt-cad setup") == 1
     assert (home / ".profile").read_text().count("export SIM_VENV=") == 1
+    assert all("# handbuilt-cad setup" in l for l in (home / ".profile").read_text().splitlines() if "handbuilt-cad" in l or "SIM_VENV" in l)
 
 
 def test_profile_keeps_existing_sim_venv_line(tmp_path):

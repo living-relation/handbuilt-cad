@@ -23,7 +23,7 @@ handbuilt-cad/
 │   └── render/            smooth-shaded renders, section plots
 ├── drawing/               2D drawing engine (part / assembly sheets, rev letters, rev log, templates)
 ├── pipelines/fairsolid/   scan -> parametric STEP pipeline
-├── sim/                   simulation: env.sh, SIM_TOOLS.md, install / smoke / rollback scripts, FreeCAD wrappers (freecad/)
+├── sim/                   simulation: env.sh, SIM_TOOLS.md, install and smoke scripts, FreeCAD wrappers (freecad/)
 ├── skills/                agent skills; the plugin installs them
 ├── examples/bracket/      worked example (run_all.sh)
 ├── templates/parts-home/ owner AGENTS.md that setup.sh puts in the parts home

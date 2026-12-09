@@ -15,7 +15,7 @@ description: >-
 - **Off-repo CAD stays off-repo.** If the README says the CAD lives elsewhere (e.g. a runs folder, `[paths] fairsolid_runs` or similar), file it there, labelled, and never copy it into the repo.
 - **Use the user's names** for features. Ask them to define an ambiguous term before you use it.
 - **Look it up first.** Find the maker's drawings, datasheets and specs yourself (primary sources) before asking the user; ask only what they can't answer.
-- **Inside a project repo with its own rules, they win on asking** (including where open questions are recorded); look up maker drawings and specs yourself first. Questions use the shared question rule (`questions:v1`) (step 8).
+- **Inside a project repo with its own rules, they win on asking** (including where open questions are recorded); look up maker drawings and specs yourself first.
 - **Look at the assembly first.** Before editing a part on its own, check how it sits and mates in the assembly.
 
 ## Where it runs
@@ -27,7 +27,6 @@ description: >-
 - **Timeline owner:** pick one at the start (Fusion, or build123d as master) and write it in SUMMARY.md. Later edits go in the owner.
 
 ## Fusion rules
-- Using local Fusion Desktop (a script in the app or driving the app) needs the `fusion-desktop` app lock (the shared toolkit's app-locks rules).
 - Reuse the existing document (Fusion's open-document limit). Before each script run, save a version and add a timeline marker named for the step. If a script fails partway, roll back to that version before you retry.
 - One script at a time. Send each script inline. Don't use staged temp files, because they hang. Test with a one-line version print first.
 - An open dialog blocks writes. **Never close a dialog or cancel a command by script.** Stop and ask the user to clear it.
@@ -51,7 +50,7 @@ Ask once per job for anything not in the brief or SUMMARY.md: material, process,
    - Then run **cnc-part-check**. It must pass.
 6. **Edge breaks (never auto-applied, last).** If chamfers or fillets are already modeled, dimension them and add no general note. If not, and exposed sharp edges could cut hands, prompt the user; only if they approve, add a leader `BREAK ALL EDGES, STD` or a length they gave. Prefer 45° chamfers when the user asks to model breaks. Then re-check walls and fits. (`docs/CNC-MACHINING-RULES.md` CNC-EDGE-BREAK).
 7. **Renders** from the delivered model only, shown as smooth solid bodies with mesh triangulation and polygon edges hidden, with the saved views (no heatmap here; it lives in the step 5 check report). Tool in each caption. Check that any marker lands on its feature before sending. Section views are capped (closed-surface clipping, solid cut faces), never open cut faces, which render as hollow shells.
-8. **Report.** Method and tool first, then fits, scale assumption, deviation, checks and open problems. Walk the user through open problems one decision at a time, each with a marked image, in the the shared question rule (`questions:v1`) format (a project's own rule for recording questions wins).
+8. **Report.** Method and tool first, then fits, scale assumption, deviation, checks and open problems. Walk the user through open problems one decision at a time, each with a marked image (a project's own rule for recording questions wins).
 9. **File.** Only after the user approves, file with **publish-to-models**. The scan stays in the parts home, never in the models folder. Record the scan path, commit and build switches, and the tool (Made with) in the version's SUMMARY.md. Copy any finished, reusable new script into the user's shared tools folder only if the project asks for it (copy-in only, no secrets, no models).
 10. No FEA until the user approves the geometry, unless they ask for it.
 
