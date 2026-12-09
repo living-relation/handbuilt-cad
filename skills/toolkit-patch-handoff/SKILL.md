@@ -14,10 +14,10 @@ Use this whenever an agent improves tools, docs or scripts in a shared CAD toolk
 4. **Patch, don't commit.** Produce a patch that applies cleanly to the base SHA. No commits and no pushes from the worker.
 5. **Test.** Run the repo's full tests/smoke checks plus any task-specific cases, using the repo's own environment (`[python] cad_py` in its `local.toml`, or the venv its setup builds). Capture a short log.
 6. **Secrets/path scan.** Grep the diff for home and user paths, cloud-drive paths, personal names, emails, tokens and passwords before handoff. Paths belong in `local.toml`, never in tracked files.
-7. **Handoff pack.** Put it in the scratch folder: `REPORT.md` (what/why/results/limitations), patch + diffstat, test log, and any sheets. Questions in the report follow the shared question rule (`questions:v1`). Give the reviewer its path, the base SHA, and confirm the live checkouts are untouched.
+7. **Handoff pack.** Put it in the scratch folder: `REPORT.md` (what/why/results/limitations), patch + diffstat, test log, and any sheets. Give the reviewer its path, the base SHA, and confirm the live checkouts are untouched.
 8. **Reviewer opens a PR.** The reviewer re-reads the report, applies the patch in its own clean clone on a new branch, commits only that change (hooks run normally, never `--no-verify`), pushes the branch and opens a PR. Never commit to main, never force-push.
-9. **After merge.** Whoever merged pulls this machine's one clone with `git pull --ff-only` (on Windows + WSL that is the Windows clone; WSL uses it through its link), and stops if it is dirty or diverged. Plugin copies update by themselves (the shared toolkit's auto-update rule).
-10. **Cleanup.** After the PR is merged, the agent deletes its own scratch clone and temp files without asking (the shared toolkit's cleanup rule). Never anything it did not make. Before the merge, leave it in place.
+9. **After merge.** Whoever merged pulls this machine's one clone with `git pull --ff-only` (on Windows + WSL that is the Windows clone; WSL uses it through its link), and stops if it is dirty or diverged.
+10. **Cleanup.** After the PR is merged, the agent deletes its own scratch clone and temp files without asking. Never anything it did not make. Before the merge, leave it in place.
 
 ## Notes
 - CAD models stay out of the toolkit repo, apart from small samples when needed.

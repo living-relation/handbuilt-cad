@@ -30,4 +30,4 @@ jobs:
       - name: Fail if a tracked CLAUDE instruction file is in this commit
         run: python3 scripts/check_no_claude_md.py
       - name: Test the check
-        run: python3 tests/test_no_claude_md.py
+        run: python3 scripts/test_check_no_claude_md.py

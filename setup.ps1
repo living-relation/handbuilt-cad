@@ -29,7 +29,7 @@ if (-not (Test-Path $gl) -or ((& $gl version) -replace 'v','') -ne $GlVer) {
 }
 $hp = (git config --get core.hooksPath) 2>$null
 if (-not $hp -or $hp -eq '.githooks') { git config core.hooksPath .githooks; Write-Host "gitleaks $(& $gl version); hooks path: .githooks" }
-else { Write-Host "gitleaks $(& $gl version); hooks path kept $hp (not changed). If it is a shared hook pack, point its chain setting at .githooks so this repo's guard still runs." }
+else { Write-Host "gitleaks $(& $gl version); hooks path kept $hp (not changed). To keep this repo's guard and gitleaks, have that hook manager also run .githooks." }
 
 # 2. Windows venv (<repo>\.venv, optional). The WSL half keeps its Linux venv outside the repo (~/.venvs/handbuilt-cad).
 if (-not $NoVenv) {

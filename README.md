@@ -117,7 +117,7 @@ Setup ends with `scripts/verify-install.sh`; if it prints MISSING, setup failed.
 ## What's where
 | Folder | What |
 |---|---|
-| `tools/` | shared toolkit (cnc_check, blend, rev, scan_helper, features, quick_fea, views, viewer, an_fitting), `checks/`, `render/` (smooth renders, capped sections) |
+| `tools/` | CAD tools (cnc_check, blend, rev, scan_helper, features, quick_fea, views, viewer, an_fitting), `checks/`, `render/` (smooth renders, capped sections) |
 | `drawing/` | drawing engine, rev letters (`revs.py`), drawing rules and templates |
 | `sim/` | meshing/FEA helper scripts, smoke tests, FreeCAD launcher wrappers |
 | parts home (`~/cad-parts`, outside git) | part build scripts (`<job>/src`) and working outputs (`<job>/runs`); created by `setup.sh`, found through `HBCAD_PARTS_HOME` (`tools/paths.py`). Finished results go to the models folder (`publish-to-models`) |
