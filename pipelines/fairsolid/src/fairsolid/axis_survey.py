@@ -1,0 +1,188 @@
+"""Three-axis survey: slice a part along X, Y and Z, find its layers, sketch each layer.
+
+Plan "Auto-sketch and starter script", step 3. Stage 50 only ever sliced along Z. Here each
+part axis gets the same treatment - layers found from the slice area, boundaries snapped onto
+the flats stage 30 measured - and every layer's outline is redrawn by the sketch fitter.
+
+The slicing and layering are stage 50's own functions, reused by turning the mesh so the
+surveyed axis points up. The turns are cyclic, so sketches come back in a right-handed plane:
+X is sketched in YZ, Y in ZX, Z in XY.
+
+Which axis a person would extrude along: among the axes whose layer stack reproduces the
+part's volume closely, the one with the fewest layers. Each layer is sketched from the slice
+with the most material, so a side hole crossing the layer does not notch its outline - side
+holes come from stage 30 as their own features.
+
+Input is the part mesh in the canonical frame (stage 20) and the stage 30 report; both are
+checked, and a bad input raises SurveyError.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import trimesh
+
+from .sketch_fit import OutlineError, fit_outline
+from .stages.s50_reconstruct import (
+    MIN_ISLAND_AREA, _section_polygons, profile_layers, snap_layers,
+)
+
+AXES = ("X", "Y", "Z")
+PLANES = {"X": "YZ", "Y": "ZX", "Z": "XY"}
+PERMUTE = {"X": [1, 2, 0], "Y": [2, 0, 1], "Z": [0, 1, 2]}
+PRISMATIC_BAND = 0.05
+LAYER_SAMPLES = (0.1, 0.3, 0.5, 0.7, 0.9)
+SNAP_REACH_MM = 2.0
+AXIS_PARALLEL = 0.999
+
+
+class SurveyError(ValueError):
+    """The mesh, report or settings can't be surveyed."""
+
+
+def _vec(v, where: str) -> np.ndarray:
+    try:
+        a = np.asarray(v, dtype=float)
+    except (TypeError, ValueError):
+        raise SurveyError(f"{where} is not numeric") from None
+    if a.shape != (3,) or not np.isfinite(a).all():
+        raise SurveyError(f"{where} is not a finite 3-vector")
+    return a
+
+
+def _report_parts(report) -> tuple[list[dict], list[dict]]:
+    if not isinstance(report, dict) or not isinstance(report.get("areas"), list):
+        raise SurveyError("report has no list of areas")
+    rounds, flats = [], []
+    for a in report["areas"]:
+        if not isinstance(a, dict) or not isinstance(a.get("final"), dict):
+            raise SurveyError("an area has no final fit")
+        f = a["final"]
+        if a.get("type") == "round" and a.get("kind") in ("hole", "boss"):
+            d = f.get("diameter_mm")
+            if isinstance(d, bool) or not isinstance(d, (int, float)) or not math.isfinite(d) or d <= 0:
+                raise SurveyError(f"area {a.get('id')} has a bad diameter")
+            rounds.append({"id": a.get("id"), "kind": a["kind"],
+                           "axis": _vec(f.get("axis"), f"area {a.get('id')} axis"),
+                           "point": _vec(f.get("point_mm"), f"area {a.get('id')} point"),
+                           "r": float(d) / 2})
+        elif a.get("type") == "flat":
+            off = f.get("offset_mm")
+            if isinstance(off, bool) or not isinstance(off, (int, float)) or not math.isfinite(off):
+                raise SurveyError(f"area {a.get('id')} has a bad offset")
+            flats.append({"normal": _vec(f.get("normal"), f"area {a.get('id')} normal"),
+                          "offset": float(off)})
+    return rounds, flats
+
+
+def _turned(mesh: trimesh.Trimesh, axis: str) -> trimesh.Trimesh:
+    m = mesh.copy()
+    m.vertices = np.asarray(mesh.vertices)[:, PERMUTE[axis]]
+    return m
+
+
+def _heights(flats: list[dict], axis: str) -> list[float]:
+    k = "XYZ".index(axis)
+    out = []
+    for f in flats:
+        n = f["normal"]
+        if abs(n[k]) >= AXIS_PARALLEL:
+            out.append(f["offset"] / n[k])
+    return sorted(set(round(h, 6) for h in out))
+
+
+def _known_circles(rounds: list[dict], axis: str) -> list[tuple[float, float, float]]:
+    k = "XYZ".index(axis)
+    out = []
+    for r in rounds:
+        if abs(r["axis"][k]) >= AXIS_PARALLEL:
+            p = r["point"][PERMUTE[axis]]
+            out.append((float(p[0]), float(p[1]), r["r"]))
+    return out
+
+
+def _fullest_slice(turned: trimesh.Trimesh, z0: float, z1: float):
+    best, best_area = [], -1.0
+    for t in LAYER_SAMPLES:
+        polys = [p for p in _section_polygons(turned, z0 + t * (z1 - z0)) if p.area >= MIN_ISLAND_AREA]
+        area = sum(p.area for p in polys)
+        if area > best_area + 1e-9:
+            best, best_area = polys, area
+    return best, best_area
+
+
+def _sketch(ring, tol, known):
+    pts = np.asarray(ring.coords, dtype=float)
+    try:
+        return fit_outline(pts, tol, known_circles=known).to_dict()
+    except OutlineError as exc:
+        return {"segments": [], "tangent": [], "circle": None, "circle_source": None,
+                "max_deviation_mm": None, "error": str(exc)}
+
+
+def _survey_axis(mesh, axis, rounds, flats, tol, volume) -> dict:
+    turned = _turned(mesh, axis)
+    try:
+        layers = profile_layers(turned)
+    except ValueError as exc:
+        return {"plane": PLANES[axis], "layers": [], "volume_ratio": 0.0,
+                "coaxial_circles": None, "error": str(exc)}
+    heights = _heights(flats, axis)
+    if heights:
+        layers = snap_layers(layers, heights, tol=SNAP_REACH_MM)
+    known = _known_circles(rounds, axis)
+    out_layers, stack = [], 0.0
+    for layer in layers:
+        z0, z1 = float(layer["z0"]), float(layer["z1"])
+        polys, area = _fullest_slice(turned, z0, z1)
+        stack += area * (z1 - z0)
+        islands = []
+        for poly in sorted(polys, key=lambda p: -p.area):
+            islands.append({"area_mm2": round(float(poly.area), 4),
+                            "outer": _sketch(poly.exterior, tol, known),
+                            "holes": [_sketch(r, tol, known) for r in poly.interiors]})
+        out_layers.append({"from_mm": z0, "to_mm": z1, "islands": islands})
+    return {"plane": PLANES[axis], "layers": out_layers,
+            "volume_ratio": stack / volume if volume > 0 else 0.0,
+            "coaxial_circles": _coaxial(out_layers, tol)}
+
+
+def _coaxial(layers: list[dict], tol: float):
+    centres = []
+    for layer in layers:
+        if len(layer["islands"]) != 1:
+            return None
+        c = layer["islands"][0]["outer"].get("circle")
+        if c is None:
+            return None
+        centres.append(c[:2])
+    if not centres:
+        return None
+    c = np.mean(np.asarray(centres), axis=0)
+    if max(math.dist(c, q) for q in centres) > tol:
+        return None
+    return [float(c[0]), float(c[1])]
+
+
+def _pick(axes: dict) -> str:
+    good = [a for a in AXES if axes[a]["layers"] and abs(1 - axes[a]["volume_ratio"]) <= PRISMATIC_BAND]
+    pool = good or [a for a in AXES if axes[a]["layers"]]
+    if not pool:
+        raise SurveyError("no axis gives a layer stack; the part is not prismatic or turned")
+    return min(pool, key=lambda a: (len(axes[a]["layers"]) if good else 0,
+                                    abs(1 - axes[a]["volume_ratio"]), -AXES.index(a)))
+
+
+def survey(mesh: trimesh.Trimesh, report: dict, tol: float) -> dict:
+    """Survey all three axes. Raises SurveyError on bad input."""
+    if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not math.isfinite(tol) or tol <= 0:
+        raise SurveyError(f"tolerance must be a finite number above zero, not {tol!r}")
+    if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
+        raise SurveyError("no mesh")
+    if not mesh.is_watertight:
+        raise SurveyError("mesh is not closed; survey needs the cleaned, closed scan surface")
+    rounds, flats = _report_parts(report)
+    volume = float(abs(mesh.volume))
+    axes = {a: _survey_axis(mesh, a, rounds, flats, tol, volume) for a in AXES}
+    return {"tolerance_mm": tol, "volume_mm3": volume, "axes": axes, "main_axis": _pick(axes)}
