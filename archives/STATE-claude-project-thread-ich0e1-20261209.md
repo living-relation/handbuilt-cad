@@ -13,7 +13,7 @@ Updated: 2026-12-08 -- Claude Code (s60 assemble)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] DANSPC check: Fairsolid suite in a scratch WSL clone, then the pedal adapter scan through prepare, choose, fit, assemble; open the STEP and confirm one valid solid.
+- [NEXT] Merge PR 108 once the DANSPC check (suite + pedal adapter scan through assemble) passes.
 
 ## Pointers
 - Branch_States: STATE-claude-project-thread-ich0e1.md
