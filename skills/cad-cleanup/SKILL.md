@@ -10,7 +10,7 @@ description: >-
 - The parts home or Fairsolid runs folder is getting big.
 - A run failed and the user gives up on it (mark it ABANDONED), or it came out as a blob or nowhere near the part (mark it REJECTED).
 
-Not for: the models folder (old versions go with `tools/rev.py <job> --prune`, CAD rule 19), a project repo (git tracks it), or an agent's own branches, worktrees and temp files after a merge (the shared toolkit's after-merge cleanup).
+Not for: the models folder (old versions go with `tools/rev.py <job> --prune`, CAD rule 19), or a project repo (git tracks it).
 
 ## Steps
 1. Report: `$CAD_PY tools/cad_sweep.py` (add `--root <folder>` for an older runs folder, `--only` to sweep just that). It lists every run with size, age, KEEP or DELETE, and why. Nothing is deleted.
