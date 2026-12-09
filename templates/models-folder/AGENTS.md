@@ -8,7 +8,7 @@ Deleting, moving or renaming this folder breaks those tools and loses finished p
 
 Rules for agents and people:
 - Don't move or rename this folder. Scripts find it through `MODELS_DIR`, then `[paths] models_dir` in handbuilt-cad's `local.toml`, then `<Desktop>\models`.
-- This folder holds usable AP242 STEP models and drawings only, plus each version's `SUMMARY.md`, `REVLOG.md` and these notes. No .f3d (Fusion keeps that in its cloud), STL, scripts, runs, scans, backup ZIPs or purge copies. Working files stay in the parts home (`~/cad-parts/<job>/`).
+- This folder holds usable AP242 STEP models and drawings only, plus each version's `SUMMARY.md`, `REVLOG.md` and these notes. A Fusion .f3d sits beside its STEP only when it is needed to keep working. No STL, scripts, runs, scans, backup ZIPs or purge copies. Build scripts live in the project repo; working files stay in the parts home (`~/cad-parts/<job>/`).
 - A job folder holds version folders `rev<LETTER>/` (clerical `rev<LETTER>.<NN>/`). Existing job folder names are kept as they are. A version holds the assembly STEP at its root, `Parts/` beside it (every part, subassembly and bought maker STEP, referenced by the assembly), `drawings/`, `SUMMARY.md` and `REVLOG.md`. Never edit an existing version.
 - Keep the 2 latest versions of each assembly (with their parts); older versions are deleted after the new one is filed and checked. Never delete or alter a 3D scan.
 - Publish with the handbuilt-cad `publish-to-models` skill.

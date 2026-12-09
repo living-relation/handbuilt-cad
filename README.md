@@ -120,7 +120,7 @@ Setup ends with `scripts/verify-install.sh`; if it prints MISSING, setup failed.
 | `tools/` | CAD tools (cnc_check, blend, rev, scan_helper, features, quick_fea, views, viewer, an_fitting), `checks/`, `render/` (smooth renders, capped sections) |
 | `drawing/` | drawing engine, rev letters (`revs.py`), drawing rules and templates |
 | `sim/` | meshing/FEA helper scripts, smoke tests, FreeCAD launcher wrappers |
-| parts home (`~/cad-parts`, outside git) | part build scripts (`<job>/src`) and working outputs (`<job>/runs`); created by `setup.sh`, found through `HBCAD_PARTS_HOME` (`tools/paths.py`). Finished results go to the models folder (`publish-to-models`) |
+| parts home (`~/cad-parts`, outside git) | working outputs (`<job>/runs`) and scans; build scripts live in the working project repo (`CAD-RULES.md`); created by `setup.sh`, found through `HBCAD_PARTS_HOME` (`tools/paths.py`). Finished results go to the models folder (`publish-to-models`) |
 | `pipelines/fairsolid/` | scan mesh -> parametric STEP pipeline (own venv, see its README). This is Fairsolid (the old fairsolid GitHub repo was deleted on 2026-10-21), see [`docs/FAIRSOLID.md`](docs/FAIRSOLID.md) |
 | `examples/` | small generic examples |
 | `skills/` | agent skills. They reach Claude and Cursor through the handbuilt-cad plugin ([INSTALL.md](INSTALL.md), `skills/README.md`) |

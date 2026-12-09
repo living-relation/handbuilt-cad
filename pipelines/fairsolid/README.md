@@ -79,7 +79,6 @@ To share a whole job (model, test data, rebuild scripts) use the toolkit's `tool
 ## Docs
 
 - `docs/SURFACE_FIT_PLAN.md` is the design plan and decisions.
-- `docs/AI_METHODS_REPORT.md` is history only: the neural scan-to-CAD research. That AI stage was removed.
 - `recipes/` has verified commands for the underlying tools.
 
 Fairsolid was formerly named scan2step.

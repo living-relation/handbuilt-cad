@@ -56,4 +56,4 @@ Each time you open a new Ubuntu window, run `source sim/env.sh` inside the repo 
 | ParaView pictures are black/fail | `sudo apt install xvfb`, and use `xvfb-run -a pvpython script.py`. |
 | `ZSH_NAME: unbound variable` | You sourced OpenFOAM in a strict shell; use `source sim/env.sh`, which handles it. |
 
-Old helper scripts still work and now just call `setup.sh`: `sim/scripts/setup_venv_wsl.sh` (= `--python`) and `sim/scripts/install_sim_tools_wsl.sh` (= `--full`). Details on the solvers, smoke tests and uninstall: [`sim/SIM_TOOLS.md`](../../sim/SIM_TOOLS.md).
+Details on the solvers, smoke tests and uninstall: [`sim/SIM_TOOLS.md`](../../sim/SIM_TOOLS.md).

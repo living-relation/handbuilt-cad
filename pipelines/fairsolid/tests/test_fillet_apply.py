@@ -3,7 +3,7 @@
 The sharp solid is built from the flats alone, then each fitted fillet is put
 on the edge between its two flats. Asserted against the true filleted part:
 volume matches, the solid stays one valid closed body. A fillet that cannot be
-made is skipped and listed (AGENTS.md rule 11), never dropped silently and
+made is skipped and listed (CAD-RULES.md rule 11), never dropped silently and
 never allowed to break the solid.
 """
 import copy

@@ -13,7 +13,7 @@ A project's own rules win over this skill, including where it files its CAD and 
 A finished, checked STEP, using the handbuilt-cad drawing engine (`drawing/part.py`, `drawing/asm.py`). Runs on the user's machine.
 
 ## Models and drawing scope
-- Full, accurate CAD models remain required for every part and every subassembly, including unmodified off-the-shelf hardware used in the design (maker model, primary-source-spec-check). The assembly-only rule covers drawings, never deletion or omission of models. Weldments are the exception: each weldment and each welded piece gets a drawing, with weld symbols and flat patterns (AGENTS.md rule 31).
+- Full, accurate CAD models remain required for every part and every subassembly, including unmodified off-the-shelf hardware used in the design (maker model, primary-source-spec-check). The assembly-only rule covers drawings, never deletion or omission of models. Weldments are the exception: each weldment and each welded piece gets a drawing, with weld symbols and flat patterns (CAD-RULES.md rule 31).
 - An assembly is any model with more than one part. Produce only assembly drawing packages: as many 11x17 sheets as needed to communicate build order, where each item installs, and assembly-critical interfaces.
 - No separate part engineering drawings or DXFs for machined, modified-OTS, printed, or any other parts. Fabrication-critical details such as grooves belong in dimensioned assembly sections/details, not standalone part sheets.
 - Completed subassemblies appear as one installation item in their parent package. Give each subassembly its own assembly package when needed; do not explode it again in the parent.

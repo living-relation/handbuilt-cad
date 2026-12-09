@@ -143,7 +143,7 @@ The project title block stays as in `drawing/dwg.py` (`X ±0.5`, `X.X ±0.2`, `X
 
 ## CNC-EDGE-BREAK — edge breaks
 
-- Never auto-applied by a check, skill, or default pipeline. Tools that add chamfers (`tools/chamfer_batch.py`, `tools/checks/edgebreak.py`, `tools/edge_break.py`) run only when the user explicitly asks to model breaks. (project rule)
+- Never auto-applied by a check, skill, or default pipeline. Tools that add chamfers (`tools/chamfer_batch.py`, `tools/edge_break.py`) run only when the user explicitly asks to model breaks. (project rule)
 - Prefer **45° chamfers**, not fillets. (p36)
 - If chamfers or fillets are already in the model: no prompt, no general note; dimension the actual feature.
 - If they are not modeled and exposed sharp edges could cut hands: prompt the user (multiple choice). Only after approval, add a leader to those edges: `BREAK ALL EDGES, STD`, or the chamfer length the user gave.

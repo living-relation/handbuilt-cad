@@ -10,25 +10,5 @@
 - New run folders go outside git. Use `[paths] fairsolid_runs` in `local.toml` (`FAIRSOLID_RUNS`), or the gitignored `pipelines/fairsolid/runs/`.
 - Sharing a job: `tools/job_pack.py` builds one zip with the model, test data and rebuild scripts for any part (`--with-fairsolid` adds this pipeline's source). It replaced the Grok-only zip builder on 2026-12-09.
 
-## What moved (2026-10-17)
-| Before | Now |
-|---|---|
-| GitHub `living-relation/fairsolid` (main `df79534`) | Deleted on GitHub (2026-10-21). Its code is here, including `df79534` (the "Read first" section in `AGENTS.md`) |
-| Windows checkout | A local archive folder (the owner's archive): the whole checkout with its `.venv`, `runs\`, `handoff\`, `out\`, `work\` and the local `surface-fit` branch. `living-relation/fairsolid-archive` was also deleted on 2026-10-21 |
-| WSL checkout `~/projects/fairsolid` | `~/archive/2026-10-17-fairsolid/fairsolid/` |
-| `handoff\tool\make_handoff.py` + templates (outside git) | Was `pipelines/fairsolid/scripts/`; replaced 2026-12-09 by `tools/job_pack.py` |
-| Run folders (older jobs, e.g. `runs\pedal_adapter`) | Kept as history in the archived checkout's `runs\` (nothing deleted); part scripts in the parts home read them from there |
-| `handoff\fairsolid-grok-handoff-2026-10-15.zip` | The archived checkout's `handoff\` |
-
-- The "uncommitted `scripts/batch_eval.py` change" in the Windows checkout was line endings only: Windows git (`core.autocrlf=true`) sees no change, and `git diff --ignore-cr-at-eol` is empty. A copy of the file plus its diff is saved next to the archived checkout (`batch_eval-uncommitted.patch`, `batch_eval.py.worktree`). There was nothing to port. The tracked file is identical to `pipelines/fairsolid/scripts/batch_eval.py`.
-- Known test gap: `tests/test_primitives.py` used to read `work/clean.ply`, a leftover from a manual run, so its 7 tests errored on every fresh checkout. It now builds that mesh from the fixture. `test_all_four_corner_holes_found` was flaky (3 or 4 of the 4 corner holes); the cylinder search's recovery passes fixed it on 2026-12-08 and the xfail mark is gone.
-- Nothing was deleted in the move. The archive folders keep everything that wasn't in git.
-
-## Not in this repo (checked 2026-10-21, after the GitHub repos were deleted)
-Compared every branch, tag and file of the archived checkout (refs `main` df79534, `surface-fit` f17786a = the old `fairsolid-archive` main; no tags, no stashes) with `pipelines/fairsolid/`:
-- **Git history:** the 59 `surface-fit` commits and the 3 `main` commits (the two lines share no merge base). Only the final files were ported. The history exists only in that local clone (and the WSL copy).
-- **Files that only exist in old history** (deleted upstream on purpose before the move, so not ported): the old `scan2step` package (renamed to fairsolid in a3e4e0d), `src/fairsolid/backends/` and `stages/s40_ai.py` plus `scripts/wsl_cadreasoner.py` and `scripts/wsl_infer.py` (WSL AI stage removed in 6175b8b), `docs/HOW_TO_RUN.md` and `CLAUDE.md` (merged into README/AGENTS.md), and `.claude/skills/scan2step`.
-- **No tags** and no stashes in the archive clone.
-- **`docs/session-transcripts/2026-09-05_llm-vlm-feasibility-research.jsonl`** (tracked on `surface-fit`, 11 MB research chat transcript): not ported on purpose, because it is over the 1 MB limit and is a private chat log in a public repo.
-- **Wording-only differences:** every other tracked file is here, edited on purpose for this repo (generic wording instead of personal names, and no hard-coded scan paths in `scripts/batch_eval.py`). There are no code differences beyond those lines.
-- **Untracked, never in git:** `src/fairsolid/backends/__pycache__/` (2 stale .pyc files only; the backends code and stage 40 were removed on purpose in 2026-10-08 commit 6175b8b), `tests/data/` (`nominal.step`, `nominal.stl`, `scan.stl` 158 MB; can be regenerated with `tests/make_fixture.py`), `runs/` (1011 files, 1.9 GB), `handoff/` (9.7 MB), `out/` (21 MB), `work/` (31 MB), `CLAUDE.local.md`, `.venv/`.
+## Where it came from
+On 2026-10-17 the old Fairsolid checkouts were archived (WSL: `~/archive/2026-10-17-fairsolid/fairsolid/`, plus a Windows archive folder) with their run folders, `handoff/`, `out/` and `work/`; older jobs' run folders stay there as history. Only the final files were ported; the old `surface-fit` and `main` commit history lives only in that archived clone. The full move notes are in this file's git history before 2026-12-09.

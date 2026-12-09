@@ -4,7 +4,7 @@ Stage 30 measures a fillet together with the two flats it joins
 (`fillet.between_flats`) and its radius (`final.diameter_mm`, snapped to a
 standard radius when that stayed within tolerance). Stage 60 builds the solid
 sharp, from flats and rounds only, then rounds the edge where those two flats
-meet - the same order a person would use in CAD (AGENTS.md rule 11, skill
+meet - the same order a person would use in CAD (CAD-RULES.md rule 11, skill
 "fillets last").
 
 Fillets are added one at a time. One that OCC cannot make, or that would leave
