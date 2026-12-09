@@ -50,6 +50,17 @@ The drawing engine's full rule list (and which ones it enforces) is `drawing/DRA
 32. **Show the problem** (the user, 2026-12-04). When reporting a CAD problem or asking a design question about a model, show a render of that area: a view, or a capped section (rule 15), with the parts in question highlighted and labelled, plus a before/after view when a change is proposed. Temporary moves or colours made for the picture are never saved.
 33. **Show the proposal: visual confirmation, not words** (the user, 2026-12-04). Every proposed new part or new configuration (a changed layout, a swapped or moved part, a new variant) comes with renders, never only a written description. If the proposal is not modeled yet, model it first (in Fusion, or by the method rule 28 records) so there is something to render. Use a few clear views that together show the change: trimetric and isometric by default, plus a front, top, side or section view where it reads better, with the new or changed parts highlighted and labelled. Attach the renders where the user sees them, with the question or approval request. Rule 32 covers renders of problems; this rule covers renders of proposals. A proposal model built only to show the user is not saved over the real model until the user approves it.
 
+## App locks (one agent at a time on this PC)
+Two desktop apps have a per-PC lock, so only one agent drives each at a time: local Autodesk **Fusion Desktop** (`-Name fusion-desktop`) and the **harness.design** desktop app (`-Name harness-design`). Each has its own lock; holding one never blocks the other. Any session in any repo is blocked while another holder has that lock (`-Repo` is recorded and shown only).
+- **Script:** `tools\app-lock\app-lock.ps1` in the handbuilt-cad clone or plugin folder on the PC, run with `powershell -NoProfile -ExecutionPolicy Bypass -File`. The session-start note gives its full path.
+- **Lock files:** `%LOCALAPPDATA%\handbuilt-cad\fusion-desktop.lock` and `harness-design.lock`, with a log beside each. They are outside every repo. Never delete a lock file by hand, and never clear a lock on time alone.
+- **Fusion Desktop needs the lock** for running a script in the Fusion app, or driving or clicking the app. Save your work before release.
+- **harness.design needs the lock** for the desktop app only: an agent clicking it, or the user driving it by hand. The harness.design cloud (MCP) tools do not need it, except an agent delete, which goes through the desktop app under the lock. `-Files` takes harness document ids or titles (`rBjB,QjYZ`).
+- **Acquire** before use: `... app-lock.ps1 acquire -Name fusion-desktop|harness-design -Holder <your name> -Kind claude-code|cursor|remote -Repo <repo path> -Files <documents>`
+- **Check in** at least every 10 minutes while working: `... app-lock.ps1 checkin -Name <name> -Holder <your name>` (Claude Code and Cursor may add `-StartPinger` on acquire; a hidden pinger then checks in every 5 minutes and exits with the session).
+- **Release** when done: `... app-lock.ps1 release -Name <name> -Holder <your name>`
+- **Stale locks:** `... app-lock.ps1 check -Name <name>` clears a lock only when the last check-in was 15+ minutes ago AND the app is idle (`Fusion360.exe` not running; `harness.design.exe` with no open editor). Otherwise it says to ask the owner. `status` shows who holds it.
+
 ## Electrical and design plans
 1. **Plan document.** Every design with electronics includes a plan document with wiring tables, a schematic, and an electronics BOM.
 2. **Wiring tables.** List every required wire for each device signal. If GPIO/PCB pins can't be planned yet, leave the pin as TBA instead of assigning one.
@@ -71,4 +82,5 @@ WSL/Linux paths; `bash scripts/verify-install.sh` checks all of them (setup runs
 | ParaView | `xvfb-run -a pvpython` (apt `paraview`) | sim-stack |
 | uv | `uv` (`~/.local/bin/uv`) | setup, venvs |
 | Elmer, OpenFOAM | optional, **not installed by setup** (`sim/SIM_TOOLS.md`) | sim-stack full studies |
+| App locks (Windows) | `tools\\app-lock\\app-lock.ps1` (PowerShell; "App locks" above) | any work in Fusion Desktop or the harness.design app |
 | Repo / parts / models | `$CAD_HOME`, `$HBCAD_PARTS_HOME`, `$MODELS_DIR` | publish-to-models, all |

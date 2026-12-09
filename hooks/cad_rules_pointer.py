@@ -115,6 +115,14 @@ def is_plugin_folder(folder):
     return False
 
 
+def lock_note(rules):
+    script = PLUGIN / 'tools' / 'app-lock' / 'app-lock.ps1'
+    return (' APP LOCKS: before driving local Fusion Desktop or the harness.design desktop app on the PC, acquire its '
+            'per-PC lock, check in every 10 min and release when done (%s "App locks"): powershell -NoProfile '
+            '-ExecutionPolicy Bypass -File "%s" acquire|checkin|release -Name fusion-desktop|harness-design '
+            '-Holder <your name>. Never delete a lock file by hand.' % (rules, script))
+
+
 def message(signals, plugin_self=False, home=''):
     rules = PLUGIN / 'CAD-RULES.md'
     drawing = PLUGIN / 'drawing' / 'DRAWING-RULES.md'
@@ -122,7 +130,7 @@ def message(signals, plugin_self=False, home=''):
         ' CAD_HOME is not set on this machine (no handbuilt-cad clone with setup run), so tools/... scripts cannot run here.')
     if plugin_self:
         return ('HANDBUILT-CAD RULES: this is the handbuilt-cad plugin repo itself; follow its AGENTS.md. The CAD rules '
-                'in %s are for the projects that use the plugin.' % rules)
+                'in %s are for the projects that use the plugin.%s' % (rules, lock_note(rules)))
     if signals:
         titles = rule_titles(rules)
         listed = '; '.join('%d %s' % t for t in titles) if titles else 'see the file'
@@ -130,9 +138,10 @@ def message(signals, plugin_self=False, home=''):
                 'BOMs, fasteners, Fusion or script builds), read the CAD rules in %s ("CAD and drawing rules", %d rules) '
                 'and %s, and load the matching handbuilt-cad skill (cad-drawing, cnc-part-check, '
                 'primary-source-spec-check, publish-to-models, sim-stack ...). Rule titles: %s. The project\'s own rules '
-                'still bind where they are stricter.%s' % (', '.join(signals), rules, len(titles), drawing, listed, where))
+                'still bind where they are stricter.%s%s' % (', '.join(signals), rules, len(titles), drawing, listed, where,
+                                                          lock_note(rules)))
     return ('HANDBUILT-CAD RULES: if this session turns to CAD work (models, drawings, STEP or Fusion files, '
-            'fasteners, BOMs), read the CAD rules in %s first.' % rules)
+            'fasteners, BOMs), read the CAD rules in %s first.%s' % (rules, lock_note(rules)))
 
 
 def main(argv):

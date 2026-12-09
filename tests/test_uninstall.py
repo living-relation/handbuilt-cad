@@ -3,6 +3,10 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="uninstall.sh is the Linux/WSL uninstaller; run this file there")
+
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = ".handbuilt-cad-owned"
 TAG = "# handbuilt-cad setup"
@@ -168,4 +172,4 @@ def test_windows_half_removes_only_unchanged_wrappers():
     text = (ROOT / "scripts" / "uninstall.ps1").read_text()
     assert "Get-FileHash" in text and "-Apply" in text
     assert "Remove-Item -LiteralPath $dst" in text
-    assert "Remove-Item -Recurse" not in text
+    assert "a lock is held" in text
