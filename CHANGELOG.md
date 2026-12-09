@@ -12,6 +12,12 @@
 
 - Fairsolid stage 30 stores each freeform patch as a Bezier B-spline (same fit, same stiff default, same pass check) and writes every patch, trimmed to its outline, to `30_freeform.step` as smooth faces. A patch that cannot be trimmed is listed, never replaced by triangles. The surface builder, outlines and trimming moved to `fairsolid.surfaces`, shared with reference scan mode (stage 40).
 
+## 2026-12-08: Fairsolid solids only, heatmap rule, fewer failed builds
+
+- A failed Fairsolid build never becomes `"primary"`: it writes `FAILED.md`, keeps the rejected build (`50_rejected_attempt_NOT_A_PART.step`) and a labelled faceted fallback (`80_part_faceted_NOT_EDITABLE.step`, mesh in STEP). The agent picks per part. `--mesh-fallback` adds an STL on request.
+- Stage 50 tries all three build directions when Z does not pass and keeps the best; the hole finder no longer drops holes that a rejected phantom took.
+- Deviation heatmaps: check reports only, for scan- or mesh-made parts, colour scale fixed to the tolerance (Fairsolid AGENTS.md, `skills/scan-to-parametric`).
+
 ## 2026-12-04: show the proposal
 
 - `AGENTS.md` rule 33: every proposed new part or configuration comes with renders (a few trimetric, isometric or other clear views, modeled first if needed), never only words; the SessionStart hook points at rules 1-33.

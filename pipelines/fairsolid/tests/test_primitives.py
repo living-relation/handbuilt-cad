@@ -69,9 +69,12 @@ def test_cylinder_diameters(measured, nominal_d, tol):
     )
 
 
-@pytest.mark.xfail(strict=False, reason="flaky: finds 3 or 4 of the 4 corner holes on a fresh stage-10 mesh of the fixture (random sampling); never ran on a fresh checkout before (it read a stale work/clean.ply). Open issue, see docs/FAIRSOLID.md")
 def test_all_four_corner_holes_found(measured):
-    """Guards max_per_axis: at 12 only one of the four was ever reached."""
+    """Guards max_per_axis and the recovery passes in extract_cylinders.
+
+    Was flaky (3 of 4) before the recovery passes: a rejected phantom took a
+    corner hole's points with it. Now 4 of 4 on seeds 0-7 of a fresh mesh.
+    """
     _, _, cyls, _ = measured
     corners = [c for c in cyls if abs(2 * c.radius - 6.0) < 0.1]
     assert len(corners) == 4, f"expected 4 corner holes, got {len(corners)}"

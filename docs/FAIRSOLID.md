@@ -21,7 +21,7 @@
 | `handoff\fairsolid-grok-handoff-2026-10-15.zip` | The archived checkout's `handoff\` |
 
 - The "uncommitted `scripts/batch_eval.py` change" in the Windows checkout was line endings only: Windows git (`core.autocrlf=true`) sees no change, and `git diff --ignore-cr-at-eol` is empty. A copy of the file plus its diff is saved next to the archived checkout (`batch_eval-uncommitted.patch`, `batch_eval.py.worktree`). There was nothing to port. The tracked file is identical to `pipelines/fairsolid/scripts/batch_eval.py`.
-- Known test gap: `tests/test_primitives.py` used to read `work/clean.ply`, a leftover from a manual run, so its 7 tests errored on every fresh checkout. It now builds that mesh from the fixture. 6 pass; `test_all_four_corner_holes_found` is flaky (finds 3 or 4 of the 4 corner holes from run to run) and is marked xfail (not strict) until the cylinder search is fixed.
+- Known test gap: `tests/test_primitives.py` used to read `work/clean.ply`, a leftover from a manual run, so its 7 tests errored on every fresh checkout. It now builds that mesh from the fixture. `test_all_four_corner_holes_found` was flaky (3 or 4 of the 4 corner holes); the cylinder search's recovery passes fixed it on 2026-12-08 and the xfail mark is gone.
 - Nothing was deleted in the move. The archive folders keep everything that wasn't in git.
 
 ## Not in this repo (checked 2026-10-21, after the GitHub repos were deleted)

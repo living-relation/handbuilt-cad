@@ -67,8 +67,8 @@ To share a whole job (model, test data, rebuild scripts) use the toolkit's `tool
 | `s40_refscan` | open B-spline surfaces and datums for reference scans |
 | `s50_reconstruct` | prismatic rebuild |
 | `s70_deviate` | grade against the cleaned scan |
-| `s75_review` | pictures of results |
-| `s80_export` | faceted fallback solid |
+| `s75_review` | check-report pictures of a result that did not pass (deviation heatmap) |
+| `s80_export` | world placement; on a failed build the labelled faceted fallback STEP (not editable, never primary) and, if asked, a mesh-only STL |
 
 ## Docs
 
