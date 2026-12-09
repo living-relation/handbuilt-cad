@@ -47,9 +47,15 @@ def test_volume_matches_the_true_part(run):
 
 
 def test_fitted_flats_and_rounds_all_made_it_into_the_solid(run):
+    """Every flat and round that fits within tolerance is a face of the solid.
+
+    Out-of-tolerance fits (a plane through an occluded, Poisson-filled blob)
+    may rightly be cut away by the cell vote, so they are not required.
+    """
     state, r = run
     fitted = json.loads(r.fit_report.read_text())["areas"]
-    built = {a["id"] for a in fitted if a["kind"] in ("plane", "hole", "boss")}
+    built = {a["id"] for a in fitted
+             if a["kind"] in ("plane", "hole", "boss") and a["within_tol"]}
     assert built <= set(state["assemble"]["solid"]["areas_used"])
     assert state["assemble"]["solid"]["faces_without_area"] == 0
 
