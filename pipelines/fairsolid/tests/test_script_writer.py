@@ -148,3 +148,31 @@ def test_run_script_reports_a_broken_script(tmp_path):
     bad.write_text("raise SystemExit(3)\n")
     res = run_script(Path(sys.executable), bad, tmp_path / "bad.step")
     assert not res["ok"] and res["returncode"] == 3
+
+
+def _shifted(sk, dx):
+    if sk.get("circle") is not None:
+        c = list(sk["circle"])
+        return {**sk, "circle": [c[0] + dx, c[1], c[2]]}
+    segs = []
+    for sg in sk["segments"]:
+        sg = dict(sg)
+        for k in ("start", "end", "mid", "center"):
+            if sg.get(k) is not None:
+                sg[k] = [sg[k][0] + dx, sg[k][1]]
+        segs.append(sg)
+    return {**sk, "segments": segs}
+
+
+@needs_cad
+def test_two_separate_pieces_are_exported_as_an_attempt_not_a_part(tmp_path, l_plan):
+    p = json.loads(json.dumps(l_plan))
+    body = next(f for f in p["features"] if f["op"] == "extrude")
+    twin = {**json.loads(json.dumps(body)), "name": "far_body",
+            "sketch": _shifted(body["sketch"], 500.0), "inner": []}
+    p["features"].insert(p["features"].index(body) + 1, twin)
+    script = Path(write_script(p, tmp_path / "55_starter.py")["path"])
+    res = run_script(Path(CAD_PY), script, tmp_path / "55_starter.step")
+    assert not res["ok"] and res["solids"] == 2 and res["valid"]
+    assert res["step"] is None and res["attempt"] == str(tmp_path / "55_starter.step")
+    assert (tmp_path / "55_starter.step").exists()

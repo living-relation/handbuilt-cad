@@ -173,3 +173,27 @@ def test_a_crashed_script_says_why_in_the_failure_note():
     assert build_failure_reason(build) == "OCP.OCP.Standard.Standard_TypeMismatch: TopoDS::Face"
     assert "2 solid" in build_failure_reason({"ok": False, "solids": 2, "valid": True})
     assert build_failure_reason({"ok": False, "error": "no CAD python"}) == "no CAD python"
+
+
+def test_a_build_in_two_pieces_is_kept_as_a_rejected_attempt(tmp_path, l_run, monkeypatch):
+    import fairsolid.pipeline as pipeline
+    d, _ = l_run
+    _copy_fit(d, tmp_path)
+    real = pipeline.run_module
+
+    def fake(module, args, **kw):
+        if module.endswith("s55_sketch"):
+            res = real(module, [a for a in args if a != "--cad-py"][:4])
+            (tmp_path / "55_starter.step").write_text("ISO-10303-21;", encoding="utf-8")
+            return {**res, "step": None,
+                    "build": {"ok": False, "solids": 2, "valid": True,
+                              "attempt": str(tmp_path / "55_starter.step")}}
+        if module.endswith("s70_deviate"):
+            raise AssertionError("a build that is not one solid is never graded")
+        return real(module, args, **kw)
+    monkeypatch.setattr(pipeline, "run_module", fake)
+    st = sketch(tmp_path, cad_py=tmp_path / "fake-python")
+    rejected = tmp_path / "55_rejected_attempt_NOT_A_PART.step"
+    assert rejected.exists() and st["rejected_sketch"] == str(rejected) and "primary" not in st
+    note = (tmp_path / "FAILED.md").read_text()
+    assert "2 solid(s)" in note and rejected.name in note

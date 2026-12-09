@@ -10,8 +10,9 @@ numbers; free text (flag notes) is written only as Python string literals. Anyth
 raises ScriptError and no script is written.
 
 The script runs in the CAD toolkit's own environment (CAD_PY), never Fairsolid's - the two
-OCP builds clash. It exports a STEP only if it built exactly one valid solid, and always
-prints one JSON line saying what it built.
+OCP builds clash. It reports success only for exactly one valid solid; valid solids that are
+not one piece are still exported, as an attempt to compare against, never as the part. It
+always prints one JSON line saying what it built.
 """
 from __future__ import annotations
 
@@ -134,12 +135,14 @@ def hole_cut(part, point, axis, diameter, length):
 def main():
     part = build()
     solids = part.solids()
-    ok = len(solids) == 1 and solids[0].is_valid
+    valid = bool(solids) and all(s.is_valid for s in solids)
+    ok = len(solids) == 1 and valid
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).with_suffix(".step")
-    if ok:
+    if valid:
         export_step(part, str(out))
-    print(json.dumps({"ok": ok, "solids": len(solids), "valid": all(s.is_valid for s in solids),
+    print(json.dumps({"ok": ok, "solids": len(solids), "valid": valid,
                       "volume_mm3": sum(s.volume for s in solids), "step": str(out) if ok else None,
+                      "attempt": str(out) if valid and not ok else None,
                       "open_items": list(OPEN_ITEMS)}))
     sys.stdout.flush()
     sys.stderr.flush()
