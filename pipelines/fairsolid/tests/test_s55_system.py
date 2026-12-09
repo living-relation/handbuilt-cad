@@ -164,3 +164,12 @@ def test_a_stage_error_is_a_handled_failure(tmp_path, l_run, monkeypatch):
     note = (tmp_path / "FAILED.md").read_text()
     assert "open area" in note and "30_fit.json" in note
     assert (tmp_path / "30_fit.json").exists()
+
+
+def test_a_crashed_script_says_why_in_the_failure_note():
+    from fairsolid.pipeline import build_failure_reason
+    build = {"ok": False, "returncode": 1,
+             "stderr_tail": "Traceback...\n  File x\nOCP.OCP.Standard.Standard_TypeMismatch: TopoDS::Face\n"}
+    assert build_failure_reason(build) == "OCP.OCP.Standard.Standard_TypeMismatch: TopoDS::Face"
+    assert "2 solid" in build_failure_reason({"ok": False, "solids": 2, "valid": True})
+    assert build_failure_reason({"ok": False, "error": "no CAD python"}) == "no CAD python"

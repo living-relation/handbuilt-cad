@@ -209,6 +209,13 @@ def plan_features(survey: dict, report: dict) -> dict:
     if sharp:
         flags.append({"code": "corners_sharpened", "areas": [],
                       "note": f"{sharp} small scan-rounded corners made sharp; add real edge rounds last"})
+    loops = [sk for layer in main["layers"] for isl in layer["islands"]
+             for sk in [isl["outer"], *isl.get("holes", [])]]
+    redrawn = sum(1 for sk in loops if sk.get("fallback"))
+    if redrawn:
+        flags.append({"code": "outlines_simplified", "areas": [],
+                      "note": f"{redrawn} outline(s) crossed themselves once fitted and were redrawn "
+                              "plainer (no snapping, or straight lines only); tidy them by hand"})
     dropped = sum(int(layer.get("loops_dropped") or 0) for layer in main["layers"])
     if dropped:
         flags.append({"code": "small_loops_left_out", "areas": [],

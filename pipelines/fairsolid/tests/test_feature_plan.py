@@ -171,3 +171,11 @@ def test_left_out_loops_are_an_open_item(l_block):
     sv["axes"][sv["main_axis"]]["layers"][0]["loops_dropped"] = 2
     plan = plan_features(sv, rep)
     assert any(f["code"] == "small_loops_left_out" and "2 tiny" in f["note"] for f in plan["flags"])
+
+
+def test_redrawn_outlines_are_an_open_item(l_block):
+    rep = _l_report()
+    sv = copy.deepcopy(survey(l_block, rep, TOL))
+    sv["axes"][sv["main_axis"]]["layers"][0]["islands"][0]["outer"]["fallback"] = "lines"
+    plan = plan_features(sv, rep)
+    assert any(f["code"] == "outlines_simplified" and f["note"].startswith("1 outline") for f in plan["flags"])

@@ -25,6 +25,7 @@ import math
 from dataclasses import dataclass, field
 
 import numpy as np
+from shapely.geometry import Polygon
 
 MIN_POINTS = 8
 MAX_POINTS = 200_000
@@ -65,6 +66,7 @@ class Outline:
     circle_source: int | None = None
     max_deviation: float = 0.0
     sharpened: list[dict] = field(default_factory=list)
+    fallback: str | None = None
 
     def to_dict(self) -> dict:
         return {"segments": [s.to_dict() for s in self.segments],
@@ -72,7 +74,8 @@ class Outline:
                 "circle": None if self.circle is None else list(self.circle),
                 "circle_source": self.circle_source,
                 "max_deviation_mm": self.max_deviation,
-                "sharpened": list(self.sharpened)}
+                "sharpened": list(self.sharpened),
+                "fallback": self.fallback}
 
 
 # -- primitive fits -----------------------------------------------------------------
@@ -467,6 +470,42 @@ def _sketch_dev(segs: list[Segment], pts: np.ndarray) -> float:
     return float(np.min([_seg_dist(s, pts) for s in segs], axis=0).max())
 
 
+def _sample(seg: Segment, n: int = 16) -> np.ndarray:
+    a = np.asarray(seg.start, dtype=float)
+    if seg.kind == "line":
+        return a[None, :]
+    c = np.asarray(seg.center, dtype=float)
+    a0 = math.atan2(*(a - c)[::-1])
+    am = math.atan2(*(np.asarray(seg.mid) - c)[::-1])
+    a1 = math.atan2(*(np.asarray(seg.end) - c)[::-1])
+    ccw = ((am - a0) % (2 * math.pi)) <= ((a1 - a0) % (2 * math.pi))
+    sweep = ((a1 - a0) % (2 * math.pi)) if ccw else -((a0 - a1) % (2 * math.pi))
+    t = a0 + sweep * np.arange(n) / n
+    return c + seg.radius * np.column_stack([np.cos(t), np.sin(t)])
+
+
+def _is_simple(segs: list[Segment]) -> bool:
+    """The sketch closes one area without crossing itself, so CAD can make a face of it."""
+    ring = np.vstack([_sample(sg) for sg in segs])
+    if len(ring) < 3:
+        return False
+    poly = Polygon(ring)
+    return bool(poly.is_valid and poly.area > 0)
+
+
+def _lines_only(p: np.ndarray, tol: float) -> list[Segment]:
+    poly = Polygon(p)
+    if not poly.is_valid:
+        poly = poly.buffer(0)
+        if poly.geom_type != "Polygon":
+            raise OutlineError("outline crosses itself and can't be redrawn")
+    ring = np.asarray(poly.simplify(tol, preserve_topology=True).exterior.coords)[:-1]
+    if len(ring) < 3:
+        raise OutlineError("outline collapsed to fewer than three corners")
+    return [Segment("line", tuple(map(float, ring[i])), tuple(map(float, ring[(i + 1) % len(ring)])))
+            for i in range(len(ring))]
+
+
 def _near_tangent(ln: _Prim, arc: _Prim, near: np.ndarray) -> bool:
     v = near - arc.c
     v = v / max(np.linalg.norm(v), 1e-12)
@@ -630,8 +669,16 @@ def fit_outline(points, tol: float, *, known_circles=(), sharpen_mm: float = 0.0
         prims, dropped = _sharpen(prims, sharpen_mm)
     _snap_equal_radii(prims, tol)
     segs, tangent, dev = _build(prims, tol)
-    sharp = []
-    for q in dropped:
-        d = np.min([_seg_dist(sg, q) for sg in segs], axis=0)
-        sharp.append({"at": [float(v) for v in q[len(q) // 2]], "max_mm": float(d.max())})
-    return Outline(segments=segs, tangent=tangent, max_deviation=dev, sharpened=sharp)
+    if _is_simple(segs):
+        sharp = []
+        for q in dropped:
+            d = np.min([_seg_dist(sg, q) for sg in segs], axis=0)
+            sharp.append({"at": [float(v) for v in q[len(q) // 2]], "max_mm": float(d.max())})
+        return Outline(segments=segs, tangent=tangent, max_deviation=dev, sharpened=sharp)
+    prims = _prims(pieces, tol, scale)
+    segs, tangent, dev = _build(prims, tol)
+    if _is_simple(segs):
+        return Outline(segments=segs, tangent=tangent, max_deviation=dev, fallback="unsnapped")
+    segs = _lines_only(p, tol)
+    return Outline(segments=segs, tangent=[False] * len(segs), max_deviation=_sketch_dev(segs, p),
+                   fallback="lines")

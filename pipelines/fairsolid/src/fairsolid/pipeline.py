@@ -474,9 +474,9 @@ def write_failure_note(run: Run, out: dict, tol: float) -> Path:
         lines.append(f"- The starter script's solid (stage 55): {sd['verdict']}, "
                      f"{sd['fraction_within_tol'] * 100:.1f}% of the surface within "
                      f"{sd['tolerance_mm']} mm.")
-    elif (out.get("sketch") or {}).get("build", {}).get("error"):
+    elif (out.get("sketch") or {}).get("build") and not out["sketch"]["build"].get("ok"):
         lines.append(f"- The starter script (stage 55) did not build: "
-                     f"{out['sketch']['build']['error']}")
+                     f"{build_failure_reason(out['sketch']['build'])}")
     recon = out.get("reconstruct") or {}
     if recon.get("axis"):
         tried = ", ".join(
@@ -591,6 +591,18 @@ def fit(run_dir: Path, *, tol: float | None = None, units: str = "auto") -> dict
     res["fits_csv"] = write_fits_csv(run.fit_report, run.fits_csv)
     run.save(fit=res)
     return res
+
+
+def build_failure_reason(build: dict) -> str:
+    """One line on why a starter script did not give one valid solid."""
+    if build.get("error"):
+        return str(build["error"])[:500]
+    tail = [ln.strip() for ln in str(build.get("stderr_tail") or "").splitlines() if ln.strip()]
+    if tail:
+        return tail[-1][:500]
+    if "solids" in build:
+        return f"it made {build['solids']} solid(s), valid {build.get('valid')}; one valid solid is needed"
+    return "unknown; run the script with the CAD python to see"
 
 
 def _stage_error_reason(text: str) -> str:

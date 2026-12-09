@@ -243,3 +243,46 @@ def test_small_scan_rounded_corners_are_sharpened_when_asked():
 def test_real_rounds_are_never_sharpened():
     out = fit_outline(_noisy(rounded_rect()), TOL, sharpen_mm=1.5)
     assert _counts(out) == (4, 4) and out.sharpened == []
+
+
+# -- a sketch CAD can always make a face of -------------------------------------------
+
+def _bowtie():
+    S = sketch_fit.Segment
+    pts = [(0.0, 0.0), (10.0, 10.0), (10.0, 0.0), (0.0, 10.0)]
+    return [S("line", pts[i], pts[(i + 1) % 4]) for i in range(4)]
+
+
+def test_a_crossing_sketch_is_not_simple():
+    S = sketch_fit.Segment
+    square = [S("line", a, b) for a, b in [((0, 0), (5, 0)), ((5, 0), (5, 5)), ((5, 5), (0, 5)), ((0, 5), (0, 0))]]
+    assert sketch_fit._is_simple(square)
+    assert not sketch_fit._is_simple(_bowtie())
+
+
+def _always_crossing(monkeypatch):
+    calls = {"n": 0}
+
+    def crossing(prims, tol):
+        calls["n"] += 1
+        segs = _bowtie()
+        return segs, [False] * len(segs), 0.0
+    monkeypatch.setattr(sketch_fit, "_build", crossing)
+    return calls
+
+
+def test_a_fit_that_crosses_itself_is_redrawn_as_plain_lines(monkeypatch):
+    pts = _noisy(rounded_rect())
+    calls = _always_crossing(monkeypatch)
+    out = fit_outline(pts, TOL, sharpen_mm=1.5)
+    assert calls["n"] == 2
+    assert out.fallback == "lines"
+    assert all(s.kind == "line" for s in out.segments)
+    assert sketch_fit._is_simple(out.segments)
+    assert out.max_deviation <= 2 * TOL
+    assert out.to_dict()["fallback"] == "lines"
+
+
+def test_a_clean_fit_needs_no_fallback():
+    out = fit_outline(_noisy(rounded_rect()), TOL)
+    assert out.fallback is None and sketch_fit._is_simple(out.segments)

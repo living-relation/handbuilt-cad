@@ -19,7 +19,9 @@ from rich.console import Console
 from rich.table import Table
 
 from .fits_csv import ReportError, write_fits_csv
-from .pipeline import FitStopped, Run, assemble, finish, fit, prepare, refscan, review, sketch
+from .pipeline import (
+    FitStopped, Run, assemble, build_failure_reason, finish, fit, prepare, refscan, review, sketch,
+)
 
 app = typer.Typer(add_completion=False, help=__doc__)
 console = Console()
@@ -332,7 +334,7 @@ def sketch_cmd(
         console.print(f"main axis {sk['main_axis']}, {sk['n_features']} features: {sk['features']}")
         console.print(f"starter script {sk['script']}")
         if not sk.get("step"):
-            console.print(f"[yellow]not built:[/] {(sk.get('build') or {}).get('error') or 'see the script'}")
+            console.print(f"[yellow]not built:[/] {build_failure_reason(sk.get('build') or {})}")
         for f in sk.get("flags", []):
             console.print(f"  open: {f['code']} areas {f['areas']}")
     else:
