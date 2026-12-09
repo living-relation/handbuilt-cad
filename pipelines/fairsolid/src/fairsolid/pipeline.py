@@ -64,6 +64,9 @@ class Run:
     @property
     def failure_note(self) -> Path: return self.root / "FAILED.md"
     @property
+    def rejected_attempt(self) -> Path:
+        return self.root / "50_rejected_attempt_NOT_A_PART.step"
+    @property
     def fit_report(self) -> Path: return self.root / "30_fit.json"
     @property
     def review(self) -> Path:
@@ -168,7 +171,7 @@ def prepare(
 # stale "primary" (or a stale failure) from an earlier attempt.
 FINISH_KEYS = (
     "primary", "reconstruct", "reconstruct_error", "deviation",
-    "rejected_parametric", "failed", "failure_note", "mesh_only",
+    "rejected_parametric", "failed", "failure_note", "mesh_only", "rejected_attempt",
     "review", "review_error",
     "faceted", "faceted_warning", "review_faceted",
 )
@@ -194,7 +197,8 @@ def finish(
     if not run.clean.exists():
         raise FileNotFoundError(f"run {run_dir} not prepared yet")
     mesh = run.modelling
-    for stale in (run.failure_note, run.mesh_only, run.root / "80_part_faceted.step"):
+    for stale in (run.failure_note, run.mesh_only, run.rejected_attempt,
+                  run.root / "80_part_faceted.step"):
         stale.unlink(missing_ok=True)
 
     frame = run_module("fairsolid.stages.s20_frame", [
@@ -226,10 +230,12 @@ def finish(
 
     if "primary" not in out:
         out["failed"] = True
-        # The rejected solid is not a deliverable; keep nothing that could be
-        # mistaken for one (owner decision C2 c). The review pictures above
-        # were drawn from it first.
-        run.step_param.unlink(missing_ok=True)
+        # Kept so the part can be retried or improved (owner decision M1 a,
+        # 2026-12-09), but renamed so nothing takes it for the part. Throw the
+        # run out only when it is a blob or nowhere near the intended part.
+        if run.step_param.exists():
+            run.step_param.replace(run.rejected_attempt)
+            out["rejected_attempt"] = str(run.rejected_attempt)
         if mesh_fallback:
             out["mesh_only"] = run_module("fairsolid.stages.s80_export", [
                 str(mesh), str(run.frame), str(run.mesh_only),
@@ -328,9 +334,17 @@ def write_failure_note(run: Run, out: dict, tol: float) -> Path:
                      + (f" (tried {tried})" if tried else "") + ".")
     review = out.get("review") or []
     if review:
-        lines.append("- Problem-area pictures: " + ", ".join(Path(p).name for p in review)
-                     + " (in review/).")
+        lines.append("- Miss map (deviation heatmap, full colour = the tolerance) and "
+                      "problem-area pictures: " + ", ".join(Path(p).name for p in review)
+                      + " (in review/).")
     lines += [
+        "",
+        "## Kept for another try",
+        "- The run's working files stay here so the part can be retried or improved"
+        + (f", including the rejected build ({run.rejected_attempt.name})."
+           if out.get("rejected_attempt") else "."),
+        "- That rejected build is NOT a part: never hand it over or publish it.",
+        "- Delete the run only if the result is a blob or nowhere near the intended part.",
         "",
         "## Next",
         "- Build the part by hand, feature-based from the measured hard points "

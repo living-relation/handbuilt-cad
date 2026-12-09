@@ -24,7 +24,9 @@ Fairsolid is Grok Bot's private helper tool (see README). It is not meant for ma
 - Open space (reference scan): `prepare SCAN --run runs\X`, then `refscan --run runs\X`
   (`--knit`, `--patch-box x0,y0,z0,x1,y1,z1`, `--no-tidy`, `--cell MM`).
 - Which STEP to hand over: the `"primary"` entry in `runs\X\state.json` for parts. Solid bodies only:
-  if the build fails there is no `"primary"`, only `runs\X\FAILED.md` (where and by how much it missed).
+  if the build fails there is no `"primary"`, only `runs\X\FAILED.md` (where and by how much it missed, with the
+  miss map). The run's working files and `50_rejected_attempt_NOT_A_PART.step` stay so the part can be retried;
+  never hand that over. Delete a failed run only when it is a blob or nowhere near the intended part.
   Then build the part by hand from the fits (scan-to-parametric skill). Never hand over a mesh as a part.
   `choose N --mesh-fallback` writes `80_mesh_only_NOT_A_SOLID.stl`; use it only when the user asks for a mesh.
   For reference scans, use `40_ref_surfaces.step` and `40_ref_datums.step`.

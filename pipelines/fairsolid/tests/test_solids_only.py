@@ -67,7 +67,10 @@ def test_failed_build_has_no_primary_and_writes_a_note(monkeypatch, run_dir):
     assert "no solid body" in note.lower() and "0.800" in note
     assert "s80_export" not in _modules(calls)
     assert not list(run_dir.glob("*.stl")) and not list(run_dir.glob("80_*"))
-    assert not list(run_dir.glob("*.step")), "a failed run keeps no STEP"
+    kept = sorted(p.name for p in run_dir.glob("*.step"))
+    assert kept == ["50_rejected_attempt_NOT_A_PART.step"], kept
+    assert st["rejected_attempt"].endswith("NOT_A_PART.step")
+    assert "never hand it over" in note
 
 
 def test_mesh_only_when_asked_and_never_a_step(monkeypatch, run_dir):
