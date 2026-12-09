@@ -51,6 +51,11 @@ MARGIN_TOL_FACTOR = 10.0
 # volume by before the stage refuses its own result. s70 then grades shape.
 MAX_VOLUME_ERROR = 0.10
 
+# Smallest share of the scan's size (per axis, 1st-99th percentile of its
+# points) the solid must span. Catches a scrap solid from an open scan, where
+# the volume check above cannot run.
+MIN_EXTENT_SHARE = 0.90
+
 STEP_SCHEMA = "AP242DIS"
 
 
@@ -66,6 +71,20 @@ def _load_scan(mesh_path: Path, frame: Frame) -> trimesh.Trimesh:
 def _support_points(mesh: trimesh.Trimesh, labels: np.ndarray, aid: int) -> np.ndarray:
     faces = np.asarray(mesh.faces)[labels == aid]
     return np.asarray(mesh.vertices)[np.unique(faces)]
+
+
+def extent_share(shape, points: np.ndarray) -> float:
+    """Smallest, over the three axes, of solid size / scan size."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
+    box = Bnd_Box()
+    BRepBndLib.Add_s(shape, box)
+    lo_x, lo_y, lo_z, hi_x, hi_y, hi_z = box.Get()
+    solid_size = np.array([hi_x - lo_x, hi_y - lo_y, hi_z - lo_z])
+    lo, hi = np.percentile(np.asarray(points, float), [1, 99], axis=0)
+    scan_size = np.maximum(hi - lo, 1e-9)
+    return float(np.min(solid_size / scan_size))
 
 
 def _write_step(shape, out_step: Path) -> None:
@@ -141,6 +160,12 @@ def assemble(mesh_path: Path, frame_path: Path, fit_path: Path, labels_path: Pat
                 f"solid volume {rep['volume_mm3']:.0f} mm^3 is {err * 100:.0f}% off the scan's "
                 f"{scan_vol:.0f} mm^3; a surface is probably missing - nothing written")
 
+    share = extent_share(done.shape, scan.vertices)
+    if share < MIN_EXTENT_SHARE:
+        raise AssemblyError(
+            f"solid spans only {share * 100:.0f}% of the scan's size; surfaces are missing "
+            f"({len(skipped)} areas not filled) - nothing written")
+
     _write_step(done.shape, Path(out_step))
     report = {
         "step": str(out_step),
@@ -148,6 +173,7 @@ def assemble(mesh_path: Path, frame_path: Path, fit_path: Path, labels_path: Pat
         "tolerance_mm": tol,
         "scan_watertight": bool(scan.is_watertight),
         "scan_volume_mm3": scan_vol,
+        "extent_share": round(share, 4),
         "n_surfaces": len(faces),
         "n_cells": len(cells),
         "n_kept": len(kept),

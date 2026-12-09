@@ -84,3 +84,20 @@ def test_no_faceted_file_anywhere(run):
 def test_assemble_before_fit_is_refused(tmp_path):
     with pytest.raises(FileNotFoundError):
         assemble(tmp_path)
+
+
+def test_solid_spans_the_whole_scan(run):
+    state, _ = run
+    assert state["assemble"]["extent_share"] >= 0.9
+
+
+def test_a_scrap_solid_is_measured_as_too_small():
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    import numpy as np
+    from fairsolid.stages.s60_assemble import MIN_EXTENT_SHARE, extent_share
+
+    scan_points = np.random.default_rng(0).uniform(0, 100, size=(5000, 3))
+    whole = BRepPrimAPI_MakeBox(100.0, 100.0, 100.0).Shape()
+    scrap = BRepPrimAPI_MakeBox(100.0, 100.0, 5.0).Shape()
+    assert extent_share(whole, scan_points) >= MIN_EXTENT_SHARE
+    assert extent_share(scrap, scan_points) < MIN_EXTENT_SHARE
