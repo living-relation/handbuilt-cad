@@ -23,10 +23,16 @@ Fairsolid is Grok Bot's private helper tool (see README). It is not meant for ma
   then `fit --run runs\X`. Use `run SCAN --run runs\X` for unattended runs.
 - Open space (reference scan): `prepare SCAN --run runs\X`, then `refscan --run runs\X`
   (`--knit`, `--patch-box x0,y0,z0,x1,y1,z1`, `--no-tidy`, `--cell MM`).
-- Which STEP to hand over: the `"primary"` entry in `runs\X\state.json` for parts.
+- Which STEP to hand over: the `"primary"` entry in `runs\X\state.json` for parts. Solid bodies only:
+  if the build fails there is no `"primary"`, only `runs\X\FAILED.md` (where and by how much it missed).
+  Then build the part by hand from the fits (scan-to-parametric skill). Never hand over a mesh as a part.
+  `choose N --mesh-fallback` writes `80_mesh_only_NOT_A_SOLID.stl`; use it only when the user asks for a mesh.
   For reference scans, use `40_ref_surfaces.step` and `40_ref_datums.step`.
 - Pictures for the user: shaded result next to a plain grey scan render from the same angles.
-  No heat maps or coloured-deviation images. Still report the numbers (median, p95, % within tolerance).
+  Always report the numbers (median, p95, % within tolerance).
+- Deviation heatmaps (scan coloured by distance from the model) go only in check reports for parts made
+  from a scan or mesh, e.g. `review\` from stage 75. Fix the colour scale to the tolerance. Never put one
+  in everyday pictures. (Owner decision C3 a, 2026-12-08.)
 - To picture a part result: tessellate the STEP with cadquery, move `10_clean.ply` into the frame
   (`Frame.load(20_frame.json).to_canonical`), and draw both with `render_pair` from
   `fairsolid.stages.s40_refscan` (grey scan on top, shaded result below, same cameras).

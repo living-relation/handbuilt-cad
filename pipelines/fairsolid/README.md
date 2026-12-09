@@ -66,8 +66,8 @@ The Grok Bot handoff zip is built by `scripts/make_handoff.py` (see its docstrin
 | `s40_refscan` | open B-spline surfaces and datums for reference scans |
 | `s50_reconstruct` | prismatic rebuild |
 | `s70_deviate` | grade against the cleaned scan |
-| `s75_review` | pictures of results |
-| `s80_export` | faceted fallback solid |
+| `s75_review` | check-report pictures of a result that did not pass (deviation heatmap) |
+| `s80_export` | world placement; opt-in mesh-only STL (`choose --mesh-fallback`), never a solid |
 
 ## Docs
 

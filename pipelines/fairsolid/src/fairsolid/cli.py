@@ -100,11 +100,15 @@ def choose(
     run: Path = typer.Option(DEFAULT_RUN, "--run"),
     tol: float = typer.Option(0.15, help="deviation tolerance, mm"),
     out: Path = typer.Option(None, "--out", help="copy the STEP here"),
-    facet_budget: int = typer.Option(8_000, help="faces in the fallback STEP"),
+    mesh_fallback: bool = typer.Option(
+        False, "--mesh-fallback",
+        help="only if asked: on failure also write an STL of the scan (a mesh, NOT a solid)"),
+    mesh_faces: int = typer.Option(8_000, help="triangles in the --mesh-fallback STL"),
 ) -> None:
-    """Commit to an orientation and produce the STEP."""
+    """Commit to an orientation and produce the solid STEP (or a failure note)."""
     console.print(f"[bold]Reconstructing[/] with orientation {n}")
-    state = finish(run, choice=n, tol=tol, facet_budget=facet_budget)
+    state = finish(run, choice=n, tol=tol, mesh_fallback=mesh_fallback,
+                   mesh_budget=mesh_faces)
 
     if "reconstruct" in state:
         r = state["reconstruct"]
@@ -122,10 +126,16 @@ def choose(
     else:
         console.print(f"[yellow]parametric reconstruction failed:[/] "
                       f"{state.get('reconstruct_error', '')[:300]}")
-        console.print("[dim]falling back to the sewn faceted solid[/]")
 
     if "deviation" in state:
         _show_deviation(state["deviation"])
+
+    if "primary" not in state:
+        console.print(f"\n[bold red]FAILED: no solid body made.[/] "
+                      f"See {state['failure_note']}")
+        if state.get("mesh_only"):
+            console.print(f"[yellow]MESH ONLY, NOT A SOLID:[/] {state['mesh_only']['stl']}")
+        raise typer.Exit(1)
 
     primary = Path(state["primary"])
     if out:
@@ -152,7 +162,7 @@ def run_cmd(
     # receiving `False` from the argument meant for `force`.
     prepare_cmd(scan=scan, run=run, target_faces=200_000, poisson_depth=10,
                 idealize=True, smooth_iters=0, texture_mm=None, force=False)
-    choose(n=0, run=run, tol=tol, out=out, facet_budget=8_000)
+    choose(n=0, run=run, tol=tol, out=out, mesh_fallback=False, mesh_faces=8_000)
 
 
 @app.command("fit")

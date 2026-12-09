@@ -60,7 +60,9 @@ class Run:
     @property
     def step_param(self) -> Path: return self.root / "50_part.step"
     @property
-    def step_faceted(self) -> Path: return self.root / "80_part_faceted.step"
+    def mesh_only(self) -> Path: return self.root / "80_mesh_only_NOT_A_SOLID.stl"
+    @property
+    def failure_note(self) -> Path: return self.root / "FAILED.md"
     @property
     def fit_report(self) -> Path: return self.root / "30_fit.json"
     @property
@@ -75,8 +77,10 @@ class Run:
             return json.loads(self.state_file.read_text())
         return {}
 
-    def save(self, **kw) -> dict:
+    def save(self, *, drop: tuple[str, ...] = (), **kw) -> dict:
         st = self.state()
+        for key in drop:
+            st.pop(key, None)
         st.update(kw)
         self.state_file.write_text(json.dumps(st, indent=2))
         return st
@@ -160,19 +164,38 @@ def prepare(
     )
 
 
+# Keys finish() owns. Cleared before each finish so a re-run never inherits a
+# stale "primary" (or a stale failure) from an earlier attempt.
+FINISH_KEYS = (
+    "primary", "reconstruct", "reconstruct_error", "deviation",
+    "rejected_parametric", "failed", "failure_note", "mesh_only",
+    "review", "review_error",
+    "faceted", "faceted_warning", "review_faceted",
+)
+
+
 def finish(
     run_dir: Path,
     *,
     choice: int = 0,
     tol: float = 0.15,
-    faceted: bool = True,
-    facet_budget: int = 8_000,
+    mesh_fallback: bool = False,
+    mesh_budget: int = 8_000,
 ) -> dict:
-    """Commit to an orientation, reconstruct, export, and grade the result."""
+    """Commit to an orientation, reconstruct, export, and grade the result.
+
+    Solid bodies only. When the parametric solid fails its accuracy check the
+    run has NO "primary" deliverable: it writes FAILED.md saying where and by
+    how much it missed. A mesh is written only when the caller asks for it
+    (`mesh_fallback=True`), as a clearly labelled STL that never becomes
+    "primary" and is never a STEP.
+    """
     run = Run(run_dir)
     if not run.clean.exists():
         raise FileNotFoundError(f"run {run_dir} not prepared yet")
     mesh = run.modelling
+    for stale in (run.failure_note, run.mesh_only, run.root / "80_part_faceted.step"):
+        stale.unlink(missing_ok=True)
 
     frame = run_module("fairsolid.stages.s20_frame", [
         str(mesh), str(run.frame),
@@ -181,29 +204,15 @@ def finish(
 
     out: dict = {"stage": "finished", "choice": choice, "frame": frame}
 
-    # The parametric route is the deliverable, but it assumes a prismatic
-    # part. Record why it failed rather than losing the run - the faceted
-    # export below still produces a usable solid body.
     try:
-        recon = run_module("fairsolid.stages.s50_reconstruct", [
-            str(mesh), str(run.frame), str(run.step_param),
-        ])
+        recon, dev = _reconstruct_best_axis(run, mesh, tol)
         out["reconstruct"] = recon
-        # Deviation is measured against the CLEANED scan, never the idealised
-        # one. Grading a model against a mesh we already smoothed to match it
-        # would be marking our own homework.
-        dev = run_module("fairsolid.stages.s70_deviate", [
-            str(run.step_param), str(run.clean), str(run.frame),
-            "--tol", str(tol),
-        ])
         out["deviation"] = dev
         if dev["verdict"] != "PASS":
             out.update(_review_step(run, run.step_param, tol, "50", dev["verdict"]))
         # Only promote the parametric result if it actually matches the scan.
-        # Previously `primary` was set whenever reconstruct did not THROW, so
-        # a FAIL verdict still shipped: on a real casting that delivered a
-        # 7%-accurate sliver while reporting success. Not raising is not the
-        # same as being right.
+        # Not raising is not the same as being right: a FAIL verdict once
+        # shipped a 7%-accurate sliver of a real casting as a success.
         if dev["verdict"] in ("PASS", "MARGINAL"):
             out["primary"] = str(run.step_param)
         else:
@@ -215,23 +224,123 @@ def finish(
     except Exception as exc:
         out["reconstruct_error"] = _clip_error(exc)
 
-    if faceted or "primary" not in out:
-        fac = run_module("fairsolid.stages.s80_export", [
-            str(mesh), str(run.frame), str(run.step_faceted),
-            "--faces", str(facet_budget),
-        ])
-        out["faceted"] = fac
-        if fac.get("fragment_warning"):
-            out["faceted_warning"] = (
-                f"sewn solid spans only {fac['size_ratio'] * 100:.0f}% of the "
-                f"input in its smallest dimension across {fac.get('n_shells')} "
-                f"shells - likely a fragment, not the whole part"
-            )
-            rv = _review_step(run, run.step_faceted, tol, "80", "FRAGMENT")
-            out["review_faceted"] = rv.get("review", rv.get("review_error"))
-        out.setdefault("primary", str(run.step_faceted))
+    if "primary" not in out:
+        out["failed"] = True
+        if mesh_fallback:
+            out["mesh_only"] = run_module("fairsolid.stages.s80_export", [
+                str(mesh), str(run.frame), str(run.mesh_only),
+                "--faces", str(mesh_budget),
+            ])
+        out["failure_note"] = str(write_failure_note(run, out, tol))
 
-    return run.save(**out)
+    return run.save(drop=FINISH_KEYS, **out)
+
+
+VERDICT_RANK = {"PASS": 2, "MARGINAL": 1, "FAIL": 0}
+BUILD_AXES = ("z", "x", "y")
+
+
+def _axis_score(dev: dict) -> tuple:
+    return (VERDICT_RANK.get(dev["verdict"], -1), dev["fraction_within_tol"],
+            -dev["median_mm"])
+
+
+def _reconstruct_best_axis(run: Run, mesh: Path, tol: float) -> tuple[dict, dict]:
+    """Stage 50 along Z; if that does not PASS, also along X and Y. Keep the best.
+
+    Z (the frame's own up) is tried first and kept outright when it passes, so
+    a part that already works costs nothing extra. Each attempt is graded by
+    stage 70 against the cleaned scan, never the idealised mesh. The winner is
+    written to 50_part.step; the other attempts' files are deleted.
+    """
+    tried: list[dict] = []
+    best = None
+    for axis in BUILD_AXES:
+        step = run.root / f"50_part_axis-{axis}.step"
+        try:
+            recon = run_module("fairsolid.stages.s50_reconstruct", [
+                str(mesh), str(run.frame), str(step), "--axis", axis,
+            ])
+            dev = run_module("fairsolid.stages.s70_deviate", [
+                str(step), str(run.clean), str(run.frame), "--tol", str(tol),
+            ])
+        except Exception as exc:
+            tried.append({"axis": axis, "error": _clip_error(exc, 300)})
+            step.unlink(missing_ok=True)
+            continue
+        tried.append({"axis": axis, "verdict": dev["verdict"],
+                      "fraction_within_tol": dev["fraction_within_tol"],
+                      "median_mm": dev["median_mm"]})
+        if best is None or _axis_score(dev) > _axis_score(best[1]):
+            if best is not None:
+                Path(best[2]).unlink(missing_ok=True)
+            best = (recon, dev, step)
+        else:
+            step.unlink(missing_ok=True)
+        if axis == "z" and dev["verdict"] == "PASS":
+            break
+    if best is None:
+        raise RuntimeError("stage 50 failed along every axis: "
+                           + "; ".join(f"{t['axis']}: {t.get('error', '')[-200:]}"
+                                       for t in tried))
+    recon, dev, step = best
+    run.step_param.unlink(missing_ok=True)
+    step.replace(run.step_param)
+    recon = dict(recon, step=str(run.step_param), axes_tried=tried)
+    dev = dict(dev, step=str(run.step_param))
+    return recon, dev
+
+
+def write_failure_note(run: Run, out: dict, tol: float) -> Path:
+    """Plain-language note for a run that produced no solid body."""
+    lines = [
+        "# Fairsolid: no solid body made",
+        "",
+        "The automatic build did not produce a solid that matches the scan, so "
+        "this run has no deliverable. Nothing here is a finished part.",
+        "",
+        "## What failed",
+    ]
+    dev = out.get("deviation")
+    if "reconstruct_error" in out:
+        last = out["reconstruct_error"].strip().splitlines() or ["(no message)"]
+        lines.append(f"- The layered build (stage 50) stopped with an error: {last[-1]}")
+    elif dev:
+        lines += [
+            f"- Accuracy check: {dev['verdict']}. "
+            f"{dev['fraction_within_tol'] * 100:.1f}% of the surface is within "
+            f"{dev['tolerance_mm']} mm of the scan.",
+            f"- Distance from the scan: median {dev['median_mm']:.3f} mm, "
+            f"p95 {dev.get('p95_mm', float('nan')):.3f} mm, "
+            f"max {dev.get('max_mm', float('nan')):.3f} mm "
+            f"(allowed {tol} mm).",
+        ]
+    recon = out.get("reconstruct") or {}
+    if recon.get("axis"):
+        tried = ", ".join(
+            f"{t['axis']}: {t.get('verdict', t.get('error', '?'))}"
+            for t in recon.get("axes_tried", []))
+        lines.append(f"- Build direction used: {recon['axis']}"
+                     + (f" (tried {tried})" if tried else "") + ".")
+    review = out.get("review") or []
+    if review:
+        lines.append("- Problem-area pictures: " + ", ".join(Path(p).name for p in review)
+                     + " (in review/).")
+    lines += [
+        "",
+        "## Next",
+        "- Build the part by hand, feature-based from the measured hard points "
+        "(scan-to-parametric skill): run `fairsolid fit` and work from 30_fit.json.",
+    ]
+    if out.get("mesh_only"):
+        lines.append(f"- Mesh written because it was asked for: {run.mesh_only.name}. "
+                     "MESH ONLY, NOT A SOLID BODY. Do not deliver it as a part.")
+    else:
+        lines.append("- No mesh was written. Ask for one only if you need it "
+                     "(`fairsolid choose N --mesh-fallback`): it is an STL, not a solid body.")
+    lines.append("")
+    run.failure_note.write_text("\n".join(lines), encoding="utf-8")
+    return run.failure_note
 
 
 def _review_step(run: Run, step: Path, tol: float, tag: str, verdict: str) -> dict:

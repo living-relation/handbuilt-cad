@@ -84,8 +84,8 @@ Note: `prepare` / `run` are the real command names (`prepare-cmd` / `run-cmd` ar
 
 **Fairsolid scan runs** live in `runs\<name>\` (not committed to git). A run folder holds numbered stage
 outputs: `00_scan.*` (input) -> `10_clean.ply` -> `15_ideal.ply` -> `20_frame.json` + `20_previews\` ->
-`30_*` (areas, fit, report) -> `40_*` (reference surfaces / programs) -> `50_part.step` -> `80_part_faceted.step`
-(fallback faceted solid), plus `review\` and `state.json`. Hand over the STEP named `"primary"` in
+`30_*` (areas, fit, report) -> `40_*` (reference surfaces / programs) -> `50_part.step`, plus `review\` and `state.json`. A failed build has no `"primary"` and writes `FAILED.md` instead (no
+solid, no mesh unless asked for with `--mesh-fallback`). Hand over the STEP named `"primary"` in
 `state.json` for parts; for reference scans hand over `40_ref_surfaces.step` and `40_ref_datums.step`.
 Stages: `s00_ingest`, `s10_sanitize`, `s15_idealize`, `s20_frame`, `s30_fit`, `s40_refscan`,
 `s50_reconstruct`, `s70_deviate`, `s75_review`, `s80_export` (in `fairsolid\src\fairsolid\stages\`).
