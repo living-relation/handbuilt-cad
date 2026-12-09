@@ -16,6 +16,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from .fits_csv import write_fits_csv
 from .subproc import StageError, run_module
 
 
@@ -71,6 +72,8 @@ class Run:
         return self.root / "50_rejected_attempt_NOT_A_PART.step"
     @property
     def fit_report(self) -> Path: return self.root / "30_fit.json"
+    @property
+    def fits_csv(self) -> Path: return self.root / "fits" / "fits.csv"
     @property
     def review(self) -> Path:
         """Pictures of anything that failed or came out marginal."""
@@ -443,6 +446,7 @@ def fit(run_dir: Path, *, tol: float | None = None, units: str = "auto") -> dict
                           "review": rep.get("review", [])})
             raise FitStopped(rep["size_check"]["message"]) from None
         raise
+    res["fits_csv"] = write_fits_csv(run.fit_report, run.fits_csv)
     run.save(fit=res)
     return res
 

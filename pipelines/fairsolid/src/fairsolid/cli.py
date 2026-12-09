@@ -18,6 +18,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from .fits_csv import ReportError, write_fits_csv
 from .pipeline import FitStopped, Run, finish, fit, prepare, refscan, review
 
 app = typer.Typer(add_completion=False, help=__doc__)
@@ -210,6 +211,8 @@ def fit_cmd(
     sc = res["size_check"]
     console.print(f"size check {sc['status']}: diff {sc['diff_mm']} mm")
     console.print(f"report  {res['report']}\narea map {res['preview']}")
+    console.print(f"hard points {res['fits_csv']['path']} "
+                  f"({res['fits_csv']['rows']} rows, sources TBD until cited)")
     for p in res.get("review", []):
         console.print(f"  review: {p}")
 
@@ -249,6 +252,25 @@ def refscan_cmd(
         console.print(f"knit at {k['tolerance_mm']} mm: {k['free_edges']} open edges left")
     for k, v in res["files"].items():
         console.print(f"  {k}: {v}")
+
+
+@app.command("fits-csv")
+def fits_csv_cmd(
+    run: Path = typer.Option(DEFAULT_RUN, "--run"),
+    out: Path = typer.Option(None, help="also copy the table here, e.g. the job's fits/fits.csv"),
+) -> None:
+    """Write the hard-point table (fits/fits.csv) from a run's fit report."""
+    r = Run(run)
+    try:
+        res = write_fits_csv(r.fit_report, r.fits_csv)
+    except ReportError as exc:
+        console.print(f"[bold red]no table:[/] {exc}")
+        raise typer.Exit(1)
+    console.print(f"{res['rows']} rows, {res['flagged']} outside tolerance: {res['path']}")
+    if out is not None and Path(out).resolve() != r.fits_csv.resolve():
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_bytes(r.fits_csv.read_bytes())
+        console.print(f"copied to {out}")
 
 
 @app.command("review")
