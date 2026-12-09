@@ -1,3 +1,5 @@
+[![Starting work with handbuilt-cad](docs/site/starting-work.png)](https://living-relation.github.io/handbuilt-cad/)
+
 # handbuilt-cad
 
 A toolkit for hand-built CAD parts: build scripts (build123d), model checks, drawings and
