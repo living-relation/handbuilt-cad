@@ -1,6 +1,6 @@
 """Capped section views: every cut is a closed solid with its cut face filled (a "cap"), never an open shell.
 
-Rule (handbuilt-cad AGENTS.md "CAD and drawing rules", drawing/DRAWING-RULES.md): every rendered section view uses
+Rule (handbuilt-cad CAD-RULES.md "CAD and drawing rules", drawing/DRAWING-RULES.md): every rendered section view uses
 closed-surface clipping. Clipping only the outer skin (an open cut, e.g. a VTK/pyvista clip of a surface mesh or a
 renderer clipping plane) leaves the part looking like a hollow shell, which misreads wall thickness. So:
 
