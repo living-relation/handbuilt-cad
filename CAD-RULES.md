@@ -83,4 +83,5 @@ WSL/Linux paths; `bash scripts/verify-install.sh` checks all of them (setup runs
 | uv | `uv` (`~/.local/bin/uv`) | setup, venvs |
 | Elmer, OpenFOAM | optional, **not installed by setup** (`sim/SIM_TOOLS.md`) | sim-stack full studies |
 | App locks (Windows) | `tools\\app-lock\\app-lock.ps1` (PowerShell; "App locks" above) | any work in Fusion Desktop or the harness.design app |
+| Job pack (share a whole job) | `$CAD_PY tools/job_pack.py --job <job> --out <folder>`: one zip with the STEP, drawings, test data and rebuild scripts, a README and a hashed file list | sharing a part or design with a person, a shop or another agent |
 | Repo / parts / models | `$CAD_HOME`, `$HBCAD_PARTS_HOME`, `$MODELS_DIR` | publish-to-models, all |

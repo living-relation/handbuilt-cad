@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09: job pack
+
+- `tools/job_pack.py` builds one zip that shares a whole part or design with anyone: model, drawings, test data, rebuild scripts, README and hashed file list. It replaces the Fairsolid zip builder that was written for one outside agent.
+
 ## 2026-12-09: sweep old CAD working files
 
 - `tools/cad_sweep.py` and the `cad-cleanup` skill list old run folders (parts home, Fairsolid runs) with size, age and a keep/delete reason, and delete only on `--apply` plus a typed yes. Failed runs stay for a retry until stale; scans, unpublished passed results, links and git repos are never touched (a git-ignored runs folder is fine). Knobs in `local.toml` `[cleanup]`.
