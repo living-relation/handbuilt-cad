@@ -18,3 +18,8 @@ exercised by `tests/`.
 Anything marked "not yet written" is deliberately absent rather than guessed.
 A recipe that has not been run is worse than no recipe, because it reads
 exactly like one that has.
+
+## Pitfalls we hit
+
+- Booleans on spline-heavy solids get slow or give invalid or split solids. Prefer plain geometry (planes, cylinders, simple fillets), and check the solid count after every join.
+- Never trust a "success" message alone: check the STEP is one valid solid and look at the picture.

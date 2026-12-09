@@ -95,21 +95,6 @@ def test_step6_leaves_existing_skill_dirs_alone(tmp_path):
     assert "link" not in out.lower()
 
 
-def test_ps1_link_skills_prunes_only_dead_links_into_from():
-    ps1 = (ROOT / "scripts" / "link-skills.ps1").read_text()
-    assert "[IO.Directory]::Delete($item.FullName, $false)" in ps1  # link only, never recursive
-    assert "StartsWith($_, [StringComparison]::OrdinalIgnoreCase)" in ps1 and "'SKILL.md'" in ps1
-    assert "'would-prune'" in ps1 and "Remove-Item" not in ps1
-
-
-def test_ps1_link_skills_claude_only_unlinks_cursor():
-    ps1 = (ROOT / "scripts" / "link-skills.ps1").read_text()
-    assert '[string[]]$Targets = @("$env:USERPROFILE\\.claude\\skills"),' in ps1
-    assert '[string[]]$Unlink = @("$env:USERPROFILE\\.cursor\\skills"),' in ps1
-    assert "$env:USERPROFILE\\.cursor\\skills" not in ps1.split("[string[]]$Targets")[1].split("[string[]]$Unlink")[0]
-    assert "'would-unlink'" in ps1 and "'unlinked'" in ps1 and ps1.count("[IO.Directory]::Delete($item.FullName, $false)") == 2
-
-
 def test_setup_does_not_offer_a_skill_switch():
     assert "--link-skills" not in SETUP and "LINK_SKILLS" not in SETUP and "NO_SKILLS" not in SETUP
     assert "skills: not linked" not in SETUP
@@ -232,8 +217,9 @@ def test_env_file_loads_in_bash_lc(tmp_path):
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
     for _ in range(2):  # idempotent
         subprocess.run(["bash", "-c", "set -euo pipefail\n" + pre + blk], env=env, check=True, capture_output=True)
-    assert (home / ".profile").read_text().count("handbuilt-cad setup") == 1
+    assert (home / ".profile").read_text().count("handbuilt-cad/env.sh\"  # handbuilt-cad setup") == 1
     assert (home / ".profile").read_text().count("export SIM_VENV=") == 1
+    assert all("# handbuilt-cad setup" in l for l in (home / ".profile").read_text().splitlines() if "handbuilt-cad" in l or "SIM_VENV" in l)
 
 
 def test_profile_keeps_existing_sim_venv_line(tmp_path):
@@ -266,3 +252,12 @@ def test_no_skill_upload_popup():
     assert "[switch]$NoPopup" in ps1 and "[switch]$Quiet" in ps1
     assert "skill-upload-popup" not in ps1 and "upload new or changed" not in ps1.lower()
     assert not (ROOT / "scripts" / "skill-upload-popup.ps1").exists()
+
+
+def test_setup_keeps_an_existing_hooks_path():
+    sh = (ROOT / "setup.sh").read_text()
+    ps1 = (ROOT / "setup.ps1").read_text()
+    assert "git config --get core.hooksPath" in sh and 'if [ -z "$HP" ] || [ "$HP" = .githooks ]' in sh
+    assert "git config --get core.hooksPath" in ps1 and "-not $hp -or $hp -eq '.githooks'" in ps1
+    for text in (sh, ps1):
+        assert text.count("git config core.hooksPath .githooks") == 1

@@ -1,22 +1,28 @@
-"""Stage 80 - place the solid in world coordinates and write STEP.
+"""Stage 80 - world placement, and the opt-in mesh-only export.
 
-The de-normalisation step. Everything upstream may have worked in a unit
-cube; this stage applies the inverse of the stage-20 frame so the exported
-STEP lands on the global planes, at true millimetres, with the origin on the
-feature stage 20 chose.
+Two helpers:
 
-Two export routes:
+  place_solid()      takes a solid that a parametric stage already produced
+                     (in unit-cube space) and moves it into world coordinates.
 
-  build_faceted()   sews the aligned mesh into a genuine B-Rep solid. Always
-                    succeeds, no feature tree, and the face count is whatever
-                    you decimate to. This is the guaranteed path - it puts a
-                    real solid body in Fusion or SOLIDWORKS today.
+  build_faceted()    sews the aligned scan triangles into a STEP solid (a mesh
+                     wrapped in STEP, not editable). Only when the agent asks
+                     for it for a part (`choose --faceted`), and only used
+                     when the parametric solid did not pass.
 
-  place_solid()     takes a solid that a parametric stage already produced
-                    (in unit-cube space) and moves it into world coordinates.
+  export_mesh_only() writes the aligned, true-scale scan as an STL, and only
+                     when the user explicitly asks for it (`choose
+                     --mesh-fallback`). It is a MESH, not a solid: it is never
+                     written as STEP, never named "part", and never becomes the
+                     run's "primary" deliverable.
+
+The faceted STEP is no longer made by default (owner decision C2 c,
+2026-12-08). On 2026-12-09 the owner allowed it back as a per-part choice of
+the agent running the tool.
 
 Run standalone:
-    python -m fairsolid.stages.s80_export MESH FRAME OUT.step [--faces N]
+    python -m fairsolid.stages.s80_export MESH FRAME OUT.stl [--faces N]
+    python -m fairsolid.stages.s80_export MESH FRAME OUT.step --faceted [--faces N]
 """
 from __future__ import annotations
 
@@ -29,11 +35,11 @@ import trimesh
 from ..geom import Frame
 from ..subproc import emit
 
-# A sewn STEP carries one B-Rep face per triangle, so file size and CAD
-# performance scale directly with this. 8k is small enough that SOLIDWORKS
-# and Fusion stay responsive, and still holds ~0.1 mm of shape on a 100 mm
-# part. Raise it for organic surfaces, lower it for simple prismatic ones.
-DEFAULT_FACET_BUDGET = 8_000
+# Triangle budget for the opt-in mesh-only STL. Matches the old fallback's
+# budget: ~0.1 mm of shape on a 100 mm part, small enough for slicers and CAD.
+DEFAULT_MESH_BUDGET = 8_000
+
+MESH_ONLY_LABEL = "MESH ONLY - NOT A SOLID BODY"
 
 
 def align_mesh(mesh: trimesh.Trimesh, frame: Frame) -> trimesh.Trimesh:
@@ -76,6 +82,38 @@ def _decimate(mesh: trimesh.Trimesh, budget: int) -> trimesh.Trimesh:
         out.fill_holes()
         out.remove_unreferenced_vertices()
     return out
+
+
+def export_mesh_only(
+    mesh_path: Path,
+    frame_path: Path,
+    out_stl: Path,
+    *,
+    face_budget: int = DEFAULT_MESH_BUDGET,
+) -> dict:
+    """Aligned, true-scale STL of the scan. Opt-in only; never a solid."""
+    if out_stl.suffix.lower() != ".stl":
+        raise ValueError(f"mesh-only output must be .stl, got {out_stl.name}")
+    frame = Frame.load(frame_path)
+    mesh = trimesh.load(mesh_path, force="mesh", process=False)
+    aligned = align_mesh(mesh, frame)
+
+    faces_before = len(aligned.faces)
+    if faces_before > face_budget:
+        aligned = _decimate(aligned, face_budget)
+
+    out_stl.parent.mkdir(parents=True, exist_ok=True)
+    aligned.export(str(out_stl))
+    return {
+        "label": MESH_ONLY_LABEL,
+        "stl": str(out_stl),
+        "is_solid": False,
+        "faces_before": faces_before,
+        "faces_exported": int(len(aligned.faces)),
+        "watertight": bool(aligned.is_watertight),
+        "extents_mm": (aligned.bounds[1] - aligned.bounds[0]).astype(float).tolist(),
+        "bytes": out_stl.stat().st_size if out_stl.exists() else 0,
+    }
 
 
 def _sew_solid(mesh: trimesh.Trimesh, tol: float):
@@ -171,9 +209,15 @@ def build_faceted(
     frame_path: Path,
     out_step: Path,
     *,
-    face_budget: int = DEFAULT_FACET_BUDGET,
+    face_budget: int = DEFAULT_MESH_BUDGET,
 ) -> dict:
-    """Aligned, true-scale, sewn B-Rep STEP. The always-works path."""
+    """Aligned, true-scale scan triangles sewn into a STEP. Opt-in only.
+
+    A mesh wrapped in STEP: one flat face per triangle, no feature tree, not
+    editable as CAD. The agent picks it per part (`choose --faceted`) when a
+    faceted body is acceptable for that part; it never replaces a passing
+    parametric solid.
+    """
     import cadquery as cq
 
     frame = Frame.load(frame_path)
@@ -239,10 +283,15 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("mesh", type=Path)
     ap.add_argument("frame", type=Path)
-    ap.add_argument("out_step", type=Path)
-    ap.add_argument("--faces", type=int, default=DEFAULT_FACET_BUDGET)
+    ap.add_argument("out_stl", type=Path)
+    ap.add_argument("--faces", type=int, default=DEFAULT_MESH_BUDGET)
+    ap.add_argument("--faceted", action="store_true",
+                    help="sew the triangles into a STEP (mesh wrapped in STEP)")
     a = ap.parse_args()
-    emit(build_faceted(a.mesh, a.frame, a.out_step, face_budget=a.faces))
+    if a.faceted:
+        emit(build_faceted(a.mesh, a.frame, a.out_stl, face_budget=a.faces))
+    else:
+        emit(export_mesh_only(a.mesh, a.frame, a.out_stl, face_budget=a.faces))
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ Creality Scan ──Mesh.ply──► Fairsolid (pipelines/fairsolid) ──10_c
 
 ## Part scripts
 
-Part build scripts live in the parts home (`~/cad-parts/<job>/src/`), not in this repo. A typical structural part has a build script that reads a `params.json` and writes STEP + `*_build.json`, a loads script, mesh / FEA / post scripts, and an interface check. Their working outputs go to `~/cad-parts/<job>/runs/<stamp>/`; finished results are published to the models folder.
+Part build scripts live in the working project repo (`CAD-RULES.md` "Where files go"), not in this repo. A typical structural part has a build script that reads a `params.json` and writes STEP + `*_build.json`, a loads script, mesh / FEA / post scripts, and an interface check. Their working outputs go to `~/cad-parts/<job>/runs/<stamp>/`; finished results are published to the models folder.
 
 ## Fairsolid link
 

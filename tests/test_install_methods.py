@@ -93,7 +93,7 @@ def test_four_routes_and_readme_points_at_the_plugin():
     assert "Turn Sync automatically on" in install
     assert "Sync automatically off" not in install
     assert "where the Sync automatically switch sits is unverified" in (ROOT / "BACKLOG.md").read_text(encoding="utf-8")
-    assert "Turn Sync automatically on" in (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "Turn Sync automatically on" in (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     assert "Turn Sync automatically on" in (ROOT / "skills" / "README.md").read_text(encoding="utf-8")
     assert "still updates by re-running" in (ROOT / "skills" / "README.md").read_text(encoding="utf-8")
     assert "handbuilt-cad-plugins" in install
@@ -320,10 +320,33 @@ def test_ps1_copy_replaces_cursor_plugin_and_checks_the_same_key():
     assert "plugins\\local" not in (ROOT / "setup.ps1").read_text(encoding="utf-8")
 
 
-def test_repo_does_not_name_another_project_repo():
-    """The check file is the only place those names may appear, as the search terms.
+# The repo's project layer: files the other toolkit's state-init copies into every repo, word for word, plus
+# this repo's own state, decisions and backlog. They may name that toolkit. Everything else ships with the plugin.
+PROJECT_LAYER = [
+    "AGENTS.md", "DECISIONS.md", "BACKLOG.md", "STATE.md", "STATE-*.md", "archives/", "automation.yml",
+    "repo-profile.json", ".claude/rules/", ".cursor/rules/00-state-protocol.mdc", ".github/state-check.sh",
+    ".github/state-files-gate.sh", ".github/registry-check.py", ".github/workflows/state-check.yml",
+    ".github/workflows/state-files-gate.yml", ".github/workflows/no-claude-md.yml", "scripts/check_no_claude_md.py",
+    "scripts/test_check_no_claude_md.py", "scripts/fetch-gitleaks.sh", "scripts/run-gitleaks.sh", ".gitleaks.toml",
+]
 
-    archives/ holds old state files kept verbatim (history), so it is not searched.
+
+def test_skills_call_no_skill_from_another_plugin():
+    """Shipped skills stand alone: they never tell an agent to run a skill this plugin does not ship."""
+    own = {p.name for p in (ROOT / "skills").iterdir() if (p / "SKILL.md").is_file()}
+    foreign = {"safe-repo-preflight", "state-closeout", "pr-closeout", "session-start", "repo-cleanup", "state-init",
+               "agent-handoff-pack", "git-checker", "deliverable-lock", "review-feedback"}
+    assert not (own & foreign)
+    for skill in own:
+        text = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+        for name in foreign:
+            assert name not in text, (skill, name)
+
+
+def test_repo_does_not_name_another_project_repo():
+    """What the plugin ships never names another project repo; only the project layer above may.
+
+    The check file is the only other place those names appear, as the search terms.
     """
     import subprocess
 
@@ -331,7 +354,7 @@ def test_repo_does_not_name_another_project_repo():
         found = subprocess.run(
             [
                 "git", "grep", "-i", "-n", "-I", "--untracked", word, "--",
-                ".", ":!tests/test_install_methods.py", ":!archives/",
+                ".", ":!tests/test_install_methods.py", *[f":!{p}" for p in PROJECT_LAYER],
             ],
             cwd=ROOT,
             capture_output=True,

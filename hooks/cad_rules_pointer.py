@@ -1,12 +1,15 @@
 """SessionStart hook: point the agent at the handbuilt-cad CAD rules (the user's G9 a, 2026-11-25).
 
-The plugin's rules live in AGENTS.md ("CAD and drawing rules" 1-33) and drawing/DRAWING-RULES.md. Nothing loaded
-them on their own, so sessions doing CAD work in other repos never read them. This hook adds a short pointer to
-every session's context:
+The CAD rules for projects live in CAD-RULES.md (numbered "CAD and drawing rules") and drawing/DRAWING-RULES.md.
+Nothing loaded them on their own, so sessions doing CAD work in other repos never read them. This hook adds a short
+pointer to every session's context:
 - the working folder shows CAD work (model files, a cad/ or models folder, MADE-WITH.md, a Fusion build script):
-  read the rules before any CAD change, and load the matching handbuilt-cad skill;
+  read the rules before any CAD change, load the matching handbuilt-cad skill, and every rule title is listed;
 - otherwise (a project that has not decided it is a CAD project yet): one line saying to read them first if the
-  session turns to CAD work.
+  session turns to CAD work;
+- the working folder is the handbuilt-cad repo itself: one line saying the CAD rules are for projects.
+Rule titles and their count are read from CAD-RULES.md at run time, so a new rule never drifts out of the hook.
+It also names CAD_HOME, the handbuilt-cad clone that holds the tools (env CAD_HOME, else the setup env file).
 
 Read-only, stdlib only, Linux / macOS / Windows. Prints one JSON object on stdout (Claude Code SessionStart
 hookSpecificOutput.additionalContext) and exits 0. Any error still exits 0 with the short line, so a session
@@ -16,11 +19,13 @@ is never blocked.
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
-MODEL_EXT = {'.step', '.stp', '.f3d', '.f3z', '.fcstd', '.3mf', '.stl', '.iges', '.igs', '.dxf', '.sldprt', '.sldasm'}
+MODEL_EXT = {'.step', '.stp', '.f3d', '.f3z', '.fcstd', '.3mf', '.stl', '.iges', '.igs', '.dxf', '.sldprt', '.sldasm',
+             '.x_t', '.x_b', '.sat', '.ipt', '.iam'}
 MARKER_FILES = {'made-with.md', 'drawing-revs.md', 'build_fusion.py', 'revlog.md'}
 CAD_DIRS = {'cad', 'models', 'cad-parts', 'drawings'}
 SKIP_DIRS = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', '.claude', '.cursor', 'archives', '_archive'}
@@ -63,18 +68,80 @@ def cad_signals(root):
     return found
 
 
-def message(signals):
-    agents = PLUGIN / 'AGENTS.md'
-    rules = PLUGIN / 'drawing' / 'DRAWING-RULES.md'
+def rule_titles(rules_file):
+    """(number, title) for each numbered rule under '## CAD and drawing rules' in CAD-RULES.md."""
+    try:
+        text = Path(rules_file).read_text(encoding='utf-8')
+    except OSError:
+        return []
+    m = re.search(r'^## CAD and drawing rules\n(.*?)(?=^## |\Z)', text, re.M | re.S)
+    if not m:
+        return []
+    out = []
+    for n, line in re.findall(r'^(\d+)\. (.+)$', m.group(1), re.M):
+        bold = re.match(r'\*\*(.+?)\*\*', line)
+        title = bold.group(1) if bold else line.split('. ')[0][:60]
+        out.append((int(n), title.strip().rstrip('.')))
+    return out
+
+
+def cad_home(env=None, env_file=None):
+    """The handbuilt-cad clone with the tools and venv: $CAD_HOME, else the CAD_HOME line setup wrote, else ''."""
+    env = os.environ if env is None else env
+    if env.get('CAD_HOME'):
+        return env['CAD_HOME']
+    f = Path(env_file) if env_file else Path.home() / '.config' / 'handbuilt-cad' / 'env.sh'
+    try:
+        m = re.search(r'CAD_HOME="\$\{CAD_HOME:-([^}"]+)\}"', f.read_text(encoding='utf-8'))
+    except OSError:
+        return ''
+    return m.group(1) if m else ''
+
+
+def is_plugin_folder(folder):
+    try:
+        f = Path(folder).resolve()
+    except OSError:
+        return False
+    if f == PLUGIN or PLUGIN in f.parents:
+        return True
+    for d in (f, *f.parents):
+        manifest = d / '.claude-plugin' / 'plugin.json'
+        if manifest.is_file():
+            try:
+                return json.loads(manifest.read_text(encoding='utf-8')).get('name') == 'handbuilt-cad'
+            except (OSError, ValueError):
+                return False
+    return False
+
+
+def lock_note(rules):
+    script = PLUGIN / 'tools' / 'app-lock' / 'app-lock.ps1'
+    return (' APP LOCKS: before driving local Fusion Desktop or the harness.design desktop app on the PC, acquire its '
+            'per-PC lock, check in every 10 min and release when done (%s "App locks"): powershell -NoProfile '
+            '-ExecutionPolicy Bypass -File "%s" acquire|checkin|release -Name fusion-desktop|harness-design '
+            '-Holder <your name>. Never delete a lock file by hand.' % (rules, script))
+
+
+def message(signals, plugin_self=False, home=''):
+    rules = PLUGIN / 'CAD-RULES.md'
+    drawing = PLUGIN / 'drawing' / 'DRAWING-RULES.md'
+    where = (' Tools and venv: CAD_HOME=%s (run tools as $CAD_HOME/tools/...).' % home) if home else (
+        ' CAD_HOME is not set on this machine (no handbuilt-cad clone with setup run), so tools/... scripts cannot run here.')
+    if plugin_self:
+        return ('HANDBUILT-CAD RULES: this is the handbuilt-cad plugin repo itself; follow its AGENTS.md. The CAD rules '
+                'in %s are for the projects that use the plugin.%s' % (rules, lock_note(rules)))
     if signals:
+        titles = rule_titles(rules)
+        listed = '; '.join('%d %s' % t for t in titles) if titles else 'see the file'
         return ('HANDBUILT-CAD RULES: this folder shows CAD work (%s). Before any CAD change (models, drawings, '
-                'BOMs, fasteners, Fusion or script builds), read the CAD rules in %s ("CAD and drawing rules" 1-33) '
+                'BOMs, fasteners, Fusion or script builds), read the CAD rules in %s ("CAD and drawing rules", %d rules) '
                 'and %s, and load the matching handbuilt-cad skill (cad-drawing, cnc-part-check, '
-                'primary-source-spec-check, publish-to-models, sim-stack ...). Key rules: 22 fasteners from SR '
-                'Fasteners; 28 rebuild with the method that created the model; 30 BOMs and parts lists come from the '
-                'model; 31 weldments: one part per welded piece, a drawing for each; 32 show a render of any problem area; 33 show renders (trimetric/iso views) of every proposed part or configuration. The project\'s own rules still bind where they are stricter.' % (', '.join(signals), agents, rules))
+                'primary-source-spec-check, publish-to-models, sim-stack ...). Rule titles: %s. The project\'s own rules '
+                'still bind where they are stricter.%s%s' % (', '.join(signals), rules, len(titles), drawing, listed, where,
+                                                          lock_note(rules)))
     return ('HANDBUILT-CAD RULES: if this session turns to CAD work (models, drawings, STEP or Fusion files, '
-            'fasteners, BOMs), read the CAD rules in %s ("CAD and drawing rules" 1-33) first.' % agents)
+            'fasteners, BOMs), read the CAD rules in %s first.%s' % (rules, lock_note(rules)))
 
 
 def main(argv):
@@ -86,11 +153,14 @@ def main(argv):
             folder = payload.get('cwd') if isinstance(payload, dict) else None
         except (ValueError, OSError):
             folder = None
+    folder = folder or os.getcwd()
     try:
-        sig = cad_signals(folder or os.getcwd())
+        own = is_plugin_folder(folder)
+        sig = [] if own else cad_signals(folder)
+        text = message(sig, own, cad_home())
     except Exception:          # never block a session
-        sig = []
-    out = {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': message(sig)}}
+        text = message([])
+    out = {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': text}}
     sys.stdout.write(json.dumps(out) + '\n')
     return 0
 

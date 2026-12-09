@@ -69,12 +69,29 @@ def test_cylinder_diameters(measured, nominal_d, tol):
     )
 
 
-@pytest.mark.xfail(strict=False, reason="flaky: finds 3 or 4 of the 4 corner holes on a fresh stage-10 mesh of the fixture (random sampling); never ran on a fresh checkout before (it read a stale work/clean.ply). Open issue, see docs/FAIRSOLID.md")
 def test_all_four_corner_holes_found(measured):
-    """Guards max_per_axis: at 12 only one of the four was ever reached."""
+    """Guards max_per_axis and the recovery passes in extract_cylinders.
+
+    Was flaky (3 of 4) before the recovery passes: a rejected phantom took a
+    corner hole's points with it. Now 4 of 4 on seeds 0-7 of a fresh mesh.
+    """
     _, _, cyls, _ = measured
     corners = [c for c in cyls if abs(2 * c.radius - 6.0) < 0.1]
     assert len(corners) == 4, f"expected 4 corner holes, got {len(corners)}"
+
+
+def _plate_pairs(planes):
+    return [a.offset + b.offset for i, a in enumerate(planes[:8]) for b in planes[i + 1:8]
+            if np.dot(a.normal, b.normal) < -0.995]
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_plate_dimensions_hold_for_other_seeds(clean_mesh_path, seed):
+    """Was 3 misses in 12 (mesh x seed) before local sampling: a narrow end face lost."""
+    planes = extract_planes(trimesh.load(clean_mesh_path, force="mesh"), seed=seed)
+    got = _plate_pairs(planes)
+    for nominal in (80.0, 50.0, 12.0):
+        assert min(abs(g - nominal) for g in got) < 0.25, (nominal, sorted(got))
 
 
 def test_plate_dimensions_from_plane_pairs(measured):

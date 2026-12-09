@@ -52,9 +52,6 @@ FreeCAD's Elmer and OpenFOAM (CfdOF add-on) links expect Windows builds. For tho
 - WSL root went from 5.4 GB to about 9.1 GB used. That's 385 apt packages (about 2.6 GB including OpenFOAM), Elmer at 37 MB plus a 64 MB source tarball, and the venv at about 0.9 GB.
 - Windows: FreeCAD 2.2 GB unpacked in `<freecad_dir>`, plus the 0.4 GB download in `<freecad_dir>\_download\` (safe to delete).
 
-## Uninstall / rollback
+## Uninstall
 
-- WSL: `wsl -d <distro> -u root -- bash <repo>/sim/rollback/uninstall_wsl_sim_tools.sh` (add `--dry-run` to preview). It purges only the packages this install added, removes the OpenFOAM apt source, `/opt/elmer`, `/opt/src`, `~/simvenv` and `~/sim-runs` (it does not touch this repo), and then compares against `rollback/wsl-packages-before.txt`.
-- Windows: run `rollback/uninstall_windows_sim_tools.ps1` (copy it to Windows first, or run `powershell -File \\wsl.localhost\<distro>\<repo path>\sim\rollback\uninstall_windows_sim_tools.ps1`). It deletes `<freecad_dir>` (the app, the download and the wrappers). Nothing was installed system-wide, and no registry or PATH changes were made.
-- Package lists: `rollback/wsl-packages-before.txt` (rebuilt from `/var/log/dpkg.log`, 544 packages), `wsl-packages-added.txt` (385), `wsl-manual-added.txt`, and `etc-apt-before/` (copy of `/etc/apt` before the change).
-- Three packages that were already installed got minor security updates from Ubuntu (curl, libcurl4t64, libevent-core). The uninstall leaves those alone.
+Use the plugin's uninstall (see [INSTALL.md](../INSTALL.md#remove-the-toolkit)). It removes the sim venv only when setup made it (the `.handbuilt-cad-owned` marker), and the FreeCAD wrapper files only while they are unchanged. The solvers and other outside software (apt packages, Elmer, OpenFOAM, FreeCAD) are never removed by it, and `~/sim-runs` stays. Remove those yourself if you no longer want them.

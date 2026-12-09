@@ -13,16 +13,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _local(key, toml=None):
+def _local(key, toml=None, section="paths"):
     p = Path(toml) if toml else ROOT / "local.toml"
     if not p.exists():
         return ""
-    section = ""
+    current = ""
     for line in p.read_text().splitlines():
         h = re.match(r"\s*\[([^\]]*)\]", line)
         if h:
-            section = h.group(1).strip(); continue
-        if section != "paths":
+            current = h.group(1).strip(); continue
+        if current != section:
             continue
         m = re.match(r"\s*" + re.escape(key) + r"\s*=\s*['\"]([^'\"]*)['\"]", line)
         if m:

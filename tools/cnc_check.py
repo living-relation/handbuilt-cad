@@ -35,7 +35,7 @@ Spec JSON (every key optional; defaults shown):
 CNC machined parts (default): walls under 0.030" (0.762 mm) metal or 0.060" (1.52 mm) plastic FAIL
 (docs/CNC-MACHINING-RULES.md). A stricter --min-wall / spec / walls-config is kept; a looser one is raised to the floor.
 Structural minimum (--structural-min-wall / spec structural_min_wall_mm): the machining floor says what a shop can cut,
-not what carries load. A project may set a structural minimum (AGENTS.md rule 34); walls under it are flagged, spots the
+not what carries load. A project may set a structural minimum (CAD-RULES.md rule 34); walls under it are flagged, spots the
 user approved (spec approved_thin) are listed but not flagged. It is a screen only: load-carrying parts also get FEA.
 3D printed parts (--process printed): no assumed minimum; pass --min-wall, spec min_wall_mm or --walls-config or
 walls are "not checked". Thin printed spots are candidates to classify, never auto-failed here.
@@ -559,7 +559,7 @@ def report_text(name, part, spec, setups, small, sharp, walls, mesh, reach, lips
         out += [f"   - approved: {s['t_mm']} mm at {s['at']} ({s.get('approved_note') or 'no note'})" for s in st["approved"][:L]]
         if st["spots"]:
             out.append("   FLAG: thicker than the machining floor but under the project's structural minimum. Fix it, or get the "
-                       "user's approval and add the spot to spec approved_thin. A load-carrying part also needs FEA (AGENTS.md rule 34).")
+                       "user's approval and add the spot to spec approved_thin. A load-carrying part also needs FEA (CAD-RULES.md rule 34).")
     msrc = f"mesh: {mesh['source']}" + (f" ({mesh['method']})" if mesh.get("method") else "") + (f", {mesh['triangles']} triangles, {mesh['open_edges']} open edge(s)" if mesh.get("triangles") else "")
     out.append("   " + msrc); out += [f"   note: {t}" for t in mesh["notes"]]
     if reach:
@@ -606,7 +606,7 @@ def main(argv=None):
                     "is kept, a looser one is raised to the floor. Printed: required or walls are not checked")
     ap.add_argument("--walls-config", metavar="TOML", help="the project's wall-check config (tools/checks/walls.example.toml format); "
                     "its min_wall is used when --min-wall and spec min_wall_mm are not given")
-    ap.add_argument("--structural-min-wall", type=float, metavar="MM", help="project structural minimum wall (AGENTS.md rule 34): "
+    ap.add_argument("--structural-min-wall", type=float, metavar="MM", help="project structural minimum wall (CAD-RULES.md rule 34): "
                     "walls under it are flagged unless listed in spec approved_thin. Never assumed")
     ap.add_argument("--strict", action="store_true", help="exit 1 if anything is flagged")
     a = ap.parse_args(argv)

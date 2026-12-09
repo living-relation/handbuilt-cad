@@ -10,7 +10,8 @@ Fusion and SOLIDWORKS can actually edit.
 
 Method:
 
-  1. Slice the aligned mesh at closely spaced Z heights.
+  1. Slice the aligned mesh at closely spaced heights along one axis
+     (Z by default; `finish()` also tries X and Y when Z does not pass).
   2. Watch the cross-sectional area. A prismatic part holds it roughly
      constant, then steps. Those steps are the layer boundaries.
   3. Take one representative slice from the middle of each layer, where the
@@ -53,6 +54,42 @@ MIN_LAYER_MM = 0.8
 
 # Cross-section islands smaller than this (mm^2) are scan speckle, not features.
 MIN_ISLAND_AREA = 4.0
+
+# Build directions. Each maps canonical (x, y, z) so that the named axis
+# becomes the slicing axis Z. Cyclic permutations only, so each is a proper
+# rotation (det +1) and the exact solid can be rotated back without mirroring.
+AXIS_PERMUTATIONS = {
+    "z": (0, 1, 2),
+    "x": (1, 2, 0),
+    "y": (2, 0, 1),
+}
+
+
+def to_build_axis(points: np.ndarray, axis: str) -> np.ndarray:
+    """Canonical points -> build coordinates, where `axis` is the slice axis Z."""
+    return np.asarray(points, dtype=float)[:, list(AXIS_PERMUTATIONS[axis])]
+
+
+def from_build_axis(points: np.ndarray, axis: str) -> np.ndarray:
+    """Inverse of to_build_axis."""
+    perm = AXIS_PERMUTATIONS[axis]
+    out = np.empty_like(np.asarray(points, dtype=float))
+    out[:, list(perm)] = points
+    return out
+
+
+def _build_to_canonical_matrix(axis: str):
+    import cadquery as cq
+
+    from OCP.gp import gp_Trsf
+
+    perm = AXIS_PERMUTATIONS[axis]
+    rows = [[0.0] * 4 for _ in range(3)]
+    for build_i, canon_i in enumerate(perm):
+        rows[canon_i][build_i] = 1.0
+    trsf = gp_Trsf()
+    trsf.SetValues(*rows[0], *rows[1], *rows[2])
+    return cq.Matrix(trsf)
 
 
 def _section_polygons(mesh: trimesh.Trimesh, z: float) -> list[Polygon]:
@@ -176,7 +213,8 @@ def profile_layers(mesh: trimesh.Trimesh) -> list[dict]:
     return layers
 
 
-def snap_layers(layers: list[dict], heights: list[float], tol: float) -> list[dict]:
+def snap_layers(layers: list[dict], heights: list[float], tol: float,
+                pin_base: bool = True) -> list[dict]:
     """Replace inferred layer boundaries with measured plane heights.
 
     The area profile is good at answering HOW MANY layers there are and
@@ -204,7 +242,7 @@ def snap_layers(layers: list[dict], heights: list[float], tol: float) -> list[di
     # drift onto some other candidate height contradicts the frame. When the
     # measured material reaches further down than that, z=0 is not the bottom
     # of this part, and pinning would throw away everything below it.
-    if layers and abs(layers[0]["z0"]) <= tol:
+    if pin_base and layers and abs(layers[0]["z0"]) <= tol:
         layers[0]["z0"] = 0.0
         layers[0]["z_mid"] = (layers[0]["z0"] + layers[0]["z1"]) / 2.0
     return merge_thin_layers(layers)
@@ -421,14 +459,25 @@ def reconstruct(
     simplify_tol: float | None = None,
     snap_outline: bool = True,
     bridge_occlusion_mm: float = 0.0,
+    axis: str = "z",
 ) -> dict:
+    """Layered prismatic rebuild, slicing along one canonical axis.
+
+    `axis` "z" is the frame's own up direction and the long-standing default.
+    "x" and "y" rebuild the same part sideways, for parts whose layers run in
+    another direction; the solid is rotated back so every axis returns the
+    part in the same canonical frame.
+    """
     import cadquery as cq
 
+    if axis not in AXIS_PERMUTATIONS:
+        raise ValueError(f"axis must be one of {sorted(AXIS_PERMUTATIONS)}, got {axis!r}")
     frame = Frame.load(frame_path)
     raw = trimesh.load(mesh_path, force="mesh", process=False)
 
     mesh = raw.copy()
-    mesh.vertices = frame.to_canonical(np.asarray(mesh.vertices, dtype=float))
+    mesh.vertices = to_build_axis(
+        frame.to_canonical(np.asarray(mesh.vertices, dtype=float)), axis)
 
     planes = extract_planes(mesh)
     nf = noise_floor(planes)
@@ -447,12 +496,13 @@ def reconstruct(
     # letting that compete with the frame pulled the part up to 0.2 mm off the
     # XY plane at random. A committed decision from an earlier stage is not
     # something a later stage re-derives.
-    if 0.0 not in heights:
+    # Only along the frame's own Z: the other axes have no measured base at 0.
+    if axis == "z" and 0.0 not in heights:
         heights.append(0.0)
         heights.sort()
     # Tolerance generous enough to catch a boundary the area profile placed
     # a millimetre off, tight enough not to snap onto an unrelated face.
-    layers = snap_layers(layers, heights, tol=2.0)
+    layers = snap_layers(layers, heights, tol=2.0, pin_base=(axis == "z"))
     result = None
     report: list[dict] = []
 
@@ -533,10 +583,14 @@ def reconstruct(
     if result is None:
         raise ValueError("reconstruction produced no geometry")
 
+    solid = result.val()
+    if axis != "z":
+        solid = solid.transformShape(_build_to_canonical_matrix(axis))
+        result = cq.Workplane(obj=solid)
+
     out_step.parent.mkdir(parents=True, exist_ok=True)
     cq.exporters.export(result, str(out_step))
 
-    solid = result.val()
     bb = solid.BoundingBox()
     return {
         "step": str(out_step),
@@ -545,6 +599,7 @@ def reconstruct(
         "volume_mm3": float(solid.Volume()),
         "bbox_mm": [bb.xlen, bb.ylen, bb.zlen],
         "zmin": bb.zmin,
+        "axis": axis,
         "simplify_tol": tol,
         "plane_heights": heights,
         "measured_radii": measured_radii,
@@ -564,10 +619,12 @@ def main() -> None:
     ap.add_argument("--no-snap-outline", action="store_true")
     ap.add_argument("--bridge-occlusion-mm", type=float, default=0.0,
                     help="cut across inward excursions up to this wide; 0 = off")
+    ap.add_argument("--axis", choices=sorted(AXIS_PERMUTATIONS), default="z",
+                    help="canonical axis to slice along (default z)")
     a = ap.parse_args()
     emit(reconstruct(a.mesh, a.frame, a.out_step, simplify_tol=a.simplify_tol,
                      snap_outline=not a.no_snap_outline,
-                     bridge_occlusion_mm=a.bridge_occlusion_mm))
+                     bridge_occlusion_mm=a.bridge_occlusion_mm, axis=a.axis))
 
 
 if __name__ == "__main__":

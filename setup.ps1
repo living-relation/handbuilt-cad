@@ -27,8 +27,9 @@ $gl = Join-Path $Tools 'gitleaks.exe'
 if (-not (Test-Path $gl) -or ((& $gl version) -replace 'v','') -ne $GlVer) {
   Get-Pinned "https://github.com/gitleaks/gitleaks/releases/download/v$GlVer/gitleaks_${GlVer}_windows_x64.zip" $GlSha "$Tools\gl.zip"
 }
-git config core.hooksPath .githooks
-Write-Host "gitleaks $(& $gl version); hooks path set"
+$hp = (git config --get core.hooksPath) 2>$null
+if (-not $hp -or $hp -eq '.githooks') { git config core.hooksPath .githooks; Write-Host "gitleaks $(& $gl version); hooks path: .githooks" }
+else { Write-Host "gitleaks $(& $gl version); hooks path kept $hp (not changed). To keep this repo's guard and gitleaks, have that hook manager also run .githooks." }
 
 # 2. Windows venv (<repo>\.venv, optional). The WSL half keeps its Linux venv outside the repo (~/.venvs/handbuilt-cad).
 if (-not $NoVenv) {

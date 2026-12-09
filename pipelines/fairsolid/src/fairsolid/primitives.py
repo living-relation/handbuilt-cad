@@ -70,6 +70,7 @@ def extract_planes(
     n_samples: int = 120_000,
     max_planes: int = 24,
     seed: int = 0,
+    local_radius: float = 4.0,
 ) -> list[Plane]:
     """Find planar regions by RANSAC on point-to-plane DISTANCE.
 
@@ -83,6 +84,12 @@ def extract_planes(
     thresh          mm; inlier band half-width. Set from measured scan noise,
                     roughly 2-3x the p95 point error.
     min_area_frac   stop once a plane supports less than this share of samples
+    local_radius    mm; each candidate plane is drawn through a sample and two
+                    neighbours within this radius, so the three points nearly
+                    always lie on one face. Three samples drawn from the whole
+                    part rarely do, which let a slicing plane win and take a
+                    narrow face's points: the test plate lost an end face on
+                    about 1 run in 4.
     """
     rng = np.random.default_rng(seed)
     pts = sample_surface(mesh, n_samples, seed=seed)
@@ -104,9 +111,13 @@ def extract_planes(
         pool = pts[idx_pool]
 
         best_normal, best_offset, best_count = None, 0.0, 0
+        pool_tree = cKDTree(pool)
         n_iter = 400
         for _ in range(n_iter):
-            tri = pool[rng.integers(0, len(pool), 3)]
+            near = pool_tree.query_ball_point(pool[rng.integers(0, len(pool))], local_radius)
+            if len(near) < 3:
+                continue
+            tri = pool[rng.choice(near, 3, replace=False)]
             v1, v2 = tri[1] - tri[0], tri[2] - tri[0]
             nrm = np.cross(v1, v2)
             norm_len = np.linalg.norm(nrm)
@@ -185,6 +196,7 @@ def extract_cylinders(
     max_per_axis: int = 28,
     max_rms: float | None = None,
     seed: int = 0,
+    max_passes: int = 3,
 ) -> list[Cylinder]:
     """Find bores and bosses by looking for circles along known axes.
 
@@ -229,65 +241,110 @@ def extract_cylinders(
 
         sel = pts[perpendicular]
         proj = np.column_stack([sel @ u, sel @ v])
-        remaining = np.ones(len(proj), dtype=bool)
+        claimed = np.zeros(len(proj), dtype=bool)
+        axis_found: list[tuple] = []
 
-        for _ in range(max_per_axis):
-            pool_idx = np.flatnonzero(remaining)
-            if pool_idx.size < min_points:
+        # Recovery passes. A rejected phantom (a plate edge, a shallow arc)
+        # still removes its inliers from the pool, and a phantom passing near
+        # a small bore takes that bore's points with it - on the test plate
+        # this dropped 1 or 2 of the 4 corner holes on about 1 seed in 4.
+        # Each later pass starts again from every point that no ACCEPTED
+        # cylinder claims, so points a phantom ate get a second chance. It
+        # stops when a pass finds nothing new.
+        for _ in range(max_passes):
+            accepted, inliers = _circle_search(
+                proj, ~claimed, rng, thresh=thresh, min_points=min_points,
+                max_per_axis=max_per_axis, max_rms=max_rms)
+            new = [c for c in accepted
+                   if not any(_same_circle(c, k, thresh) for k in axis_found)]
+            claimed |= inliers
+            axis_found.extend(new)
+            if not new:
                 break
-            pool = proj[pool_idx]
 
-            best, best_count = None, 0
-            for _ in range(300):
-                tri = pool[rng.integers(0, len(pool), 3)]
-                circ = _circle_through(tri)
-                if circ is None:
-                    continue
-                cx, cy, r = circ
-                if r < 0.5 or r > 0.5 * np.ptp(pool, axis=0).max():
-                    continue
-                d = np.abs(np.hypot(pool[:, 0] - cx, pool[:, 1] - cy) - r)
-                count = int(np.count_nonzero(d <= thresh))
-                if count > best_count:
-                    best, best_count = circ, count
-
-            if best is None or best_count < min_points:
-                break
-            # Note: rejected candidates still consume a slot, so max_per_axis
-            # must be generous. At 12 the four corner holes on the test part
-            # were never reached - phantoms ate the budget first.
-
-            cx, cy, r = best
-            for _ in range(5):
-                d = np.abs(np.hypot(pool[:, 0] - cx, pool[:, 1] - cy) - r)
-                inl = d <= thresh
-                if inl.sum() < 3:
-                    break
-                cx, cy, r = _fit_circle(pool[inl])
-            d = np.abs(np.hypot(pool[:, 0] - cx, pool[:, 1] - cy) - r)
-            inl = d <= thresh
-            if inl.sum() < min_points:
-                remaining[pool_idx[inl]] = False
-                continue
-
-            # Require the arc to be reasonably complete, or a shallow fillet
-            # reads as a giant phantom bore.
-            ang = np.arctan2(pool[inl][:, 1] - cy, pool[inl][:, 0] - cx)
-            coverage = np.count_nonzero(
-                np.histogram(ang, bins=36, range=(-np.pi, np.pi))[0] > 0
-            ) / 36.0
-
-            if coverage >= 0.55 and float(np.sqrt(np.mean(d[inl] ** 2))) <= max_rms:
-                centre3d = cx * u + cy * v
-                rms = float(np.sqrt(np.mean((d[inl] - 0.0) ** 2)))
-                found.append(Cylinder(
-                    axis=axis.tolist(), point=centre3d.tolist(),
-                    radius=float(r), n_points=int(inl.sum()), rms=rms,
-                ))
-            remaining[pool_idx[inl]] = False
+        for cx, cy, r, n_points, rms in axis_found:
+            centre3d = cx * u + cy * v
+            found.append(Cylinder(
+                axis=axis.tolist(), point=centre3d.tolist(),
+                radius=float(r), n_points=int(n_points), rms=rms,
+            ))
 
     found.sort(key=lambda c: -c.n_points)
     return found
+
+
+def _same_circle(a: tuple, b: tuple, tol: float) -> bool:
+    return (abs(a[2] - b[2]) <= tol
+            and float(np.hypot(a[0] - b[0], a[1] - b[1])) <= tol)
+
+
+def _circle_search(
+    proj: np.ndarray,
+    remaining: np.ndarray,
+    rng: np.random.Generator,
+    *,
+    thresh: float,
+    min_points: int,
+    max_per_axis: int,
+    max_rms: float,
+) -> tuple[list[tuple], np.ndarray]:
+    """One greedy RANSAC pass over 2D points: accepted circles and their inliers."""
+    remaining = remaining.copy()
+    accepted: list[tuple] = []
+    inliers_of_accepted = np.zeros(len(proj), dtype=bool)
+
+    for _ in range(max_per_axis):
+        pool_idx = np.flatnonzero(remaining)
+        if pool_idx.size < min_points:
+            break
+        pool = proj[pool_idx]
+
+        best, best_count = None, 0
+        for _ in range(300):
+            tri = pool[rng.integers(0, len(pool), 3)]
+            circ = _circle_through(tri)
+            if circ is None:
+                continue
+            cx, cy, r = circ
+            if r < 0.5 or r > 0.5 * np.ptp(pool, axis=0).max():
+                continue
+            d = np.abs(np.hypot(pool[:, 0] - cx, pool[:, 1] - cy) - r)
+            count = int(np.count_nonzero(d <= thresh))
+            if count > best_count:
+                best, best_count = circ, count
+
+        if best is None or best_count < min_points:
+            break
+        # Note: rejected candidates still consume a slot, so max_per_axis
+        # must be generous. At 12 the four corner holes on the test part
+        # were never reached - phantoms ate the budget first.
+
+        cx, cy, r = best
+        for _ in range(5):
+            d = np.abs(np.hypot(pool[:, 0] - cx, pool[:, 1] - cy) - r)
+            inl = d <= thresh
+            if inl.sum() < 3:
+                break
+            cx, cy, r = _fit_circle(pool[inl])
+        d = np.abs(np.hypot(pool[:, 0] - cx, pool[:, 1] - cy) - r)
+        inl = d <= thresh
+        if inl.sum() < min_points:
+            remaining[pool_idx[inl]] = False
+            continue
+
+        # Require the arc to be reasonably complete, or a shallow fillet
+        # reads as a giant phantom bore.
+        ang = np.arctan2(pool[inl][:, 1] - cy, pool[inl][:, 0] - cx)
+        coverage = np.count_nonzero(
+            np.histogram(ang, bins=36, range=(-np.pi, np.pi))[0] > 0
+        ) / 36.0
+
+        rms = float(np.sqrt(np.mean(d[inl] ** 2)))
+        if coverage >= 0.55 and rms <= max_rms:
+            accepted.append((float(cx), float(cy), float(r), int(inl.sum()), rms))
+            inliers_of_accepted[pool_idx[inl]] = True
+        remaining[pool_idx[inl]] = False
+    return accepted, inliers_of_accepted
 
 
 def _sample_normals(mesh: trimesh.Trimesh, pts: np.ndarray) -> np.ndarray:

@@ -12,7 +12,7 @@ while IFS= read -r f; do
   if allow "$f"; then continue; fi
   lc=$(printf '%s' "$f" | tr 'A-Z' 'a-z')
   case "$lc" in
-    *.step|*.stp|*.stl|*.3mf|*.f3d|*.fcstd|*.ply|*.obj|*.iges|*.igs|*.brep|*.glb|*.zip|*.7z|*.npz|*.npy|*.frd|*.vtu)
+    *.step|*.stp|*.stl|*.3mf|*.f3d|*.f3z|*.fcstd|*.ply|*.obj|*.iges|*.igs|*.brep|*.glb|*.sldprt|*.sldasm|*.slddrw|*.x_t|*.x_b|*.sat|*.dwg|*.ipt|*.iam|*.prt|*.asm|*.zip|*.7z|*.npz|*.npy|*.frd|*.vtu)
       echo "guard: BLOCK part/model/archive file: $f"; fail=1; continue;;
   esac
   base=$(basename "$lc")

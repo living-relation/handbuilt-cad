@@ -1,4 +1,4 @@
-"""tools/cnc_check.py: structural minimum wall (AGENTS.md rule 34) and approved thin spots."""
+"""tools/cnc_check.py: structural minimum wall (CAD-RULES.md rule 34) and approved thin spots."""
 import json
 import os
 import subprocess

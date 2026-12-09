@@ -46,6 +46,7 @@ from scipy.spatial import cKDTree
 
 from ..geom import Frame
 from ..subproc import emit
+from ..surfaces import raw_outline, scipy_spline_surface, tidy_outline, trimmed_faces
 
 CELL_MM = 2.5           # grid step of the surface fit
 CREASE_DEG = 12.0       # max bend between neighbouring faces inside a patch
@@ -137,38 +138,6 @@ def fit_heightfield(uvh: np.ndarray, *, cell: float = CELL_MM, noise: float = 0.
     return RectBivariateSpline(gu, gv, h, kx=3, ky=3, s=h.size * noise ** 2)
 
 
-def raw_outline(uv: np.ndarray, cell: float = CELL_MM):
-    """Union of occupied grid cells, closed over one-cell gaps (stair-stepped)."""
-    from shapely.geometry import box
-    from shapely.ops import unary_union
-    ij = np.unique(np.floor(uv / cell).astype(int), axis=0)
-    occ = unary_union([box(i * cell, j * cell, (i + 1) * cell, (j + 1) * cell) for i, j in ij])
-    occ = occ.buffer(cell).buffer(-cell)
-    return occ if occ.geom_type == "Polygon" else max(occ.geoms, key=lambda p: p.area)
-
-
-def tidy_outline(poly, cell: float = CELL_MM, *, spacing: float | None = None, sigma: float = 2.0,
-                 margin: float = 0.0):
-    """Even, smooth boundary: resample every `spacing` mm along the outline and
-    smooth the samples along the loop (Gaussian, `sigma` samples). Small notches
-    and the grid's stair steps go; the overall shape and size stay. `margin`
-    then grows the outline (round corners) so neighbouring surfaces meet
-    instead of leaving a gap where the scan bends from one patch to the next."""
-    from scipy.ndimage import gaussian_filter1d
-    from shapely.geometry import Polygon
-    spacing = spacing or 1.5 * cell
-    ring = poly.exterior
-    n = max(12, int(ring.length / spacing))
-    pts = np.array([ring.interpolate(t, normalized=True).coords[0] for t in np.linspace(0, 1, n, endpoint=False)])
-    sm = np.column_stack([gaussian_filter1d(pts[:, k], sigma, mode="wrap") for k in (0, 1)])
-    out = Polygon(sm).buffer(0)
-    if margin:
-        out = out.buffer(margin, quad_segs=8)
-    if out.geom_type != "Polygon":
-        out = max(out.geoms, key=lambda p: p.area)
-    return out
-
-
 def turning(poly) -> float:
     """Total absolute turning of the outline in full turns (1.0 = a convex loop).
     Stair steps add a quarter turn per corner, so lower means tidier."""
@@ -204,55 +173,6 @@ def point_to_mesh(points: np.ndarray, mesh: trimesh.Trimesh, k: int = 12,
 
 
 # == OpenCascade ==============================================================
-
-def occ_surface(spl: RectBivariateSpline, c, e1, e2, n):
-    """The scipy spline as an exact Geom_BSplineSurface in 3-D. x and y are
-    linear in (u, v), so their control points are the Greville abscissae."""
-    from OCP.Geom import Geom_BSplineSurface
-    from OCP.gp import gp_Pnt
-    from OCP.TColgp import TColgp_Array2OfPnt
-    from OCP.TColStd import TColStd_Array1OfInteger, TColStd_Array1OfReal
-    tx, ty = spl.tck[0], spl.tck[1]
-    C = spl.get_coeffs().reshape(len(tx) - 4, len(ty) - 4)
-    gx = [tx[i + 1:i + 4].mean() for i in range(len(tx) - 4)]
-    gy = [ty[j + 1:j + 4].mean() for j in range(len(ty) - 4)]
-    poles = TColgp_Array2OfPnt(1, len(gx), 1, len(gy))
-    for i, a in enumerate(gx):
-        for j, b in enumerate(gy):
-            p = c + a * e1 + b * e2 + C[i, j] * n
-            poles.SetValue(i + 1, j + 1, gp_Pnt(*map(float, p)))
-
-    def knots(t):
-        uq, mult = np.unique(np.round(t, 9), return_counts=True)
-        K, M = TColStd_Array1OfReal(1, len(uq)), TColStd_Array1OfInteger(1, len(uq))
-        for i, (x, m) in enumerate(zip(uq, mult)):
-            K.SetValue(i + 1, float(x)); M.SetValue(i + 1, int(m))
-        return K, M
-    (KU, MU), (KV, MV) = knots(tx), knots(ty)
-    return Geom_BSplineSurface(poles, KU, KV, MU, MV, 3, 3)
-
-
-def trimmed_faces(surf, outline, c, e1, e2, n, depth: float) -> tuple[list, str]:
-    """Trim the surface to `outline` (in the patch plane) by intersecting it with
-    a prism. A periodic spline prism gives smooth edges; a polyline is the
-    fallback."""
-    import cadquery as cq
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
-    face = cq.Face(BRepBuilderAPI_MakeFace(surf, 1e-6).Face())
-    pl = cq.Plane(origin=tuple(c - n * depth / 2), xDir=tuple(e1), normal=tuple(n))
-    pts = [tuple(map(float, p)) for p in list(outline.exterior.coords)[:-1]]
-    for how in ("spline", "polyline"):
-        try:
-            wp = cq.Workplane(pl)
-            wp = wp.spline(pts, periodic=True).close() if how == "spline" else wp.polyline(pts).close()
-            prism = wp.extrude(depth).val()
-            fs = face.intersect(prism).Faces()
-            if fs:
-                return fs, how
-        except Exception:
-            continue
-    return [], "failed"
-
 
 def sew(faces: list, tol: float):
     """Knit the faces into a shell. Returns (shape, free_edges, multiple_edges)."""
@@ -359,7 +279,7 @@ def run_refscan(scan_path: Path, frame_path: Path, out_dir: Path, *, cell: float
         row = {"patch": k, "area_mm2": round(float(A[p].sum()), 1)}
         try:
             spl = fit_heightfield(uvh, cell=cell, noise=noise)
-            surf = occ_surface(spl, c, e1, e2, n)
+            surf = scipy_spline_surface(spl, c, e1, e2, n)
             rough_poly = raw_outline(uvh[:, :2], cell)
             poly = tidy_outline(rough_poly, cell, margin=EDGE_MARGIN * cell) if tidy else rough_poly.simplify(cell / 3)
             fs, how = trimmed_faces(surf, poly, c, e1, e2, n, float(np.ptp(uvh[:, 2])) + 20)
@@ -394,7 +314,7 @@ def run_refscan(scan_path: Path, frame_path: Path, out_dir: Path, *, cell: float
             uvh = (pts - c) @ np.stack([e1, e2, n]).T
             try:
                 from shapely.geometry import MultiPoint
-                surf = occ_surface(fit_heightfield(uvh, cell=cell, noise=noise), c, e1, e2, n)
+                surf = scipy_spline_surface(fit_heightfield(uvh, cell=cell, noise=noise), c, e1, e2, n)
                 hull = MultiPoint([tuple(q) for q in uvh[:, :2]]).convex_hull
                 fs, how = trimmed_faces(surf, tidy_outline(hull, cell), c, e1, e2, n, float(np.ptp(uvh[:, 2])) + 20)
                 faces += fs; row.update(ok=bool(fs), trim=how, n_faces=len(fs))

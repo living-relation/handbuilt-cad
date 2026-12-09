@@ -87,9 +87,14 @@ def test_deviation_is_measured_and_graded(result):
     assert dev["median_mm"] < 0.10, f"median deviation {dev['median_mm']:.4f} mm"
 
 
-def test_faceted_fallback_is_a_solid(result):
-    state, _ = result
-    assert state["faceted"]["is_solid"] is True
+def test_passing_part_is_a_solid_with_no_mesh_or_failure(result):
+    """Solids only: a passing run delivers 50_part.step and nothing mesh-like."""
+    state, run = result
+    assert state["primary"] == str(run.step_param)
+    assert state["primary_route"] == "s50"
+    assert "failed" not in state and "mesh_only" not in state and "fallback" not in state
+    assert not list(run.root.glob("80_*"))
+    assert state["reconstruct"]["axis"] in {"x", "y", "z"}
 
 
 def test_reconstruction_is_stable_across_runs(result):
@@ -130,6 +135,8 @@ def test_cli_prepare_and_choose_run_clean(tmp_path):
          "--target-faces", "40000"],
         ["choose", "0", "--run", str(run_dir), "--tol", "0.3",
          "--out", str(tmp_path / "part.step")],
+        ["fit", "--run", str(run_dir)],
+        ["assemble", "--run", str(run_dir), "--out", str(tmp_path / "primary.step")],
         ["status", "--run", str(run_dir)],
         ["licenses"],
     ):
@@ -147,26 +154,4 @@ def test_cli_prepare_and_choose_run_clean(tmp_path):
             f"`fairsolid {args[0]}` printed a traceback:\n{proc.stdout[-3000:]}"
         )
     assert (tmp_path / "part.step").stat().st_size > 1000
-
-
-def test_faceted_solid_is_valid_and_single_shell(result):
-    """A solid that merely imports is not good enough.
-
-    The first knuckle export had the right bounding box, one solid and a
-    plausible volume - and isValid() was False. trimesh's decimator had
-    shattered a watertight 200k mesh into 25 components, sewing produced 9
-    shells with gaps, and OCCT built a "solid" from the largest. It would very
-    likely have been rejected on import.
-
-    Checking is_solid alone missed it, which is why validity and shell count
-    are asserted separately here.
-    """
-    state, _ = result
-    fac = state["faceted"]
-    assert fac["is_solid"] is True
-    assert fac["is_valid"] is True, "sewn solid failed OCCT's validity check"
-    assert fac["n_shells"] == 1, (
-        f"sewing produced {fac['n_shells']} shells; decimation probably broke "
-        "topology - stages 10 and 80 must use the same decimator")
-    assert fac["watertight"] is True
-    assert fac["fragment_warning"] is False
+    assert (tmp_path / "primary.step").stat().st_size > 1000

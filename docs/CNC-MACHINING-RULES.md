@@ -7,7 +7,7 @@ Shop-practice and project rules for CNC machined parts. Source: **Xometry, "Desi
 **How to use this file.** Keys in the quick-lookup table (`CNC-WALL-METAL`, `CNC-CORNER-R`, …) are the stable names to cite from skills, scripts and reports. One rule per line in the sections below. Inch values are the guide's unless noted as a project rule; mm in brackets are straight conversions unless the guide printed them. Tag anything not confirmed in the PDF as `unverified:`.
 
 **Precedence**
-- Project rules in the section below, `AGENTS.md` and `DECISIONS.md` win over the guide.
+- Project rules in the section below, `CAD-RULES.md`, the project's own rules and `DECISIONS.md` win over the guide.
 - These are manufacturability guidelines from one shop, not a standard. The guide's p9 "ISO 2768" label is `unverified:` — the printed table is not ISO 2768-1 medium.
 - Rows marked **fail** are failures. Rows marked **flag** are reported for a decision; never auto-fixed, and not an automatic fail.
 - The in-repo source is `docs/references/xometry-design-guide-cnc-machining-2025-04-16.md`. The full PDF is not in this repo (files over 1 MB are blocked). It lives in the models folder: `$MODELS_DIR/references/xometry-design-guide-cnc-machining-2025-04-16.pdf`.
@@ -129,7 +129,7 @@ The project title block stays as in `drawing/dwg.py` (`X ±0.5`, `X.X ±0.2`, `X
 - **CNC-WALL-PLASTIC:** minimum **0.060" (1.52 mm)** (guide's mm). A thinner plastic/composite CNC wall **fails**. (p21, p36)
 - Thicker is better; don't design to the minimum. (p36)
 - Project rules may set a **stricter** (thicker) minimum; they may not set a looser one. 3D printed walls stay on the structural-or-critical, never-assumed rule in `AGENTS.md` item 7.
-- **Structural minimum** (`AGENTS.md` rule 34): these floors are machinability limits, not strength limits. A project may set a structural minimum wall (`cnc_check.py --structural-min-wall`); thinner walls are **flagged** for the user to fix or approve (`approved_thin`), and load-carrying parts also get FEA before they are shown.
+- **Structural minimum** (`CAD-RULES.md` rule 34): these floors are machinability limits, not strength limits. A project may set a structural minimum wall (`cnc_check.py --structural-min-wall`); thinner walls are **flagged** for the user to fix or approve (`approved_thin`), and load-carrying parts also get FEA before they are shown.
 
 ## Text
 
@@ -144,7 +144,7 @@ The project title block stays as in `drawing/dwg.py` (`X ±0.5`, `X.X ±0.2`, `X
 
 ## CNC-EDGE-BREAK — edge breaks
 
-- Never auto-applied by a check, skill, or default pipeline. Tools that add chamfers (`tools/chamfer_batch.py`, `tools/checks/edgebreak.py`, `tools/edge_break.py`) run only when the user explicitly asks to model breaks. (project rule)
+- Never auto-applied by a check, skill, or default pipeline. Tools that add chamfers (`tools/chamfer_batch.py`, `tools/edge_break.py`) run only when the user explicitly asks to model breaks. (project rule)
 - Prefer **45° chamfers**, not fillets. (p36)
 - If chamfers or fillets are already in the model: no prompt, no general note; dimension the actual feature.
 - If they are not modeled and exposed sharp edges could cut hands: prompt the user (multiple choice). Only after approval, add a leader to those edges: `BREAK ALL EDGES, STD`, or the chamfer length the user gave.

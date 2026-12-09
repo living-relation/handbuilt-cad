@@ -1,3 +1,5 @@
+[![Starting work with handbuilt-cad](docs/site/starting-work.png)](https://living-relation.github.io/handbuilt-cad/)
+
 # handbuilt-cad
 
 A toolkit for hand-built CAD parts: build scripts (build123d), model checks, drawings and
@@ -75,7 +77,7 @@ Skip this if you don't use Cursor.
 Open a Cursor agent chat in any folder and paste this:
 
 ```text
-Install the handbuilt-cad Cursor plugin from https://github.com/living-relation/handbuilt-cad: if it is not cloned yet, clone it into my projects folder; then copy the repo (without .git and .venv) to ~/.cursor/plugins/local/handbuilt-cad, replacing any old copy. Tell me when done so I can fully quit and reopen Cursor.
+Install the handbuilt-cad Cursor plugin from https://github.com/living-relation/handbuilt-cad: if it is not cloned yet, clone it into my projects folder; then from the clone run install-plugins (Windows: powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1; Linux: bash install-plugins.sh), which copies .cursor-plugin and skills to ~/.cursor/plugins/local/handbuilt-cad and replaces any old copy. Tell me when done so I can fully quit and reopen Cursor.
 ```
 
 Manual fallback. Windows PowerShell 5.1, normal window, not admin. `<projects-folder>` is the folder where you keep clones, for example `C:\Users\<you>\projects`.
@@ -110,15 +112,15 @@ Double-click `pull.cmd` in the clone (or run it from a prompt) to `git pull --ff
 
 Then use the venv: `$CAD_PY tools/cnc_check.py --help` (`setup.sh` prints the `CAD_PY` to export: `.venv/bin/python`, or `~/.venvs/handbuilt-cad/bin/python` in WSL).
 
-Setup ends with `scripts/verify-install.sh`; if it prints MISSING, setup failed. Where each tool lives: `AGENTS.md`.
+Setup ends with `scripts/verify-install.sh`; if it prints MISSING, setup failed. Where each tool lives: `CAD-RULES.md`.
 
 ## What's where
 | Folder | What |
 |---|---|
-| `tools/` | shared toolkit (cnc_check, blend, rev, scan_helper, features, quick_fea, views, viewer, an_fitting), `checks/`, `render/` (smooth renders, capped sections) |
+| `tools/` | CAD tools (cnc_check, blend, rev, scan_helper, features, quick_fea, views, viewer, an_fitting), `checks/`, `render/` (smooth renders, capped sections) |
 | `drawing/` | drawing engine, rev letters (`revs.py`), drawing rules and templates |
 | `sim/` | meshing/FEA helper scripts, smoke tests, FreeCAD launcher wrappers |
-| parts home (`~/cad-parts`, outside git) | part build scripts (`<job>/src`) and working outputs (`<job>/runs`); created by `setup.sh`, found through `HBCAD_PARTS_HOME` (`tools/paths.py`). Finished results go to the models folder (`publish-to-models`) |
+| parts home (`~/cad-parts`, outside git) | working outputs (`<job>/runs`) and scans; build scripts live in the working project repo (`CAD-RULES.md`); created by `setup.sh`, found through `HBCAD_PARTS_HOME` (`tools/paths.py`). Finished results go to the models folder (`publish-to-models`) |
 | `pipelines/fairsolid/` | scan mesh -> parametric STEP pipeline (own venv, see its README). This is Fairsolid (the old fairsolid GitHub repo was deleted on 2026-10-21), see [`docs/FAIRSOLID.md`](docs/FAIRSOLID.md) |
 | `examples/` | small generic examples |
 | `skills/` | agent skills. They reach Claude and Cursor through the handbuilt-cad plugin ([INSTALL.md](INSTALL.md), `skills/README.md`) |

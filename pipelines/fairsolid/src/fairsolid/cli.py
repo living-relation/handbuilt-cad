@@ -18,7 +18,10 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from .pipeline import FitStopped, Run, finish, fit, prepare, refscan, review
+from .fits_csv import ReportError, write_fits_csv
+from .pipeline import (
+    FitStopped, Run, assemble, build_failure_reason, finish, fit, prepare, refscan, review, sketch,
+)
 
 app = typer.Typer(add_completion=False, help=__doc__)
 console = Console()
@@ -99,12 +102,19 @@ def choose(
     n: int = typer.Argument(0, help="orientation option index"),
     run: Path = typer.Option(DEFAULT_RUN, "--run"),
     tol: float = typer.Option(0.15, help="deviation tolerance, mm"),
-    out: Path = typer.Option(None, "--out", help="copy the STEP here"),
-    facet_budget: int = typer.Option(8_000, help="faces in the fallback STEP"),
+    out: Path = typer.Option(None, "--out", help="copy the primary STEP here"),
+    mesh_fallback: bool = typer.Option(
+        False, "--mesh-fallback",
+        help="only if asked: on failure also write an STL of the scan (a mesh, NOT a solid)"),
+    faceted: bool = typer.Option(
+        True, "--faceted/--no-faceted",
+        help="on failure, write the labelled faceted STEP fallback (mesh in STEP, not editable; never primary)"),
+    mesh_faces: int = typer.Option(8_000, help="triangles in the fallback STEP / STL"),
 ) -> None:
-    """Commit to an orientation and produce the STEP."""
+    """Commit to an orientation and try the prismatic rebuild (s50), or write a failure note."""
     console.print(f"[bold]Reconstructing[/] with orientation {n}")
-    state = finish(run, choice=n, tol=tol, facet_budget=facet_budget)
+    state = finish(run, choice=n, tol=tol, mesh_fallback=mesh_fallback,
+                   faceted_fallback=faceted, mesh_budget=mesh_faces)
 
     if "reconstruct" in state:
         r = state["reconstruct"]
@@ -122,17 +132,62 @@ def choose(
     else:
         console.print(f"[yellow]parametric reconstruction failed:[/] "
                       f"{state.get('reconstruct_error', '')[:300]}")
-        console.print("[dim]falling back to the sewn faceted solid[/]")
 
     if "deviation" in state:
         _show_deviation(state["deviation"])
+    _show_primary(state, out)
 
+
+
+def _show_primary(state: dict, out: Path | None) -> None:
+    if "primary" not in state:
+        console.print(f"\n[bold red]FAILED: no solid body made.[/] "
+                      f"See {state.get('failure_note', 'state.json')}")
+        if state.get("fallback"):
+            console.print(f"[yellow]FACETED FALLBACK (mesh in STEP, not editable, not the part):[/] "
+                          f"{state['fallback']['step']}")
+        if state.get("mesh_only"):
+            console.print(f"[yellow]MESH ONLY, NOT A SOLID:[/] {state['mesh_only']['stl']}")
+        console.print("[dim]For a mostly flat-and-round part, `fit` then `assemble` tries "
+                      "the closed-solid route.[/]")
+        raise typer.Exit(1)
     primary = Path(state["primary"])
     if out:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(primary.read_bytes())
         primary = out
-    console.print(f"\n[bold green]STEP:[/] {primary}")
+    console.print(f"\n[bold green]STEP ({state.get('primary_route', '?')}):[/] {primary}")
+
+
+@app.command("assemble")
+def assemble_cmd(
+    run: Path = typer.Option(DEFAULT_RUN, "--run"),
+    tol: float = typer.Option(None, help="deviation tolerance, mm (default: the choose step's)"),
+    margin: float = typer.Option(None, help="base surface margin, mm (default: from tolerance)"),
+    out: Path = typer.Option(None, "--out", help="copy the primary STEP here"),
+) -> None:
+    """Stage 60: one closed solid from the fitted surfaces. Runs after `fit`."""
+    state = assemble(run, tol=tol, margin=margin)
+    if "assemble" in state:
+        a = state["assemble"]
+        s = a["solid"]
+        console.print(f"{a['n_surfaces']} surfaces -> {a['n_cells']} cells, {a['n_kept']} kept; "
+                      f"{s['n_faces']} faces, volume {s['volume_mm3']:.1f} mm^3")
+        console.print(f"fillets applied {len(a['fillets_applied'])}, "
+                      f"skipped {len(a['fillets_skipped'])}; "
+                      f"surfaces not filled {len(a['surfaces_skipped'])}; "
+                      f"unsure cells {len(a['unsure_cells'])}")
+        for f in a["fillets_skipped"]:
+            console.print(f"  fillet {f['area']} skipped: {f['reason']}")
+        for f in a["surfaces_skipped"]:
+            console.print(f"  area {f['area']} ({f['kind']}) not filled: {f['reason']}")
+    else:
+        err = [ln for ln in state.get("assemble_error", "").splitlines() if ln.strip()]
+        console.print(f"[yellow]assemble failed:[/] {err[-1][:400] if err else 'unknown error'}")
+        console.print("[dim]full error in state.json (assemble_error)[/]")
+    if "assemble_deviation" in state:
+        _show_deviation(state["assemble_deviation"])
+    _show_primary(state, out)
 
 
 @app.command()
@@ -142,7 +197,7 @@ def run_cmd(
     tol: float = typer.Option(0.15),
     out: Path = typer.Option(None, "--out"),
 ) -> None:
-    """Prepare and finish in one go, taking the automatic orientation.
+    """Prepare, choose, fit and assemble in one go, taking the automatic orientation.
 
     Prefer `prepare` then `choose`: the orientation options are worth looking
     at. This exists for batch use.
@@ -152,7 +207,17 @@ def run_cmd(
     # receiving `False` from the argument meant for `force`.
     prepare_cmd(scan=scan, run=run, target_faces=200_000, poisson_depth=10,
                 idealize=True, smooth_iters=0, texture_mm=None, force=False)
-    choose(n=0, run=run, tol=tol, out=out, facet_budget=8_000)
+    try:
+        choose(n=0, run=run, tol=tol, out=None, mesh_fallback=False, faceted=True,
+               mesh_faces=8_000)
+    except typer.Exit:
+        pass
+    try:
+        fit(run)
+    except FitStopped as exc:
+        console.print(f"[bold red]fit STOPPED:[/] {exc}")
+        raise typer.Exit(1)
+    assemble_cmd(run=run, tol=tol, margin=None, out=out)
 
 
 @app.command("fit")
@@ -193,6 +258,8 @@ def fit_cmd(
     sc = res["size_check"]
     console.print(f"size check {sc['status']}: diff {sc['diff_mm']} mm")
     console.print(f"report  {res['report']}\narea map {res['preview']}")
+    console.print(f"hard points {res['fits_csv']['path']} "
+                  f"({res['fits_csv']['rows']} rows, sources TBD until cited)")
     for p in res.get("review", []):
         console.print(f"  review: {p}")
 
@@ -232,6 +299,51 @@ def refscan_cmd(
         console.print(f"knit at {k['tolerance_mm']} mm: {k['free_edges']} open edges left")
     for k, v in res["files"].items():
         console.print(f"  {k}: {v}")
+
+
+@app.command("fits-csv")
+def fits_csv_cmd(
+    run: Path = typer.Option(DEFAULT_RUN, "--run"),
+    out: Path = typer.Option(None, help="also copy the table here, e.g. the job's fits/fits.csv"),
+) -> None:
+    """Write the hard-point table (fits/fits.csv) from a run's fit report."""
+    r = Run(run)
+    try:
+        res = write_fits_csv(r.fit_report, r.fits_csv)
+    except ReportError as exc:
+        console.print(f"[bold red]no table:[/] {exc}")
+        raise typer.Exit(1)
+    console.print(f"{res['rows']} rows, {res['flagged']} outside tolerance: {res['path']}")
+    if out is not None and Path(out).resolve() != r.fits_csv.resolve():
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_bytes(r.fits_csv.read_bytes())
+        console.print(f"copied to {out}")
+
+
+@app.command("sketch")
+def sketch_cmd(
+    run: Path = typer.Option(DEFAULT_RUN, "--run"),
+    cad_py: Path = typer.Option(None, "--cad-py", help="CAD toolkit python with build123d (default: $CAD_PY)"),
+    tol: float = typer.Option(None, help="deviation tolerance, mm (default: the choose step's)"),
+    out: Path = typer.Option(None, "--out", help="copy the primary STEP here"),
+) -> None:
+    """Stage 55: feature list and build123d starter script, built and graded. Runs after `fit`."""
+    state = sketch(run, cad_py=cad_py, tol=tol)
+    sk = state.get("sketch")
+    if sk:
+        console.print(f"main axis {sk['main_axis']}, {sk['n_features']} features: {sk['features']}")
+        console.print(f"starter script {sk['script']}")
+        if not sk.get("step"):
+            console.print(f"[yellow]not built:[/] {build_failure_reason(sk.get('build') or {})}")
+        for f in sk.get("flags", []):
+            console.print(f"  open: {f['code']} areas {f['areas']}")
+    else:
+        console.print(f"[yellow]sketch failed:[/] {state.get('sketch_error', 'unknown error')}")
+    if "sketch_deviation" in state:
+        _show_deviation(state["sketch_deviation"])
+    if state.get("rejected_sketch"):
+        console.print(f"[yellow]rejected build kept (NOT A PART):[/] {state['rejected_sketch']}")
+    _show_primary(state, out)
 
 
 @app.command("review")

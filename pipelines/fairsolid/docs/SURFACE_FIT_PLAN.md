@@ -25,6 +25,7 @@ knit them into one closed solid.
 9. Test parts and order - DECIDED (below, the user left the order to Grok Bot)
 10. Reference scan mode (open surfaces for designing new parts) - DECIDED (below)
 11. Assistant (built-in helper, MCP server for agent apps, optional chat) - DECIDED (below)
+- Auto-sketch and starter script (hard-point table, sketch fitter, feature list) - DECIDED (below)
 
 ## 1. Goal and pass test (decided 2026-10-08)
 A result passes when all of these hold:
@@ -95,6 +96,21 @@ has a limited number of control points, so it cannot follow scan bumps, which ke
 - The flag distance is tied to the user's tolerance range: a joint is flagged when its gap is
   bigger than that range. The user can still change it.
 
+Built, phase A (2026-12-08): every freeform patch is a real B-spline surface.
+- The fit is unchanged in shape: the same charts, the same stiff default and the same pass
+  check. The patch is now stored as a Bezier B-spline (the standard CAD surface) instead of a
+  polynomial that only Fairsolid could read. A degree-2 patch has 3 by 3 control points.
+- Each patch is trimmed to its own outline on the scan and written to `30_freeform.step` as
+  smooth surfaces, one face per patch. A patch whose trim fails is left out and listed; it is
+  never replaced by triangles. The surface under each face reaches at least 5 mm past the
+  patch, so the solid step can cut it against its neighbours.
+- The B-spline builder, trimming and outline tools are shared with reference scan mode
+  (`fairsolid.surfaces`), so both modes make surfaces the same way.
+- Not yet: a patch is still a height over one plane, so it cannot fold; joints are not
+  trimmed to neighbours or checked for gap and tangency. Phase B builds each patch from its
+  neighbours' edges (boundary fill, G1 to them) once the closed-solid work supplies those
+  edges. The scan-to-parametric skill still asks the user before any freeform surface is used.
+
 ## 5. Slices (decided 2026-10-08)
 Approach: the scan is cut into thin cross sections. Each one is smoothed into a clean 2D
 curve, and those curves are used to estimate overall curvature and guide the part 4 patches.
@@ -115,6 +131,29 @@ stitched into one closed solid.
 - the user's idea for finishing in Fusion: use Fusion's newer sketch-based surface fitting tool.
   Likely candidates are Create Mesh Section Sketch with Fit Curves To Mesh Section (built in),
   to be confirmed.
+
+Method chosen 2026-12-08 (stage 60, `s60_assemble`; owner approved the C1 b plan). This
+replaces the open-body and rough-fill bullets above:
+- **Pick cells, not faces.** Each fitted surface is grown a margin past its own scan points so
+  neighbours cross. OCC's volume maker (`BOPAlgo_MakerVolume`) cuts space into closed cells
+  along those surfaces. Each cell is voted part or air by sampling points inside it against the
+  cleaned scan. The part cells are fused and same-surface faces merged. A union of closed cells
+  is closed, so the result is always watertight. This replaces a PolyFit-style face choice
+  (GPL, needs a solver).
+- **Small margins.** Each surface grows only a small margin (plus the setback of any fillet on
+  it), so in practice only areas that touch on the scan cross. The area graph (`30_labels.npy`
+  plus face adjacency, across thin unlabelled bands) is reported with the result so gaps show.
+- **Fillets last.** The sharp solid is built from flats and rounds first. Fitted fillets are
+  then added on the edge between their two flats; a fillet that fails is skipped and listed.
+  Level blends and freeform areas are listed, not filled, until real B-spline patches land.
+- **A failed part.** If no route passes the deviation check there is no primary result and no
+  open body. The failed solids are kept, renamed `*_rejected_attempt_NOT_A_PART.step`, for a retry
+  (M1 a, 2026-12-09), beside `FAILED.md` and the labelled faceted fallback (owner, 2026-12-09).
+  Gaps the scan never saw are never guessed: they show up as a failed or flagged run.
+- **First real-scan check (2026-12-09).** Five archived castings (pedal adapter, bezel, fuel pump,
+  knuckle, dash housing) were all refused: about 60% of their areas are freeform, so the flats and
+  rounds alone enclose only scraps. Next: feed the stage-30 B-spline patches (`30_freeform.step`)
+  in as cell walls. Until then the agent uses stage 60 only for mostly flat-and-round parts.
 
 ## 7. Output (decided 2026-10-08)
 - A STEP file of the solid, always.
@@ -209,7 +248,7 @@ Decided:
      use prompts and answers to improve Google products, and people may read them.
 - The old WSL neural AI stage (stage 40: CADReasoner, cadrille, CAD-Recode run in WSL from
   `~/cadenv`) is removed from the code. It measured worse than the deterministic path on every
-  real scan tested (see `docs/AI_METHODS_REPORT.md`, kept as history only), and it does not fit
+  real scan tested (the research report is in git history), and it does not fit
   the surface-fitting approach in this plan.
 
 PROPOSED (suggested by Grok Bot, not decided yet):
@@ -224,3 +263,33 @@ PROPOSED (suggested by Grok Bot, not decided yet):
   12 GB GPU such as an RTX 3060 with a larger context than Ollama's default).
 - A GPU check on first use of the chat: if the GPU is too small for a local model, suggest a
   free API key instead.
+
+## Auto-sketch and starter script (decided 2026-12-08)
+Approach: turn the stage 30 fits and the scan's slice outlines into the inputs a person or agent
+needs to write a clean build123d model, instead of having the agent rebuild every feature by hand.
+Plan: the project's `c1a-auto-sketch-plan.md`. Built in four steps, each its own PR.
+
+1. **Hard-point table (`fits/fits.csv`).** Every fitted area from `30_fit.json` becomes one row:
+   a working name, what it is, measured size, the snapped size if any, where it sits, and its fit
+   error. A size snapped to a drill table is a guess, not a cited source, so its source stays
+   `TBD` until someone cites a primary source (primary-source-spec-check). Rows outside the
+   tolerance are flagged. The fit stage writes it into the run folder; the job copies it into the
+   working project repo.
+2. **Sketch fitter.** A slice outline is redrawn as the fewest true lines, arcs and circles that
+   stay within tolerance, snapped square, parallel, tangent and onto measured holes.
+3. **Three-axis survey and feature list.** Slicing runs along each part axis, not Z only. The
+   result is an ordered, named list of extrudes, cuts, revolves and holes (`55_features.json`)
+   that links back to the stage 30 area ids. Constraints are kept as shared named sizes and
+   centres (same centre, same size, mirrored).
+4. **Starter script and check.** The feature list becomes a build123d script with every size as
+   a named number and no fillets (fillets come last). It runs in the CAD toolkit's environment,
+   never Fairsolid's, and its STEP is graded against the cleaned scan. A passing solid competes
+   with the stage 50 and 60 solids for the run's result (best passing wins). A failing one is
+   kept, marked NOT_A_PART, for retrying (M1 a); the shared FAILED.md names it and points at
+   the script as the draft for the hand build. Pinholes a cleaned scan keeps are capped before
+   slicing; a large opening is capped only when flat (where the scan was cut off, flagged as an
+   open item), otherwise refused.
+
+Shared with the closed-solid and freeform work: the stage 30 area ids are the common name for
+every surface, the hard-point table has one writer, and one rule decides which result is the
+run's primary STEP.

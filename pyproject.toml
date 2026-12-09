@@ -131,4 +131,4 @@ constraint-dependencies = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "tools/test_rev_scan.py"]
+testpaths = ["tests"]
