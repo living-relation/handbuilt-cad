@@ -3,6 +3,10 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="uninstall.sh is the Linux/WSL uninstaller; run this file there")
+
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = ".handbuilt-cad-owned"
 TAG = "# handbuilt-cad setup"

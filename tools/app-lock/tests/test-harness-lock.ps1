@@ -9,7 +9,7 @@ $env:LOCALAPPDATA = $tmp
 $fail = 0
 $pwsh = @(Get-Command powershell, pwsh -ErrorAction SilentlyContinue | Select-Object -First 1).Source
 if (-not $pwsh) { 'FAIL powershell not found'; exit 1 }
-function Run { param([Parameter(ValueFromRemainingArguments = $true)]$A) $o = & $pwsh -NoProfile -ExecutionPolicy Bypass -File $script @A 2>&1; @{ code = $LASTEXITCODE; out = ($o -join "`n") } }
+function Run { param([Parameter(ValueFromRemainingArguments = $true)]$A) $ErrorActionPreference = 'Continue'; $o = & $pwsh -NoProfile -ExecutionPolicy Bypass -File $script @A 2>&1; @{ code = $LASTEXITCODE; out = ($o -join "`n") } }
 function Check([string]$What, $Got, $Want) { if ($Got -eq $Want) { "PASS $What" } else { "FAIL $What (got '$Got', want '$Want')"; $script:fail++ } }
 $harness = Join-Path $tmp 'handbuilt-cad\harness-design.lock'
 function Age-Lock([string]$Path, [int]$Min) { $j = Get-Content $Path -Raw | ConvertFrom-Json; $j.last_checkin = (Get-Date).ToUniversalTime().AddMinutes(-$Min).ToString('o'); Set-Content $Path ($j | ConvertTo-Json) }
