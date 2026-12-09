@@ -1,91 +1,57 @@
 #!/usr/bin/env python3
-"""Fail if git still tracks a CLAUDE guide file. Stdlib only.
+"""Fail if this commit's tree tracks a Claude instruction file.
 
-A tracked file named CLAUDE.md or CLAUDE.local.md, including .claude/CLAUDE.md,
-has to be folded into AGENTS.md and deleted. This script only reports that.
-It does not edit the tree.
+Looks at `git ls-tree HEAD` (the commit that is checked out). A path that
+only appears in an older commit, in the diff, or as an untracked file is
+not a failure. The rule is the error text.
 """
 import subprocess
 import sys
+from pathlib import Path
 
-FORBIDDEN_BASENAMES = frozenset({"CLAUDE.md", "CLAUDE.local.md"})
-# Called out on its own so the .claude path stays covered even if the
-# basename set is edited later. Today the basename rule already matches it.
-FORBIDDEN_PATHS = frozenset({".claude/CLAUDE.md"})
-
-MESSAGE = (
-    "Fold the content into AGENTS.md (keep every rule, drop exact duplicates) "
-    "and delete the CLAUDE file in a PR."
+RULE = (
+    "Rule: fold the content into AGENTS.md (keep every rule, "
+    "drop exact duplicates), then delete the CLAUDE file, in a PR."
 )
+BANNED_NAMES = {"CLAUDE.md", "CLAUDE.local.md"}
 
 
-def normalize(path):
-    norm = path.replace("\\", "/")
+def is_banned(path: str) -> bool:
+    norm = path.replace("\\", "/").strip()
     if norm.startswith("./"):
         norm = norm[2:]
-    return norm
-
-
-def is_forbidden(path):
-    norm = normalize(path)
-    if not norm or norm.endswith("/"):
+    if not norm:
         return False
-    base = norm.rsplit("/", 1)[-1]
-    return base in FORBIDDEN_BASENAMES or norm in FORBIDDEN_PATHS
+    name = norm.rsplit("/", 1)[-1]
+    if name in BANNED_NAMES:
+        return True
+    return norm == ".claude/CLAUDE.md" or norm.endswith("/.claude/CLAUDE.md")
 
 
-def offending(paths):
-    return sorted({normalize(p) for p in paths if is_forbidden(p)})
-
-
-def format_error(paths):
-    lines = ["Tracked CLAUDE guide files must not stay in git:"]
-    lines.extend(paths)
-    lines.append(MESSAGE)
-    return "\n".join(lines) + "\n"
-
-
-def tracked_paths(root):
-    result = subprocess.run(
-        ["git", "ls-files", "-z"],
-        cwd=root,
+def tracked_paths(repo: Path) -> list[str]:
+    """Names in HEAD's tree. Not the diff, and not a path left on disk."""
+    r = subprocess.run(
+        ["git", "ls-tree", "-r", "-z", "--name-only", "HEAD"],
+        cwd=repo,
+        check=True,
         capture_output=True,
     )
-    if result.returncode != 0:
-        err = result.stderr.decode("utf-8", errors="replace").strip()
-        raise RuntimeError(err or "git ls-files failed")
-    raw = result.stdout.decode("utf-8", errors="surrogateescape")
-    return [p for p in raw.split("\0") if p]
+    return [p.decode("utf-8") for p in r.stdout.split(b"\0") if p]
 
 
-def repo_root():
-    result = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        err = result.stderr.strip()
-        raise RuntimeError(err or "not a git repo")
-    return result.stdout.strip()
+def banned_tracked(repo: Path) -> list[str]:
+    return [p for p in tracked_paths(repo) if is_banned(p)]
 
 
-def check_repo(root):
-    bad = offending(tracked_paths(root))
-    if not bad:
-        return 0, ""
-    return 1, format_error(bad)
-
-
-def main():
-    try:
-        code, text = check_repo(repo_root())
-    except RuntimeError as exc:
-        sys.stderr.write(f"check_no_claude_md: {exc}\n")
-        return 2
-    if code != 0:
-        sys.stderr.write(text)
-    return code
+def main() -> int:
+    hits = banned_tracked(Path.cwd())
+    if not hits:
+        return 0
+    print("tracked Claude instruction file(s) are not allowed:", file=sys.stderr)
+    for hit in hits:
+        print(f"  {hit}", file=sys.stderr)
+    print(RULE, file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

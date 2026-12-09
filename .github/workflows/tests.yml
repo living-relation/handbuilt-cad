@@ -1,0 +1,53 @@
+# Repo tests, file guard and secret scan on every PR and push to main.
+# Same checks as the local pre-commit hook, so a cloud or web session cannot skip them.
+name: tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: tests-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: system libraries (Open3D, and a virtual display for the VTK render tests)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libegl1 xvfb
+      - name: pinned uv (version and hash from setup.sh)
+        run: |
+          ver=$(sed -n 's/^UV_VERSION=//p' setup.sh); sha=$(sed -n 's/^UV_SHA=\([0-9a-f]*\).*/\1/p' setup.sh)
+          mkdir -p .tools
+          curl -fsSL -o .tools/uv.tgz "https://github.com/astral-sh/uv/releases/download/$ver/uv-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$sha  .tools/uv.tgz" | sha256sum -c -
+          tar xzf .tools/uv.tgz -C .tools --strip-components=1
+      - name: venv from uv.lock
+        run: .tools/uv sync --frozen
+      - name: pytest
+        run: xvfb-run -a .venv/bin/python -m pytest -q
+  guard:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: file guard on the files this change adds or edits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git reset -q --soft "$BASE" 2>/dev/null || git reset -q --soft HEAD~1
+          sh scripts/guard-staged.sh
+      - name: pinned gitleaks on the same changes
+        run: |
+          sh scripts/fetch-gitleaks.sh
+          sh scripts/run-gitleaks.sh

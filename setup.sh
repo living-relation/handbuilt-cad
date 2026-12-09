@@ -90,7 +90,10 @@ fi
 
 # 3. hooks: pinned gitleaks + core.hooksPath so the hooks run on a fresh clone
 sh scripts/fetch-gitleaks.sh
-git config core.hooksPath .githooks
+#    Set the hooks path only when nothing is set: a shared hook pack set there chains to .githooks itself.
+HP=$(git config --get core.hooksPath || true)
+if [ -z "$HP" ] || [ "$HP" = .githooks ]; then git config core.hooksPath .githooks; echo "hooks path: .githooks"
+else echo "hooks path: kept $HP (not changed). If it is a shared hook pack, point its chain setting at .githooks so this repo's guard still runs."; fi
 
 # 4. local settings
 [ -f local.toml ] || cp local.toml.example local.toml

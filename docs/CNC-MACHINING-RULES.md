@@ -7,7 +7,7 @@ Shop-practice and project rules for CNC machined parts. Source: **Xometry, "Desi
 **How to use this file.** Keys in the quick-lookup table (`CNC-WALL-METAL`, `CNC-CORNER-R`, …) are the stable names to cite from skills, scripts and reports. One rule per line in the sections below. Inch values are the guide's unless noted as a project rule; mm in brackets are straight conversions unless the guide printed them. Tag anything not confirmed in the PDF as `unverified:`.
 
 **Precedence**
-- Project rules in the section below, `AGENTS.md` and `DECISIONS.md` win over the guide.
+- Project rules in the section below, `CAD-RULES.md`, the project's own rules and `DECISIONS.md` win over the guide.
 - These are manufacturability guidelines from one shop, not a standard. The guide's p9 "ISO 2768" label is `unverified:` — the printed table is not ISO 2768-1 medium.
 - Rows marked **fail** are failures. Rows marked **flag** are reported for a decision; never auto-fixed, and not an automatic fail.
 - The in-repo source is `docs/references/xometry-design-guide-cnc-machining-2025-04-16.md`. The full PDF is not in this repo (files over 1 MB are blocked). It lives in the models folder: `$MODELS_DIR/references/xometry-design-guide-cnc-machining-2025-04-16.pdf`.
