@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Starting work with handbuilt-cad</title>
+<style>
+  html, body { margin: 0; background: #fcfcfc; color: #141414; }
+  body {
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 13px;
+    line-height: 1.385;
+    padding: 24px 32px 48px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 700px; margin: 0 auto; overflow-wrap: anywhere; }
+  h1 {
+    margin: 0;
+    font-size: 30px;
+    line-height: 36px;
+    letter-spacing: -0.4px;
+    font-weight: 600;
+  }
+  .summary, .prose, .lead {
+    margin: 0;
+    font-size: 16px;
+    line-height: 24px;
+    letter-spacing: 0.1px;
+    font-weight: 400;
+  }
+  .summary { margin-top: 20px; }
+  .block { margin-top: 40px; }
+  h2 {
+    margin: 0;
+    font-size: 24px;
+    line-height: 30px;
+    letter-spacing: -0.25px;
+    font-weight: 600;
+  }
+  ol.steps {
+    display: flex;
+    flex-direction: column;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  ol.steps > li {
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+    text-align: start;
+  }
+  .rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 24px;
+    flex-shrink: 0;
+    padding-top: 2px;
+  }
+  .num {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    box-sizing: border-box;
+    border-radius: 9999px;
+    border: 1px solid rgba(20, 20, 20, 0.15);
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.01em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  .rail-line {
+    width: 1px;
+    flex: 1 1 auto;
+    background: rgba(20, 20, 20, 0.15);
+    margin-top: 4px;
+    margin-bottom: 2px;
+  }
+  .step-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-top: 2px;
+    padding-bottom: 16px;
+  }
+  ol.steps > li:last-child .step-body { padding-bottom: 0; }
+  .step-title {
+    margin: 0;
+    font-size: 16px;
+    line-height: 24px;
+    letter-spacing: 0.1px;
+    font-weight: 600;
+  }
+  .step-detail {
+    margin: 2px 0 0;
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: 0.1px;
+    font-weight: 400;
+    color: rgba(20, 20, 20, 0.6);
+  }
+  .follow { margin-top: 32px; }
+  .table-wrap { margin-top: 32px; overflow-x: auto; }
+  table {
+    width: 100%;
+    min-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 0.5px solid rgba(20, 20, 20, 0.15);
+    border-radius: 10px;
+    overflow: clip;
+  }
+  th, td {
+    padding: 8px 10px;
+    text-align: start;
+    vertical-align: top;
+    letter-spacing: 0.1px;
+    color: #141414;
+  }
+  th {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+  }
+  td {
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 400;
+    border-top: 0.5px solid rgba(20, 20, 20, 0.15);
+  }
+  th + th, td + td { border-inline-start: 0.5px solid rgba(20, 20, 20, 0.15); }
+  pre.code {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 400;
+    color: #141414;
+    box-sizing: border-box;
+    padding: 12px 16px;
+    border: 0.5px solid rgba(20, 20, 20, 0.15);
+    border-radius: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: transparent;
+  }
+  .callout {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 12px;
+    border-radius: 12px;
+    background: rgba(16, 132, 254, 0.09);
+    padding: 12px 16px;
+  }
+  .callout svg { display: block; flex-shrink: 0; margin-top: 2px; }
+  .callout p {
+    margin: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 16px;
+    line-height: 24px;
+    letter-spacing: 0.1px;
+    font-weight: 400;
+    color: rgb(8, 67, 130);
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <h1>Starting work with handbuilt-cad</h1>
+  <p class="summary">You install it, point an agent at it, and give it a mesh, a scan, or a short description. The agent does the setup and the job.</p>
+
+  <div class="block">
+    <section id="how-to-get-it">
+      <h2>How to get it</h2>
+      <ol class="steps">
+        <li>
+          <div class="rail"><span class="num">1</span><span class="rail-line" aria-hidden="true"></span></div>
+          <div class="step-body">
+            <p class="step-title">Install the plugin</p>
+            <p class="step-detail">Claude, Cowork, Claude Code or Cursor. Turn sync on for Claude, then quit and reopen. Adding the catalog is not the same as installing the plugin.</p>
+          </div>
+        </li>
+        <li>
+          <div class="rail"><span class="num">2</span><span class="rail-line" aria-hidden="true"></span></div>
+          <div class="step-body">
+            <p class="step-title">Point an agent at this repo</p>
+            <p class="step-detail">Open a chat in the clone, or tell the agent where it is. The agent sets the toolkit up on your machine. You do not run setup.</p>
+          </div>
+        </li>
+        <li>
+          <div class="rail"><span class="num">3</span></div>
+          <div class="step-body">
+            <p class="step-title">Give it a mesh, a scan, or a short description</p>
+            <p class="step-detail">That is your part. You do not run the checks, the drawing, or the filing.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+  </div>
+
+  <div class="block">
+    <section id="how-to-start-a-cad-job">
+      <h2>How to start a CAD job</h2>
+      <div class="follow" style="margin-top: 12px;">
+        <p class="lead">The agent uses these skills, in this order.</p>
+      </div>
+      <ol class="steps">
+        <li>
+          <div class="rail"><span class="num">1</span><span class="rail-line" aria-hidden="true"></span></div>
+          <div class="step-body">
+            <p class="step-title">Read the rules</p>
+            <p class="step-detail">This repo has no session-start skill. Claude Code is pointed at the CAD rules when a session starts.</p>
+          </div>
+        </li>
+        <li>
+          <div class="rail"><span class="num">2</span><span class="rail-line" aria-hidden="true"></span></div>
+          <div class="step-body">
+            <p class="step-title">scan-to-parametric</p>
+            <p class="step-detail">Builds a clean parametric solid from a scan or mesh by measuring real features and sketching them. It does not turn the mesh into a solid.</p>
+          </div>
+        </li>
+        <li>
+          <div class="rail"><span class="num">3</span><span class="rail-line" aria-hidden="true"></span></div>
+          <div class="step-body">
+            <p class="step-title">cnc-part-check</p>
+            <p class="step-detail">Checks the model before anyone calls it done, and before a drawing or a strength check.</p>
+          </div>
+        </li>
+        <li>
+          <div class="rail"><span class="num">4</span><span class="rail-line" aria-hidden="true"></span></div>
+          <div class="step-body">
+            <p class="step-title">cad-drawing</p>
+            <p class="step-detail">Makes the assembly drawing from that checked model. Change the model, then make the drawing again.</p>
+          </div>
+        </li>
+        <li>
+          <div class="rail"><span class="num">5</span></div>
+          <div class="step-body">
+            <p class="step-title">publish-to-models</p>
+            <p class="step-detail">Files the finished models outside this repo. This repo keeps the tools and the rules.</p>
+          </div>
+        </li>
+      </ol>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Skill</th><th>When</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>primary-source-spec-check</td>
+              <td>A number has to come from the maker or the standard. If it cannot be confirmed, it stays TBD.</td>
+            </tr>
+            <tr>
+              <td>blend-fillet</td>
+              <td>The normal fillet fails at one junction.</td>
+            </tr>
+            <tr>
+              <td>sim-stack</td>
+              <td>A strength, heat, or flow check, after the shape is approved.</td>
+            </tr>
+            <tr>
+              <td>toolkit-patch-handoff</td>
+              <td>An agent changes this toolkit. It is not a step in a part job.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="follow">
+        <p class="prose">One line to paste into a chat:</p>
+      </div>
+      <div class="follow">
+        <pre class="code">Use handbuilt-cad. Here is my mesh or scan. Build a clean parametric model, check it, draw it from the model, and file it.</pre>
+      </div>
+    </section>
+  </div>
+
+  <div class="block">
+    <section id="good-to-know">
+      <h2>Good to know</h2>
+      <div class="callout">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false">
+          <circle cx="10" cy="10" r="6.75" stroke="#0c64c1" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></circle>
+          <path d="M10 9.4V13.4" stroke="#0c64c1" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path>
+          <circle cx="10" cy="6.75" r="1" fill="#0c64c1"></circle>
+        </svg>
+        <p>Ask for a skill by name in plain words. Whether Claude also lists these under the slash menu with a handbuilt-cad prefix is unverified.</p>
+      </div>
+      <div class="follow">
+        <p class="prose">You install it, point the agent at it, and hand over the mesh or scan. The agent does the setup and every step after that. Finished models are filed outside this repo, and a scan is never deleted.</p>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

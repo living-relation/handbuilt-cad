@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09: freeform patches are real B-spline surfaces
+
+- Fairsolid stage 30 stores each freeform patch as a Bezier B-spline (same fit, same stiff default, same pass check) and writes every patch, trimmed to its outline, to `30_freeform.step` as smooth faces. A patch that cannot be trimmed is listed, never replaced by triangles. The surface builder, outlines and trimming moved to `fairsolid.surfaces`, shared with reference scan mode (stage 40).
+
 ## 2026-12-08: Fairsolid solids only, heatmap rule, fewer failed builds
 
 - Fairsolid no longer ships a faceted triangle STEP when its build fails. A failed run has no deliverable and writes `FAILED.md`. `choose --mesh-fallback` makes an STL labelled not a solid, only on request.

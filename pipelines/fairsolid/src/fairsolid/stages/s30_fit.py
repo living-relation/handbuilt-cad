@@ -1,8 +1,8 @@
 """Stage 30 - fit the flat, round and freeform areas, snap, report.
 
 The first chunk of the surface-fit build (docs/SURFACE_FIT_PLAN.md, part 3).
-It runs after orientation (stage 20) and only measures: there is NO trimming
-or knitting here, and no solid is made. What comes out is
+It runs after orientation (stage 20) and only measures: there is NO knitting
+here, and no solid is made. What comes out is
 
   30_fit.json    the fit report: every area, its least-squares fit, its error
                  against the averaged scan, what was snapped and why, the
@@ -10,6 +10,9 @@ or knitting here, and no solid is made. What comes out is
   30_areas.png   the area map - every face coloured by the area it belongs to,
                  grey for "other"
   30_labels.npy  the area id of every face of the averaged scan (-1 = other)
+  30_freeform.step  every freeform patch as a smooth B-spline face, trimmed
+                 to its own outline (open surfaces, input to the solid step;
+                 written only when there are freeform patches)
 
 Decisions from the plan that this follows to the letter:
 
@@ -45,6 +48,7 @@ from ..primitives import (
     extract_planes, noise_floor, refine_plane, surface_noise,
 )
 from ..subproc import emit
+from ..surfaces import bernstein_design, export_patches_step
 
 # -- tolerance -----------------------------------------------------------
 # the user's ranges (plan part 1): small machined parts 0.02-0.1 mm, large
@@ -883,8 +887,10 @@ def pass_check(P, w, res, *, tol: float, cap: float, radius: float = PASS_SMOOTH
 # == freeform splines (plan part 4, first measuring step) ===================
 # Connected "other" faces - what flat and round fitting left behind - are
 # grouped into patches. Each patch gets one smooth spline, scored with the
-# same smoothed 95% check as every other area. Measuring only: nothing here
-# is trimmed or knitted, and these patches are not moved into the size-check
+# same smoothed 95% check as every other area. The spline is a Bezier
+# B-spline (Bernstein basis), so it is written out exactly as a CAD surface
+# and trimmed to its outline in 30_freeform.step. It is not knitted to its
+# neighbours here, and these patches are not moved into the size-check
 # model (a stiff patch can sit millimetres off a cast curve; pulling the
 # model there would fake a size error).
 #
@@ -942,10 +948,12 @@ def _chart_frame(pts, w, normal_hint):
     return origin, n, u, v
 
 
-def _cheb_design(xn, yn, deg: int) -> np.ndarray:
-    Tx = np.polynomial.chebyshev.chebvander(xn, deg)
-    Ty = np.polynomial.chebyshev.chebvander(yn, deg)
-    return np.column_stack([Tx[:, i] * Ty[:, j]
+def _patch_design(xn, yn, deg: int) -> np.ndarray:
+    """Tensor Bernstein basis at (xn, yn) in [0, 1]: the coefficients are the
+    heights of a Bezier surface's control points (fairsolid.surfaces)."""
+    Bx = bernstein_design(xn, deg)
+    By = bernstein_design(yn, deg)
+    return np.column_stack([Bx[:, i] * By[:, j]
                             for i in range(deg + 1) for j in range(deg + 1)])
 
 
@@ -959,15 +967,15 @@ def spline_distance(pts, frame) -> np.ndarray:
     X = np.asarray(pts, float) - frame["origin"]
     x, y, h = X @ frame["u"], X @ frame["v"], X @ frame["n"]
     deg = int(frame["degree"])
-    xn = 2.0 * (x - frame["x0"]) / frame["xs"] - 1.0
-    yn = 2.0 * (y - frame["y0"]) / frame["ys"] - 1.0
+    xn = (x - frame["x0"]) / frame["xs"]
+    yn = (y - frame["y0"]) / frame["ys"]
     coef = frame["coef"]
-    s = _cheb_design(xn, yn, deg) @ coef
+    s = _patch_design(xn, yn, deg) @ coef
     eps = 1e-4
-    sx = ((_cheb_design(xn + eps, yn, deg) - _cheb_design(xn - eps, yn, deg)) @ coef
-          / (2.0 * eps) * (2.0 / frame["xs"]))
-    sy = ((_cheb_design(xn, yn + eps, deg) - _cheb_design(xn, yn - eps, deg)) @ coef
-          / (2.0 * eps) * (2.0 / frame["ys"]))
+    sx = ((_patch_design(xn + eps, yn, deg) - _patch_design(xn - eps, yn, deg)) @ coef
+          / (2.0 * eps) / frame["xs"])
+    sy = ((_patch_design(xn, yn + eps, deg) - _patch_design(xn, yn - eps, deg)) @ coef
+          / (2.0 * eps) / frame["ys"])
     return (h - s) / np.sqrt(1.0 + sx * sx + sy * sy)
 
 
@@ -982,6 +990,8 @@ def fit_spline_patch(pts, weights=None, *, stiffness=SPLINE_STIFFNESS_PROPOSED,
     """
     pts = np.asarray(pts, float)
     w = np.ones(len(pts)) if weights is None else np.asarray(weights, float)
+    if pts.ndim != 2 or not np.isfinite(pts).all() or not np.isfinite(w).all():
+        return None
     deg = spline_degree(stiffness)
     ncoef = (deg + 1) ** 2
     if len(pts) < ncoef + 6:
@@ -994,9 +1004,9 @@ def fit_spline_patch(pts, weights=None, *, stiffness=SPLINE_STIFFNESS_PROPOSED,
     if xs < 0.3 or ys < 0.3:
         return None
     x0, y0 = float(x.min()), float(y.min())
-    xn = 2.0 * (x - x0) / xs - 1.0
-    yn = 2.0 * (y - y0) / ys - 1.0
-    A = _cheb_design(xn, yn, deg)
+    xn = (x - x0) / xs
+    yn = (y - y0) / ys
+    A = _patch_design(xn, yn, deg)
     sw = np.sqrt(np.maximum(w, 0.0))
     if float(sw.sum()) <= 0:
         sw = np.ones(len(pts))
@@ -1090,6 +1100,22 @@ def _free_area(aid, fmask, farea, fitted, pts, vidx, **extra) -> dict:
         "_pts": pts, "_fmask": fmask, "_vidx": vidx,
         "_jres": fitted["judged_residual"], "_frame": frame,
     }
+
+
+def write_freeform_step(areas, out_path: Path) -> dict:
+    """Every freeform patch as a trimmed B-spline face in one STEP.
+
+    A patch that cannot be trimmed is listed as failed and left out; it is
+    never replaced by triangles. Each area records whether it was written."""
+    free = [a for a in areas if a["type"] == "freeform" and "_frame" in a]
+    patches = [{"id": a["id"], "frame": a["_frame"], "points": a["_pts"]} for a in free]
+    if out_path.exists():
+        out_path.unlink()
+    log = export_patches_step(patches, out_path)
+    done = {r["id"]: r["trim"] for r in log["written"]}
+    for a in free:
+        a["surface"] = {"step": done.get(a["id"]) is not None, "trim": done.get(a["id"], "failed")}
+    return log
 
 
 def assign_freeform(mesh, verts, faces, farea, normals, area_lab, areas, *,
@@ -3132,6 +3158,10 @@ def run_fit(mesh_path: Path, frame_path: Path, out_dir: Path, *,
                 fitted=fv, focus=st0["_pts"].mean(0), focus_mm=9.0, focus_axis=st0["_a"],
                 title=f"Close-up: stud post {st0['id']} "
                       f"(d{st0['final']['diameter_mm']:g} mm), fitted surfaces shaded")))
+    report["freeform_surfaces"] = write_freeform_step(areas, out_dir / "30_freeform.step")
+    for row, a in zip(report["areas"], areas):
+        if "surface" in a:
+            row["surface"] = a["surface"]
     report_path.write_text(json.dumps(report, indent=2))
     if stopped:
         raise SizeCheckError(stopped)
