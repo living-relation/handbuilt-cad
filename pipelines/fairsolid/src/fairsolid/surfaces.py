@@ -15,6 +15,7 @@ import numpy as np
 
 PRISM_MARGIN_MM = 10.0
 PATCH_MARGIN_FRAC = 0.05
+PATCH_MARGIN_MIN_MM = 5.0
 OUTLINE_CELL_FACTOR = 2.0
 OUTLINE_MIN_CELL_MM = 0.2
 OUTLINE_SMOOTH_SIGMA = 2.0
@@ -118,7 +119,8 @@ def bernstein_design(t: np.ndarray, deg: int) -> np.ndarray:
 
 
 def _expanded_box(frame: dict, margin_frac: float):
-    mx, my = margin_frac * frame["xs"], margin_frac * frame["ys"]
+    mx = max(margin_frac * frame["xs"], PATCH_MARGIN_MIN_MM)
+    my = max(margin_frac * frame["ys"], PATCH_MARGIN_MIN_MM)
     return frame["x0"] - mx, frame["xs"] + 2 * mx, frame["y0"] - my, frame["ys"] + 2 * my
 
 
@@ -134,8 +136,10 @@ def patch_surface(frame: dict, margin_frac: float = PATCH_MARGIN_FRAC):
     """A stage-30 patch as an exact Bezier B-spline surface in 3-D.
 
     The patch is a height over its plane, written in the Bernstein basis. The
-    same polynomial is re-expressed over a box `margin_frac` larger on every
-    side, so a trim along the patch's own edge always cuts inside the face.
+    same polynomial is re-expressed over a box larger on every side by
+    `margin_frac` of its size, at least PATCH_MARGIN_MIN_MM, so a trim along
+    the patch's own edge cuts inside the face and a neighbour can cut the
+    untrimmed surface.
     x and y are linear in (u, v), so their control points sit evenly across
     the box."""
     deg = int(frame["degree"])
@@ -196,7 +200,7 @@ def trim_patch(frame: dict, outline):
     surf = patch_surface(frame)
     heights = np.abs(np.asarray(frame["coef"], float))
     depth = 4.0 * float(heights.max()) + 2.0 * PRISM_MARGIN_MM
-    depth += 2.0 * PATCH_MARGIN_FRAC * max(frame["xs"], frame["ys"])
+    depth += 2.0 * max(PATCH_MARGIN_FRAC * max(frame["xs"], frame["ys"]), PATCH_MARGIN_MIN_MM)
     fs, how = trimmed_faces(surf, outline, frame["origin"], frame["u"], frame["v"],
                             frame["n"], depth)
     if not fs:

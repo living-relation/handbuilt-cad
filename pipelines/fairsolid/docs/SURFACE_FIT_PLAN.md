@@ -101,7 +101,8 @@ Built, phase A (2026-12-08): every freeform patch is a real B-spline surface.
   polynomial that only Fairsolid could read. A degree-2 patch has 3 by 3 control points.
 - Each patch is trimmed to its own outline on the scan and written to `30_freeform.step` as
   smooth surfaces, one face per patch. A patch whose trim fails is left out and listed; it is
-  never replaced by triangles.
+  never replaced by triangles. The surface under each face reaches at least 5 mm past the
+  patch, so the solid step can cut it against its neighbours.
 - The B-spline builder, trimming and outline tools are shared with reference scan mode
   (`fairsolid.surfaces`), so both modes make surfaces the same way.
 - Not yet: a patch is still a height over one plane, so it cannot fold; joints are not

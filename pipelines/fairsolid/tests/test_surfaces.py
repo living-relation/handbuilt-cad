@@ -140,3 +140,17 @@ def test_stale_freeform_step_is_removed_when_nothing_is_written(tmp_path):
     out.write_text("stale")
     log = write_freeform_step([{"id": 0, "type": "flat"}], out)
     assert log["step"] is None and not out.exists()
+
+
+def test_surface_reaches_past_the_patch_so_neighbours_can_cut_it():
+    from fairsolid.surfaces import PATCH_MARGIN_MIN_MM
+    for size in (6.0, 24.0, 200.0):
+        P = _bowl(size=size, spacing=size / 48)
+        fit = fit_spline_patch(P, tol=TOL, cap=CAP)
+        fr = fit["frame"]
+        S = _sample_surface(patch_surface(fr), n=3) - fr["origin"]
+        x, y = S @ fr["u"], S @ fr["v"]
+        assert x.min() <= fr["x0"] - PATCH_MARGIN_MIN_MM + 1e-6
+        assert x.max() >= fr["x0"] + fr["xs"] + PATCH_MARGIN_MIN_MM - 1e-6
+        assert y.min() <= fr["y0"] - PATCH_MARGIN_MIN_MM + 1e-6
+        assert y.max() >= fr["y0"] + fr["ys"] + PATCH_MARGIN_MIN_MM - 1e-6
