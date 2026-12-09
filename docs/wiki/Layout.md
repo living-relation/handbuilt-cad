@@ -1,11 +1,11 @@
 # Layout — where everything goes
 
-> **Part files moved (2026-10-15):** finished part outputs are no longer in this repo. They live in the owner's models folder, `$MODELS_DIR/<job>/rev<LETTER>/`: AP242 STEP, drawings, and the version's SUMMARY.md. An assembly STEP references `Parts/`. No scripts, runs, scans, or .f3d. Build scripts stay in `~/cad-parts/<job>/src`. Keep the 2 latest versions of each assembly.
+> **No part files in this repo.** Build scripts and notes live in the working project repo, finished STEP and drawings in the models folder (`$MODELS_DIR/<job>/rev<LETTER>/`), runs and scans in the parts home. See `CAD-RULES.md` "Where files go".
 
 
 [← Home](../../README.md)
 
-This is the single CAD repo (tools, drawings, sim; part scripts live in the parts home, `~/cad-parts`). It replaced handbuilt-models (2026-10-17); the old repo's front files are in `docs/history/`.
+This is the single CAD toolkit repo (tools, drawings, sim). It replaced handbuilt-models (2026-10-17); where everything came from is in `docs/history/README.md`.
 
 ```
 handbuilt-cad/
@@ -16,7 +16,7 @@ handbuilt-cad/
 ├── install-plugins.*      open the claude.ai Plugins page and copy the Cursor plugin when you run them
 ├── pyproject.toml, uv.lock, requirements-sim.txt, apt-sim.txt   pinned packages
 ├── local.toml.example     per-PC paths (models_dir, freecad_dir, ...); copy to local.toml (git-ignored)
-├── docs/                  TOOLS.md (tools index), wiki/ (this wiki), history/ (files kept from the old repos)
+├── docs/                  TOOLS.md (tools index), wiki/ (this wiki), history/ (where the code came from)
 ├── tools/                 the toolkit: features, cnc_check, quick_fea, views, viewer, an_fitting, blend,
 │   │                      sketch_blend, chamfer_batch, rev, scan_helper
 │   ├── checks/            model checks: mesh, printed walls, round-trip, interference, edge breaks, hole fixes, release structure
@@ -34,12 +34,9 @@ handbuilt-cad/
 
 ## Where new work goes
 
-- **New part:** `~/cad-parts/<job>/src/` (parts home, `HBCAD_PARTS_HOME`, outside git) with `<part>.py` and notes. Finished AP242 STEP and drawings go to `$MODELS_DIR/<job>/rev<LETTER>/` (skill `publish-to-models`), never into git. Working runs stay in `~/cad-parts/<job>/runs/`.
+- **New part:** in the working project repo (where its rules say; else `cad/<job>/`) with `<part>.py` and notes. Older jobs in `~/cad-parts/<job>/src/` keep working there. Finished AP242 STEP and drawings go to `$MODELS_DIR/<job>/rev<LETTER>/` (skill `publish-to-models`), never into git. Working runs stay in `~/cad-parts/<job>/runs/`.
 - **Working outputs and simulation runs:** `~/cad-parts/<job>/runs/<YYYYMMDD-HHMM>/` (`tools/paths.py run_dir`, `quick_fea.py --job`). Delete regenerable outputs once a run is published or superseded.
-- **Docs:** update the [Parts index](Parts.md) and add a dated line to `NOTES.md`.
 
 ## What git ignores
 
 Venvs, `__pycache__`, scan point clouds (`*.ply`), STEP/STL over 50 MB (listed by name in `.gitignore`), solver output (`*.frd`, `*.vtu`, `*.12d`, `*.cvg`, `*.sta`, big `.npz` meshes) under the iteration folders, and run folders (`runs/`, `sim-runs/`). Files already committed before these rules stay as they are.
-
-The previous front-page README (with the original rebuild notes) is kept at [Legacy-README.md](Legacy-README.md).

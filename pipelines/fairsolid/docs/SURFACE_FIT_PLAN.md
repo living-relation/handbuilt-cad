@@ -248,7 +248,7 @@ Decided:
      use prompts and answers to improve Google products, and people may read them.
 - The old WSL neural AI stage (stage 40: CADReasoner, cadrille, CAD-Recode run in WSL from
   `~/cadenv`) is removed from the code. It measured worse than the deterministic path on every
-  real scan tested (see `docs/AI_METHODS_REPORT.md`, kept as history only), and it does not fit
+  real scan tested (the research report is in git history), and it does not fit
   the surface-fitting approach in this plan.
 
 PROPOSED (suggested by Grok Bot, not decided yet):
