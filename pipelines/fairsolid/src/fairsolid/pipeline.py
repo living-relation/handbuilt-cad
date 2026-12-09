@@ -12,6 +12,7 @@ orientation question does not re-run the 60-second Poisson reconstruction.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -83,6 +84,11 @@ class Run:
     def fit_report(self) -> Path: return self.root / "30_fit.json"
     @property
     def fits_csv(self) -> Path: return self.root / "fits" / "fits.csv"
+    @property
+    def step_sketch(self) -> Path: return self.root / "55_starter.step"
+    @property
+    def rejected_sketch(self) -> Path:
+        return self.root / "55_rejected_attempt_NOT_A_PART.step"
     @property
     def review(self) -> Path:
         """Pictures of anything that failed or came out marginal."""
@@ -201,6 +207,7 @@ FINISH_KEYS = (
     "review", "review_error",
     "faceted", "faceted_warning", "review_faceted",
     "fit", "assemble", "assemble_error", "assemble_deviation", "rejected_assembled",
+    "sketch", "sketch_error", "sketch_deviation", "rejected_sketch",
 )
 
 # Keys that only describe "no solid passed". Dropped once a route passes.
@@ -236,7 +243,7 @@ def _grade(run: Run, step: Path, tol: float) -> dict:
 
 
 def _set_primary(run: Run) -> dict:
-    """Re-pick primary from s50 and s60. Once a solid passes, the failure files go."""
+    """Re-pick primary from s50, s55 and s60. Once a solid passes, the failure files go."""
     st = run.state()
     cands = {}
     if "reconstruct" in st:
@@ -244,6 +251,8 @@ def _set_primary(run: Run) -> dict:
     if "assemble" in st:
         cands["s60"] = {"step": str(run.step_assembled),
                         "deviation": st.get("assemble_deviation")}
+    if "sketch" in st:
+        cands["s55"] = {"step": str(run.step_sketch), "deviation": st.get("sketch_deviation")}
     best = pick_primary(cands)
     if best is None:
         return run.drop("primary", "primary_route")
@@ -278,6 +287,7 @@ def finish(
     for stale in (run.step_param, run.step_assembled, run.assemble_report,
                   run.fit_report, run.labels, run.failure_note, run.mesh_only,
                   run.rejected_attempt, run.rejected_assembled, run.faceted_fallback,
+                  run.step_sketch, run.rejected_sketch,
                   run.root / "80_part_faceted.step"):
         stale.unlink(missing_ok=True)
     run.drop(*FINISH_KEYS)
@@ -457,6 +467,16 @@ def write_failure_note(run: Run, out: dict, tol: float) -> Path:
             f"max {dev.get('max_mm', float('nan')):.3f} mm "
             f"(allowed {tol} mm).",
         ]
+    if out.get("sketch_error"):
+        lines.append(f"- The starter script (stage 55) stopped: {out['sketch_error']}")
+    elif out.get("sketch_deviation"):
+        sd = out["sketch_deviation"]
+        lines.append(f"- The starter script's solid (stage 55): {sd['verdict']}, "
+                     f"{sd['fraction_within_tol'] * 100:.1f}% of the surface within "
+                     f"{sd['tolerance_mm']} mm.")
+    elif (out.get("sketch") or {}).get("build") and not out["sketch"]["build"].get("ok"):
+        lines.append(f"- The starter script (stage 55) did not build: "
+                     f"{build_failure_reason(out['sketch']['build'])}")
     recon = out.get("reconstruct") or {}
     if recon.get("axis"):
         tried = ", ".join(
@@ -474,14 +494,22 @@ def write_failure_note(run: Run, out: dict, tol: float) -> Path:
         "## Kept for another try",
         "- The run's working files stay here so the part can be retried or improved"
         + (f", including the rejected build ({run.rejected_attempt.name})."
-           if out.get("rejected_attempt") else "."),
-        "- That rejected build is NOT a part: never hand it over or publish it.",
+           if out.get("rejected_attempt") else ".")
+        + (f" The starter script's rejected build is {run.rejected_sketch.name}."
+           if out.get("rejected_sketch") else ""),
+        "- A rejected build is NOT a part: never hand it over or publish it.",
         "- Delete the run only if the result is a blob or nowhere near the intended part.",
         "",
         "## Next",
         "- Build the part by hand, feature-based from the measured hard points "
         "(scan-to-parametric skill): run `fairsolid fit` and work from 30_fit.json.",
     ]
+    sk = out.get("sketch") or {}
+    if sk.get("script") and Path(sk["script"]).exists():
+        lines.append(f"- Start from the draft {Path(sk['script']).name} (build123d, named sizes, "
+                     "run with the CAD python) and its feature list "
+                     f"{Path(sk.get('features', '55_features.json')).name}; fix what the open "
+                     "items list, then grade it again with `fairsolid sketch`.")
     fb = out.get("fallback")
     if fb:
         warn = " It may be only a fragment of the part." if fb.get("fragment_warning") else ""
@@ -563,6 +591,71 @@ def fit(run_dir: Path, *, tol: float | None = None, units: str = "auto") -> dict
     res["fits_csv"] = write_fits_csv(run.fit_report, run.fits_csv)
     run.save(fit=res)
     return res
+
+
+def build_failure_reason(build: dict) -> str:
+    """One line on why a starter script did not give one valid solid."""
+    if build.get("error"):
+        return str(build["error"])[:500]
+    tail = [ln.strip() for ln in str(build.get("stderr_tail") or "").splitlines() if ln.strip()]
+    if tail:
+        return tail[-1][:500]
+    if "solids" in build:
+        return f"it made {build['solids']} solid(s), valid {build.get('valid')}; one valid solid is needed"
+    return "unknown; run the script with the CAD python to see"
+
+
+def _stage_error_reason(text: str) -> str:
+    """The last 'SomethingError: message' line of a failed stage, or its last line."""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    for ln in reversed(lines):
+        head = ln.split(":", 1)[0]
+        if ":" in ln and head.split(".")[-1].endswith("Error") and " " not in head:
+            return ln[:500]
+    return (lines[-1] if lines else "stage 55 failed")[:500]
+
+
+def sketch(run_dir: Path, *, cad_py: Path | None = None, tol: float | None = None) -> dict:
+    """Stage 55: feature list + build123d starter script, built and graded against the scan.
+
+    Needs `fit` first. Its solid is one more candidate for "primary" beside s50 and s60: the
+    best passing one wins. A solid that fails its accuracy check is kept, renamed NOT_A_PART
+    (M1 a); the script and feature list stay as the draft for the hand build (K1 a). When no
+    route has passed, FAILED.md is rewritten to include this stage and point at the draft.
+    """
+    run = Run(run_dir)
+    if not run.fit_report.exists():
+        raise FileNotFoundError(f"run {run_dir} needs fit first")
+    if cad_py is None and os.environ.get("CAD_PY"):
+        cad_py = Path(os.environ["CAD_PY"])
+    st = run.state()
+    if tol is None:
+        tol = (st.get("deviation") or {}).get("tolerance_mm")
+    for stale in (run.step_sketch, run.rejected_sketch):
+        stale.unlink(missing_ok=True)
+    run.drop("sketch", "sketch_error", "sketch_deviation", "rejected_sketch")
+    args = [str(run.modelling), str(run.frame), str(run.fit_report), str(run.root)]
+    if cad_py is not None:
+        args += ["--cad-py", str(cad_py)]
+    out: dict = {}
+    try:
+        out["sketch"] = run_module("fairsolid.stages.s55_sketch", args)
+        if out["sketch"].get("step"):
+            grade_tol = tol if tol is not None else out["sketch"]["tolerance_mm"]
+            out["sketch_deviation"] = _grade(run, run.step_sketch, grade_tol)
+    except StageError as exc:
+        out["sketch_error"] = _stage_error_reason(str(exc))
+    if (out.get("sketch_deviation") or {}).get("verdict") not in PASSING \
+            and run.step_sketch.exists():
+        run.step_sketch.replace(run.rejected_sketch)
+        out["rejected_sketch"] = str(run.rejected_sketch)
+    run.save(**out)
+    st = _set_primary(run)
+    if "primary" not in st:
+        note_tol = tol if tol is not None else (out.get("sketch") or {}).get("tolerance_mm")
+        st = run.save(failed=True,
+                      failure_note=str(write_failure_note(run, st, note_tol)))
+    return st
 
 
 def refscan(run_dir: Path, *, cell: float | None = None, knit: bool = False,

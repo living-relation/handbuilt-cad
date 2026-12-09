@@ -19,7 +19,9 @@ from rich.console import Console
 from rich.table import Table
 
 from .fits_csv import ReportError, write_fits_csv
-from .pipeline import FitStopped, Run, assemble, finish, fit, prepare, refscan, review
+from .pipeline import (
+    FitStopped, Run, assemble, build_failure_reason, finish, fit, prepare, refscan, review, sketch,
+)
 
 app = typer.Typer(add_completion=False, help=__doc__)
 console = Console()
@@ -316,6 +318,32 @@ def fits_csv_cmd(
         Path(out).parent.mkdir(parents=True, exist_ok=True)
         Path(out).write_bytes(r.fits_csv.read_bytes())
         console.print(f"copied to {out}")
+
+
+@app.command("sketch")
+def sketch_cmd(
+    run: Path = typer.Option(DEFAULT_RUN, "--run"),
+    cad_py: Path = typer.Option(None, "--cad-py", help="CAD toolkit python with build123d (default: $CAD_PY)"),
+    tol: float = typer.Option(None, help="deviation tolerance, mm (default: the choose step's)"),
+    out: Path = typer.Option(None, "--out", help="copy the primary STEP here"),
+) -> None:
+    """Stage 55: feature list and build123d starter script, built and graded. Runs after `fit`."""
+    state = sketch(run, cad_py=cad_py, tol=tol)
+    sk = state.get("sketch")
+    if sk:
+        console.print(f"main axis {sk['main_axis']}, {sk['n_features']} features: {sk['features']}")
+        console.print(f"starter script {sk['script']}")
+        if not sk.get("step"):
+            console.print(f"[yellow]not built:[/] {build_failure_reason(sk.get('build') or {})}")
+        for f in sk.get("flags", []):
+            console.print(f"  open: {f['code']} areas {f['areas']}")
+    else:
+        console.print(f"[yellow]sketch failed:[/] {state.get('sketch_error', 'unknown error')}")
+    if "sketch_deviation" in state:
+        _show_deviation(state["sketch_deviation"])
+    if state.get("rejected_sketch"):
+        console.print(f"[yellow]rejected build kept (NOT A PART):[/] {state['rejected_sketch']}")
+    _show_primary(state, out)
 
 
 @app.command("review")

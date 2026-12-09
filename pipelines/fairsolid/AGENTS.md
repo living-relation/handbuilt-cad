@@ -34,6 +34,12 @@ Fairsolid is Grok Bot's private helper tool (see README). It is not meant for ma
   Then build the part by hand from the fits (scan-to-parametric skill). Never hand over a mesh as a part.
   A failed `assemble` keeps its solid as `60_rejected_attempt_NOT_A_PART.step` (never hand it over).
   `choose N --mesh-fallback` also writes `80_mesh_only_NOT_A_SOLID.stl`; only when the user asks for a mesh.
+- After `fit`, `sketch --run runs\X` writes the feature list and a build123d starter script
+  (`55_starter.py`, run with the CAD python, `$CAD_PY`). Its solid is one more candidate for
+  `"primary"` beside s50 and s60 (`primary_route` s55). A failing one is kept as
+  `55_rejected_attempt_NOT_A_PART.step` (never hand it over), and `FAILED.md` points at the draft
+  script. The starter script, `fits/fits.csv` and `55_features.json` go into the working project
+  repo; STEP and scans stay out of git.
   For reference scans, use `40_ref_surfaces.step` and `40_ref_datums.step`.
 - Pick the route per part (the owner, 2026-12-09). Mostly flats, holes and rounds: also run `fit` then
   `assemble` (stage 60, closed solid, true faces). Mostly curved / freeform (most real castings today):
