@@ -95,6 +95,20 @@ has a limited number of control points, so it cannot follow scan bumps, which ke
 - The flag distance is tied to the user's tolerance range: a joint is flagged when its gap is
   bigger than that range. The user can still change it.
 
+Built, phase A (2026-12-08): every freeform patch is a real B-spline surface.
+- The fit is unchanged in shape: the same charts, the same stiff default and the same pass
+  check. The patch is now stored as a Bezier B-spline (the standard CAD surface) instead of a
+  polynomial that only Fairsolid could read. A degree-2 patch has 3 by 3 control points.
+- Each patch is trimmed to its own outline on the scan and written to `30_freeform.step` as
+  smooth surfaces, one face per patch. A patch whose trim fails is left out and listed; it is
+  never replaced by triangles.
+- The B-spline builder, trimming and outline tools are shared with reference scan mode
+  (`fairsolid.surfaces`), so both modes make surfaces the same way.
+- Not yet: a patch is still a height over one plane, so it cannot fold; joints are not
+  trimmed to neighbours or checked for gap and tangency. Phase B builds each patch from its
+  neighbours' edges (boundary fill, G1 to them) once the closed-solid work supplies those
+  edges. The scan-to-parametric skill still asks the user before any freeform surface is used.
+
 ## 5. Slices (decided 2026-10-08)
 Approach: the scan is cut into thin cross sections. Each one is smoothed into a clean 2D
 curve, and those curves are used to estimate overall curvature and guide the part 4 patches.
