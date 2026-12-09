@@ -226,6 +226,10 @@ def finish(
 
     if "primary" not in out:
         out["failed"] = True
+        # The rejected solid is not a deliverable; keep nothing that could be
+        # mistaken for one (owner decision C2 c). The review pictures above
+        # were drawn from it first.
+        run.step_param.unlink(missing_ok=True)
         if mesh_fallback:
             out["mesh_only"] = run_module("fairsolid.stages.s80_export", [
                 str(mesh), str(run.frame), str(run.mesh_only),
@@ -318,7 +322,7 @@ def write_failure_note(run: Run, out: dict, tol: float) -> Path:
     recon = out.get("reconstruct") or {}
     if recon.get("axis"):
         tried = ", ".join(
-            f"{t['axis']}: {t.get('verdict', t.get('error', '?'))}"
+            f"{t['axis']}: {t.get('verdict', 'error')}"
             for t in recon.get("axes_tried", []))
         lines.append(f"- Build direction used: {recon['axis']}"
                      + (f" (tried {tried})" if tried else "") + ".")

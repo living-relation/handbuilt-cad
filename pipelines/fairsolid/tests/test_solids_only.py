@@ -32,7 +32,7 @@ def _stub(monkeypatch, verdicts, calls):
             if verdicts[axis] == "ERROR":
                 raise RuntimeError(f"no layers along {axis}")
             Path(args[2]).write_text(f"solid built along {axis}")
-            return {"n_layers": 2, "layers": [], "step": args[2]}
+            return {"axis": axis, "n_layers": 2, "layers": [], "step": args[2]}
         if module.endswith("s70_deviate"):
             axis = Path(args[0]).stem.rsplit("-", 1)[-1]
             return _dev(*verdicts[axis])
@@ -67,6 +67,7 @@ def test_failed_build_has_no_primary_and_writes_a_note(monkeypatch, run_dir):
     assert "no solid body" in note.lower() and "0.800" in note
     assert "s80_export" not in _modules(calls)
     assert not list(run_dir.glob("*.stl")) and not list(run_dir.glob("80_*"))
+    assert not list(run_dir.glob("*.step")), "a failed run keeps no STEP"
 
 
 def test_mesh_only_when_asked_and_never_a_step(monkeypatch, run_dir):
@@ -116,6 +117,12 @@ def test_an_axis_that_errors_does_not_sink_the_others(monkeypatch, run_dir):
     assert Path(st["primary"]).read_text() == "solid built along y"
     errors = [t for t in st["reconstruct"]["axes_tried"] if "error" in t]
     assert [t["axis"] for t in errors] == ["z"]
+
+
+def test_failure_note_names_an_erroring_axis_without_its_traceback(monkeypatch, run_dir):
+    _stub(monkeypatch, {"z": "ERROR", "x": ("FAIL", 0.3), "y": ("FAIL", 0.2)}, [])
+    note = Path(finish(run_dir)["failure_note"]).read_text()
+    assert "z: error" in note and "no layers along" not in note
 
 
 def test_mesh_only_export_refuses_a_step_name(tmp_path):
