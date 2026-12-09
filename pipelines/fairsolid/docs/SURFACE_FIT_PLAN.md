@@ -261,8 +261,9 @@ Plan: the project's `c1a-auto-sketch-plan.md`. Built in four steps, each its own
 4. **Starter script and check.** The feature list becomes a build123d script with every size as
    a named number and no fillets (fillets come last). It runs in the CAD toolkit's environment,
    never Fairsolid's, and its STEP is graded against the cleaned scan. A part that passes can be
-   the run's result; a part that fails gets a failure note and the script stays a draft for the
-   agent. No faceted file is made in either case.
+   the run's result; a part that fails gets a failure note, the script stays a draft for the
+   agent and the rejected build is kept, marked NOT_A_PART, for retrying (M1 a). No faceted
+   file is made in either case.
 
 Shared with the closed-solid and freeform work: the stage 30 area ids are the common name for
 every surface, the hard-point table has one writer, and one rule decides which result is the

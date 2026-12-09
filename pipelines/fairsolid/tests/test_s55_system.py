@@ -84,3 +84,33 @@ def test_without_cad_python_a_failure_note_is_left(tmp_path, l_run, monkeypatch)
     assert res.get("step") is None and "primary" not in Run(tmp_path).state()
     note = (tmp_path / "55_failure.md").read_text()
     assert "CAD python" in note and "55_starter.py" in note
+
+
+def test_a_failed_build_keeps_its_working_files(tmp_path, l_run, monkeypatch):
+    """User rule M1 a: a failed try keeps the script, feature list and the rejected build
+    (renamed NOT_A_PART, never primary) so it can be retried."""
+    import shutil
+    import fairsolid.pipeline as pipeline
+    d, _ = l_run
+    for name in ("10_clean.ply", "20_frame.json", "30_fit.json"):
+        shutil.copy(d / name, tmp_path / name)
+    real = pipeline.run_module
+
+    def fake(module, args, **kw):
+        if module.endswith("s55_sketch"):
+            res = real(module, [a for a in args if a != "--cad-py"][:4])
+            step = tmp_path / "55_starter.step"
+            step.write_text("ISO-10303-21;", encoding="utf-8")
+            return {**res, "build": {"ok": True, "solids": 1, "valid": True}, "step": str(step)}
+        if module.endswith("s70_deviate"):
+            return {"verdict": "FAIL", "fraction_within_tol": 0.62, "tolerance_mm": 0.1}
+        return real(module, args, **kw)
+    monkeypatch.setattr(pipeline, "run_module", fake)
+    res = sketch(tmp_path, cad_py=tmp_path / "fake-python")
+    rejected = tmp_path / "55_starter_rejected_NOT_A_PART.step"
+    assert res["step"] is None and res["rejected_attempt"] == str(rejected) and rejected.exists()
+    assert not (tmp_path / "55_starter.step").exists()
+    assert Path(res["script"]).exists() and Path(res["features"]).exists()
+    assert "primary" not in Run(tmp_path).state()
+    note = (tmp_path / "55_failure.md").read_text()
+    assert rejected.name in note and "NOT a part" in note

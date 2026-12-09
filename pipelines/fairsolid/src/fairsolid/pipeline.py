@@ -70,6 +70,8 @@ class Run:
     @property
     def sketch_failure(self) -> Path: return self.root / "55_failure.md"
     @property
+    def sketch_rejected(self) -> Path: return self.root / "55_starter_rejected_NOT_A_PART.step"
+    @property
     def review(self) -> Path:
         """Pictures of anything that failed or came out marginal."""
         return self.root / "review"
@@ -310,6 +312,10 @@ def _sketch_failure_note(res: dict, why: str) -> str:
              f"Why: {why}", "",
              f"The draft script is `{Path(res.get('script', '55_starter.py')).name}`. Edit it by hand "
              "(build123d, CAD python) and grade it again; no faceted file is made.", ""]
+    if res.get("rejected_attempt"):
+        lines += [f"The rejected build is kept as `{Path(res['rejected_attempt']).name}` to compare "
+                  "against. It is NOT a part: never hand it over, publish it or make it primary.",
+                  "Delete the run only if the result is a blob or nowhere near the intended part.", ""]
     build = res.get("build") or {}
     if build.get("stderr_tail"):
         lines += ["Build error (end):", "", "```", build["stderr_tail"].strip()[-1500:], "```", ""]
@@ -323,8 +329,9 @@ def sketch(run_dir: Path, *, cad_py: Path | None = None, tol: float | None = Non
     """Stage 55: feature list + build123d starter script, built and graded against the scan.
 
     A script result that passes (or is marginal) becomes the run's primary STEP unless a
-    non-faceted primary is already set. A failure writes 55_failure.md and leaves the script
-    as a draft for the agent; nothing faceted is produced.
+    non-faceted primary is already set. A failure writes 55_failure.md and keeps the working
+    files (script, feature list, and a failed build renamed NOT_A_PART) for the next try;
+    nothing faceted is produced.
     """
     run = Run(run_dir)
     if not run.fit_report.exists():
@@ -351,6 +358,9 @@ def sketch(run_dir: Path, *, cad_py: Path | None = None, tol: float | None = Non
         else:
             why = (f"deviation {dev['verdict']}: {dev['fraction_within_tol'] * 100:.1f}% of the "
                    f"surface within {dev['tolerance_mm']} mm")
+            Path(res["step"]).replace(run.sketch_rejected)
+            res["rejected_attempt"] = str(run.sketch_rejected)
+            res["step"] = None
     else:
         why = (res.get("build") or {}).get("error") or "the script did not build exactly one valid solid"
     if why:
