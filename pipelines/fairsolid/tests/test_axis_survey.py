@@ -187,3 +187,31 @@ def test_bad_report_is_refused(l_block):
         survey(l_block, {"areas": "nope"}, TOL)
     with pytest.raises(SurveyError):
         survey(l_block, _holes_report(([0, 0, math.nan], [0, 0, 0], 8.0)), TOL)
+
+
+def test_only_closable_loops_are_kept():
+    """Real slices carry specks and slivers; a loop a CAD sketch can't close is left out."""
+    from fairsolid.axis_survey import _buildable
+    line = {"kind": "line"}
+    arc = {"kind": "arc"}
+    assert _buildable({"circle": [0, 0, 1], "segments": []})
+    assert _buildable({"circle": None, "segments": [line, line, line]})
+    assert _buildable({"circle": None, "segments": [line, arc]})
+    assert not _buildable({"circle": None, "segments": [line, line]})
+    assert not _buildable({"circle": None, "segments": []})
+    assert not _buildable({"circle": None, "segments": [line, line, line], "error": "bad"})
+
+
+def test_a_speck_in_the_slice_is_left_out_and_counted(l_block):
+    import trimesh as tm
+    speck = tm.creation.box(extents=[0.6, 0.6, 30.0])
+    speck.apply_translation([30.0, 0.0, 5.0])
+    pocket = l_block.difference(speck) if hasattr(l_block, "difference") else None
+    if pocket is None or not pocket.is_watertight:
+        pytest.skip("no boolean engine for the speck fixture")
+    res = survey(pocket, _holes_report(), TOL)
+    layers = res["axes"]["Z"]["layers"]
+    assert sum(layer["loops_dropped"] for layer in layers) >= 1
+    for layer in layers:
+        for isl in layer["islands"]:
+            assert all(h.get("circle") is not None or len(h["segments"]) >= 2 for h in isl["holes"])

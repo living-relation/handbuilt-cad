@@ -162,3 +162,12 @@ def test_failed_freeform_surface_keeps_waiting(l_block):
                                 "failed": [{"id": 4, "reason": "x"}]}
     patch = [f for f in plan_features(survey(l_block, rep, TOL), rep)["features"] if f["op"] == "freeform_patch"][0]
     assert patch["status"].startswith("waiting") and patch["step_face"] is None
+
+
+def test_left_out_loops_are_an_open_item(l_block):
+    rep = _l_report()
+    sv = survey(l_block, rep, TOL)
+    sv = copy.deepcopy(sv)
+    sv["axes"][sv["main_axis"]]["layers"][0]["loops_dropped"] = 2
+    plan = plan_features(sv, rep)
+    assert any(f["code"] == "small_loops_left_out" and "2 tiny" in f["note"] for f in plan["flags"])

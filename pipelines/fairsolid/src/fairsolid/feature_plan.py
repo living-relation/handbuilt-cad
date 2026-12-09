@@ -209,6 +209,11 @@ def plan_features(survey: dict, report: dict) -> dict:
     if sharp:
         flags.append({"code": "corners_sharpened", "areas": [],
                       "note": f"{sharp} small scan-rounded corners made sharp; add real edge rounds last"})
+    dropped = sum(int(layer.get("loops_dropped") or 0) for layer in main["layers"])
+    if dropped:
+        flags.append({"code": "small_loops_left_out", "areas": [],
+                      "note": f"{dropped} tiny or unclosable slice loop(s) (scan specks, slivers) "
+                              "left out of the sketches; check nothing real is missing"})
     flat_caps = [g for g in survey.get("scan_gaps_capped") or [] if g.get("how") == "flat"]
     if flat_caps:
         flags.append({"code": "scan_opening_capped_flat", "areas": [],

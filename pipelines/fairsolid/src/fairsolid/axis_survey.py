@@ -22,6 +22,7 @@ import math
 
 import numpy as np
 import trimesh
+from shapely.geometry import Polygon
 
 from .sketch_fit import OutlineError, fit_outline
 from .stages.s50_reconstruct import (
@@ -124,6 +125,16 @@ def _sketch(ring, tol, known):
                 "max_deviation_mm": None, "error": str(exc)}
 
 
+def _buildable(sk: dict) -> bool:
+    """A loop a CAD sketch can close: a circle, or at least two pieces that enclose an area."""
+    if sk.get("error"):
+        return False
+    if sk.get("circle") is not None:
+        return True
+    segs = sk.get("segments") or []
+    return len(segs) >= 3 or (len(segs) == 2 and any(s.get("kind") == "arc" for s in segs))
+
+
 def _survey_axis(mesh, axis, rounds, flats, tol, volume) -> dict:
     turned = _turned(mesh, axis)
     try:
@@ -140,12 +151,21 @@ def _survey_axis(mesh, axis, rounds, flats, tol, volume) -> dict:
         z0, z1 = float(layer["z0"]), float(layer["z1"])
         polys, area = _fullest_slice(turned, z0, z1)
         stack += area * (z1 - z0)
-        islands = []
+        islands, dropped = [], 0
         for poly in sorted(polys, key=lambda p: -p.area):
-            islands.append({"area_mm2": round(float(poly.area), 4),
-                            "outer": _sketch(poly.exterior, tol, known),
-                            "holes": [_sketch(r, tol, known) for r in poly.interiors]})
-        out_layers.append({"from_mm": z0, "to_mm": z1, "islands": islands})
+            outer = _sketch(poly.exterior, tol, known)
+            if not _buildable(outer):
+                dropped += 1
+                continue
+            holes = []
+            for ring in poly.interiors:
+                sk = _sketch(ring, tol, known) if Polygon(ring).area >= MIN_ISLAND_AREA else {"error": "tiny"}
+                if _buildable(sk):
+                    holes.append(sk)
+                else:
+                    dropped += 1
+            islands.append({"area_mm2": round(float(poly.area), 4), "outer": outer, "holes": holes})
+        out_layers.append({"from_mm": z0, "to_mm": z1, "islands": islands, "loops_dropped": dropped})
     return {"plane": PLANES[axis], "layers": out_layers,
             "volume_ratio": stack / volume if volume > 0 else 0.0,
             "coaxial_circles": _coaxial(out_layers, tol)}
