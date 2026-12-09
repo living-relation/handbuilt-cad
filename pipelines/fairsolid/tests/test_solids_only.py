@@ -38,6 +38,9 @@ def _stub(monkeypatch, verdicts, calls):
             return _dev(*verdicts[axis])
         if module.endswith("s75_review"):
             return {"images": []}
+        if module.endswith("s80_export") and "--faceted" in args:
+            Path(args[2]).write_text("faceted")
+            return {"step": args[2], "is_solid": True, "fragment_warning": False}
         if module.endswith("s80_export"):
             Path(args[2]).write_text("mesh")
             return {"label": "MESH ONLY - NOT A SOLID BODY", "stl": args[2],
@@ -60,12 +63,13 @@ def test_failed_build_has_no_primary_and_writes_a_note(monkeypatch, run_dir):
     calls = []
     fail = ("FAIL", 0.40, 0.8)
     _stub(monkeypatch, {"z": fail, "x": fail, "y": fail}, calls)
-    st = finish(run_dir)
+    st = finish(run_dir, faceted_fallback=False)
     assert "primary" not in st
     assert st["failed"] is True
     note = Path(st["failure_note"]).read_text()
     assert "no solid body" in note.lower() and "0.800" in note
     assert "s80_export" not in _modules(calls)
+    assert "fallback" not in st
     assert not list(run_dir.glob("*.stl")) and not list(run_dir.glob("80_*"))
     kept = sorted(p.name for p in run_dir.glob("*.step"))
     assert kept == ["50_rejected_attempt_NOT_A_PART.step"], kept
@@ -73,11 +77,31 @@ def test_failed_build_has_no_primary_and_writes_a_note(monkeypatch, run_dir):
     assert "never hand it over" in note
 
 
+def test_failed_build_writes_a_labelled_faceted_fallback_never_primary(monkeypatch, run_dir):
+    fail = ("FAIL", 0.40)
+    _stub(monkeypatch, {"z": fail, "x": fail, "y": fail}, [])
+    st = finish(run_dir)
+    assert "primary" not in st
+    fb = Path(st["fallback"]["step"])
+    assert fb.name == "80_part_faceted_NOT_EDITABLE.step" and fb.exists()
+    assert "not editable" in st["fallback"]["kind"]
+    note = Path(st["failure_note"]).read_text()
+    assert fb.name in note and "not editable" in note
+
+
+def test_passing_build_writes_no_faceted_fallback(monkeypatch, run_dir):
+    calls = []
+    _stub(monkeypatch, {"z": ("PASS", 0.99), "x": ("PASS", 1.0), "y": ("PASS", 1.0)}, calls)
+    st = finish(run_dir)
+    assert "fallback" not in st and "s80_export" not in _modules(calls)
+    assert not Run(run_dir).faceted_fallback.exists()
+
+
 def test_mesh_only_when_asked_and_never_a_step(monkeypatch, run_dir):
     calls = []
     fail = ("FAIL", 0.40)
     _stub(monkeypatch, {"z": fail, "x": fail, "y": fail}, calls)
-    st = finish(run_dir, mesh_fallback=True)
+    st = finish(run_dir, mesh_fallback=True, faceted_fallback=False)
     assert "primary" not in st
     out = Path(st["mesh_only"]["stl"])
     assert out.suffix == ".stl" and "NOT_A_SOLID" in out.name
@@ -90,7 +114,7 @@ def test_stale_primary_from_an_earlier_run_is_dropped(monkeypatch, run_dir):
     (run_dir / "80_part_faceted.step").write_text("old faceted solid")
     fail = ("FAIL", 0.1)
     _stub(monkeypatch, {"z": fail, "x": fail, "y": fail}, [])
-    st = finish(run_dir)
+    st = finish(run_dir, faceted_fallback=False)
     assert "primary" not in st and "faceted" not in st
     assert not (run_dir / "80_part_faceted.step").exists()
 
@@ -168,3 +192,13 @@ def test_build_axis_round_trip_is_a_proper_rotation(axis):
     assert np.allclose(back, pts)
     box = cq.Workplane().box(1, 2, 3).val().transformShape(m)
     assert box.isValid() and abs(box.Volume() - 6.0) < 1e-9
+
+
+def test_faceted_fallback_export_is_a_valid_single_shell_solid(tmp_path):
+    from fairsolid.stages.s80_export import build_faceted
+    trimesh.creation.box(extents=(40.0, 20.0, 10.0)).export(tmp_path / "m.ply")
+    frame = tmp_path / "f.json"
+    Frame().save(frame)
+    res = build_faceted(tmp_path / "m.ply", frame, tmp_path / "fb.step")
+    assert res["is_solid"] and res["is_valid"] and res["n_shells"] == 1
+    assert res["fragment_warning"] is False

@@ -64,6 +64,9 @@ class Run:
     @property
     def failure_note(self) -> Path: return self.root / "FAILED.md"
     @property
+    def faceted_fallback(self) -> Path:
+        return self.root / "80_part_faceted_NOT_EDITABLE.step"
+    @property
     def rejected_attempt(self) -> Path:
         return self.root / "50_rejected_attempt_NOT_A_PART.step"
     @property
@@ -172,6 +175,7 @@ def prepare(
 FINISH_KEYS = (
     "primary", "reconstruct", "reconstruct_error", "deviation",
     "rejected_parametric", "failed", "failure_note", "mesh_only", "rejected_attempt",
+    "fallback",
     "review", "review_error",
     "faceted", "faceted_warning", "review_faceted",
 )
@@ -183,21 +187,25 @@ def finish(
     choice: int = 0,
     tol: float = 0.15,
     mesh_fallback: bool = False,
+    faceted_fallback: bool = True,
     mesh_budget: int = 8_000,
 ) -> dict:
     """Commit to an orientation, reconstruct, export, and grade the result.
 
-    Solid bodies only. When the parametric solid fails its accuracy check the
-    run has NO "primary" deliverable: it writes FAILED.md saying where and by
-    how much it missed. A mesh is written only when the caller asks for it
-    (`mesh_fallback=True`), as a clearly labelled STL that never becomes
-    "primary" and is never a STEP.
+    Only a passing solid is ever "primary". When the parametric solid fails
+    its accuracy check the run writes FAILED.md (where and by how much it
+    missed), keeps the rejected build, and by default writes a clearly
+    labelled faceted fallback: the scan triangles sewn into a STEP, openable
+    but not editable, recorded under "fallback" and never "primary" (owner,
+    2026-12-09). The agent decides per part whether that fallback is
+    acceptable. `faceted_fallback=False` skips it; `mesh_fallback=True` also
+    writes a labelled STL.
     """
     run = Run(run_dir)
     if not run.clean.exists():
         raise FileNotFoundError(f"run {run_dir} not prepared yet")
     mesh = run.modelling
-    for stale in (run.failure_note, run.mesh_only, run.rejected_attempt,
+    for stale in (run.failure_note, run.mesh_only, run.rejected_attempt, run.faceted_fallback,
                   run.root / "80_part_faceted.step"):
         stale.unlink(missing_ok=True)
 
@@ -236,6 +244,13 @@ def finish(
         if run.step_param.exists():
             run.step_param.replace(run.rejected_attempt)
             out["rejected_attempt"] = str(run.rejected_attempt)
+        if faceted_fallback:
+            fac = run_module("fairsolid.stages.s80_export", [
+                str(mesh), str(run.frame), str(run.faceted_fallback),
+                "--faces", str(mesh_budget), "--faceted",
+            ])
+            out["fallback"] = dict(fac, kind="faceted mesh in STEP, not editable",
+                                   step=str(run.faceted_fallback))
         if mesh_fallback:
             out["mesh_only"] = run_module("fairsolid.stages.s80_export", [
                 str(mesh), str(run.frame), str(run.mesh_only),
@@ -350,6 +365,13 @@ def write_failure_note(run: Run, out: dict, tol: float) -> Path:
         "- Build the part by hand, feature-based from the measured hard points "
         "(scan-to-parametric skill): run `fairsolid fit` and work from 30_fit.json.",
     ]
+    fb = out.get("fallback")
+    if fb:
+        warn = " It may be only a fragment of the part." if fb.get("fragment_warning") else ""
+        lines.append(f"- Faceted fallback: {run.faceted_fallback.name}. The scan's triangles "
+                     "wrapped in a STEP: it opens in CAD but is not editable (no features, "
+                     "one flat face per triangle). Use it only where a mesh-in-STEP is "
+                     "acceptable for this part, and say so." + warn)
     if out.get("mesh_only"):
         lines.append(f"- Mesh written because it was asked for: {run.mesh_only.name}. "
                      "MESH ONLY, NOT A SOLID BODY. Do not deliver it as a part.")

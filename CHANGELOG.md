@@ -10,7 +10,7 @@
 
 ## 2026-12-08: Fairsolid solids only, heatmap rule, fewer failed builds
 
-- Fairsolid no longer ships a faceted triangle STEP when its build fails. A failed run has no deliverable and writes `FAILED.md`. `choose --mesh-fallback` makes an STL labelled not a solid, only on request.
+- A failed Fairsolid build never becomes `"primary"`: it writes `FAILED.md`, keeps the rejected build (`50_rejected_attempt_NOT_A_PART.step`) and a labelled faceted fallback (`80_part_faceted_NOT_EDITABLE.step`, mesh in STEP). The agent picks per part. `--mesh-fallback` adds an STL on request.
 - Stage 50 tries all three build directions when Z does not pass and keeps the best; the hole finder no longer drops holes that a rejected phantom took.
 - Deviation heatmaps: check reports only, for scan- or mesh-made parts, colour scale fixed to the tolerance (Fairsolid AGENTS.md, `skills/scan-to-parametric`).
 

@@ -5,7 +5,7 @@ description: >-
   parametric CAD model built from hard points and sketched features, never
   mesh-to-solid.
 ---
-**Method: feature-based from hard points.** Measure the hard points exactly (bores, faces, holes, mounts), snap them to cited nominals, then join them with a few named, dimensioned, sketched features. Deliver a clean, closed, machinable solid. Never deliver a solidified mesh, a hull web or faceted faces. Never mesh-to-solid, hull or shrink-wrap. If Fairsolid's automatic build fails it makes no solid and writes `FAILED.md`; build the part by hand from the fits. Make a mesh (`--mesh-fallback`, STL, labelled not a solid) only when the user asks for one. Runs on the user's machine.
+**Method: feature-based from hard points.** Measure the hard points exactly (bores, faces, holes, mounts), snap them to cited nominals, then join them with a few named, dimensioned, sketched features. Deliver a clean, closed, machinable solid. Never deliver a solidified mesh, a hull web or faceted faces. Never mesh-to-solid, hull or shrink-wrap. If Fairsolid's automatic build fails it has no primary and writes `FAILED.md` plus a labelled faceted fallback (`80_part_faceted_NOT_EDITABLE.step`, mesh in STEP, not editable). Choose per part: build it by hand from the fits, or, where a mesh-in-STEP is acceptable for that part, hand over the fallback and say what it is. Runs on the user's machine.
 
 ## Always
 - **Method and tool up front** in every report and message, e.g. "Feature-based from hard points, Fusion". Every model or image caption names its tool: (Fusion), (build123d), (FreeCAD).

@@ -27,8 +27,11 @@ Fairsolid is Grok Bot's private helper tool (see README). It is not meant for ma
   if the build fails there is no `"primary"`, only `runs\X\FAILED.md` (where and by how much it missed, with the
   miss map). The run's working files and `50_rejected_attempt_NOT_A_PART.step` stay so the part can be retried;
   never hand that over. Delete a failed run only when it is a blob or nowhere near the intended part.
+  A failed run also writes `80_part_faceted_NOT_EDITABLE.step` (state key `"fallback"`, never `"primary"`):
+  the scan triangles wrapped in STEP, openable but not editable. You choose per part whether that is
+  acceptable (the owner, 2026-12-09); if you hand it over, say it is a mesh in STEP. `--no-faceted` skips it.
   Then build the part by hand from the fits (scan-to-parametric skill). Never hand over a mesh as a part.
-  `choose N --mesh-fallback` writes `80_mesh_only_NOT_A_SOLID.stl`; use it only when the user asks for a mesh.
+  `choose N --mesh-fallback` also writes `80_mesh_only_NOT_A_SOLID.stl`; only when the user asks for a mesh.
   For reference scans, use `40_ref_surfaces.step` and `40_ref_datums.step`.
 - Pictures for the user: shaded result next to a plain grey scan render from the same angles.
   Always report the numbers (median, p95, % within tolerance).
