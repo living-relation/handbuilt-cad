@@ -52,7 +52,7 @@ Tests: `.venv/bin/python -m pytest -q`. Tools that call Fairsolid from elsewhere
 handbuilt-cad `tools/scan_helper.py`) find it through the `FAIRSOLID_HOME` environment variable,
 which should point at this folder (handbuilt-cad `pipelines/fairsolid/`; the helper falls back to it).
 Test meshes (`tests/data/*.stl`, `nominal.step`) are synthetic and gitignored; `tests/make_fixture.py` makes them.
-The Grok Bot handoff zip is built by `scripts/make_handoff.py` (see its docstring).
+To share a whole job (model, test data, rebuild scripts) use the toolkit's `tools/job_pack.py`; `--with-fairsolid` adds this pipeline's source.
 
 ## Stages
 
