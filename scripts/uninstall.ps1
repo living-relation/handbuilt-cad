@@ -19,6 +19,11 @@ else {
     if ($Apply) { Remove-Item -LiteralPath $dst -Force; "  removed: $dst" } else { "  would remove: $dst" }
   }
 }
+'App lock folder (lock files and logs made by tools\app-lock):'
+$lockDir = Join-Path $env:LOCALAPPDATA 'handbuilt-cad'
+if (-not (Test-Path -LiteralPath $lockDir)) { '  none' }
+elseif (@(Get-ChildItem -LiteralPath $lockDir -Filter '*.lock' -Force).Count -gt 0) { "  left alone: $lockDir (a lock is held; release it first)" }
+elseif ($Apply) { Remove-Item -LiteralPath $lockDir -Recurse -Force; "  removed: $lockDir" } else { "  would remove: $lockDir" }
 'Never removed (outside software and your files):'
 '  FreeCAD and its settings, Python, uv, WSL and its packages, and any other program setup installed or checked for;'
 '  this clone, local.toml, the models folder, the parts home, scans and run folders.'
