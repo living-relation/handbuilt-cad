@@ -80,6 +80,20 @@ def test_all_four_corner_holes_found(measured):
     assert len(corners) == 4, f"expected 4 corner holes, got {len(corners)}"
 
 
+def _plate_pairs(planes):
+    return [a.offset + b.offset for i, a in enumerate(planes[:8]) for b in planes[i + 1:8]
+            if np.dot(a.normal, b.normal) < -0.995]
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_plate_dimensions_hold_for_other_seeds(clean_mesh_path, seed):
+    """Was 3 misses in 12 (mesh x seed) before local sampling: a narrow end face lost."""
+    planes = extract_planes(trimesh.load(clean_mesh_path, force="mesh"), seed=seed)
+    got = _plate_pairs(planes)
+    for nominal in (80.0, 50.0, 12.0):
+        assert min(abs(g - nominal) for g in got) < 0.25, (nominal, sorted(got))
+
+
 def test_plate_dimensions_from_plane_pairs(measured):
     """80 x 50 x 12 plate, recovered from antiparallel plane offsets."""
     planes, _, _, _ = measured
