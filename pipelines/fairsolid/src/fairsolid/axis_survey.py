@@ -37,6 +37,7 @@ SNAP_REACH_MM = 2.0
 AXIS_PARALLEL = 0.999
 EDGE_ROUND_MM = 1.5
 HOLE_FILL_MAX_FRACTION = 0.2
+FLAT_OPENING_TOL_FACTOR = 2.0
 
 
 class SurveyError(ValueError):
@@ -203,33 +204,68 @@ def _boundary_loops(mesh: trimesh.Trimesh) -> list[list[tuple[int, int]]]:
     return loops
 
 
-def close_small_holes(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, int]:
-    """Close the small gaps a real scan surface keeps after cleanup.
+def _flat_cap(ring: np.ndarray, loop, flat_tol: float) -> np.ndarray | None:
+    """Triangles closing a flat opening with its own vertices, or None if it is not flat."""
+    import manifold3d
 
-    Each gap is capped with a fan around its centre, wound to match the surface. A gap
-    longer around than a fifth of the part's diagonal is missing data, not a pinhole, and
-    is refused rather than guessed.
+    centre = ring.mean(axis=0)
+    _, _, vt = np.linalg.svd(ring - centre)
+    if float(np.abs((ring - centre) @ vt[2]).max()) > flat_tol:
+        return None
+    flat = (ring - centre) @ vt[:2].T
+    nxt = np.roll(flat, -1, axis=0)
+    if (flat[:, 0] * nxt[:, 1] - nxt[:, 0] * flat[:, 1]).sum() < 0:
+        flat = flat[::-1]
+        ids = [a for a, _ in loop][::-1]
+    else:
+        ids = [a for a, _ in loop]
+    tris = np.asarray(manifold3d.triangulate([flat]), dtype=np.int64)
+    if len(tris) != len(ids) - 2:
+        return None
+    cap = np.asarray(ids, dtype=np.int64)[tris]
+    a, b = loop[0]
+    if any(t[i] == a and t[(i + 1) % 3] == b for t in cap for i in range(3)):
+        cap = cap[:, ::-1]
+    return cap
+
+
+def close_small_holes(mesh: trimesh.Trimesh, tol: float) -> tuple[trimesh.Trimesh, list[dict]]:
+    """Close the gaps a real scan surface keeps after cleanup.
+
+    A pinhole (no longer around than a fifth of the part's diagonal) is capped with a fan
+    round its centre. A larger opening is capped only when it is flat to within twice the
+    tolerance: that is a face the scan was cut off at, and a flat cap is what the part has.
+    Anything else is missing data and is refused rather than guessed. Returns the closed
+    mesh and one record per capped opening.
     """
     if mesh.is_watertight:
-        return mesh, 0
+        return mesh, []
     loops = _boundary_loops(mesh)
     limit = HOLE_FILL_MAX_FRACTION * float(np.linalg.norm(mesh.extents))
     verts = [np.asarray(mesh.vertices, dtype=float)]
     faces = [np.asarray(mesh.faces, dtype=np.int64)]
+    capped = []
     n = len(mesh.vertices)
     for loop in loops:
         ring = np.array([mesh.vertices[a] for a, _ in loop], dtype=float)
         perimeter = float(np.linalg.norm(np.roll(ring, -1, axis=0) - ring, axis=1).sum())
-        if perimeter > limit:
-            raise SurveyError(f"the scan surface has an open area {perimeter:.1f} mm around; "
-                              "fill it in cleanup before sketching")
-        verts.append(ring.mean(axis=0)[None, :])
-        faces.append(np.array([[b, a, n] for a, b in loop], dtype=np.int64))
-        n += 1
+        if perimeter <= limit:
+            verts.append(ring.mean(axis=0)[None, :])
+            faces.append(np.array([[b, a, n] for a, b in loop], dtype=np.int64))
+            n += 1
+            capped.append({"perimeter_mm": round(perimeter, 3), "how": "pinhole"})
+            continue
+        cap = _flat_cap(ring, loop, FLAT_OPENING_TOL_FACTOR * tol)
+        if cap is None:
+            raise SurveyError(f"the scan surface has an open area {perimeter:.1f} mm around that is "
+                              "not flat; fill it in cleanup before sketching")
+        faces.append(cap)
+        capped.append({"perimeter_mm": round(perimeter, 3), "how": "flat",
+                       "centre_mm": [round(float(v), 3) for v in ring.mean(axis=0)]})
     closed = trimesh.Trimesh(np.vstack(verts), np.vstack(faces), process=True)
-    if not closed.is_watertight:
+    if not (closed.is_watertight and closed.is_winding_consistent):
         raise SurveyError("mesh is not closed and its gaps could not be capped")
-    return closed, len(loops)
+    return closed, capped
 
 
 def survey(mesh: trimesh.Trimesh, report: dict, tol: float) -> dict:
@@ -239,8 +275,8 @@ def survey(mesh: trimesh.Trimesh, report: dict, tol: float) -> dict:
     if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
         raise SurveyError("no mesh")
     rounds, flats = _report_parts(report)
-    mesh, holes_closed = close_small_holes(mesh)
+    mesh, capped = close_small_holes(mesh, tol)
     volume = float(abs(mesh.volume))
     axes = {a: _survey_axis(mesh, a, rounds, flats, tol, volume) for a in AXES}
     return {"tolerance_mm": tol, "volume_mm3": volume, "axes": axes, "main_axis": _pick(axes),
-            "scan_gaps_closed": holes_closed}
+            "scan_gaps_capped": capped}

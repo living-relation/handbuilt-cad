@@ -146,20 +146,33 @@ def test_scan_pinholes_are_closed_and_measure_the_same(l_block):
     holed = fine.copy()
     holed.update_faces(np.arange(len(holed.faces)) != len(holed.faces) // 2)
     assert not holed.is_watertight
-    closed, n = close_small_holes(holed)
-    assert n == 1 and closed.is_watertight and closed.is_winding_consistent
+    closed, capped = close_small_holes(holed, TOL)
+    assert len(capped) == 1 and capped[0]["how"] == "pinhole" and closed.is_watertight and closed.is_winding_consistent
     assert closed.volume > 0
     assert abs(closed.volume - fine.volume) < 1e-3 * fine.volume
     res = survey(holed, _holes_report(), TOL)
-    assert res["scan_gaps_closed"] == 1
+    assert len(res["scan_gaps_capped"]) == 1
     assert res["main_axis"] == survey(fine, _holes_report(), TOL)["main_axis"]
 
 
-def test_a_large_opening_is_refused(l_block):
-    m = l_block.copy()
-    big = np.argsort(m.area_faces)[-4:]
-    m.update_faces(~np.isin(np.arange(len(m.faces)), big))
-    with pytest.raises(SurveyError, match="open area|could not"):
+def test_a_flat_opening_is_capped_flat(l_block):
+    """A scan cut off at a flat face (here the whole top of the upright) gets that face back."""
+    from fairsolid.axis_survey import close_small_holes
+    fine = l_block.subdivide_to_size(max_edge=2.0)
+    top = fine.triangles_center[:, 2] > 40 - 1e-6
+    holed = fine.copy()
+    holed.update_faces(~top)
+    closed, capped = close_small_holes(holed, TOL)
+    assert [c["how"] for c in capped] == ["flat"]
+    assert closed.is_watertight and abs(closed.volume - fine.volume) < 1e-6 * fine.volume
+    assert survey(holed, _holes_report(), TOL)["main_axis"] == survey(fine, _holes_report(), TOL)["main_axis"]
+
+
+def test_a_large_opening_that_is_not_flat_is_refused(l_block):
+    m = l_block.subdivide_to_size(max_edge=2.0)
+    corner = np.linalg.norm(m.triangles_center - np.array([60.0, 20.0, 10.0]), axis=1) < 12
+    m.update_faces(~corner)
+    with pytest.raises(SurveyError, match="not flat|could not"):
         survey(m, _holes_report(), TOL)
 
 

@@ -209,6 +209,11 @@ def plan_features(survey: dict, report: dict) -> dict:
     if sharp:
         flags.append({"code": "corners_sharpened", "areas": [],
                       "note": f"{sharp} small scan-rounded corners made sharp; add real edge rounds last"})
+    flat_caps = [g for g in survey.get("scan_gaps_capped") or [] if g.get("how") == "flat"]
+    if flat_caps:
+        flags.append({"code": "scan_opening_capped_flat", "areas": [],
+                      "note": f"{len(flat_caps)} flat opening(s) in the scan closed with a flat face "
+                              "(the scan was cut off there); check the real part has a face there"})
     coax = [{"type": "coaxial", "source_areas": g.get("areas", [])}
             for g in (report.get("snaps") or {}).get("coaxial", []) if g.get("snapped")]
     return {
