@@ -1,107 +1,79 @@
-"""Tracked CLAUDE.md / CLAUDE.local.md / .claude/CLAUDE.md files fail the check."""
+"""The CLAUDE-file check reads HEAD's tree, not a stale path or the diff."""
+import os
 import subprocess
 import sys
+import tempfile
+import unittest
 from pathlib import Path
-
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_no_claude_md as chk  # noqa: E402
 
-SCRIPT = ROOT / "scripts" / "check_no_claude_md.py"
+GIT_ENV = {
+    **os.environ,
+    "GIT_AUTHOR_NAME": "test",
+    "GIT_AUTHOR_EMAIL": "test@example.com",
+    "GIT_COMMITTER_NAME": "test",
+    "GIT_COMMITTER_EMAIL": "test@example.com",
+}
 
 
-def _git(repo, *args):
-    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+def git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, env=GIT_ENV, capture_output=True)
 
 
-def _repo(tmp_path):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    _git(repo, "init")
-    (repo / "AGENTS.md").write_text("guide\n", encoding="utf-8")
-    _git(repo, "add", "AGENTS.md")
-    return repo
-
-
-def _run(repo):
-    return subprocess.run(
-        [sys.executable, str(SCRIPT)],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-    )
-
-
-def test_names_and_dot_claude_path():
-    assert chk.is_forbidden("CLAUDE.md")
-    assert chk.is_forbidden("notes/CLAUDE.md")
-    assert chk.is_forbidden("CLAUDE.local.md")
-    assert chk.is_forbidden("pkg/CLAUDE.local.md")
-    assert chk.is_forbidden(".claude/CLAUDE.md")
-    assert chk.is_forbidden(".claude\\CLAUDE.md")
-    assert not chk.is_forbidden("AGENTS.md")
-    assert not chk.is_forbidden(".claude/settings.json")
-    assert not chk.is_forbidden("docs/FAIRSOLID.md")
-    assert not chk.is_forbidden("CLAUDE.md.bak")
-    assert not chk.is_forbidden("claude.md")
-    assert not chk.is_forbidden("MY_CLAUDE.md")
-
-
-def test_error_tells_you_to_fold_into_agents():
-    text = chk.format_error(["CLAUDE.md", ".claude/CLAUDE.md"])
-    assert chk.MESSAGE in text
-    assert "keep every rule, drop exact duplicates" in text
-    assert "delete the CLAUDE file in a PR" in text
-    assert "CLAUDE.md" in text
-
-
-def test_clean_repo_passes(tmp_path):
-    repo = _repo(tmp_path)
-    (repo / "docs").mkdir()
-    (repo / "docs" / "notes.md").write_text("see CLAUDE.md in history\n", encoding="utf-8")
-    (repo / ".claude").mkdir()
-    (repo / ".claude" / "settings.json").write_text("{}\n", encoding="utf-8")
-    _git(repo, "add", "docs/notes.md", ".claude/settings.json")
-    result = _run(repo)
-    assert result.returncode == 0, result.stderr
-    assert result.stderr == ""
-
-
-def test_untracked_claude_file_passes(tmp_path):
-    repo = _repo(tmp_path)
-    (repo / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
-    result = _run(repo)
-    assert result.returncode == 0, result.stderr
-
-
-@pytest.mark.parametrize(
-    "rel",
-    ["CLAUDE.md", "guides/CLAUDE.local.md", ".claude/CLAUDE.md"],
-)
-def test_tracked_claude_file_fails(tmp_path, rel):
-    repo = _repo(tmp_path)
+def commit_file(repo: Path, rel: str, text: str = "x\n") -> None:
     path = repo / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("a rule that is not in AGENTS.md\n", encoding="utf-8")
-    _git(repo, "add", rel)
-    result = _run(repo)
-    assert result.returncode == 1
-    assert chk.MESSAGE in result.stderr
-    assert rel in result.stderr
+    path.write_text(text, encoding="utf-8")
+    git(repo, "add", "--", rel)
+    git(repo, "commit", "-m", f"add {rel}")
 
 
-def test_this_repo_tracks_no_claude_guide():
-    code, text = chk.check_repo(str(ROOT))
-    assert code == 0, text
+class CheckNoClaudeMd(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name)
+        git(self.repo, "init", "-b", "main")
+        commit_file(self.repo, "README.md", "hello\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_clean_tree_passes(self):
+        self.assertEqual(chk.banned_tracked(self.repo), [])
+
+    def test_root_claude_md_fails_with_dans_rule(self):
+        commit_file(self.repo, "CLAUDE.md", "@AGENTS.md\n")
+        hits = chk.banned_tracked(self.repo)
+        self.assertEqual(hits, ["CLAUDE.md"])
+        self.assertIn("fold the content into AGENTS.md", chk.RULE)
+        self.assertIn("drop exact duplicates", chk.RULE)
+        self.assertIn("in a PR", chk.RULE)
+
+    def test_nested_names_fail(self):
+        commit_file(self.repo, "docs/CLAUDE.local.md")
+        commit_file(self.repo, ".claude/CLAUDE.md")
+        commit_file(self.repo, "pkg/.claude/CLAUDE.md")
+        self.assertEqual(
+            chk.banned_tracked(self.repo),
+            [".claude/CLAUDE.md", "docs/CLAUDE.local.md", "pkg/.claude/CLAUDE.md"],
+        )
+
+    def test_deleted_file_is_not_a_stale_hit(self):
+        commit_file(self.repo, "CLAUDE.md", "@AGENTS.md\n")
+        git(self.repo, "rm", "CLAUDE.md")
+        git(self.repo, "commit", "-m", "delete CLAUDE.md")
+        self.assertEqual(chk.banned_tracked(self.repo), [])
+        (self.repo / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+        self.assertEqual(chk.banned_tracked(self.repo), [])
+
+    def test_other_names_pass(self):
+        commit_file(self.repo, "memory/templates/working-memory-CLAUDE.md", "catalog\n")
+        commit_file(self.repo, "AGENTS.md", "Read CLAUDE.md in prose only.\n")
+        self.assertEqual(chk.banned_tracked(self.repo), [])
 
 
-def test_workflow_runs_the_check_and_is_registered():
-    yml = (ROOT / ".github" / "workflows" / "no-claude-md.yml").read_text(encoding="utf-8")
-    assert "python3 scripts/check_no_claude_md.py" in yml
-    assert "pull_request:" in yml
-    auto = (ROOT / "automation.yml").read_text(encoding="utf-8")
-    assert "id: no-claude-md" in auto
-    assert ".github/workflows/no-claude-md.yml" in auto
-    assert "scripts/check_no_claude_md.py" in auto
+if __name__ == "__main__":
+    unittest.main()

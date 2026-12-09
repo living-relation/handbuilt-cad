@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 1ba1b74
-Updated: 2026-11-23 -- Claude Code (state-in-repo PR)
+Last_Verified_SHA: 7c96ee3
+Updated: 2026-12-08 -- Claude Code (plugin boundary cleanup)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin (handbuilt-models is retired). Rules: AGENTS.md; decisions: DECISIONS.md; history: archives/.
@@ -13,11 +13,11 @@ Updated: 2026-11-23 -- Claude Code (state-in-repo PR)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Confirm a live add of handbuilt-cad on a claude.ai account (see BACKLOG.md, the install item).
+- [NEXT] Merge the plugin boundary cleanup PR (branch claude/project-thread-0a2p8k) after CI and the PC check pass.
 
 ## Pointers
-- Branch_States: none
+- Branch_States: claude/project-thread-0a2p8k
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-11-23 live state in the repo (DECISIONS.md)
+- Latest_ADR: 2026-12-08 CAD-RULES.md split (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-10-29 @ 94a7706
