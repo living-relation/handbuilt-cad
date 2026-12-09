@@ -3,7 +3,7 @@
 # pipelines/fairsolid/) run only when someone calls them and write outside the repo, so they need no entry.
 generated_patterns: ["**/*.checks.json", "**/*_report.json", "**/*.pdf", "**/*.html", "**/*.xlsx"]
 ignore: ["tests/**", "pipelines/fairsolid/tests/**", "docs/history/**"]
-handmade: ["pipelines/fairsolid/docs/ui-mockup/**"]
+handmade: ["pipelines/fairsolid/docs/ui-mockup/**", "docs/site/**"]
 automations:
   - id: commit-guard
     script: [.githooks/pre-commit, .githooks/pre-merge-commit]
@@ -94,6 +94,16 @@ automations:
     auto_commit: false
     enabled: true
     run_cmd: bash .github/state-files-gate.sh HEAD
+    owner: maintainer
+  - id: pages
+    script: .github/workflows/pages.yml
+    trigger: push to main and workflow_dispatch
+    reads: ["docs/site/**"]
+    writes: []
+    committed: no
+    auto_commit: false
+    enabled: true
+    run_cmd: echo pages deploy is GitHub Actions only
     owner: maintainer
   - id: cad-rules-session-hook
     script: hooks/hooks.json
