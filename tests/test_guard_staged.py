@@ -51,3 +51,21 @@ def test_guard_still_blocks_other_archives(tmp_path):
     r = _guard(repo)
     assert r.returncode == 1
     assert "handoff.zip" in r.stdout
+
+
+def test_guard_blocks_other_cad_formats(tmp_path):
+    repo = _repo(tmp_path)
+    names = ["a.SLDPRT", "b.sldasm", "c.x_t", "d.x_b", "e.sat", "f.dwg", "g.ipt", "h.iam", "i.f3z", "j.prt"]
+    for n in names:
+        (repo / n).write_bytes(b"x")
+    _git(repo, "add", "-f", *names)
+    r = _guard(repo)
+    assert r.returncode == 1
+    assert all(n in r.stdout for n in names)
+
+
+def test_guard_allows_plain_source(tmp_path):
+    repo = _repo(tmp_path)
+    (repo / "part.py").write_text("print(1)\n")
+    _git(repo, "add", "part.py")
+    assert _guard(repo).returncode == 0
