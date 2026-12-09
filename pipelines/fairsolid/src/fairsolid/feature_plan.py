@@ -19,6 +19,7 @@ Rules it follows:
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 from .axis_survey import AXES, PLANES, PERMUTE
 
@@ -174,10 +175,17 @@ def _flags_and_patches(report: dict, main_axis: str) -> tuple[list[dict], list[d
     if side_bosses:
         flags.append({"code": "side_boss_not_modelled", "areas": side_bosses,
                       "note": "a boss off the main axis needs a feature written by hand"})
-    free = [a["id"] for a in report.get("areas", []) if a.get("type") == "freeform"]
+    free = [a for a in report.get("areas", []) if a.get("type") == "freeform"]
     if free:
-        patches.append({"op": "freeform_patch", "name": "freeform_1", "source_areas": free,
-                        "step_face": None, "status": "waiting for a fitted surface"})
+        surfaces = report.get("freeform_surfaces") if isinstance(report.get("freeform_surfaces"), dict) else {}
+        written = [w.get("id") for w in surfaces.get("written") or [] if isinstance(w, dict)]
+        fitted = bool(surfaces.get("step")) and all(
+            (a.get("surface") or {}).get("step") is True and a["id"] in written for a in free)
+        patches.append({"op": "freeform_patch", "name": "freeform_1",
+                        "source_areas": [a["id"] for a in free],
+                        "step_face": Path(str(surfaces["step"])).name if fitted else None,
+                        "faces": [written.index(a["id"]) for a in free] if fitted else [],
+                        "status": "fitted" if fitted else "waiting for a fitted surface"})
     return flags, patches
 
 

@@ -201,6 +201,7 @@ def render_script(plan: dict) -> str:
 
     items = [f"{fl.get('code')}: areas {fl.get('areas')} - {fl.get('note')}" for fl in plan.get("flags", [])]
     items += [f"{f.get('name')}: areas {f.get('source_areas')} - {f.get('status')}"
+              + (f"; surface {f.get('step_face')} faces {f.get('faces')}, join by hand" if f.get("step_face") else "")
               for f in plan["features"] if f.get("op") == "freeform_patch"]
 
     lines = [

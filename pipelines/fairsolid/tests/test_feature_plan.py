@@ -144,3 +144,21 @@ def test_hole_with_bad_size_is_refused(l_block):
     rep["areas"][0]["final"]["diameter_mm"] = math.inf
     with pytest.raises(PlanError):
         plan_features(s, rep)
+
+
+def test_fitted_freeform_surfaces_are_linked(l_block):
+    rep = _l_report()
+    rep["areas"][4]["surface"] = {"step": True, "trim": "spline"}
+    rep["freeform_surfaces"] = {"step": "/runs/x/30_freeform.step",
+                                "written": [{"id": 9}, {"id": 4}], "failed": []}
+    patch = [f for f in plan_features(survey(l_block, rep, TOL), rep)["features"] if f["op"] == "freeform_patch"][0]
+    assert patch["status"] == "fitted" and patch["step_face"] == "30_freeform.step" and patch["faces"] == [1]
+
+
+def test_failed_freeform_surface_keeps_waiting(l_block):
+    rep = _l_report()
+    rep["areas"][4]["surface"] = {"step": False, "trim": "failed"}
+    rep["freeform_surfaces"] = {"step": "30_freeform.step", "written": [],
+                                "failed": [{"id": 4, "reason": "x"}]}
+    patch = [f for f in plan_features(survey(l_block, rep, TOL), rep)["features"] if f["op"] == "freeform_patch"][0]
+    assert patch["status"].startswith("waiting") and patch["step_face"] is None
