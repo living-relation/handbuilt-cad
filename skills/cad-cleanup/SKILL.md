@@ -21,5 +21,5 @@ Not for: the models folder (old versions go with `tools/rev.py <job> --prune`, C
 ## What it keeps and deletes
 - Failed or unfinished runs keep their files for a retry (the user's M1 a) until `keep_days` (default 90) pass with no file touched.
 - A run whose every STEP / F3D is byte-identical to a file in the models folder is published; it goes after `keep_published_days` (default 14).
-- Never deleted: a KEEP run, a link or junction, a run inside a git repo, the only copy of a 3D scan (rule 19; a copy is only safe when the same bytes sit at its source or in `scan_library`), a passed result not yet in the models folder, or a run it cannot read.
+- Never deleted: a KEEP run, a link or junction, a run git tracks (a git-ignored `runs/` folder is fine), the only copy of a 3D scan (rule 19; a copy is only safe when the same bytes sit at its source or in `scan_library`), a passed result not yet in the models folder, or a run it cannot read.
 - Knobs live in `local.toml` `[cleanup]` (`keep_days`, `keep_published_days`, `scan_library`).

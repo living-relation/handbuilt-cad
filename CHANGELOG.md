@@ -2,7 +2,7 @@
 
 ## 2026-12-09: sweep old CAD working files
 
-- `tools/cad_sweep.py` and the `cad-cleanup` skill list old run folders (parts home, Fairsolid runs) with size, age and a keep/delete reason, and delete only on `--apply` plus a typed yes. Failed runs stay for a retry until stale; scans, unpublished passed results, links and git repos are never touched. Knobs in `local.toml` `[cleanup]`.
+- `tools/cad_sweep.py` and the `cad-cleanup` skill list old run folders (parts home, Fairsolid runs) with size, age and a keep/delete reason, and delete only on `--apply` plus a typed yes. Failed runs stay for a retry until stale; scans, unpublished passed results, links and git repos are never touched (a git-ignored runs folder is fine). Knobs in `local.toml` `[cleanup]`.
 
 ## 2026-12-09: freeform patches are real B-spline surfaces
 

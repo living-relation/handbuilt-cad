@@ -175,6 +175,32 @@ def test_run_inside_git_repo_is_never_deleted(tmp_path):
     assert not v.delete and "git" in v.reason
 
 
+def test_git_ignored_runs_folder_can_be_swept(tmp_path):
+    if not shutil.which("git"):
+        pytest.skip("git not installed")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / ".gitignore").write_text("runs/\n")
+    runs = repo / "runs"
+    run(runs, "old", {"a.step": "x"}, days=400)
+    assert verdicts([runs], cfg(tmp_path))["old"].delete
+
+
+def test_tracked_file_in_ignored_folder_keeps_the_run(tmp_path):
+    if not shutil.which("git"):
+        pytest.skip("git not installed")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    runs = repo / "runs"
+    run(runs, "r", {"a.step": "x"}, days=400)
+    subprocess.run(["git", "-C", str(repo), "add", "runs/r/a.step"], check=True)
+    (repo / ".gitignore").write_text("runs/\n")
+    age(runs / "r", 400)
+    assert not verdicts([runs], cfg(tmp_path))["r"].delete
+
+
 def test_models_folder_is_refused_as_a_root(tmp_path):
     c = cfg(tmp_path)
     with pytest.raises(SystemExit):

@@ -3,7 +3,7 @@
 
 Each child folder of a root is one run. Default roots: every <parts_home>/<job>/runs/ and the Fairsolid
 runs folder (FAIRSOLID_RUNS / [paths] fairsolid_runs). --root adds others (for example an archived
-Fairsolid checkout). The models folder, a folder that holds it, and anything inside a git repo are never
+Fairsolid checkout). The models folder, a folder that holds it, and anything git tracks are never
 swept: finished STEP and drawings live there and are pruned only by tools/rev.py --prune.
 
 A run is DELETED when one of these holds, and it is not protected:
@@ -15,8 +15,8 @@ A run is DELETED when one of these holds, and it is not protected:
   until then (the user's M1 a, 2026-12-09).
 Age is the newest file in the run, not the folder date.
 
-Protected (KEPT whatever its age): a KEEP marker; a link or junction (never followed); a run inside a git
-repo; the only copy of a 3D scan (CAD rule 19: never delete a scan; a scan copy counts as safe only when
+Protected (KEPT whatever its age): a KEEP marker; a link or junction (never followed); a run in a git
+repo that is not git-ignored; the only copy of a 3D scan (CAD rule 19: never delete a scan; a scan copy counts as safe only when
 a byte-identical file exists at its Fairsolid source path or in a scan_library folder); a passed Fairsolid
 result (non-faceted primary) that is not in the models folder yet; a run whose state.json cannot be read.
 
@@ -37,6 +37,7 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
@@ -106,6 +107,16 @@ def is_link(p: Path) -> bool:
     return bool(junction and junction(p))
 
 
+def git_ignored_untracked(p: Path) -> bool:
+    """True only when git ignores the folder and tracks nothing in it (a runs/ folder in .gitignore)."""
+    try:
+        ignored = subprocess.run(["git", "-C", str(p.parent), "check-ignore", "-q", p.name], capture_output=True)
+        tracked = subprocess.run(["git", "-C", str(p), "ls-files"], capture_output=True, text=True)
+    except OSError:
+        return False
+    return ignored.returncode == 0 and tracked.returncode == 0 and not tracked.stdout.strip()
+
+
 def sha256(p: Path) -> str:
     h = hashlib.sha256()
     with open(p, "rb") as f:
@@ -164,13 +175,13 @@ def check_root(root: Path, c: Config):
 def judge(run: Path, c: Config, models: CopyFinder, scans: CopyFinder) -> Verdict:
     if is_link(run):
         return Verdict(run, False, "link or junction: never followed")
-    if paths.in_git(run):
-        return Verdict(run, False, "inside a git repo: tracked work is never swept")
     files = [p for p in run.rglob("*") if p.is_file() and not p.is_symlink()]
     size = sum(p.stat().st_size for p in files)
     newest = max((p.stat().st_mtime for p in files), default=run.stat().st_mtime)
     age = (time.time() - newest) / DAY
     v = lambda delete, why: Verdict(run, delete, why, size, age)  # noqa: E731
+    if paths.in_git(run) and not git_ignored_untracked(run):
+        return v(False, "inside a git repo and not git-ignored: tracked work is never swept")
     marks = {m for m in MARKERS if (run / m).is_file()}
     if "KEEP" in marks:
         return v(False, "marked KEEP")
