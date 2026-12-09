@@ -8,8 +8,8 @@ Grok Bot uses Fairsolid as one step in building clean CAD models from the user's
 
 - **Cleanup and scale check.** Load a scan, repair it, smooth away scan texture, and confirm the size is true. Fairsolid never rescales. If a size check fails, it stops.
 - **Frame.** Find the part's main directions and origin, so measurements come out square.
-- **Measuring.** Fit flats, holes, rounds, fillets, posts and blends, measure the scan noise, and snap sizes. Grok Bot reads these numbers to write the parametric model.
-- **Closed solid (stage 60).** Grow the fitted flats and rounds past their edges, let them cut space into cells, keep the cells the scan fills, then add the measured fillets. The result is one valid, closed solid (AP242 STEP) with true flats and rounds, but no feature history. The better passing of this and the stage-50 rebuild becomes `"primary"`; if neither passes, nothing is kept. There is no faceted fallback.
+- **Measuring.** Fit flats, holes, rounds, fillets, posts and blends, measure the scan noise, and snap sizes. Grok Bot reads these numbers to write the parametric model. The fit also writes `fits/fits.csv`, one row per fitted area; a snapped size's source stays `TBD` until someone cites a primary source.
+- **Closed solid (stage 60).** Grow the fitted flats and rounds past their edges, let them cut space into cells, keep the cells the scan fills, then add the measured fillets. The result is one valid, closed solid (AP242 STEP) with true flats and rounds, but no feature history. The better passing of this and the stage-50 rebuild becomes `"primary"`; if neither passes, the failed solids are kept renamed `*_rejected_attempt_NOT_A_PART.step` and the labelled faceted fallback is written. Parts that are mostly curved are refused for now (no curved patches yet).
 - **Reference-scan surfaces.** For scans of a space instead of a part (like the engine bay around the catch can), it makes smooth open B-spline surfaces plus datums as STEP to design against.
 
 The automatic fit stage alone does not make a finished machined-looking solid. That job belongs to Grok Bot's hand-built models.
@@ -28,6 +28,7 @@ Always run inside the venv. Put each scan in its own new folder under `runs\`.
     .venv\Scripts\fairsolid.exe choose N --run runs\X
     .venv\Scripts\fairsolid.exe fit --run runs\X --units metric
     .venv\Scripts\fairsolid.exe assemble --run runs\X
+    .venv\Scripts\fairsolid.exe fits-csv --run runs\X [--out JOB\fits\fits.csv]
     .venv\Scripts\fairsolid.exe refscan --run runs\X [--knit] [--patch-box x0,y0,z0,x1,y1,z1] [--no-tidy]
 
 Tests: `.venv\Scripts\python.exe -m pytest -q` (about 8 minutes). See `AGENTS.md` for working rules.
@@ -55,7 +56,7 @@ Tests: `.venv/bin/python -m pytest -q`. Tools that call Fairsolid from elsewhere
 handbuilt-cad `tools/scan_helper.py`) find it through the `FAIRSOLID_HOME` environment variable,
 which should point at this folder (handbuilt-cad `pipelines/fairsolid/`; the helper falls back to it).
 Test meshes (`tests/data/*.stl`, `nominal.step`) are synthetic and gitignored; `tests/make_fixture.py` makes them.
-The Grok Bot handoff zip is built by `scripts/make_handoff.py` (see its docstring).
+To share a whole job (model, test data, rebuild scripts) use the toolkit's `tools/job_pack.py`; `--with-fairsolid` adds this pipeline's source.
 
 ## Stages
 
@@ -65,12 +66,13 @@ The Grok Bot handoff zip is built by `scripts/make_handoff.py` (see its docstrin
 | `s10_sanitize` | repair, smooth, decimate |
 | `s15_idealize` | snap vertices onto measured planes and cylinders |
 | `s20_frame` | measure primitives, pick orientation and origin |
-| `s30_fit` | area map, surface fits, snapping, size check |
+| `s30_fit` | area map, surface fits, snapping, size check; the hard-point table `fits/fits.csv` |
 | `s40_refscan` | open B-spline surfaces and datums for reference scans |
 | `s50_reconstruct` | prismatic rebuild |
 | `s60_assemble` | one closed solid from the fitted surfaces (cells picked against the scan), fillets last |
 | `s70_deviate` | grade against the cleaned scan |
-| `s75_review` | pictures of results |
+| `s75_review` | check-report pictures of a result that did not pass (deviation heatmap) |
+| `s80_export` | world placement; on a failed build the labelled faceted fallback STEP (not editable, never primary) and, if asked, a mesh-only STL |
 
 ## Docs
 

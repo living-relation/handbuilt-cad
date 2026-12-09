@@ -49,7 +49,7 @@ for name, path in SCANS.items():
         rec = fin.get("reconstruct") or {}
         row["layers"] = rec.get("n_layers")
         row["primary_route"] = fin.get("primary_route")
-        row["delivered"] = Path(fin["primary"]).name if fin.get("primary") else None
+        row["delivered"] = Path(fin["primary"]).name if fin.get("primary") else "FAILED (no solid)"
     except Exception as exc:
         row["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
         traceback.print_exc(limit=2)

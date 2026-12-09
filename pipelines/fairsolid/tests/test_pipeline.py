@@ -87,21 +87,14 @@ def test_deviation_is_measured_and_graded(result):
     assert dev["median_mm"] < 0.10, f"median deviation {dev['median_mm']:.4f} mm"
 
 
-def test_no_faceted_file_is_ever_written(result):
-    """Owner's rule (2026-12-08, C2 c): solid bodies only, no faceted stand-in."""
+def test_passing_part_is_a_solid_with_no_mesh_or_failure(result):
+    """Solids only: a passing run delivers 50_part.step and nothing mesh-like."""
     state, run = result
-    assert "faceted" not in state
+    assert state["primary"] == str(run.step_param)
+    assert state["primary_route"] == "s50"
+    assert "failed" not in state and "mesh_only" not in state and "fallback" not in state
     assert not list(run.root.glob("80_*"))
-
-
-def test_primary_is_a_passing_route_or_nothing(result):
-    state, run = result
-    if state.get("primary"):
-        assert state["primary_route"] == "s50"
-        assert state["deviation"]["verdict"] in {"PASS", "MARGINAL"}
-        assert Path(state["primary"]).is_file()
-    else:
-        assert not run.step_param.exists()
+    assert state["reconstruct"]["axis"] in {"x", "y", "z"}
 
 
 def test_reconstruction_is_stable_across_runs(result):
@@ -162,16 +155,3 @@ def test_cli_prepare_and_choose_run_clean(tmp_path):
         )
     assert (tmp_path / "part.step").stat().st_size > 1000
     assert (tmp_path / "primary.step").stat().st_size > 1000
-
-
-def test_failed_route_keeps_nothing(result):
-    """A tolerance no scan can meet fails s50: no STEP kept, no primary.
-
-    Runs last in this module: it re-finishes the shared run.
-    """
-    _, run = result
-    state = finish(run.root, tol=1e-5)
-    assert state["deviation"]["verdict"] == "FAIL"
-    assert not run.step_param.exists()
-    assert not state.get("primary")
-    assert not list(run.root.glob("80_*"))

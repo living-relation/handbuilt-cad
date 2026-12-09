@@ -25,6 +25,7 @@ knit them into one closed solid.
 9. Test parts and order - DECIDED (below, the user left the order to Grok Bot)
 10. Reference scan mode (open surfaces for designing new parts) - DECIDED (below)
 11. Assistant (built-in helper, MCP server for agent apps, optional chat) - DECIDED (below)
+- Auto-sketch and starter script (hard-point table, sketch fitter, feature list) - DECIDED (below)
 
 ## 1. Goal and pass test (decided 2026-10-08)
 A result passes when all of these hold:
@@ -145,9 +146,14 @@ replaces the open-body and rough-fill bullets above:
 - **Fillets last.** The sharp solid is built from flats and rounds first. Fitted fillets are
   then added on the edge between their two flats; a fillet that fails is skipped and listed.
   Level blends and freeform areas are listed, not filled, until real B-spline patches land.
-- **Nothing for a failed part.** If no route passes the deviation check there is no primary
-  result, no faceted stand-in and no open body (owner, 2026-12-08, C2 c and J4 b). Gaps the scan
-  never saw are never guessed: they show up as a failed or flagged run.
+- **A failed part.** If no route passes the deviation check there is no primary result and no
+  open body. The failed solids are kept, renamed `*_rejected_attempt_NOT_A_PART.step`, for a retry
+  (M1 a, 2026-12-09), beside `FAILED.md` and the labelled faceted fallback (owner, 2026-12-09).
+  Gaps the scan never saw are never guessed: they show up as a failed or flagged run.
+- **First real-scan check (2026-12-09).** Five archived castings (pedal adapter, bezel, fuel pump,
+  knuckle, dash housing) were all refused: about 60% of their areas are freeform, so the flats and
+  rounds alone enclose only scraps. Next: feed the stage-30 B-spline patches (`30_freeform.step`)
+  in as cell walls. Until then the agent uses stage 60 only for mostly flat-and-round parts.
 
 ## 7. Output (decided 2026-10-08)
 - A STEP file of the solid, always.
@@ -257,3 +263,30 @@ PROPOSED (suggested by Grok Bot, not decided yet):
   12 GB GPU such as an RTX 3060 with a larger context than Ollama's default).
 - A GPU check on first use of the chat: if the GPU is too small for a local model, suggest a
   free API key instead.
+
+## Auto-sketch and starter script (decided 2026-12-08)
+Approach: turn the stage 30 fits and the scan's slice outlines into the inputs a person or agent
+needs to write a clean build123d model, instead of having the agent rebuild every feature by hand.
+Plan: the project's `c1a-auto-sketch-plan.md`. Built in four steps, each its own PR.
+
+1. **Hard-point table (`fits/fits.csv`).** Every fitted area from `30_fit.json` becomes one row:
+   a working name, what it is, measured size, the snapped size if any, where it sits, and its fit
+   error. A size snapped to a drill table is a guess, not a cited source, so its source stays
+   `TBD` until someone cites a primary source (primary-source-spec-check). Rows outside the
+   tolerance are flagged. The fit stage writes it into the run folder; the job copies it into the
+   working project repo.
+2. **Sketch fitter.** A slice outline is redrawn as the fewest true lines, arcs and circles that
+   stay within tolerance, snapped square, parallel, tangent and onto measured holes.
+3. **Three-axis survey and feature list.** Slicing runs along each part axis, not Z only. The
+   result is an ordered, named list of extrudes, cuts, revolves and holes (`55_features.json`)
+   that links back to the stage 30 area ids. Constraints are kept as shared named sizes and
+   centres (same centre, same size, mirrored).
+4. **Starter script and check.** The feature list becomes a build123d script with every size as
+   a named number and no fillets (fillets come last). It runs in the CAD toolkit's environment,
+   never Fairsolid's, and its STEP is graded against the cleaned scan. A part that passes can be
+   the run's result; a part that fails gets a failure note and the script stays a draft for the
+   agent. No faceted file is made in either case.
+
+Shared with the closed-solid and freeform work: the stage 30 area ids are the common name for
+every surface, the hard-point table has one writer, and one rule decides which result is the
+run's primary STEP.
