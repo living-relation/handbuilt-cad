@@ -87,9 +87,21 @@ def test_deviation_is_measured_and_graded(result):
     assert dev["median_mm"] < 0.10, f"median deviation {dev['median_mm']:.4f} mm"
 
 
-def test_faceted_fallback_is_a_solid(result):
-    state, _ = result
-    assert state["faceted"]["is_solid"] is True
+def test_no_faceted_file_is_ever_written(result):
+    """Owner's rule (2026-12-08, C2 c): solid bodies only, no faceted stand-in."""
+    state, run = result
+    assert "faceted" not in state
+    assert not list(run.root.glob("80_*"))
+
+
+def test_primary_is_a_passing_route_or_nothing(result):
+    state, run = result
+    if state.get("primary"):
+        assert state["primary_route"] == "s50"
+        assert state["deviation"]["verdict"] in {"PASS", "MARGINAL"}
+        assert Path(state["primary"]).is_file()
+    else:
+        assert not run.step_param.exists()
 
 
 def test_reconstruction_is_stable_across_runs(result):
@@ -130,6 +142,8 @@ def test_cli_prepare_and_choose_run_clean(tmp_path):
          "--target-faces", "40000"],
         ["choose", "0", "--run", str(run_dir), "--tol", "0.3",
          "--out", str(tmp_path / "part.step")],
+        ["fit", "--run", str(run_dir)],
+        ["assemble", "--run", str(run_dir), "--out", str(tmp_path / "primary.step")],
         ["status", "--run", str(run_dir)],
         ["licenses"],
     ):
@@ -147,26 +161,17 @@ def test_cli_prepare_and_choose_run_clean(tmp_path):
             f"`fairsolid {args[0]}` printed a traceback:\n{proc.stdout[-3000:]}"
         )
     assert (tmp_path / "part.step").stat().st_size > 1000
+    assert (tmp_path / "primary.step").stat().st_size > 1000
 
 
-def test_faceted_solid_is_valid_and_single_shell(result):
-    """A solid that merely imports is not good enough.
+def test_failed_route_keeps_nothing(result):
+    """A tolerance no scan can meet fails s50: no STEP kept, no primary.
 
-    The first knuckle export had the right bounding box, one solid and a
-    plausible volume - and isValid() was False. trimesh's decimator had
-    shattered a watertight 200k mesh into 25 components, sewing produced 9
-    shells with gaps, and OCCT built a "solid" from the largest. It would very
-    likely have been rejected on import.
-
-    Checking is_solid alone missed it, which is why validity and shell count
-    are asserted separately here.
+    Runs last in this module: it re-finishes the shared run.
     """
-    state, _ = result
-    fac = state["faceted"]
-    assert fac["is_solid"] is True
-    assert fac["is_valid"] is True, "sewn solid failed OCCT's validity check"
-    assert fac["n_shells"] == 1, (
-        f"sewing produced {fac['n_shells']} shells; decimation probably broke "
-        "topology - stages 10 and 80 must use the same decimator")
-    assert fac["watertight"] is True
-    assert fac["fragment_warning"] is False
+    _, run = result
+    state = finish(run.root, tol=1e-5)
+    assert state["deviation"]["verdict"] == "FAIL"
+    assert not run.step_param.exists()
+    assert not state.get("primary")
+    assert not list(run.root.glob("80_*"))

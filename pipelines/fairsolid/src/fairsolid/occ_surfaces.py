@@ -142,3 +142,71 @@ def face_for_area(area: dict, pts, *, margin: float):
     if kind == "plane":
         return _plane_face(rec, pts, float(margin), area_id)
     return _cylinder_face(rec, pts, float(margin), area_id)
+
+
+# Normal-to-normal angle assumed for a fillet record that does not carry one.
+DEFAULT_FILLET_ANGLE_DEG = 90.0
+MAX_FILLET_ANGLE_DEG = 150.0
+
+
+def area_margins(areas: list[dict], base: float) -> dict[int, float]:
+    """Margin per area: `base`, plus the setback of the widest fillet on that area.
+
+    A fillet eats its two flats back from the sharp corner by r * tan(a/2), a
+    being the angle between the flats' normals (r for a square corner). The
+    flat's scan points stop there, so the flat must grow at least that far
+    for the two flats to meet again under the fillet.
+    """
+    margins = {a["id"]: float(base) for a in areas}
+    for a in areas:
+        if a.get("kind") != "fillet":
+            continue
+        try:
+            r = float(a["final"]["diameter_mm"]) / 2.0
+            flats = [int(x) for x in a["fillet"]["between_flats"]]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not math.isfinite(r) or r <= 0 or r > MAX_SIZE_MM:
+            continue
+        ang = a["fillet"].get("angle_between_deg", DEFAULT_FILLET_ANGLE_DEG)
+        try:
+            ang = float(ang)
+        except (TypeError, ValueError):
+            ang = DEFAULT_FILLET_ANGLE_DEG
+        if not math.isfinite(ang):
+            ang = DEFAULT_FILLET_ANGLE_DEG
+        ang = min(max(ang, 0.0), MAX_FILLET_ANGLE_DEG)
+        setback = r * math.tan(math.radians(ang) / 2.0)
+        for f in flats:
+            if f in margins:
+                margins[f] = max(margins[f], float(base) + setback)
+    return margins
+
+
+def flat_stand_in(area: dict, pts, tol: float) -> dict | None:
+    """A plane record for a freeform area that is really flat, else None.
+
+    Stage 30 sometimes files a flat face as a freeform patch (a small annulus
+    between a boss and its bore, for one). When every support point lies within
+    `tol` of one best-fit plane (95th percentile), stage 60 may use that plane
+    as the area's surface. Anything curved stays freeform and is not filled.
+    """
+    p = np.asarray(pts, dtype=float)
+    if p.ndim != 2 or p.shape[1] != 3 or len(p) < 3 or not np.all(np.isfinite(p)):
+        return None
+    c = p.mean(axis=0)
+    _, sv, vt = np.linalg.svd(p - c, full_matrices=False)
+    if sv[1] <= 1e-9:
+        return None
+    n = vt[2] / np.linalg.norm(vt[2])
+    hint = np.asarray(area.get("fit", {}).get("normal", n), dtype=float)
+    if np.all(np.isfinite(hint)) and float(n @ hint) < 0:
+        n = -n
+    d = float(n @ c)
+    res = np.abs(p @ n - d)
+    if float(np.percentile(res, 95)) > tol:
+        return None
+    return {"id": area.get("id"), "type": "flat", "kind": "plane",
+            "final": {"normal": n.tolist(), "offset_mm": d},
+            "promoted_from": area.get("kind"),
+            "p95_mm": round(float(np.percentile(res, 95)), 5)}

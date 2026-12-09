@@ -121,3 +121,56 @@ def test_non_finite_points_are_refused():
     pts[3, 1] = np.nan
     with pytest.raises(UnsupportedArea):
         face_for_area(_plane_area([0, 0, 1], 0.0), pts, margin=MARGIN)
+
+
+def test_fillet_setback_widens_only_its_two_flats():
+    from fairsolid.occ_surfaces import area_margins
+    areas = [_plane_area([1, 0, 0], 0) | {"id": 0}, _plane_area([0, 1, 0], 0) | {"id": 1},
+             _plane_area([0, 0, 1], 0) | {"id": 2},
+             {"id": 3, "kind": "fillet", "final": {"diameter_mm": 10.0},
+              "fillet": {"between_flats": [0, 1], "angle_between_deg": 90.0}}]
+    m = area_margins(areas, MARGIN)
+    assert m[0] == pytest.approx(MARGIN + 5.0) and m[1] == pytest.approx(MARGIN + 5.0)
+    assert m[2] == MARGIN
+
+
+def test_sharper_corner_needs_more_setback():
+    from fairsolid.occ_surfaces import area_margins
+    def margin_for(angle):
+        areas = [_plane_area([1, 0, 0], 0) | {"id": 0}, _plane_area([0, 1, 0], 0) | {"id": 1},
+                 {"id": 3, "kind": "fillet", "final": {"diameter_mm": 10.0},
+                  "fillet": {"between_flats": [0, 1], "angle_between_deg": angle}}]
+        return area_margins(areas, MARGIN)[0]
+    assert margin_for(120) > margin_for(90) > margin_for(45) > MARGIN
+
+
+def test_broken_fillet_record_leaves_base_margin():
+    from fairsolid.occ_surfaces import area_margins
+    areas = [_plane_area([1, 0, 0], 0) | {"id": 0},
+             {"id": 3, "kind": "fillet", "final": {"diameter_mm": float("nan")},
+              "fillet": {"between_flats": [0, 1]}}]
+    assert area_margins(areas, MARGIN) == {0: MARGIN, 3: MARGIN}
+
+
+def test_flat_freeform_area_gets_a_plane_stand_in():
+    from fairsolid.occ_surfaces import flat_stand_in
+    pts = np.column_stack([RNG.uniform(-5, 5, 200), RNG.uniform(-5, 5, 200),
+                           22.0 + RNG.normal(0, 0.01, 200)])
+    rec = flat_stand_in({"id": 17, "kind": "spline", "fit": {"normal": [0, 0, 1]}}, pts, tol=0.1)
+    assert rec is not None and rec["kind"] == "plane" and rec["promoted_from"] == "spline"
+    assert rec["final"]["normal"][2] > 0.999
+    assert rec["final"]["offset_mm"] == pytest.approx(22.0, abs=0.01)
+
+
+def test_curved_freeform_area_stays_freeform():
+    from fairsolid.occ_surfaces import flat_stand_in
+    xy = RNG.uniform(-10, 10, size=(300, 2))
+    pts = np.column_stack([xy, 0.05 * (xy ** 2).sum(axis=1)])
+    assert flat_stand_in({"id": 5, "kind": "spline"}, pts, tol=0.1) is None
+
+
+def test_flat_stand_in_refuses_junk_points():
+    from fairsolid.occ_surfaces import flat_stand_in
+    assert flat_stand_in({"id": 5}, np.full((10, 3), np.nan), tol=0.1) is None
+    assert flat_stand_in({"id": 5}, np.zeros((2, 3)), tol=0.1) is None
+    assert flat_stand_in({"id": 5}, np.zeros((10, 3)), tol=0.1) is None

@@ -18,7 +18,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from .pipeline import FitStopped, Run, finish, fit, prepare, refscan, review
+from .pipeline import FitStopped, Run, assemble, finish, fit, prepare, refscan, review
 
 app = typer.Typer(add_completion=False, help=__doc__)
 console = Console()
@@ -99,12 +99,11 @@ def choose(
     n: int = typer.Argument(0, help="orientation option index"),
     run: Path = typer.Option(DEFAULT_RUN, "--run"),
     tol: float = typer.Option(0.15, help="deviation tolerance, mm"),
-    out: Path = typer.Option(None, "--out", help="copy the STEP here"),
-    facet_budget: int = typer.Option(8_000, help="faces in the fallback STEP"),
+    out: Path = typer.Option(None, "--out", help="copy the primary STEP here"),
 ) -> None:
-    """Commit to an orientation and produce the STEP."""
+    """Commit to an orientation and try the prismatic rebuild (s50)."""
     console.print(f"[bold]Reconstructing[/] with orientation {n}")
-    state = finish(run, choice=n, tol=tol, facet_budget=facet_budget)
+    state = finish(run, choice=n, tol=tol)
 
     if "reconstruct" in state:
         r = state["reconstruct"]
@@ -122,17 +121,54 @@ def choose(
     else:
         console.print(f"[yellow]parametric reconstruction failed:[/] "
                       f"{state.get('reconstruct_error', '')[:300]}")
-        console.print("[dim]falling back to the sewn faceted solid[/]")
 
     if "deviation" in state:
         _show_deviation(state["deviation"])
+    _show_primary(state, out)
 
+
+def _show_primary(state: dict, out: Path | None) -> None:
+    if not state.get("primary"):
+        console.print("\n[yellow]No result passed the deviation check; no STEP kept.[/] "
+                      "Run `fit` then `assemble` to try the closed-solid route.")
+        return
     primary = Path(state["primary"])
     if out:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(primary.read_bytes())
         primary = out
-    console.print(f"\n[bold green]STEP:[/] {primary}")
+    console.print(f"\n[bold green]STEP ({state.get('primary_route', '?')}):[/] {primary}")
+
+
+@app.command("assemble")
+def assemble_cmd(
+    run: Path = typer.Option(DEFAULT_RUN, "--run"),
+    tol: float = typer.Option(None, help="deviation tolerance, mm (default: the choose step's)"),
+    margin: float = typer.Option(None, help="base surface margin, mm (default: from tolerance)"),
+    out: Path = typer.Option(None, "--out", help="copy the primary STEP here"),
+) -> None:
+    """Stage 60: one closed solid from the fitted surfaces. Runs after `fit`."""
+    state = assemble(run, tol=tol, margin=margin)
+    if "assemble" in state:
+        a = state["assemble"]
+        s = a["solid"]
+        console.print(f"{a['n_surfaces']} surfaces -> {a['n_cells']} cells, {a['n_kept']} kept; "
+                      f"{s['n_faces']} faces, volume {s['volume_mm3']:.1f} mm^3")
+        console.print(f"fillets applied {len(a['fillets_applied'])}, "
+                      f"skipped {len(a['fillets_skipped'])}; "
+                      f"surfaces not filled {len(a['surfaces_skipped'])}; "
+                      f"unsure cells {len(a['unsure_cells'])}")
+        for f in a["fillets_skipped"]:
+            console.print(f"  fillet {f['area']} skipped: {f['reason']}")
+        for f in a["surfaces_skipped"]:
+            console.print(f"  area {f['area']} ({f['kind']}) not filled: {f['reason']}")
+    else:
+        err = [ln for ln in state.get("assemble_error", "").splitlines() if ln.strip()]
+        console.print(f"[yellow]assemble failed:[/] {err[-1][:400] if err else 'unknown error'}")
+        console.print("[dim]full error in state.json (assemble_error)[/]")
+    if "assemble_deviation" in state:
+        _show_deviation(state["assemble_deviation"])
+    _show_primary(state, out)
 
 
 @app.command()
@@ -142,7 +178,7 @@ def run_cmd(
     tol: float = typer.Option(0.15),
     out: Path = typer.Option(None, "--out"),
 ) -> None:
-    """Prepare and finish in one go, taking the automatic orientation.
+    """Prepare, choose, fit and assemble in one go, taking the automatic orientation.
 
     Prefer `prepare` then `choose`: the orientation options are worth looking
     at. This exists for batch use.
@@ -152,7 +188,13 @@ def run_cmd(
     # receiving `False` from the argument meant for `force`.
     prepare_cmd(scan=scan, run=run, target_faces=200_000, poisson_depth=10,
                 idealize=True, smooth_iters=0, texture_mm=None, force=False)
-    choose(n=0, run=run, tol=tol, out=out, facet_budget=8_000)
+    choose(n=0, run=run, tol=tol, out=None)
+    try:
+        fit(run)
+    except FitStopped as exc:
+        console.print(f"[bold red]fit STOPPED:[/] {exc}")
+        raise typer.Exit(1)
+    assemble_cmd(run=run, tol=tol, margin=None, out=out)
 
 
 @app.command("fit")

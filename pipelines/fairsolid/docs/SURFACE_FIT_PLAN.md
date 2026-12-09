@@ -124,8 +124,9 @@ replaces the open-body and rough-fill bullets above:
   cleaned scan. The part cells are fused and same-surface faces merged. A union of closed cells
   is closed, so the result is always watertight. This replaces a PolyFit-style face choice
   (GPL, needs a solver).
-- **Topology hint.** Only areas that touch on the scan (`30_labels.npy` plus face adjacency,
-  across thin unlabelled bands) may trim each other, which keeps the cell count down.
+- **Small margins.** Each surface grows only a small margin (plus the setback of any fillet on
+  it), so in practice only areas that touch on the scan cross. The area graph (`30_labels.npy`
+  plus face adjacency, across thin unlabelled bands) is reported with the result so gaps show.
 - **Fillets last.** The sharp solid is built from flats and rounds first. Fitted fillets are
   then added on the edge between their two flats; a fillet that fails is skipped and listed.
   Level blends and freeform areas are listed, not filled, until real B-spline patches land.

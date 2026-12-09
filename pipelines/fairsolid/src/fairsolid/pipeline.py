@@ -60,7 +60,11 @@ class Run:
     @property
     def step_param(self) -> Path: return self.root / "50_part.step"
     @property
-    def step_faceted(self) -> Path: return self.root / "80_part_faceted.step"
+    def step_assembled(self) -> Path: return self.root / "60_part.step"
+    @property
+    def assemble_report(self) -> Path: return self.root / "60_assemble.json"
+    @property
+    def labels(self) -> Path: return self.root / "30_labels.npy"
     @property
     def fit_report(self) -> Path: return self.root / "30_fit.json"
     @property
@@ -78,6 +82,13 @@ class Run:
     def save(self, **kw) -> dict:
         st = self.state()
         st.update(kw)
+        self.state_file.write_text(json.dumps(st, indent=2))
+        return st
+
+    def drop(self, *keys: str) -> dict:
+        st = self.state()
+        for k in keys:
+            st.pop(k, None)
         self.state_file.write_text(json.dumps(st, indent=2))
         return st
 
@@ -160,18 +171,80 @@ def prepare(
     )
 
 
+PASSING = ("PASS", "MARGINAL")
+
+
+def pick_primary(candidates: dict[str, dict]) -> str | None:
+    """Route whose STEP becomes "primary": the best one that passed s70, else none.
+
+    `candidates` maps a route name to {"step": path, "deviation": s70 result}.
+    PASS beats MARGINAL; then the larger share within tolerance; then the
+    smaller median. A route that failed, or has no STEP on disk, never wins:
+    there is no faceted or other stand-in (owner, 2026-12-08, C2 c).
+    """
+    ok = []
+    for name, c in candidates.items():
+        dev = c.get("deviation") or {}
+        if dev.get("verdict") in PASSING and Path(c.get("step", "")).is_file():
+            ok.append((dev["verdict"] != "PASS", -float(dev.get("fraction_within_tol", 0)),
+                       float(dev.get("median_mm", float("inf"))), name))
+    return min(ok)[3] if ok else None
+
+
+def _grade(run: Run, step: Path, tol: float) -> dict:
+    """s70 against the CLEANED scan, never the idealised one.
+
+    Grading a model against a mesh we already smoothed to match it would be
+    marking our own homework.
+    """
+    return run_module("fairsolid.stages.s70_deviate", [
+        str(step), str(run.clean), str(run.frame), "--tol", str(tol),
+    ])
+
+
+def _discard_if_failed(step: Path, dev: dict | None) -> None:
+    """Nothing is kept for a failed route (owner, 2026-12-08)."""
+    if (dev or {}).get("verdict") not in PASSING and step.exists():
+        step.unlink()
+
+
+def _set_primary(run: Run) -> dict:
+    st = run.state()
+    cands = {}
+    if "reconstruct" in st:
+        cands["s50"] = {"step": str(run.step_param), "deviation": st.get("deviation")}
+    if "assemble" in st:
+        cands["s60"] = {"step": str(run.step_assembled),
+                        "deviation": st.get("assemble_deviation")}
+    best = pick_primary(cands)
+    if best is None:
+        return run.drop("primary", "primary_route")
+    return run.save(primary=cands[best]["step"], primary_route=best)
+
+
 def finish(
     run_dir: Path,
     *,
     choice: int = 0,
     tol: float = 0.15,
-    faceted: bool = True,
-    facet_budget: int = 8_000,
 ) -> dict:
-    """Commit to an orientation, reconstruct, export, and grade the result."""
+    """Commit to an orientation, run the prismatic rebuild (s50), grade it.
+
+    A new orientation invalidates everything measured in the old frame, so the
+    fit, s50 and s60 results of any earlier choice are cleared first. There is no
+    faceted fallback: if s50 does not pass, there is no primary STEP until
+    `fit` and `assemble` produce one that does.
+    """
     run = Run(run_dir)
     if not run.clean.exists():
         raise FileNotFoundError(f"run {run_dir} not prepared yet")
+    for stale in (run.step_param, run.step_assembled, run.assemble_report,
+                  run.fit_report, run.labels):
+        if stale.exists():
+            stale.unlink()
+    run.drop("fit", "reconstruct", "reconstruct_error", "deviation", "rejected_parametric",
+             "assemble", "assemble_error", "assemble_deviation", "primary", "primary_route",
+             "faceted", "faceted_warning", "review_faceted")
     mesh = run.modelling
 
     frame = run_module("fairsolid.stages.s20_frame", [
@@ -180,33 +253,13 @@ def finish(
     ])
 
     out: dict = {"stage": "finished", "choice": choice, "frame": frame}
-
-    # The parametric route is the deliverable, but it assumes a prismatic
-    # part. Record why it failed rather than losing the run - the faceted
-    # export below still produces a usable solid body.
     try:
-        recon = run_module("fairsolid.stages.s50_reconstruct", [
+        out["reconstruct"] = run_module("fairsolid.stages.s50_reconstruct", [
             str(mesh), str(run.frame), str(run.step_param),
         ])
-        out["reconstruct"] = recon
-        # Deviation is measured against the CLEANED scan, never the idealised
-        # one. Grading a model against a mesh we already smoothed to match it
-        # would be marking our own homework.
-        dev = run_module("fairsolid.stages.s70_deviate", [
-            str(run.step_param), str(run.clean), str(run.frame),
-            "--tol", str(tol),
-        ])
+        dev = _grade(run, run.step_param, tol)
         out["deviation"] = dev
-        if dev["verdict"] != "PASS":
-            out.update(_review_step(run, run.step_param, tol, "50", dev["verdict"]))
-        # Only promote the parametric result if it actually matches the scan.
-        # Previously `primary` was set whenever reconstruct did not THROW, so
-        # a FAIL verdict still shipped: on a real casting that delivered a
-        # 7%-accurate sliver while reporting success. Not raising is not the
-        # same as being right.
-        if dev["verdict"] in ("PASS", "MARGINAL"):
-            out["primary"] = str(run.step_param)
-        else:
+        if dev["verdict"] not in PASSING:
             out["rejected_parametric"] = (
                 f"verdict {dev['verdict']}: only "
                 f"{dev['fraction_within_tol'] * 100:.1f}% of the surface within "
@@ -214,24 +267,41 @@ def finish(
             )
     except Exception as exc:
         out["reconstruct_error"] = _clip_error(exc)
+    _discard_if_failed(run.step_param, out.get("deviation"))
+    run.save(**out)
+    return _set_primary(run)
 
-    if faceted or "primary" not in out:
-        fac = run_module("fairsolid.stages.s80_export", [
-            str(mesh), str(run.frame), str(run.step_faceted),
-            "--faces", str(facet_budget),
-        ])
-        out["faceted"] = fac
-        if fac.get("fragment_warning"):
-            out["faceted_warning"] = (
-                f"sewn solid spans only {fac['size_ratio'] * 100:.0f}% of the "
-                f"input in its smallest dimension across {fac.get('n_shells')} "
-                f"shells - likely a fragment, not the whole part"
-            )
-            rv = _review_step(run, run.step_faceted, tol, "80", "FRAGMENT")
-            out["review_faceted"] = rv.get("review", rv.get("review_error"))
-        out.setdefault("primary", str(run.step_faceted))
 
-    return run.save(**out)
+def assemble(run_dir: Path, *, tol: float | None = None, margin: float | None = None) -> dict:
+    """Stage 60: one closed solid from the stage-30 fits, graded, primary re-picked.
+
+    Needs `fit` first (30_fit.json and 30_labels.npy in the chosen frame). The
+    better passing result of s50 and s60 becomes primary (owner's J1 a). A
+    failed or refused s60 leaves no STEP.
+    """
+    run = Run(run_dir)
+    if not (run.fit_report.exists() and run.labels.exists() and run.frame.exists()):
+        raise FileNotFoundError(f"run {run_dir} needs `fit` before `assemble`")
+    st = run.state()
+    if tol is None:
+        tol = float((st.get("deviation") or {}).get("tolerance_mm", 0.15))
+    for stale in (run.step_assembled, run.assemble_report):
+        if stale.exists():
+            stale.unlink()
+    run.drop("assemble", "assemble_error", "assemble_deviation")
+    args = [str(run.clean), str(run.frame), str(run.fit_report), str(run.labels),
+            str(run.step_assembled)]
+    if margin is not None:
+        args += ["--margin", str(margin)]
+    out: dict = {}
+    try:
+        out["assemble"] = run_module("fairsolid.stages.s60_assemble", args, timeout=3600)
+        out["assemble_deviation"] = _grade(run, run.step_assembled, tol)
+    except Exception as exc:
+        out["assemble_error"] = _clip_error(exc)
+    _discard_if_failed(run.step_assembled, out.get("assemble_deviation"))
+    run.save(**out)
+    return _set_primary(run)
 
 
 def _review_step(run: Run, step: Path, tol: float, tag: str, verdict: str) -> dict:

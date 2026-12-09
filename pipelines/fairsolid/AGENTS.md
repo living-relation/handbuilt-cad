@@ -20,10 +20,12 @@ Fairsolid is Grok Bot's private helper tool (see README). It is not meant for ma
 - Never rescale a scan. If a size or units check stops a run, report it; don't "fix" it with
   a scale factor. `fit --units` only picks the hole-size table.
 - Closed part: `prepare SCAN --run runs\X`, show `runs\X\20_previews\*.png`, then `choose N --run runs\X`,
-  then `fit --run runs\X`. Use `run SCAN --run runs\X` for unattended runs.
+  then `fit --run runs\X`, then `assemble --run runs\X`. Use `run SCAN --run runs\X` for unattended runs.
 - Open space (reference scan): `prepare SCAN --run runs\X`, then `refscan --run runs\X`
   (`--knit`, `--patch-box x0,y0,z0,x1,y1,z1`, `--no-tidy`, `--cell MM`).
-- Which STEP to hand over: the `"primary"` entry in `runs\X\state.json` for parts.
+- Which STEP to hand over: the `"primary"` entry in `runs\X\state.json` for parts (`primary_route` says
+  s50 or s60). No `"primary"` means no route passed: report that; there is no faceted fallback, and nothing
+  is kept for a failed route.
   For reference scans, use `40_ref_surfaces.step` and `40_ref_datums.step`.
 - Pictures for the user: shaded result next to a plain grey scan render from the same angles.
   No heat maps or coloured-deviation images. Still report the numbers (median, p95, % within tolerance).

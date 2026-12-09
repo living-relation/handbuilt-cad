@@ -13,10 +13,10 @@ Updated: 2026-12-08 -- Claude Code (s60 assemble)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] s60 stage runner on real s30 output (synthetic scans), fillets last, primary rule, drop the faceted fallback; then the DANSPC check.
+- [NEXT] DANSPC check: Fairsolid suite in a scratch WSL clone, then the pedal adapter scan through prepare, choose, fit, assemble; open the STEP and confirm one valid solid.
 
 ## Pointers
-- Branch_States: this file
+- Branch_States: STATE-claude-project-thread-ich0e1.md
 - Backlog: BACKLOG.md
 - Latest_ADR: 2026-12-08 Fairsolid stage 60 (DECISIONS.md)
 - Kept_Branches: none

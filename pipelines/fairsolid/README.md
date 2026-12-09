@@ -9,6 +9,7 @@ Grok Bot uses Fairsolid as one step in building clean CAD models from the user's
 - **Cleanup and scale check.** Load a scan, repair it, smooth away scan texture, and confirm the size is true. Fairsolid never rescales. If a size check fails, it stops.
 - **Frame.** Find the part's main directions and origin, so measurements come out square.
 - **Measuring.** Fit flats, holes, rounds, fillets, posts and blends, measure the scan noise, and snap sizes. Grok Bot reads these numbers to write the parametric model.
+- **Closed solid (stage 60).** Grow the fitted flats and rounds past their edges, let them cut space into cells, keep the cells the scan fills, then add the measured fillets. The result is one valid, closed solid (AP242 STEP) with true flats and rounds, but no feature history. The better passing of this and the stage-50 rebuild becomes `"primary"`; if neither passes, nothing is kept. There is no faceted fallback.
 - **Reference-scan surfaces.** For scans of a space instead of a part (like the engine bay around the catch can), it makes smooth open B-spline surfaces plus datums as STEP to design against.
 
 The automatic fit stage alone does not make a finished machined-looking solid. That job belongs to Grok Bot's hand-built models.
@@ -26,6 +27,7 @@ Always run inside the venv. Put each scan in its own new folder under `runs\`.
     .venv\Scripts\fairsolid.exe prepare SCAN --run runs\X
     .venv\Scripts\fairsolid.exe choose N --run runs\X
     .venv\Scripts\fairsolid.exe fit --run runs\X --units metric
+    .venv\Scripts\fairsolid.exe assemble --run runs\X
     .venv\Scripts\fairsolid.exe refscan --run runs\X [--knit] [--patch-box x0,y0,z0,x1,y1,z1] [--no-tidy]
 
 Tests: `.venv\Scripts\python.exe -m pytest -q` (about 8 minutes). See `AGENTS.md` for working rules.
@@ -47,6 +49,7 @@ Then use the same commands with `.venv/bin/fairsolid` and forward slashes:
     .venv/bin/fairsolid prepare SCAN --run runs/X
     .venv/bin/fairsolid choose N --run runs/X
     .venv/bin/fairsolid fit --run runs/X --units metric
+    .venv/bin/fairsolid assemble --run runs/X
 
 Tests: `.venv/bin/python -m pytest -q`. Tools that call Fairsolid from elsewhere (for example the
 handbuilt-cad `tools/scan_helper.py`) find it through the `FAIRSOLID_HOME` environment variable,
@@ -65,10 +68,9 @@ The Grok Bot handoff zip is built by `scripts/make_handoff.py` (see its docstrin
 | `s30_fit` | area map, surface fits, snapping, size check |
 | `s40_refscan` | open B-spline surfaces and datums for reference scans |
 | `s50_reconstruct` | prismatic rebuild |
-| `s60_assemble` | closed solid from the fitted surfaces (cells picked against the scan); in progress |
+| `s60_assemble` | one closed solid from the fitted surfaces (cells picked against the scan), fillets last |
 | `s70_deviate` | grade against the cleaned scan |
 | `s75_review` | pictures of results |
-| `s80_export` | faceted fallback solid |
 
 ## Docs
 

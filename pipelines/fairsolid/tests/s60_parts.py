@@ -91,5 +91,42 @@ def stepped_part():
     return solid, mesh, areas, _support(mesh, areas)
 
 
+def _fillet(i, flats, radius):
+    return {"id": i, "type": "round", "kind": "fillet",
+            "fillet": {"between_flats": list(flats), "radius_mm": float(radius)},
+            "final": {"diameter_mm": 2.0 * radius}}
+
+
+def filleted_plate():
+    """80 x 50 x 12 plate, R5 on its four vertical edges (convex fillets)."""
+    import cadquery as cq
+    solid = (cq.Workplane("XY").box(80, 50, 12, centered=(True, True, False))
+             .edges("|Z").fillet(5).val())
+    flats = [_plane(0, (0, 0, 1), 0), _plane(1, (0, 0, 1), 12),
+             _plane(2, (1, 0, 0), -40), _plane(3, (1, 0, 0), 40),
+             _plane(4, (0, 1, 0), -25), _plane(5, (0, 1, 0), 25)]
+    fillets = [_fillet(6, (2, 4), 5), _fillet(7, (2, 5), 5),
+               _fillet(8, (3, 4), 5), _fillet(9, (3, 5), 5)]
+    mesh = _mesh(solid)
+    return solid, mesh, flats, _support(mesh, flats), fillets
+
+
+def l_block_inside_fillet():
+    """L-block with an R3 concave fillet in the inside corner."""
+    import cadquery as cq
+    base = cq.Workplane("XY").box(60, 40, 10, centered=(False, False, False))
+    wall = cq.Workplane("XY").box(10, 40, 40, centered=(False, False, False))
+    solid = base.union(wall).edges(cq.selectors.BoxSelector((9, -1, 9), (11, 41, 11))).fillet(3).val()
+    flats = [_plane(0, (0, 0, 1), 0), _plane(1, (0, 0, 1), 10), _plane(2, (0, 0, 1), 40),
+             _plane(3, (1, 0, 0), 0), _plane(4, (1, 0, 0), 10), _plane(5, (1, 0, 0), 60),
+             _plane(6, (0, 1, 0), 0), _plane(7, (0, 1, 0), 40)]
+    fillets = [_fillet(8, (1, 4), 3)]
+    mesh = _mesh(solid)
+    return solid, mesh, flats, _support(mesh, flats), fillets
+
+
+FILLET_PARTS = {"plate": filleted_plate, "l_block": l_block_inside_fillet}
+
+
 PARTS = {"plate": plate_with_boss_and_bore, "l_block": l_block_with_side_hole,
          "stepped": stepped_part}

@@ -75,34 +75,53 @@ def _face_point(face):
     return surf.Value((u0 + u1) / 2, (v0 + v1) / 2)
 
 
-def _sources(shape, sources: dict) -> tuple[list[int], int]:
+def face_areas(shape, sources: dict) -> list[tuple[object, int | None]]:
+    """Every face of `shape` with the id of the area whose surface it lies on (or None)."""
     from OCP.BRep import BRep_Tool
     from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopoDS import TopoDS
     surfs = {aid: BRep_Tool.Surface_s(f) for aid, f in sources.items()}
-    used, orphans = set(), 0
+    out = []
     for f in _iter(shape, TopAbs_FACE):
-        p = _face_point(TopoDS.Face_s(f))
+        face = TopoDS.Face_s(f)
+        p = _face_point(face)
         best, best_d = None, float("inf")
         for aid, s in surfs.items():
             proj = GeomAPI_ProjectPointOnSurf(p, s)
             if proj.NbPoints() and proj.LowerDistance() < best_d:
                 best, best_d = aid, proj.LowerDistance()
-        if best is not None and best_d <= SOURCE_TOL_MM:
-            used.add(best)
-        else:
-            orphans += 1
-    return sorted(used), orphans
+        out.append((face, best if best_d <= SOURCE_TOL_MM else None))
+    return out
+
+
+def _sources(shape, sources: dict) -> tuple[list[int], int]:
+    pairs = face_areas(shape, sources)
+    used = sorted({aid for _, aid in pairs if aid is not None})
+    return used, sum(aid is None for _, aid in pairs)
+
+
+def describe(shape, sources: dict) -> dict:
+    """Validity, closure, size and area use of a finished shape."""
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+    used, orphans = _sources(shape, sources)
+    return {
+        "n_solids": sum(1 for _ in _iter(shape, TopAbs_SOLID)),
+        "valid": bool(BRepCheck_Analyzer(shape).IsValid()),
+        "closed": _closed(shape),
+        "n_faces": sum(1 for _ in _iter(shape, TopAbs_FACE)),
+        "volume_mm3": round(_volume(shape), 6),
+        "areas_used": used,
+        "areas_unused": sorted(set(sources) - set(used)),
+        "faces_without_area": orphans,
+    }
 
 
 def fuse_cells(cells, *, sources: dict) -> Assembled:
     """One tidy solid from the kept cells, plus a report of what it is made of."""
-    from OCP.BOPAlgo import BOPAlgo_Builder
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
-    from OCP.BRepCheck import BRepCheck_Analyzer
     from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
     from OCP.TopTools import TopTools_ListOfShape
 
     cells = list(cells)
@@ -125,16 +144,5 @@ def fuse_cells(cells, *, sources: dict) -> Assembled:
     unify.Build()
     shape = unify.Shape()
 
-    solids = list(_iter(shape, TopAbs_SOLID))
-    used, orphans = _sources(shape, sources)
-    report = {
-        "n_solids": len(solids),
-        "valid": bool(BRepCheck_Analyzer(shape).IsValid()),
-        "closed": _closed(shape),
-        "n_faces": sum(1 for _ in _iter(shape, TopAbs_FACE)),
-        "volume_mm3": round(_volume(shape), 6),
-        "areas_used": used,
-        "areas_unused": sorted(set(sources) - set(used)),
-        "faces_without_area": orphans,
-    }
+    report = describe(shape, sources)
     return Assembled(shape=shape, report=report)
