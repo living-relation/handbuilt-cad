@@ -9,7 +9,7 @@ description: >-
 
 ## Always
 - **Method and tool up front** in every report and message, e.g. "Feature-based from hard points, Fusion". Every model or image caption names its tool: (Fusion), (build123d), (FreeCAD).
-- **Repo rules win over this skill.** Read the repo's README and rules (AGENTS.md, decision log, register) first. Start with safe-repo-preflight. Never work on main. Toolkit code changes go in a scratch clone and patch (toolkit-patch-handoff), and you pull fast-forward only after the merge. Run the repo checks after every edit and report pass/fail before calling a step done.
+- **Repo rules win over this skill.** Read the repo's README and rules (AGENTS.md, decision log, register) first. Work on a branch, never on main. Toolkit code changes go in a scratch clone and patch (toolkit-patch-handoff), and you pull fast-forward only after the merge. Run the repo checks after every edit and report pass/fail before calling a step done.
 - **Deliverable: AP242 STEP only** (publish-to-models). No STL or other format in the models folder (a Fusion .f3d only when needed, `CAD-RULES.md` rule 13); a print STL stays in the parts home. The native source (build123d script, Fusion document link, `MADE-WITH.md`) lives in the project repo (`CAD-RULES.md` "Where files go") or Fusion's cloud, never in the models folder.
 - **Don't overwrite.** Never edit an existing rev or the original scan. 3D scans are never deleted. Old versions in the models folder follow publish-to-models step 7 (the 2 latest versions of each assembly are kept).
 - **Off-repo CAD stays off-repo.** If the README says the CAD lives elsewhere (e.g. a runs folder, `[paths] fairsolid_runs` or similar), file it there, labelled, and never copy it into the repo.
@@ -19,6 +19,7 @@ description: >-
 - **Look at the assembly first.** Before editing a part on its own, check how it sits and mates in the assembly.
 
 ## Where it runs
+- Using local Fusion Desktop (a script in the app, or driving the app) needs the `fusion-desktop` app lock (`CAD-RULES.md` "App locks").
 - Heavy work runs on the user's machine (e.g. WSL plus Windows Fusion). If that machine is offline, stop and tell the user. Don't fall back to another machine.
 - **Paths** come from the toolkit repo's `local.toml` (set up by its setup step; each key also has an environment variable): `[python] cad_py` (`CAD_PY`), `[paths] parts_home` (`HBCAD_PARTS_HOME`), `[paths] cad_staging` (`CAD_STAGING`), `[paths] models_dir` (`MODELS_DIR`), `[paths] freecad_dir` (`FREECAD_DIR`). Never hard-code a user, home or cloud-drive path. If a needed key is empty, ask the user.
 - **Python:** treat shared environments (another project's venv) as read-only for every agent, even with a yes. Use the packages already in them (e.g. numpy, trimesh, Open3D) or make your own separate venv.
