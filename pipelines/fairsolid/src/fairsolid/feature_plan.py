@@ -126,6 +126,41 @@ def _holes(params: _Params, report: dict) -> list[dict]:
     return out
 
 
+def _slice_holes(params: _Params, survey: dict, holes: list[dict], tol: float) -> list[dict]:
+    found = []
+    for axis in AXES:
+        if axis == survey["main_axis"]:
+            continue
+        k = PERMUTE[axis]
+        for layer in survey["axes"][axis].get("layers", []):
+            for island in layer["islands"]:
+                for h in island["holes"]:
+                    if h.get("circle") is None or h.get("circle_source") is not None:
+                        continue
+                    u, v, r = (_num(x, "slice hole") for x in h["circle"])
+                    lo, hi = _num(layer["from_mm"], "layer start"), _num(layer["to_mm"], "layer end")
+                    for f in found:
+                        if (f["axis_name"] == axis and math.dist(f["uv"], (u, v)) <= tol
+                                and abs(f["r"] - r) <= tol and lo <= f["hi"] + tol and hi >= f["lo"] - tol):
+                            f["lo"], f["hi"] = min(f["lo"], lo), max(f["hi"], hi)
+                            break
+                    else:
+                        found.append({"axis_name": axis, "uv": (u, v), "r": r, "lo": lo, "hi": hi, "k": k})
+    out = []
+    for f in found:
+        point = [0.0, 0.0, 0.0]
+        point[f["k"][0]], point[f["k"][1]], point[f["k"][2]] = f["uv"][0], f["uv"][1], (f["lo"] + f["hi"]) / 2
+        axis_vec = [0.0, 0.0, 0.0]
+        axis_vec[f["k"][2]] = 1.0
+        d = 2 * f["r"]
+        same = [n for n, v in params.values.items() if n.startswith("hole_d_") and abs(v - d) <= tol]
+        out.append({"op": "hole", "name": f"hole_{len(holes) + len(out) + 1}", "source_area": None,
+                    "source": "slices", "axis": axis_vec, "point_mm": point,
+                    "diameter_param": same[0] if same else params.shared("hole_d", round(d, 4)),
+                    "length_mm": f["hi"] - f["lo"] + 2 * tol})
+    return out
+
+
 def _flags_and_patches(report: dict, main_axis: str) -> tuple[list[dict], list[dict]]:
     flags, patches = [], []
     k = "XYZ".index(main_axis)
@@ -155,7 +190,17 @@ def plan_features(survey: dict, report: dict) -> dict:
     params = _Params()
     bodies = _bodies(params, axis, main)
     holes = _holes(params, report)
+    tol = _num(survey.get("tolerance_mm", 0.1), "tolerance", positive=True)
+    extra = _slice_holes(params, survey, holes, tol)
+    holes += extra
     flags, patches = _flags_and_patches(report, axis)
+    if extra:
+        flags.append({"code": "holes_from_slices", "areas": [h["name"] for h in extra],
+                      "note": "round holes seen in slices that stage 30 did not fit; size not table-snapped"})
+    sharp = sum(len(isl["outer"].get("sharpened") or []) for layer in main["layers"] for isl in layer["islands"])
+    if sharp:
+        flags.append({"code": "corners_sharpened", "areas": [],
+                      "note": f"{sharp} small scan-rounded corners made sharp; add real edge rounds last"})
     coax = [{"type": "coaxial", "source_areas": g.get("areas", [])}
             for g in (report.get("snaps") or {}).get("coaxial", []) if g.get("snapped")]
     return {

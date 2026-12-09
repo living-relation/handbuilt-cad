@@ -19,7 +19,7 @@ from rich.console import Console
 from rich.table import Table
 
 from .fits_csv import ReportError, write_fits_csv
-from .pipeline import FitStopped, Run, finish, fit, prepare, refscan, review
+from .pipeline import FitStopped, Run, finish, fit, prepare, refscan, review, sketch
 
 app = typer.Typer(add_completion=False, help=__doc__)
 console = Console()
@@ -254,6 +254,30 @@ def fits_csv_cmd(
         Path(out).parent.mkdir(parents=True, exist_ok=True)
         Path(out).write_bytes(r.fits_csv.read_bytes())
         console.print(f"copied to {out}")
+
+
+@app.command("sketch")
+def sketch_cmd(
+    run: Path = typer.Option(DEFAULT_RUN, "--run"),
+    cad_py: Path = typer.Option(None, "--cad-py", help="CAD toolkit python with build123d (default: $CAD_PY)"),
+) -> None:
+    """Write the feature list and a build123d starter script, build it, grade it."""
+    res = sketch(run, cad_py=cad_py)
+    console.print(f"main axis {res['main_axis']}, {res['n_features']} features: {res['features']}")
+    console.print(f"starter script {res['script']}")
+    b = res.get("build") or {}
+    if res.get("step"):
+        d = res["deviation"]
+        console.print(f"built one solid -> {res['step']}; deviation {d['verdict']} "
+                      f"({d['fraction_within_tol'] * 100:.1f}% within {d['tolerance_mm']} mm)")
+    else:
+        console.print(f"[yellow]not built:[/] {b.get('error') or 'see the failure note'}")
+    if res.get("primary"):
+        console.print("[bold green]primary STEP set to the starter result[/]")
+    if res.get("failure_note"):
+        console.print(f"[yellow]failure note:[/] {res['failure_note']}")
+    for f in res.get("flags", []):
+        console.print(f"  open: {f['code']} areas {f['areas']}")
 
 
 @app.command("review")

@@ -12,6 +12,7 @@ orientation question does not re-run the 60-second Poisson reconstruction.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,6 +67,8 @@ class Run:
     def fit_report(self) -> Path: return self.root / "30_fit.json"
     @property
     def fits_csv(self) -> Path: return self.root / "fits" / "fits.csv"
+    @property
+    def sketch_failure(self) -> Path: return self.root / "55_failure.md"
     @property
     def review(self) -> Path:
         """Pictures of anything that failed or came out marginal."""
@@ -299,6 +302,61 @@ def fit(run_dir: Path, *, tol: float | None = None, units: str = "auto") -> dict
         raise
     res["fits_csv"] = write_fits_csv(run.fit_report, run.fits_csv)
     run.save(fit=res)
+    return res
+
+
+def _sketch_failure_note(res: dict, why: str) -> str:
+    lines = ["# Stage 55 starter script did not pass", "",
+             f"Why: {why}", "",
+             f"The draft script is `{Path(res.get('script', '55_starter.py')).name}`. Edit it by hand "
+             "(build123d, CAD python) and grade it again; no faceted file is made.", ""]
+    build = res.get("build") or {}
+    if build.get("stderr_tail"):
+        lines += ["Build error (end):", "", "```", build["stderr_tail"].strip()[-1500:], "```", ""]
+    items = build.get("open_items") or [f"{f['code']}: areas {f['areas']}" for f in res.get("flags", [])]
+    if items:
+        lines += ["Open items:", ""] + [f"- {i}" for i in items] + [""]
+    return "\n".join(lines)
+
+
+def sketch(run_dir: Path, *, cad_py: Path | None = None, tol: float | None = None) -> dict:
+    """Stage 55: feature list + build123d starter script, built and graded against the scan.
+
+    A script result that passes (or is marginal) becomes the run's primary STEP unless a
+    non-faceted primary is already set. A failure writes 55_failure.md and leaves the script
+    as a draft for the agent; nothing faceted is produced.
+    """
+    run = Run(run_dir)
+    if not run.fit_report.exists():
+        raise FileNotFoundError(f"run {run_dir} needs fit first")
+    if cad_py is None and os.environ.get("CAD_PY"):
+        cad_py = Path(os.environ["CAD_PY"])
+    args = [str(run.modelling), str(run.frame), str(run.fit_report), str(run.root)]
+    if cad_py is not None:
+        args += ["--cad-py", str(cad_py)]
+    if run.sketch_failure.exists():
+        run.sketch_failure.unlink()
+    res = run_module("fairsolid.stages.s55_sketch", args)
+    grade_tol = tol if tol is not None else res["tolerance_mm"]
+    why = None
+    if res.get("step"):
+        dev = run_module("fairsolid.stages.s70_deviate", [
+            res["step"], str(run.clean), str(run.frame), "--tol", str(grade_tol)])
+        res["deviation"] = dev
+        if dev["verdict"] in ("PASS", "MARGINAL"):
+            primary = run.state().get("primary")
+            if not primary or Path(primary).name == run.step_faceted.name:
+                run.save(primary=res["step"])
+                res["primary"] = True
+        else:
+            why = (f"deviation {dev['verdict']}: {dev['fraction_within_tol'] * 100:.1f}% of the "
+                   f"surface within {dev['tolerance_mm']} mm")
+    else:
+        why = (res.get("build") or {}).get("error") or "the script did not build exactly one valid solid"
+    if why:
+        res["failure_note"] = str(run.sketch_failure)
+        run.sketch_failure.write_text(_sketch_failure_note(res, why), encoding="utf-8")
+    run.save(sketch=res)
     return res
 
 

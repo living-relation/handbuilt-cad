@@ -221,3 +221,25 @@ def test_bad_known_circles_are_refused():
         fit_outline(_noisy(circle()), TOL, known_circles=[(0.0, 0.0, -1.0)])
     with pytest.raises(OutlineError):
         fit_outline(_noisy(circle()), TOL, known_circles=[(math.nan, 0.0, 1.0)])
+
+
+def _rounded_square(edge_r=0.8, s=30.0):
+    return rounded_rect(w=s, h=s, r=edge_r, cx=0.0, cy=0.0)
+
+
+def test_small_scan_rounded_corners_are_sharpened_when_asked():
+    pts = _noisy(_rounded_square())
+    kept = fit_outline(pts, TOL)
+    sharp = fit_outline(pts, TOL, sharpen_mm=1.5)
+    assert len(kept.segments) > 4
+    assert _counts(sharp) == (4, 0)
+    assert len(sharp.sharpened) == len(kept.segments) - 4
+    assert all(c["max_mm"] > TOL for c in sharp.sharpened)
+    assert sharp.max_deviation <= TOL and _joined(sharp)
+    for s in sharp.segments:
+        assert all(abs(abs(v) - 15.0) <= TOL for v in s.start)
+
+
+def test_real_rounds_are_never_sharpened():
+    out = fit_outline(_noisy(rounded_rect()), TOL, sharpen_mm=1.5)
+    assert _counts(out) == (4, 4) and out.sharpened == []

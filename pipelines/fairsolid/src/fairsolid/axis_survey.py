@@ -35,6 +35,7 @@ PRISMATIC_BAND = 0.05
 LAYER_SAMPLES = (0.1, 0.3, 0.5, 0.7, 0.9)
 SNAP_REACH_MM = 2.0
 AXIS_PARALLEL = 0.999
+EDGE_ROUND_MM = 1.5
 
 
 class SurveyError(ValueError):
@@ -115,7 +116,7 @@ def _fullest_slice(turned: trimesh.Trimesh, z0: float, z1: float):
 def _sketch(ring, tol, known):
     pts = np.asarray(ring.coords, dtype=float)
     try:
-        return fit_outline(pts, tol, known_circles=known).to_dict()
+        return fit_outline(pts, tol, known_circles=known, sharpen_mm=EDGE_ROUND_MM).to_dict()
     except OutlineError as exc:
         return {"segments": [], "tangent": [], "circle": None, "circle_source": None,
                 "max_deviation_mm": None, "error": str(exc)}

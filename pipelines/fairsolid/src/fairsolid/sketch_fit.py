@@ -34,6 +34,7 @@ NEAR_TANGENT_DEG = 12.0
 MAX_ARC_RADIUS_FACTOR = 50.0
 MIN_ARC_SWEEP_DEG = 5.0
 CORNER_WINDOW = 5
+SHARPEN_MIN_TURN_DEG = 20.0
 
 
 class OutlineError(ValueError):
@@ -63,13 +64,15 @@ class Outline:
     circle: tuple[float, float, float] | None = None
     circle_source: int | None = None
     max_deviation: float = 0.0
+    sharpened: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {"segments": [s.to_dict() for s in self.segments],
                 "tangent": list(self.tangent),
                 "circle": None if self.circle is None else list(self.circle),
                 "circle_source": self.circle_source,
-                "max_deviation_mm": self.max_deviation}
+                "max_deviation_mm": self.max_deviation,
+                "sharpened": list(self.sharpened)}
 
 
 # -- primitive fits -----------------------------------------------------------------
@@ -571,9 +574,32 @@ def _build(prims: list[_Prim], tol: float) -> tuple[list[Segment], list[bool], f
     return segs, tangent, dev
 
 
+def _sharpen(prims: list[_Prim], limit: float) -> tuple[list[_Prim], list[np.ndarray]]:
+    dropped = []
+    lim = math.sin(math.radians(SHARPEN_MIN_TURN_DEG))
+    changed = True
+    while changed and len(prims) > 3:
+        changed = False
+        n = len(prims)
+        for k in range(n):
+            pr, a, b = prims[k], prims[k - 1], prims[(k + 1) % n]
+            if a.kind != "line" or b.kind != "line" or a is b:
+                continue
+            size = pr.r if pr.kind == "arc" else np.linalg.norm(pr.pts[-1] - pr.pts[0])
+            if size > limit:
+                continue
+            if abs(a.d[0] * b.d[1] - a.d[1] * b.d[0]) < lim:
+                continue
+            dropped.append(pr.pts)
+            prims = prims[:k] + prims[k + 1:]
+            changed = True
+            break
+    return prims, dropped
+
+
 # -- entry point -----------------------------------------------------------------------
 
-def fit_outline(points, tol: float, *, known_circles=()) -> Outline:
+def fit_outline(points, tol: float, *, known_circles=(), sharpen_mm: float = 0.0) -> Outline:
     """Fit one closed outline. Raises OutlineError on bad input or settings."""
     if not isinstance(tol, (int, float)) or not math.isfinite(tol) or tol <= 0:
         raise OutlineError(f"tolerance must be a finite number above zero, not {tol!r}")
@@ -599,6 +625,13 @@ def fit_outline(points, tol: float, *, known_circles=()) -> Outline:
         raise OutlineError("outline collapsed to a single open piece")
     prims = _prims(pieces, tol, scale)
     _snap_axes(prims, tol)
+    dropped = []
+    if sharpen_mm > 0:
+        prims, dropped = _sharpen(prims, sharpen_mm)
     _snap_equal_radii(prims, tol)
     segs, tangent, dev = _build(prims, tol)
-    return Outline(segments=segs, tangent=tangent, max_deviation=dev)
+    sharp = []
+    for q in dropped:
+        d = np.min([_seg_dist(sg, q) for sg in segs], axis=0)
+        sharp.append({"at": [float(v) for v in q[len(q) // 2]], "max_mm": float(d.max())})
+    return Outline(segments=segs, tangent=tangent, max_deviation=dev, sharpened=sharp)
