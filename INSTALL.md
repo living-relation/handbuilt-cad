@@ -18,7 +18,7 @@ Windows only. Two shortcuts. Neither one adds the plugin by itself.
 
 **Update or remove the plugin.** On claude.ai, Turn Sync automatically on. Updates arrive automatically after merges to main. Check for updates in the catalog forces it sooner. To remove it, open handbuilt-cad, open its menu, choose Remove. Run `install-plugins.cmd` again to replace the Cursor copy. To remove that copy, delete `~/.cursor/plugins/local/handbuilt-cad` and reload.
 
-There is no uninstall shortcut for the toolkit. Removing the toolkit is at the bottom of this page.
+Removing the toolkit is at the bottom of this page.
 
 ## 2. README commands
 
@@ -179,8 +179,27 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1
 
 ## Remove the toolkit
 
-There is no toolkit uninstall shortcut. Removing the plugin does not delete the clone, the Python env, or your models.
+The uninstall removes only what setup made for the plugin itself: its own Python envs (the ones carrying the `.handbuilt-cad-owned` marker), the `.tools` downloads in the clone, `~/.config/handbuilt-cad`, the tagged login-file lines, the WSL link to the clone, and unchanged FreeCAD wrapper files. It never removes outside software that setup installed or checked for (apt packages, Python, uv, Elmer, OpenFOAM, FreeCAD), and never your files (the clone, `local.toml`, models, parts home, scans, run folders). Both scripts preview first and change nothing until you add the apply switch.
 
-- **Sim tools only.** See [sim/SIM_TOOLS.md](sim/SIM_TOOLS.md). The rollback scripts are `sim/rollback/uninstall_wsl_sim_tools.sh` and `sim/rollback/uninstall_windows_sim_tools.ps1`.
-- **Python env.** On Windows the env is `<repo>\.venv`. On WSL and Linux it is `~/.venvs/handbuilt-cad`. Deleting that folder removes the env. Your models folder and `~/cad-parts` stay.
+In WSL or Linux:
+
+```
+bash ~/projects/handbuilt-cad/scripts/uninstall.sh
+```
+
+```
+bash ~/projects/handbuilt-cad/scripts/uninstall.sh --apply
+```
+
+In Windows PowerShell, from the clone (add `-FreeCADDir <folder>` if setup put wrappers there):
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\uninstall.ps1
+```
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\uninstall.ps1 -Apply
+```
+
+Then delete the clone yourself if you want it gone.
 - **This guide does not delete** `~/.claude/skills`. Setup does not copy skills there.

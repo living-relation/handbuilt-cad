@@ -2,8 +2,7 @@
 
 These are the CAD rules every project that uses the handbuilt-cad plugin follows. The plugin's session hook points
 each Claude Code session here. The project's own rules (its AGENTS.md, decision log, revision register) win where
-they are stricter or say otherwise. Rules for editing the handbuilt-cad plugin itself are in its `AGENTS.md`, not here.
-Shared rules (state files, memory, questions, app locks, cleanup, plugin updates) come from the shared toolkit plugin.
+they are stricter or say otherwise. Rules for editing the handbuilt-cad plugin itself are in its `CONTRIBUTING.md`, not here.
 Paths below such as `tools/...`, `drawing/...` and `docs/...` are inside the handbuilt-cad clone (`$CAD_HOME`).
 
 ## Where files go
@@ -50,9 +49,6 @@ The drawing engine's full rule list (and which ones it enforces) is `drawing/DRA
 31. **Weldments and tube stock** (the user, 2026-12-04). Every welded piece is its own part file (rules 20-21): a flat model, or a bent sheet metal part with a flat pattern, because that is what the fab shop cuts and bends. The welded subassembly is its own file, because that is what the welders build, and it holds only the welded pieces; parts bolted on after welding (rails, racks, strips, bought hardware) go in the parent assembly. Every piece and every weldment gets a drawing (the one exception to rule 26); a weldment drawing calls out every weld joint with standard weld symbols (ASME, ISO or a mix, as the project's drawing template sets; TBD until it does). Tube stock (legs, rails, uprights, braces) is one single-solid model per different tube piece, ready to cut on a tube laser: identical pieces reuse one model, mirrored pieces with different cuts are separate models.
 32. **Show the problem** (the user, 2026-12-04). When reporting a CAD problem or asking a design question about a model, show a render of that area: a view, or a capped section (rule 15), with the parts in question highlighted and labelled, plus a before/after view when a change is proposed. Temporary moves or colours made for the picture are never saved.
 33. **Show the proposal: visual confirmation, not words** (the user, 2026-12-04). Every proposed new part or new configuration (a changed layout, a swapped or moved part, a new variant) comes with renders, never only a written description. If the proposal is not modeled yet, model it first (in Fusion, or by the method rule 28 records) so there is something to render. Use a few clear views that together show the change: trimetric and isometric by default, plus a front, top, side or section view where it reads better, with the new or changed parts highlighted and labelled. Attach the renders where the user sees them, with the question or approval request. Rule 32 covers renders of problems; this rule covers renders of proposals. A proposal model built only to show the user is not saved over the real model until the user approves it.
-
-## Fusion Desktop
-Using local Fusion Desktop (a script in the Fusion app, or driving the app) needs the `fusion-desktop` app lock; the lock rules come from the shared toolkit's app-locks rules.
 
 ## Electrical and design plans
 1. **Plan document.** Every design with electronics includes a plan document with wiring tables, a schematic, and an electronics BOM.
