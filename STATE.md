@@ -1,11 +1,11 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 7c96ee3
-Updated: 2026-12-08 -- Claude Code (plugin boundary cleanup)
+Last_Verified_SHA: 657fbb3
+Updated: 2026-12-09 -- Claude Code (plugin boundary cleanup, PC-checked on DANSPC)
 
 ## Current Goal
-- Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin (handbuilt-models is retired). Rules: AGENTS.md; decisions: DECISIONS.md; history: archives/.
+- Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin (handbuilt-models is retired). Rules: CAD-RULES.md (CAD), AGENTS.md (plugin dev); decisions: DECISIONS.md; history: archives/.
 - Spec_Ref: none
 
 ## Active Blocker
@@ -13,10 +13,10 @@ Updated: 2026-12-08 -- Claude Code (plugin boundary cleanup)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Merge the plugin boundary cleanup PR (branch claude/project-thread-0a2p8k) after CI and the PC check pass.
+- [NEXT] Scan-to-parametric work (C1 a/b/c) on its own branches.
 
 ## Pointers
-- Branch_States: claude/project-thread-0a2p8k
+- Branch_States: none
 - Backlog: BACKLOG.md
 - Latest_ADR: 2026-12-08 CAD-RULES.md split (DECISIONS.md)
 - Kept_Branches: none
