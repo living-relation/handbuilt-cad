@@ -8,7 +8,7 @@ Grok Bot uses Fairsolid as one step in building clean CAD models from the user's
 
 - **Cleanup and scale check.** Load a scan, repair it, smooth away scan texture, and confirm the size is true. Fairsolid never rescales. If a size check fails, it stops.
 - **Frame.** Find the part's main directions and origin, so measurements come out square.
-- **Measuring.** Fit flats, holes, rounds, fillets, posts and blends, measure the scan noise, and snap sizes. Grok Bot reads these numbers to write the parametric model.
+- **Measuring.** Fit flats, holes, rounds, fillets, posts and blends, measure the scan noise, and snap sizes. Grok Bot reads these numbers to write the parametric model. The fit also writes `fits/fits.csv`, one row per fitted area; a snapped size's source stays `TBD` until someone cites a primary source.
 - **Reference-scan surfaces.** For scans of a space instead of a part (like the engine bay around the catch can), it makes smooth open B-spline surfaces plus datums as STEP to design against.
 
 The automatic fit stage alone does not make a finished machined-looking solid. That job belongs to Grok Bot's hand-built models.
@@ -26,6 +26,7 @@ Always run inside the venv. Put each scan in its own new folder under `runs\`.
     .venv\Scripts\fairsolid.exe prepare SCAN --run runs\X
     .venv\Scripts\fairsolid.exe choose N --run runs\X
     .venv\Scripts\fairsolid.exe fit --run runs\X --units metric
+    .venv\Scripts\fairsolid.exe fits-csv --run runs\X [--out JOB\fits\fits.csv]
     .venv\Scripts\fairsolid.exe refscan --run runs\X [--knit] [--patch-box x0,y0,z0,x1,y1,z1] [--no-tidy]
 
 Tests: `.venv\Scripts\python.exe -m pytest -q` (about 8 minutes). See `AGENTS.md` for working rules.
@@ -62,7 +63,7 @@ To share a whole job (model, test data, rebuild scripts) use the toolkit's `tool
 | `s10_sanitize` | repair, smooth, decimate |
 | `s15_idealize` | snap vertices onto measured planes and cylinders |
 | `s20_frame` | measure primitives, pick orientation and origin |
-| `s30_fit` | area map, surface fits, snapping, size check |
+| `s30_fit` | area map, surface fits, snapping, size check; the hard-point table `fits/fits.csv` |
 | `s40_refscan` | open B-spline surfaces and datums for reference scans |
 | `s50_reconstruct` | prismatic rebuild |
 | `s70_deviate` | grade against the cleaned scan |
