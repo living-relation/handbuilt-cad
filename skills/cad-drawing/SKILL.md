@@ -7,7 +7,7 @@ description: >-
   separate part drawings or DXF. Includes the printed-parts list. Runs on the
   user's machine.
 ---
-A project's own rules win over this skill, including where it files its CAD and drawings. The repo's CAD and drawing rules are `AGENTS.md` "CAD and drawing rules" and `drawing/DRAWING-RULES.md`; this skill only says how to run the engine and what to look at. Model checks are cnc-part-check; filing is publish-to-models.
+A project's own rules win over this skill, including where it files its CAD and drawings. The CAD and drawing rules are handbuilt-cad's `CAD-RULES.md` "CAD and drawing rules" and `drawing/DRAWING-RULES.md`; this skill only says how to run the engine and what to look at. Model checks are cnc-part-check; filing is publish-to-models.
 
 ## When to use
 A finished, checked STEP, using the handbuilt-cad drawing engine (`drawing/part.py`, `drawing/asm.py`). Runs on the user's machine.
