@@ -17,7 +17,7 @@ One dated line per decision, newest last. Rules that agents must follow live in 
 
 - 2026-11-04 (superseded 2026-11-20): Models folder retention replaces add-only / latest-only: keep latest + 2 previous versions per assembly and the parts they use, latest per part, max 2 screenshots/2D renders per model, never delete 3D scans. ST185 jobs live in the models folder, not the st185 repo. (maintainer)
 - 2026-11-06: Drawings are made only when asked for, never automatically. (maintainer)
-- 2026-11-06: Agents delete their own leftovers (merged local branches, worktree folders, temp files) at the end of every task without asking. (maintainer)
+- 2026-11-06 (superseded 2026-12-09: general git leftovers are not a plugin rule; the plugin keeps only cleanup of files its own CAD tools make, in toolkit-patch-handoff step 10 and cad-cleanup): Agents delete their own leftovers (merged local branches, worktree folders, temp files) at the end of every task without asking. (maintainer)
 - 2026-11-06: Knuckle and bezel sources are in the models folder and old handbuilt-models is gone. (maintainer)
 - 2026-11-17 ("no hooks" superseded 2026-11-25): handbuilt-cad is a Claude and Cursor plugin. Manifests are `.claude-plugin/plugin.json` and `.cursor-plugin/plugin.json`, plus `.cursor-plugin/marketplace.json` with one entry whose `source` is `.` (the repo root). No `version` field, so each commit on main is the update. Skills stay in `skills/<name>/SKILL.md`. No hooks, MCP, or `bin/` in the plugin. Cursor live import of `source` `.` was not run. (maintainer, 2026-11-16 plugin plan, phase 1)
 - 2026-11-19: skills reach every app through the handbuilt-cad plugin; setup no longer links skills and no zip upload is needed (replaces the 2026-10-29 linking line). (maintainer)
