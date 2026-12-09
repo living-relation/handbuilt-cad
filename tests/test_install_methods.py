@@ -331,6 +331,18 @@ PROJECT_LAYER = [
 ]
 
 
+def test_skills_call_no_skill_from_another_plugin():
+    """Shipped skills stand alone: they never tell an agent to run a skill this plugin does not ship."""
+    own = {p.name for p in (ROOT / "skills").iterdir() if (p / "SKILL.md").is_file()}
+    foreign = {"safe-repo-preflight", "state-closeout", "pr-closeout", "session-start", "repo-cleanup", "state-init",
+               "agent-handoff-pack", "git-checker", "deliverable-lock", "review-feedback"}
+    assert not (own & foreign)
+    for skill in own:
+        text = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+        for name in foreign:
+            assert name not in text, (skill, name)
+
+
 def test_repo_does_not_name_another_project_repo():
     """What the plugin ships never names another project repo; only the project layer above may.
 

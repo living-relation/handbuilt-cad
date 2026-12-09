@@ -60,6 +60,17 @@ automations:
     enabled: true
     run_cmd: bash scripts/uninstall.sh
     owner: maintainer
+  - id: app-lock
+    script: tools/app-lock/app-lock.ps1
+    helpers: [tools/app-lock/tests/test-harness-lock.ps1, tools/app-lock/tests/test-fusion-desktop-lock.ps1]
+    trigger: manual (agents, before driving Fusion Desktop or the harness.design desktop app)
+    reads: [LOCALAPPDATA handbuilt-cad lock files, harness.design.exe window titles, whether Fusion360.exe runs]
+    writes: [LOCALAPPDATA handbuilt-cad fusion-desktop.lock, harness-design.lock and their logs]
+    committed: no
+    auto_commit: false
+    enabled: true
+    run_cmd: powershell -NoProfile -ExecutionPolicy Bypass -File tools/app-lock/app-lock.ps1 status -Name fusion-desktop
+    owner: maintainer
   - id: pull
     script: pull.cmd
     trigger: manual
