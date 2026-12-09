@@ -73,7 +73,7 @@ def test_workflow_runs_validate_without_strict():
     auto = (ROOT / "automation.yml").read_text(encoding="utf-8")
     assert "id: plugin-validate" in auto
     assert ".github/workflows/plugin-validate.yml" in auto
-    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    agents = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     assert ".claude-plugin/plugin.json" in agents
     assert ".claude-plugin/marketplace.json" in agents
     assert "handbuilt-cad-plugins" in agents

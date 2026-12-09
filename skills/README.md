@@ -10,12 +10,13 @@ Agent skills for CAD work. Claude Chat, Cowork, and Claude Code get them when ha
 - blend-fillet
 - sim-stack
 - primary-source-spec-check
+- cad-cleanup
 
 The first four are the generic versions (paths come from `local.toml`, no project examples), taken from stevecad-tools `7688e33`.
 
 sim-stack covers both the quick single-load-case check (`tools/quick_fea.py`, formerly the quick-fea skill) and full studies.
 
-Every CAD skill follows the repo rules on capped sections (AGENTS.md "Capped sections only") and lettered revs ("Version folders"). Electrical and plan rules are in AGENTS.md "Electrical and design plans". Questions to the maintainer are multiple choice (a1, a2).
+Every CAD skill follows `CAD-RULES.md` (capped sections, lettered revs, where files go, electrical and plan rules).
 
 **Single home.** This folder is the only place CAD skills are edited. Agents load the installed plugin, not a second copy. They never edit a copy kept anywhere else. A change to a CAD skill is a PR to this folder.
 

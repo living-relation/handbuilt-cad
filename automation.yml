@@ -1,9 +1,9 @@
 # automation.yml: every script, hook and setup job that runs on its own or writes outside a user's command.
-# Checked by scripts/registry-check.py (run from the commit-msg hook). Plain CLI tools (tools/, drawing/, sim/,
+# Checked by .github/registry-check.py (run by .github/state-check.sh in the state-check CI job). Plain CLI tools (tools/, drawing/, sim/,
 # pipelines/fairsolid/) run only when someone calls them and write outside the repo, so they need no entry.
 generated_patterns: ["**/*.checks.json", "**/*_report.json", "**/*.pdf", "**/*.html", "**/*.xlsx"]
 ignore: ["tests/**", "pipelines/fairsolid/tests/**", "docs/history/**"]
-handmade: ["pipelines/fairsolid/docs/ui-mockup/**"]
+handmade: ["pipelines/fairsolid/docs/ui-mockup/**", "docs/site/**"]
 automations:
   - id: commit-guard
     script: [.githooks/pre-commit, .githooks/pre-merge-commit]
@@ -17,15 +17,26 @@ automations:
     run_cmd: sh .githooks/pre-commit
     owner: maintainer
   - id: state-check
-    script: .githooks/commit-msg
-    helpers: [scripts/state-check.sh, scripts/registry-check.py]
-    trigger: git commit-msg (core.hooksPath .githooks)
-    reads: [staged changes, commit message, .state-check-mode, automation.yml]
+    script: .github/workflows/state-check.yml
+    helpers: [.github/state-check.sh, .github/registry-check.py]
+    trigger: pull_request (shared state toolkit template; no-state-change label skips it)
+    reads: [PR diff, PR body, .state-check-mode, automation.yml]
     writes: []
     committed: no
     auto_commit: false
     enabled: true
-    run_cmd: bash scripts/state-check.sh HEAD --staged
+    run_cmd: bash .github/state-check.sh origin/main HEAD
+    owner: maintainer
+  - id: tests
+    script: .github/workflows/tests.yml
+    helpers: [scripts/guard-staged.sh, scripts/fetch-gitleaks.sh, scripts/run-gitleaks.sh]
+    trigger: pull_request and push to main
+    reads: [uv.lock, setup.sh, "tests/**", "**/*.py", .gitleaks.toml, .gitleaks-version]
+    writes: []
+    committed: no
+    auto_commit: false
+    enabled: true
+    run_cmd: xvfb-run -a .venv/bin/python -m pytest -q
     owner: maintainer
   - id: setup
     script: [setup.ps1, setup.sh, install.cmd, install-plugins.ps1, install-plugins.cmd, install-plugins.sh]
@@ -38,6 +49,16 @@ automations:
     enabled: true
     run_cmd: install.cmd
     check_cmd: bash scripts/verify-install.sh
+    owner: maintainer
+  - id: uninstall
+    script: [scripts/uninstall.sh, scripts/uninstall.ps1]
+    trigger: manual
+    reads: [sim/freecad/*.bat]
+    writes: []
+    committed: no
+    auto_commit: false
+    enabled: true
+    run_cmd: bash scripts/uninstall.sh
     owner: maintainer
   - id: pull
     script: pull.cmd
@@ -63,7 +84,7 @@ automations:
     owner: maintainer
   - id: no-claude-md
     script: .github/workflows/no-claude-md.yml
-    helpers: [scripts/check_no_claude_md.py]
+    helpers: [scripts/check_no_claude_md.py, scripts/test_check_no_claude_md.py]
     trigger: pull_request and push to main
     reads: [scripts/check_no_claude_md.py, ".github/workflows/no-claude-md.yml"]
     writes: []
@@ -83,6 +104,16 @@ automations:
     auto_commit: false
     enabled: true
     run_cmd: bash .github/state-files-gate.sh HEAD
+    owner: maintainer
+  - id: pages
+    script: .github/workflows/pages.yml
+    trigger: push to main and workflow_dispatch
+    reads: ["docs/site/**"]
+    writes: []
+    committed: no
+    auto_commit: false
+    enabled: true
+    run_cmd: echo pages deploy is GitHub Actions only
     owner: maintainer
   - id: cad-rules-session-hook
     script: hooks/hooks.json

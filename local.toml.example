@@ -10,6 +10,11 @@ fairsolid_runs = ""    # FAIRSOLID_RUNS; where pipeline run folders go (outside 
 parts_home = ""        # HBCAD_PARTS_HOME; empty = ~/cad-parts (WSL/Linux home). Part build scripts (<job>/src) and working outputs (<job>/runs/<stamp>)
 scratch_dir = ""       # SCRATCH_DIR; disposable clones and handoff packs for toolkit patches (outside every live checkout)
 
+[cleanup]
+keep_days = ""            # HBCAD_KEEP_DAYS; empty = 90. Failed or unfinished runs stay this long for a retry (tools/cad_sweep.py)
+keep_published_days = ""  # HBCAD_KEEP_PUBLISHED_DAYS; empty = 14. Runs whose every STEP is already in the models folder
+scan_library = ""         # HBCAD_SCAN_LIBRARY; ";"-separated folders holding the master copies of 3D scans
+
 [drawing]
 project = ""           # DRAWING_PROJECT; title-block COMPANY / PROJECT (empty = "PROJECT"); a spec's "project" key wins
 # DRAWN / rev-log BY are not set here: they are people's initials from ~/.drawing-initials or DRAWING_INITIALS (drawing/DRAWING-RULES.md rule 32)
