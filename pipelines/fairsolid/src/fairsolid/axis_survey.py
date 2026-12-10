@@ -39,6 +39,9 @@ AXIS_PARALLEL = 0.999
 EDGE_ROUND_MM = 1.5
 HOLE_FILL_MAX_FRACTION = 0.2
 FLAT_OPENING_TOL_FACTOR = 2.0
+BRIDGE_STEP_MM = 0.2
+BRIDGE_REACH_MM = 10.0
+MAX_BRIDGES = 8
 
 
 class SurveyError(ValueError):
@@ -146,29 +149,159 @@ def _survey_axis(mesh, axis, rounds, flats, tol, volume) -> dict:
     if heights:
         layers = snap_layers(layers, heights, tol=SNAP_REACH_MM)
     known = _known_circles(rounds, axis)
-    out_layers, stack = [], 0.0
+    out_layers, shapes, stack = [], [], 0.0
     for layer in layers:
         z0, z1 = float(layer["z0"]), float(layer["z1"])
         polys, area = _fullest_slice(turned, z0, z1)
         stack += area * (z1 - z0)
-        islands, dropped = [], 0
-        for poly in sorted(polys, key=lambda p: -p.area):
-            outer = _sketch(poly.exterior, tol, known)
-            if not _buildable(outer):
-                dropped += 1
-                continue
-            holes = []
-            for ring in poly.interiors:
-                sk = _sketch(ring, tol, known) if Polygon(ring).area >= MIN_ISLAND_AREA else {"error": "tiny"}
-                if _buildable(sk):
-                    holes.append(sk)
-                else:
-                    dropped += 1
-            islands.append({"area_mm2": round(float(poly.area), 4), "outer": outer, "holes": holes})
-        out_layers.append({"from_mm": z0, "to_mm": z1, "islands": islands, "loops_dropped": dropped})
+        lay, kept = _layer(z0, z1, polys, tol, known)
+        out_layers.append(lay)
+        shapes.append(kept)
     return {"plane": PLANES[axis], "layers": out_layers,
             "volume_ratio": stack / volume if volume > 0 else 0.0,
-            "coaxial_circles": _coaxial(out_layers, tol)}
+            "coaxial_circles": _coaxial(out_layers, tol), "_shapes": shapes, "_known": known}
+
+
+def _layer(z0: float, z1: float, polys, tol: float, known) -> tuple[dict, list]:
+    """One layer: every slice polygon sketched as an island. Returns the layer and the
+    polygons of the islands it kept, in island order (for the overlap checks)."""
+    islands, kept, dropped = [], [], 0
+    for poly in sorted(polys, key=lambda p: -p.area):
+        outer = _sketch(poly.exterior, tol, known)
+        if not _buildable(outer):
+            dropped += 1
+            continue
+        holes = []
+        for ring in poly.interiors:
+            sk = _sketch(ring, tol, known) if Polygon(ring).area >= MIN_ISLAND_AREA else {"error": "tiny"}
+            if _buildable(sk):
+                holes.append(sk)
+            else:
+                dropped += 1
+        islands.append({"area_mm2": round(float(poly.area), 4), "outer": outer, "holes": holes})
+        kept.append(poly)
+    return {"from_mm": z0, "to_mm": z1, "islands": islands, "loops_dropped": dropped}, kept
+
+
+def _stack_volume(layers: list[dict], shapes: list[list]) -> float:
+    return sum(sum(p.area for p in polys) * (lay["to_mm"] - lay["from_mm"])
+               for lay, polys in zip(layers, shapes))
+
+
+def _overlaps(a, b) -> bool:
+    try:
+        return a.intersection(b).area >= MIN_ISLAND_AREA
+    except Exception:  # noqa: BLE001 - shapely raises several kinds on bad rings
+        return a.buffer(0).intersection(b.buffer(0)).area >= MIN_ISLAND_AREA
+
+
+def pieces(layers: list[dict], shapes: list[list]) -> list[set]:
+    """Which islands the stacked extrudes join into one piece: islands in touching layers
+    are joined when their outlines overlap. Largest piece (by volume) first."""
+    nodes = [(i, j) for i, polys in enumerate(shapes) for j in range(len(polys))]
+    parent = {n: n for n in nodes}
+
+    def find(n):
+        while parent[n] != n:
+            parent[n] = parent[parent[n]]
+            n = parent[n]
+        return n
+
+    for i in range(len(shapes) - 1):
+        for j, a in enumerate(shapes[i]):
+            for k, b in enumerate(shapes[i + 1]):
+                if _overlaps(a, b):
+                    parent[find((i, j))] = find((i + 1, k))
+    groups: dict = {}
+    for n in nodes:
+        groups.setdefault(find(n), set()).add(n)
+
+    def vol(g):
+        return sum(shapes[i][j].area * (layers[i]["to_mm"] - layers[i]["from_mm"]) for i, j in g)
+
+    return sorted(groups.values(), key=lambda g: (-vol(g), min(g)))
+
+
+def _bridge_probe(turned, layers, shapes, main: set, i: int, j: int, nb: int, step: float):
+    """Slices into layer `nb` from the face it shares with layer `i`. Returns the offsets
+    (mm from that face) whose slice has one island over both island (i, j) and a main-piece
+    island of layer `nb`, with those slices; stops at the first miss after a hit."""
+    up = nb > i
+    face = layers[i]["to_mm"] if up else layers[i]["from_mm"]
+    span = layers[nb]["to_mm"] - layers[nb]["from_mm"]
+    reach = min(BRIDGE_REACH_MM, span - step)
+    targets = [shapes[nb][k] for k in range(len(shapes[nb])) if (nb, k) in main]
+    if not targets:
+        return []
+    hits, d = [], step
+    while d <= reach + 1e-9:
+        z = face + d if up else face - d
+        polys = [p for p in _section_polygons(turned, z) if p.area >= MIN_ISLAND_AREA]
+        if any(_overlaps(p, shapes[i][j]) and any(_overlaps(p, t) for t in targets) for p in polys):
+            hits.append((d, polys))
+        elif hits:
+            break
+        d += step
+    return hits
+
+
+def _bridge(turned, layers: list[dict], shapes: list[list], tol: float, known,
+            heights: list[float]) -> tuple[list[dict], int]:
+    """Join loose pieces of the layer stack (plan "Auto-sketch", follow-up 2026-12-10).
+
+    A layer is sketched from its fullest slice, so a thin flange near its end can be
+    missed, and an island below it then floats free (the real pedal adapter built as two
+    solids). For each loose island, slice into the next layer from their shared face: when
+    the scan there joins the island to the main piece, that band is split off as its own
+    thin layer, sketched from the scan, and ends at a measured flat when one is near.
+    Returns one record per bridge and the number of pieces left.
+    """
+    bridges: list[dict] = []
+    step = max(2 * tol, BRIDGE_STEP_MM)
+    for _ in range(MAX_BRIDGES):
+        groups = pieces(layers, shapes)
+        if len(groups) <= 1:
+            break
+        main, done = groups[0], False
+        for group in groups[1:]:
+            for i, j in sorted(group):
+                for nb in (i + 1, i - 1):
+                    if not 0 <= nb < len(layers):
+                        continue
+                    hits = _bridge_probe(turned, layers, shapes, main, i, j, nb, step)
+                    if not hits:
+                        continue
+                    up = nb > i
+                    face = layers[i]["to_mm"] if up else layers[i]["from_mm"]
+                    depth = min(hits[-1][0] + step / 2, layers[nb]["to_mm"] - layers[nb]["from_mm"] - step)
+                    end = face + depth if up else face - depth
+                    near = [h for h in heights if abs(h - end) <= step
+                            and (h - face) * (1 if up else -1) >= step]
+                    if near:
+                        end = min(near, key=lambda h: abs(h - end))
+                    polys = max(hits, key=lambda h: sum(p.area for p in h[1]))[1]
+                    z0, z1 = (face, end) if up else (end, face)
+                    thin, kept = _layer(z0, z1, polys, tol, known)
+                    rest = dict(layers[nb])
+                    if up:
+                        rest["from_mm"] = end
+                        layers[nb:nb + 1] = [thin, rest]
+                        shapes[nb:nb + 1] = [kept, shapes[nb]]
+                    else:
+                        rest["to_mm"] = end
+                        layers[nb:nb + 1] = [rest, thin]
+                        shapes[nb:nb + 1] = [shapes[nb], kept]
+                    bridges.append({"from_mm": round(z0, 4), "to_mm": round(z1, 4),
+                                    "joins_layer": i + 1 if up else i, "islands": len(thin["islands"])})
+                    done = True
+                    break
+                if done:
+                    break
+            if done:
+                break
+        if not done:
+            break
+    return bridges, len(pieces(layers, shapes))
 
 
 def _coaxial(layers: list[dict], tol: float):
@@ -298,5 +431,15 @@ def survey(mesh: trimesh.Trimesh, report: dict, tol: float) -> dict:
     mesh, capped = close_small_holes(mesh, tol)
     volume = float(abs(mesh.volume))
     axes = {a: _survey_axis(mesh, a, rounds, flats, tol, volume) for a in AXES}
-    return {"tolerance_mm": tol, "volume_mm3": volume, "axes": axes, "main_axis": _pick(axes),
+    main = _pick(axes)
+    m = axes[main]
+    if m["layers"]:
+        m["bridges"], m["pieces"] = _bridge(_turned(mesh, main), m["layers"], m["_shapes"], tol,
+                                            m["_known"], _heights(flats, main))
+        if m["bridges"] and volume > 0:
+            m["volume_ratio"] = _stack_volume(m["layers"], m["_shapes"]) / volume
+    for a in axes.values():
+        a.pop("_shapes", None)
+        a.pop("_known", None)
+    return {"tolerance_mm": tol, "volume_mm3": volume, "axes": axes, "main_axis": main,
             "scan_gaps_capped": capped}

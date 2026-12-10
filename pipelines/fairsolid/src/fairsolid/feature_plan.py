@@ -15,6 +15,8 @@ Rules it follows:
 * Fillets come last (CAD rule 11), so fitted fillets are flagged, not modelled here.
 * Freeform areas become `freeform_patch` placeholders; their surface comes from the
   freeform work. Bosses on a side axis are flagged for the agent.
+* Thin layers the survey added to join a loose island (its `bridges`) are flagged, and so
+  is a stack that still falls into several pieces.
 """
 from __future__ import annotations
 
@@ -226,6 +228,16 @@ def plan_features(survey: dict, report: dict) -> dict:
         flags.append({"code": "scan_opening_capped_flat", "areas": [],
                       "note": f"{len(flat_caps)} flat opening(s) in the scan closed with a flat face "
                               "(the scan was cut off there); check the real part has a face there"})
+    bridges = main.get("bridges") or []
+    if bridges:
+        bands = ", ".join(f"{b['from_mm']:.2f}..{b['to_mm']:.2f}" for b in bridges)
+        flags.append({"code": "layers_bridged", "areas": [],
+                      "note": f"{len(bridges)} thin layer(s) ({bands} mm along {axis}) sketched from the "
+                              "scan to join a loose island to the body; check the joint"})
+    if int(main.get("pieces") or 1) > 1:
+        flags.append({"code": "loose_pieces", "areas": [],
+                      "note": f"the layer stack still builds as {main['pieces']} separate pieces; "
+                              "join them by hand (the build is not one part until then)"})
     coax = [{"type": "coaxial", "source_areas": g.get("areas", [])}
             for g in (report.get("snaps") or {}).get("coaxial", []) if g.get("snapped")]
     return {
