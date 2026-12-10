@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-10: cnc-part-check runs on Sonnet
+
+- `cnc-part-check` frontmatter sets `model: sonnet` and `effort: medium` to cut its usage. Per the Claude Code docs, the model applies when the skill is started with `/handbuilt-cad:cnc-part-check`; when Claude starts it on its own, the session keeps its model. Skill text is unchanged.
+
 ## 2026-12-09: job pack
 
 - `tools/job_pack.py` builds one zip that shares a whole part or design with anyone: model, drawings, test data, rebuild scripts, README and hashed file list. It replaces the Fairsolid zip builder that was written for one outside agent.
