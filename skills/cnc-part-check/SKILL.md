@@ -3,6 +3,8 @@ name: cnc-part-check
 description: >-
   Use before calling a CNC part or assembly CAD model done, asking for
   approval, handing it off or running FEA. Runs on the user's machine.
+model: sonnet
+effort: medium
 ---
 Use for 3D CAD models (single parts or assemblies) of CNC-made parts, before calling a model done, ready for review, or ready for FEA. Checks include valid bodies, STEP round-trip, size/weight/fit vs saved limits, CNC wall minimums (`docs/CNC-MACHINING-RULES.md`; 3D-printed bodies use the structural-only minimum wall), machinability sanity, and saved review views. This skill checks the model only; drawings are a separate step (cad-drawing: assembly-only packages, no separate part drawings or DXFs). The model always shows the finished part.
 
