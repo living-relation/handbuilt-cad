@@ -280,7 +280,13 @@ Plan: the project's `c1a-auto-sketch-plan.md`. Built in four steps, each its own
 3. **Three-axis survey and feature list.** Slicing runs along each part axis, not Z only. The
    result is an ordered, named list of extrudes, cuts, revolves and holes (`55_features.json`)
    that links back to the stage 30 area ids. Constraints are kept as shared named sizes and
-   centres (same centre, same size, mirrored).
+   centres (same centre, same size, mirrored). Each layer is sketched from its fullest slice,
+   which can miss a thin flange at the layer's end and leave an island floating loose (the
+   real pedal adapter built as two solids). So after the main axis is picked, the stacked
+   islands are checked for pieces: for each loose island the survey slices into the next layer
+   from their shared face, and where the scan joins the island to the main piece that band
+   becomes its own thin layer, sketched from the scan and ended on a measured flat when one is
+   near (follow-up, 2026-12-10). Islands the scan never joins stay apart and are flagged.
 4. **Starter script and check.** The feature list becomes a build123d script with every size as
    a named number and no fillets (fillets come last). It runs in the CAD toolkit's environment,
    never Fairsolid's, and its STEP is graded against the cleaned scan. A passing solid competes

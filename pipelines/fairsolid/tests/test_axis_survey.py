@@ -215,3 +215,75 @@ def test_a_speck_in_the_slice_is_left_out_and_counted(l_block):
     for layer in layers:
         for isl in layer["islands"]:
             assert all(h.get("circle") is not None or len(h["segments"]) >= 2 for h in isl["holes"])
+
+
+# --- Loose islands joined by a thin flange (follow-up 2026-12-10) -----------------------
+# The real pedal adapter built as two solids: a lug under a 1 mm flange was sketched in the
+# bottom layer, but the layer above was sketched from a slice that missed the flange.
+
+def _flanged(with_flange=True):
+    """Body 40 x 40 x 40 at x 0..40; a 10 x 10 x 10 lug at x 50..60 beside its foot; with a
+    1 mm flange at z 10..11 that joins the lug to the body (or nothing joining them)."""
+    import cadquery as cq
+
+    part = cq.Workplane("XY").box(40, 40, 40, centered=(False, True, False))
+    part = part.union(cq.Workplane("XY").center(50, 0).box(10, 10, 10, centered=(False, True, False)))
+    if with_flange:
+        part = part.union(cq.Workplane("XY").workplane(offset=10)
+                          .box(60, 40, 1, centered=(False, True, False)))
+    return _mesh(part)
+
+
+def _two_layers(mesh, cut=10.0):
+    """Layers 0..cut and cut..40, each sketched from its middle slice (misses the flange)."""
+    from fairsolid.axis_survey import _layer
+    from fairsolid.stages.s50_reconstruct import MIN_ISLAND_AREA, _section_polygons
+
+    layers, shapes = [], []
+    for z0, z1 in ((0.0, cut), (cut, 40.0)):
+        polys = [p for p in _section_polygons(mesh, (z0 + z1) / 2) if p.area >= MIN_ISLAND_AREA]
+        lay, kept = _layer(z0, z1, polys, TOL, [])
+        layers.append(lay)
+        shapes.append(kept)
+    return layers, shapes
+
+
+def test_flange_joins_loose_lug():
+    from fairsolid.axis_survey import _bridge, pieces
+
+    mesh = _flanged()
+    layers, shapes = _two_layers(mesh)
+    assert len(pieces(layers, shapes)) == 2  # the failure seen on the real scan
+    bridges, left = _bridge(mesh, layers, shapes, TOL, [], [11.0])
+    assert left == 1 and len(bridges) == 1
+    b = bridges[0]
+    assert b["from_mm"] == pytest.approx(10.0)
+    assert b["to_mm"] == pytest.approx(11.0)  # snapped onto the measured flange top
+    assert [(round(l["from_mm"], 3), round(l["to_mm"], 3)) for l in layers] == [(0, 10), (10, 11), (11, 40)]
+    thin = layers[1]["islands"]
+    assert len(thin) == 1 and thin[0]["area_mm2"] == pytest.approx(60 * 40, rel=0.02)
+
+
+def test_truly_separate_pieces_are_not_joined():
+    from fairsolid.axis_survey import _bridge
+
+    mesh = _flanged(with_flange=False)
+    layers, shapes = _two_layers(mesh)
+    before = [(l["from_mm"], l["to_mm"]) for l in layers]
+    bridges, left = _bridge(mesh, layers, shapes, TOL, [], [])
+    assert bridges == [] and left == 2
+    assert [(l["from_mm"], l["to_mm"]) for l in layers] == before
+
+
+def test_survey_reports_pieces_and_flags_loose_ones():
+    from fairsolid.feature_plan import plan_features
+
+    rep = {"areas": [], "tolerance": {"value_mm": TOL}}
+    joined = survey(_flanged(), rep, TOL)
+    main = joined["axes"][joined["main_axis"]]
+    assert main["pieces"] == 1 and "_shapes" not in main
+    loose = survey(_flanged(with_flange=False), rep, TOL)
+    lm = loose["axes"][loose["main_axis"]]
+    assert lm["pieces"] == 2 and lm["bridges"] == []
+    codes = [f["code"] for f in plan_features(loose, rep)["flags"]]
+    assert "loose_pieces" in codes
