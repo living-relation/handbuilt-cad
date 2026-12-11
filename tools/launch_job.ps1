@@ -2,7 +2,7 @@
 Start a long WSL CAD job detached on Windows, so it survives the caller (a tool session that kills its
 children after about 70 s). Output goes to a run folder on the Windows drive, so a device folder tool can read job.log.
 
-  powershell -NoProfile -File tools\launch_job.ps1 -Job carriage-check -RunsHome C:\somewhere\runs -MoveTo C:\models\x -- bash /path/job.sh
+  powershell -NoProfile -File tools\launch_job.ps1 -Job carriage-check -RunsHome C:\somewhere\runs -MoveTo C:\models\x bash /path/job.sh
 
 -Job       job name (letters, digits, - and _).
 -RunsHome  Windows folder for run folders (default $env:HBCAD_RUNS_HOME, else %USERPROFILE%\cad-runs). It must not be in a git repo.
@@ -10,7 +10,7 @@ children after about 70 s). Output goes to a run folder on the Windows drive, so
 -Distro    optional WSL distro name (default: the default distro).  -User  optional WSL user.
 -Weight    light (default, runs beside other light jobs) or heavy (runs alone). -RamGb  memory the job needs. -Threads  ask for at most N. -Wait  seconds to wait for room.
 The runner sizes threads from the computer's free cores and memory and keeps a reserve for Windows (tools/job_budget.py); it never changes WSL limits.
-Everything after -- is the command, run inside the run folder.
+Everything after the named options is the command (do not write --; PowerShell reads it as a parameter), run inside the run folder.
 Prints the run folder and the job.log path, then returns at once. Poll job.log and status.json.
 #>
 param(

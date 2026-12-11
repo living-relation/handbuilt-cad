@@ -18,7 +18,7 @@ description: >-
 1. See the room: `$CAD_PY tools/job_run.py budget`.
 2. Start: `$CAD_PY tools/job_run.py start <job> --move-to <models-or-final-folder> -- <command>`. The command writes finished files to `$HBCAD_RUN_DIR/out/`.
 3. On success the files in `out/` are copied to `--move-to`, byte-checked, and only then the run folder is deleted. A failed run, or a copy that does not verify, keeps its folder for a retry. Never delete a failed run's folder until the user says so (`tools/job_run.py remove <name> --yes`).
-4. Long jobs on Windows: start detached with `tools\launch_job.ps1 -Job <job> -RunsHome <folder> -MoveTo <folder> -- <command>` (it uses `Invoke-CimMethod Win32_Process Create`, so the job survives a caller that kills its children after about 70 seconds). Runs home should be on a Windows drive (`HBCAD_RUNS_HOME`) so job.log is readable there. Poll `job.log` and `status.json`.
+4. Long jobs on Windows: start detached with `tools\launch_job.ps1 -Job <job> -RunsHome <folder> -MoveTo <folder> <command>` (no `--` here; PowerShell reads it as an option) (it uses `Invoke-CimMethod Win32_Process Create`, so the job survives a caller that kills its children after about 70 seconds). Runs home should be on a Windows drive (`HBCAD_RUNS_HOME`) so job.log is readable there. Poll `job.log` and `status.json`.
 5. Stale runs: `tools/job_run.py list --older-than 14` shows them. Delete nothing until the user says yes; `tools/cad_sweep.py --root <runs_home>` reports and deletes with a typed yes (cad-cleanup skill).
 
 ## Meshes for slow checks (`tools/light_mesh.py`)
