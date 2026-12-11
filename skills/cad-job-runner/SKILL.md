@@ -12,7 +12,7 @@ description: >-
 - One run folder per job, `<runs_home>/<job>-<YYYYMMDD-HHMMSS>/`, with its own `job.log` and `status.json`. Nothing is shared between jobs; write every output under the folder (`$HBCAD_RUN_DIR`), finished files into `out/`.
 - Sizes itself from the computer at each start (`tools/job_budget.py`): cores and free memory on Linux and, under WSL, on Windows too. It keeps a firm reserve for the host (the larger of 2 cores or 25%; the larger of 4 GB or 15% memory) and lets all its jobs together use at most 40% of what is free beyond that. A busy PC shrinks the share. A job that does not fit waits, then is checked again; after `--wait` seconds (default 1800) it exits 75 and creates nothing. It never raises WSL limits and never edits `.wslconfig`.
 - Sets `OMP_NUM_THREADS` and the other math-library thread variables to the job's share, and runs the job at lower priority.
-- `--weight light` (default; up to 4 threads, several side by side) or `--weight heavy` (the whole share, alone). Use heavy for the carriage mesh check. `--ram-gb N` states the memory the job needs (default 2 light, 8 heavy).
+- `--weight light` (default; up to 2 threads, several side by side) or `--weight heavy` (the whole share, alone). Use heavy for the carriage mesh check. `--ram-gb N` states the memory the job needs (default 2 light, 8 heavy).
 
 ## Steps
 1. See the room: `$CAD_PY tools/job_run.py budget`.

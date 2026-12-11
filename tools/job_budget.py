@@ -11,7 +11,7 @@ It is deliberately modest. A firm reserve is kept for Windows and other programs
   reserve memory = max(4 GB, 15% of total)    (HBCAD_RESERVE_RAM_GB overrides)
 All our jobs together may use at most SHARE = 40% (HBCAD_SHARE, never above 50%) of the cores and memory
 that are free after that reserve and after what other programs are using right now.
-  light job: up to LIGHT_CAP (4) threads; several run side by side while the share lasts
+  light job: up to LIGHT_CAP (2) threads; several run side by side while the share lasts
   heavy job: the whole share, and only alone
 A busy PC shrinks the share, so jobs back off. A job that does not fit waits and is checked again
 (job_run.py --wait); nothing is oversubscribed.
@@ -26,7 +26,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, asdict
 
-LIGHT_CAP = 4
+LIGHT_CAP = 2
 SHARE = 0.4  # fraction of the free cores and free memory all our jobs together may use
 GB = 1024 ** 3
 
