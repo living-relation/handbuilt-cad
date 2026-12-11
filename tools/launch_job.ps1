@@ -13,6 +13,7 @@ The runner sizes threads from the computer's free cores and memory and keeps a r
 Everything after the named options is the command (do not write --; PowerShell reads it as a parameter), run inside the run folder.
 Prints the run folder and the job.log path, then returns at once. Poll job.log and status.json.
 #>
+[CmdletBinding(PositionalBinding=$false)]
 param(
   [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Job,
   [string]$RunsHome = $(if ($env:HBCAD_RUNS_HOME) { $env:HBCAD_RUNS_HOME } else { Join-Path $env:USERPROFILE 'cad-runs' }),
