@@ -250,15 +250,18 @@ def main(argv=None) -> int:
     s.add_argument("--ram-gb", type=float, help="memory the job needs (default 2 light, 8 heavy)")
     s.add_argument("--wait", type=int, default=1800, help="seconds to wait for room (exit 75 if none)")
     s.add_argument("--stamp")
-    s.add_argument("command", nargs=argparse.REMAINDER)
     l = sub.add_parser("list"); l.add_argument("--older-than", type=float)
     r = sub.add_parser("remove"); r.add_argument("name"); r.add_argument("--yes", action="store_true")
     sub.add_parser("budget")
     e = sub.add_parser("env"); e.add_argument("--threads", type=int, default=DEFAULT_THREADS)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    tail = []
+    if "--" in argv:  # the job's own command is everything after the first --
+        i = argv.index("--"); argv, tail = argv[:i], argv[i + 1:]
     a = ap.parse_args(argv)
     home = Path(a.runs_home) if a.runs_home else paths.runs_home()
     if a.cmd == "start":
-        cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
+        cmd = tail
         if not cmd:
             raise SystemExit("job_run: give a command after --")
         return start(a.job, cmd, home, a.move_to, a.threads, a.stamp, a.weight == "heavy", a.ram_gb, a.wait)

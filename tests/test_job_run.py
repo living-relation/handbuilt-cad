@@ -117,3 +117,11 @@ def test_big_step_fine_tolerance_refused(tmp_path):
 
 def test_ray_cap():
     assert light_mesh.ray_sample(10**7) == 60000
+
+
+def test_cli_options_before_command(tmp_path, monkeypatch):
+    monkeypatch.setenv("HBCAD_RESERVE_CORES", "0")
+    rc = job_run.main(["--runs-home", str(tmp_path / "r"), "start", "cli", "--stamp", "S1", "--move-to", str(tmp_path / "m"),
+                       "--wait", "0", "--", sys.executable, "-c",
+                       "import os,pathlib;(pathlib.Path(os.environ['HBCAD_RUN_DIR'])/'out'/'x').write_text('1')"])
+    assert rc == 0 and (tmp_path / "m" / "x").exists()
