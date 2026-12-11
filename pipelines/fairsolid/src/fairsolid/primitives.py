@@ -197,6 +197,7 @@ def extract_cylinders(
     max_rms: float | None = None,
     seed: int = 0,
     max_passes: int = 3,
+    n_draws: int = 300,
 ) -> list[Cylinder]:
     """Find bores and bosses by looking for circles along known axes.
 
@@ -254,7 +255,8 @@ def extract_cylinders(
         for _ in range(max_passes):
             accepted, inliers = _circle_search(
                 proj, ~claimed, rng, thresh=thresh, min_points=min_points,
-                max_per_axis=max_per_axis, max_rms=max_rms)
+                max_per_axis=max_per_axis, max_rms=max_rms,
+                n_draws=n_draws)
             new = [c for c in accepted
                    if not any(_same_circle(c, k, thresh) for k in axis_found)]
             claimed |= inliers
@@ -287,6 +289,7 @@ def _circle_search(
     min_points: int,
     max_per_axis: int,
     max_rms: float,
+    n_draws: int = 300,
 ) -> tuple[list[tuple], np.ndarray]:
     """One greedy RANSAC pass over 2D points: accepted circles and their inliers."""
     remaining = remaining.copy()
@@ -300,51 +303,74 @@ def _circle_search(
         pool = proj[pool_idx]
 
         best, best_count = None, 0
-        for _ in range(300):
-            tri = pool[rng.integers(0, len(pool), 3)]
+        # Local triples: a 6 mm hole holds ~1% of the pool, so three points
+        # drawn uniformly almost never share it. Drawing the second and third
+        # point near the first makes small circles likely while the widest
+        # scale still finds big ones.
+        span = float(np.ptp(pool, axis=0).max())
+        tree = cKDTree(pool)
+        scales = (0.05 * span, 0.15 * span, 0.4 * span)
+        gate = min_points // 2
+        for k in range(n_draws):
+            near = tree.query_ball_point(
+                pool[rng.integers(0, len(pool))], scales[k % len(scales)])
+            if len(near) < 3:
+                continue
+            tri = pool[rng.choice(near, 3, replace=False)]
             circ = _circle_through(tri)
             if circ is None:
                 continue
             cx, cy, r = circ
-            if r < 0.5 or r > 0.5 * np.ptp(pool, axis=0).max():
+            if r < 0.5 or r > 0.5 * span:
                 continue
             d = np.abs(np.hypot(pool[:, 0] - cx, pool[:, 1] - cy) - r)
-            count = int(np.count_nonzero(d <= thresh))
-            if count > best_count:
-                best, best_count = circ, count
+            if np.count_nonzero(d <= thresh) <= max(best_count, gate):
+                continue
+            # Judge a candidate only after refitting it, and only a circle
+            # that PASSES (full-enough arc, rms under the cap) may win the
+            # round. A phantom (a plate edge seen end-on) used to win on raw
+            # count, get rejected afterwards, and still delete every point
+            # within `thresh` of itself - including part of a real hole's
+            # ring, which then failed the arc test later. With a mesh that
+            # changes from run to run, that made the corner-hole test flake.
+            fit = _refine_circle(pool, cx, cy, r, thresh)
+            if fit is None:
+                continue
+            fcx, fcy, fr, inl, frms = fit
+            if (inl.sum() > best_count and inl.sum() >= min_points
+                    and frms <= max_rms and _arc_coverage(pool[inl], fcx, fcy) >= 0.55):
+                best, best_count = (fcx, fcy, fr, inl, frms), int(inl.sum())
 
-        if best is None or best_count < min_points:
+        if best is None:
             break
-        # Note: rejected candidates still consume a slot, so max_per_axis
-        # must be generous. At 12 the four corner holes on the test part
-        # were never reached - phantoms ate the budget first.
 
-        cx, cy, r = best
-        for _ in range(5):
-            d = np.abs(np.hypot(pool[:, 0] - cx, pool[:, 1] - cy) - r)
-            inl = d <= thresh
-            if inl.sum() < 3:
-                break
-            cx, cy, r = _fit_circle(pool[inl])
-        d = np.abs(np.hypot(pool[:, 0] - cx, pool[:, 1] - cy) - r)
-        inl = d <= thresh
-        if inl.sum() < min_points:
-            remaining[pool_idx[inl]] = False
-            continue
-
-        # Require the arc to be reasonably complete, or a shallow fillet
-        # reads as a giant phantom bore.
-        ang = np.arctan2(pool[inl][:, 1] - cy, pool[inl][:, 0] - cx)
-        coverage = np.count_nonzero(
-            np.histogram(ang, bins=36, range=(-np.pi, np.pi))[0] > 0
-        ) / 36.0
-
-        rms = float(np.sqrt(np.mean(d[inl] ** 2)))
-        if coverage >= 0.55 and rms <= max_rms:
-            accepted.append((float(cx), float(cy), float(r), int(inl.sum()), rms))
-            inliers_of_accepted[pool_idx[inl]] = True
+        cx, cy, r, inl, rms = best
+        accepted.append((float(cx), float(cy), float(r), int(inl.sum()), rms))
+        inliers_of_accepted[pool_idx[inl]] = True
         remaining[pool_idx[inl]] = False
     return accepted, inliers_of_accepted
+
+
+def _refine_circle(pool, cx, cy, r, thresh):
+    """Refit a circle on its own inliers; (cx, cy, r, inlier mask, rms) or None."""
+    for _ in range(5):
+        d = np.abs(np.hypot(pool[:, 0] - cx, pool[:, 1] - cy) - r)
+        inl = d <= thresh
+        if inl.sum() < 3:
+            return None
+        cx, cy, r = _fit_circle(pool[inl])
+    d = np.abs(np.hypot(pool[:, 0] - cx, pool[:, 1] - cy) - r)
+    inl = d <= thresh
+    if inl.sum() < 3:
+        return None
+    return cx, cy, r, inl, float(np.sqrt(np.mean(d[inl] ** 2)))
+
+
+def _arc_coverage(p, cx, cy) -> float:
+    """Share of 36 angle bins around (cx, cy) that hold at least one point."""
+    ang = np.arctan2(p[:, 1] - cy, p[:, 0] - cx)
+    return np.count_nonzero(
+        np.histogram(ang, bins=36, range=(-np.pi, np.pi))[0] > 0) / 36.0
 
 
 def _sample_normals(mesh: trimesh.Trimesh, pts: np.ndarray) -> np.ndarray:
