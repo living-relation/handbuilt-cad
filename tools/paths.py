@@ -3,6 +3,7 @@
     parts_home()     $HBCAD_PARTS_HOME, else [paths] parts_home in local.toml, else ~/cad-parts
     job_src(job)     <parts_home>/<job>/src     build scripts, inputs, params, notes
     run_dir(job)     <parts_home>/<job>/runs/<YYYYMMDD-HHMM>/  (created) working outputs: meshes, solver files, renders
+    runs_home()      $HBCAD_RUNS_HOME, else [paths] runs_home in local.toml, else <parts_home>/runs  (one folder per job run: tools/job_run.py)
     models_dir()     $MODELS_DIR, else [paths] models_dir in local.toml (finished deliverables, via publish-to-models)
 
 Working outputs never go inside a git repo; run_dir refuses a parts home inside one.
@@ -58,6 +59,12 @@ def run_dir(job, stamp=None, env=None, toml=None, create=True) -> Path:
     if create:
         d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+def runs_home(env=None, toml=None) -> Path:
+    env = os.environ if env is None else env
+    v = env.get("HBCAD_RUNS_HOME") or _local("runs_home", toml)
+    return Path(os.path.expanduser(v)) if v else parts_home(env, toml) / "runs"
 
 
 def models_dir(env=None, toml=None) -> Path:
