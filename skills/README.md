@@ -11,6 +11,7 @@ Agent skills for CAD work. Claude Chat, Cowork, and Claude Code get them when ha
 - sim-stack
 - primary-source-spec-check
 - cad-cleanup
+- cad-job-runner
 
 The first four are the generic versions (paths come from `local.toml`, no project examples), taken from stevecad-tools `7688e33`.
 
