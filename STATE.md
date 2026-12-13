@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 598c054
-Updated: 2026-12-09 -- Claude Code (deep clean)
+Updated: 2026-12-13 -- Claude Code (state template refresh)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/.
@@ -18,6 +18,6 @@ Updated: 2026-12-09 -- Claude Code (deep clean)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-09 deep clean (DECISIONS.md)
+- Latest_ADR: 2026-12-13 state template refresh (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-09 @ pending (deep clean PR)
