@@ -122,6 +122,7 @@ Setup ends with `scripts/verify-install.sh`; if it prints MISSING, setup failed.
 | `sim/` | meshing/FEA helper scripts, smoke tests, FreeCAD launcher wrappers |
 | parts home (`~/cad-parts`, outside git) | working outputs (`<job>/runs`) and scans; build scripts live in the working project repo (`CAD-RULES.md`); created by `setup.sh`, found through `HBCAD_PARTS_HOME` (`tools/paths.py`). Finished results go to the models folder (`publish-to-models`) |
 | `pipelines/fairsolid/` | scan mesh -> parametric STEP pipeline (own venv, see its README). This is Fairsolid (the old fairsolid GitHub repo was deleted on 2026-10-21), see [`docs/FAIRSOLID.md`](docs/FAIRSOLID.md) |
+| `fusion/sr-cadlib/` | SR CADLib: agent helper library for Fusion API scripts (build, place, save and reopen parts in Fusion). Not an add-in; an agent puts this folder on `sys.path` inside Fusion. See its README. Was the separate sr-cadlib repo until 2026-12-14 |
 | `examples/` | small generic examples |
 | `skills/` | agent skills. They reach Claude and Cursor through the handbuilt-cad plugin ([INSTALL.md](INSTALL.md), `skills/README.md`) |
 | `docs/` | wiki, tools index (`docs/TOOLS.md`), history |
