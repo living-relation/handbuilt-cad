@@ -1,11 +1,11 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 598c054
-Updated: 2026-12-13 -- Claude Code (state template refresh)
+Last_Verified_SHA: 939763c
+Updated: 2026-12-14 -- Claude (setup marker, cad-doctor)
 
 ## Current Goal
-- Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/.
+- Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/. The plugin says when a PC's setup is behind (SETUP-ID, cad-doctor).
 - Spec_Ref: none
 
 ## Active Blocker
@@ -13,11 +13,11 @@ Updated: 2026-12-13 -- Claude Code (state template refresh)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Scan-to-parametric follow-ups from BACKLOG.md (freeform phase B) on their own branches.
+- [NEXT] Re-run setup once on the work PC (writes the setup stamp); then scan-to-parametric follow-ups from BACKLOG.md (freeform phase B) on their own branches.
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-13 state template refresh (DECISIONS.md)
+- Latest_ADR: 2026-12-14 setup marker (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-09 @ pending (deep clean PR)
