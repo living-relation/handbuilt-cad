@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 939763c
-Updated: 2026-12-14 -- Claude (setup marker, cad-doctor)
+Updated: 2026-12-14 -- Claude (sr-cadlib joins in fusion/sr-cadlib/)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/. The plugin says when a PC's setup is behind (SETUP-ID, cad-doctor).
@@ -18,6 +18,6 @@ Updated: 2026-12-14 -- Claude (setup marker, cad-doctor)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-14 setup marker (DECISIONS.md)
+- Latest_ADR: 2026-12-14 sr-cadlib joins (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-09 @ pending (deep clean PR)
