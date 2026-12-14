@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 939763c
-Updated: 2026-12-14 -- Claude (slash commands in commands/)
+Last_Verified_SHA: cc26abc
+Updated: 2026-12-14 -- Claude (Claude Code skips commands/)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/. The plugin says when a PC's setup is behind (SETUP-ID, cad-doctor).
@@ -13,11 +13,11 @@ Updated: 2026-12-14 -- Claude (slash commands in commands/)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Re-run setup and install-plugins once on the work PC (setup stamp; Cursor gets the new slash commands); then scan-to-parametric follow-ups from BACKLOG.md (freeform phase B) on their own branches.
+- [NEXT] Re-run setup and install-plugins once on the work PC (setup stamp; Cursor gets the slash commands); then scan-to-parametric follow-ups from BACKLOG.md (freeform phase B) on their own branches.
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-14 slash commands (DECISIONS.md)
+- Latest_ADR: 2026-12-14 Claude Code skips commands/ (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-09 @ pending (deep clean PR)

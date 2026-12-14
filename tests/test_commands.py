@@ -1,7 +1,8 @@
 """Slash commands: one thin wrapper in commands/ per skill, same name and description.
 
-Cursor shows commands/<name>.md in its / menu by default folder discovery, so neither
-plugin.json names a commands path.
+Cursor shows commands/<name>.md in its / menu by default folder discovery, so
+.cursor-plugin/plugin.json names no commands path. Claude Code would let a same-named
+wrapper replace the skill, so .claude-plugin/plugin.json sets "commands": [] to skip them.
 """
 import json
 import re
@@ -46,7 +47,11 @@ def test_command_matches_its_skill():
         assert body == f"Read and follow skills/{name}/SKILL.md"
 
 
-def test_manifests_name_no_commands_path():
-    for rel in (".cursor-plugin/plugin.json", ".claude-plugin/plugin.json"):
-        data = json.loads((ROOT / rel).read_text(encoding="utf-8"))
-        assert "commands" not in data, rel
+def test_cursor_manifest_names_no_commands_path():
+    data = json.loads((ROOT / ".cursor-plugin/plugin.json").read_text(encoding="utf-8"))
+    assert "commands" not in data
+
+
+def test_claude_manifest_skips_commands():
+    data = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+    assert data.get("commands") == []
