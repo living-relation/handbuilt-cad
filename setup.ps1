@@ -160,5 +160,16 @@ else {
   & wsl.exe -d $WslDistro -- bash -lc "echo $b64 | base64 -d | bash"
   if ($LASTEXITCODE -ne 0) { throw "WSL setup: failed in $WslDistro (exit $LASTEXITCODE). Fix the error above and re-run, or use -NoWsl." }
 }
+# 8. PC setup stamp: records which SETUP-ID this run came from, so the SessionStart check can tell when setup is behind
+#    the plugin. Reached only after every step above passed (any failure throws before this). Lives in the folder that
+#    uninstall.ps1 already removes (the app-lock folder); no timestamp, so the file is stable.
+$idFile = Join-Path $Root 'SETUP-ID'
+if (Test-Path -LiteralPath $idFile) {
+  $stampDir = Join-Path $env:LOCALAPPDATA 'handbuilt-cad'
+  New-Item -ItemType Directory -Force $stampDir | Out-Null
+  $stamp = [ordered]@{ owner = 'handbuilt-cad setup'; setup_id = ([IO.File]::ReadAllText($idFile).Trim()); clone = $Root }
+  [IO.File]::WriteAllText((Join-Path $stampDir 'setup-id.json'), ((ConvertTo-Json -InputObject ([pscustomobject]$stamp)) + "`r`n"), (New-Object Text.UTF8Encoding $false))
+  Write-Host "setup stamp: $stampDir\setup-id.json (setup_id $($stamp.setup_id))"
+}
 $null = $NoPopup, $Quiet
 Write-Host "Optional: setx MODELS_DIR `"$models`"  (setup does not change user env vars)"

@@ -159,3 +159,14 @@ automations:
     enabled: true
     run_cmd: python3 hooks/cad_rules_pointer.py
     owner: maintainer
+  - id: setup-check
+    script: hooks/setup_check.py
+    helpers: [hooks/hooks.json, SETUP-ID, scripts/markers.py, scripts/doctor.py, tests/test_setup_markers.py]
+    trigger: agent-hook:SessionStart (hooks/hooks.json)
+    reads: [SETUP-ID, the setup stamp setup wrote on this PC (LOCALAPPDATA handbuilt-cad or ~/.config/handbuilt-cad, setup-id.json)]
+    writes: []
+    committed: no
+    auto_commit: false
+    enabled: true
+    run_cmd: python -m pytest -q tests/test_setup_markers.py
+    owner: maintainer

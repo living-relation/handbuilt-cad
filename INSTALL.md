@@ -4,6 +4,8 @@ Claude Chat, Cowork, and Claude Code get the skills when you add this repo's cat
 
 The Claude catalog is in this repo: `.claude-plugin/marketplace.json`, named `handbuilt-cad-plugins`. It lists only handbuilt-cad, with source `./` (this repo). On claude.ai you paste `living-relation/handbuilt-cad`. Do not add another plugin to that file. The Cursor marketplace at `.cursor-plugin/marketplace.json` also lists only this plugin (`"source": "."`). Do not add a marketplace here that lists other repos.
 
+Two words are used everywhere. **Plugin** is the handbuilt-cad copy from claude.ai; it updates itself and carries skills, hooks and rules. **PC setup** is running `install.cmd` / `setup.ps1` / `setup.sh` on a computer (tools, venvs, WSL link); once per PC. A session-start notice says when the PC setup is behind the plugin (`SETUP-ID`), and the `cad-doctor` skill shows both. A machine where setup never ran gets no notice.
+
 `<projects>` means your Projects folder.
 
 ## 1. Installer or shortcut

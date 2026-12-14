@@ -214,4 +214,11 @@ if ! bash scripts/verify-install.sh "${v_args[@]}"; then
   [ -n "$APT_CMD" ] && echo "Missing sim tools: re-run setup.ps1 from Windows (no password), or paste:  $APT_CMD" >&2
   exit 1
 fi
+# 9. setup stamp (WSL/Linux side): which SETUP-ID this run came from. Reached only after verify-install passed.
+#    ~/.config/handbuilt-cad is setup's own folder (uninstall.sh removes it).
+if [ -f SETUP-ID ]; then
+  mkdir -p "$HOME/.config/handbuilt-cad"
+  printf '{\n  "owner": "handbuilt-cad setup",\n  "setup_id": "%s",\n  "clone": "%s"\n}\n' "$(tr -d '\r\n ' < SETUP-ID)" "$ROOT" > "$HOME/.config/handbuilt-cad/setup-id.json"
+  echo "setup stamp: $HOME/.config/handbuilt-cad/setup-id.json"
+fi
 echo "Done."

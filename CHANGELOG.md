@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14: setup marker and cad-doctor
+
+- `SETUP-ID` (plugin) is compared with the stamp setup writes on this PC. A session-start check tells the agent when setup is behind, so it asks you and re-runs setup; it never installs by itself and stays silent on a machine where setup never ran. New skill `cad-doctor` (`scripts/doctor.py`) shows the plugin and PC-setup status in one table.
+
 ## 2026-12-10: cnc-part-check runs on Sonnet
 
 - `cnc-part-check` frontmatter sets `model: sonnet` and `effort: medium` to cut its usage. Per the Claude Code docs, the model applies when the skill is started with `/handbuilt-cad:cnc-part-check`; when Claude starts it on its own, the session keeps its model. Skill text is unchanged.
