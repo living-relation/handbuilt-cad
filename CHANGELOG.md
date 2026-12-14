@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14: Claude Code skips the slash-command wrappers
+
+- Claude Code no longer loads `commands/`: `.claude-plugin/plugin.json` sets `"commands": []`. There the wrapper had replaced the skill of the same name, so `/handbuilt-cad:<skill>` (and Claude picking a skill on its own) got only "Read and follow skills/<name>/SKILL.md" with no folder path. Each skill now loads in full again, once. Cursor is unchanged.
+
 ## 2026-12-14: slash commands
 
 - New `commands/` folder: one `/` command per skill (`/cad-drawing`, `/cnc-part-check`, ...). Each one just points at its skill, so Cursor shows the skills in its `/` menu. Re-run install-plugins to get them in the Cursor copy; claude.ai picks them up on sync.
