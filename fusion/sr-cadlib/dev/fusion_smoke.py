@@ -1,6 +1,6 @@
 """Live Fusion smoke test for SR CADLib.
 
-Takes the machine Fusion lock first (see the workstation fusion-lock script).
+Take the fusion-desktop app lock first (handbuilt-cad CAD-RULES.md "App locks").
 Creates a scratch design, bakes a small block with the library, then closes
 the design without saving. Never touches other open documents.
 

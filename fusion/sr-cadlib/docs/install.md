@@ -5,28 +5,22 @@ SR CADLib is a library, not a Fusion add-in. Do not add it in the Scripts and Ad
 ## Requirements
 
 - Autodesk Fusion
-- A local clone of this repository
+- A local clone of handbuilt-cad (handbuilt-cad setup makes it; the library is in `fusion/sr-cadlib/`)
 
 ## Put the library on the path
 
-Clone the repo onto the machine that runs Fusion:
-
-```
-git clone https://github.com/living-relation/sr-cadlib.git
-```
-
-Then, in the script the agent sends to Fusion, insert the clone root before importing:
+The library ships inside the handbuilt-cad clone on the machine that runs Fusion (the session hook names that clone as `CAD_HOME`). In the script the agent sends to Fusion, insert the library folder before importing:
 
 ```python
 import sys
-sys.path.insert(0, "/path/to/sr-cadlib")  # replace with the local clone path
+sys.path.insert(0, "/path/to/handbuilt-cad/fusion/sr-cadlib")  # replace with the local clone path
 import sr_cadlib as cad
 ```
 
 Optional, for a persistent install in that machine's Python:
 
 ```
-pip install -e /path/to/sr-cadlib
+pip install -e /path/to/handbuilt-cad/fusion/sr-cadlib
 ```
 
 Confirm:
@@ -40,7 +34,7 @@ print(cad.MM, cad.IN)
 
 ## Uninstall
 
-Remove the clone from `sys.path` (or uninstall the editable package) and delete the local clone if it is no longer needed.
+Remove the folder from `sys.path` (or uninstall the editable package). The library goes away with the handbuilt-cad clone.
 
 ## Next
 

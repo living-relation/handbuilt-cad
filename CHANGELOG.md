@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14: SR CADLib joins handbuilt-cad
+
+- The SR CADLib Fusion scripting helper (was the separate sr-cadlib repo) now lives in `fusion/sr-cadlib/` with its full history. Agents load it inside Fusion from the handbuilt-cad clone; import name `sr_cadlib` is unchanged. Its tests run with the repo's tests. No license or copyright line, same as the rest of this repo.
+
 ## 2026-12-14: setup marker and cad-doctor
 
 - `SETUP-ID` (plugin) is compared with the stamp setup writes on this PC. A session-start check tells the agent when setup is behind, so it asks you and re-runs setup; it never installs by itself and stays silent on a machine where setup never ran. New skill `cad-doctor` (`scripts/doctor.py`) shows the plugin and PC-setup status in one table.

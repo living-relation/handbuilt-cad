@@ -1,6 +1,6 @@
 # Overview
 
-SR CADLib is a Spark Robotic helper library for AI agents driving Autodesk Fusion. An agent imports it from a Fusion MCP `execute_python` call (or the script runner), configures the Fusion project and folders, then builds, saves, and reopens parts without repeating low-level Fusion API boilerplate.
+SR CADLib is a helper library for AI agents driving Autodesk Fusion. An agent imports it from a Fusion MCP `execute_python` call (or the script runner), configures the Fusion project and folders, then builds, saves, and reopens parts without repeating low-level Fusion API boilerplate.
 
 It is generic: callers pass the project name, folder root, registry path, and log path into `configure()`. The library has no built-in product or machine paths.
 
@@ -15,7 +15,7 @@ It is generic: callers pass the project name, folder root, registry path, and lo
 ## Requirements
 
 - Autodesk Fusion (the `adsk` module), when building or saving
-- This repository on `sys.path` or installed with `pip install -e .`
+- This folder (`fusion/sr-cadlib/` in the handbuilt-cad clone) on `sys.path`, or installed with `pip install -e .`
 - Python 3.10+ for unit tests (`pytest`). Tests mock `adsk` and do not need Fusion.
 
 ## Status

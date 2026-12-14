@@ -7,7 +7,7 @@ All snippets below run **inside Fusion** (Fusion MCP `execute_python`, or the sc
 ```python
 import sys
 from pathlib import Path
-sys.path.insert(0, "/path/to/sr-cadlib")
+sys.path.insert(0, "/path/to/handbuilt-cad/fusion/sr-cadlib")
 import sr_cadlib as cad
 
 work = Path("/path/to/build-work")

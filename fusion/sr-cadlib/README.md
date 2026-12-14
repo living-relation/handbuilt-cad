@@ -2,17 +2,15 @@
 
 # SR CADLib
 
-Agent helper library for Autodesk Fusion API scripting. Use it from the Fusion MCP `execute_python` tool (or Fusion's script runner) when an agent needs to build, place, save, or reopen parts. It is not a Fusion add-in and is not meant for people writing scripts by hand.
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+Agent helper library for Autodesk Fusion API scripting. It is part of handbuilt-cad, in `fusion/sr-cadlib/` of the handbuilt-cad clone (`CAD_HOME`; it was the separate sr-cadlib repo until 2026-12-14). Use it from the Fusion MCP `execute_python` tool (or Fusion's script runner) when an agent needs to build, place, save, or reopen parts. It is not a Fusion add-in and is not meant for people writing scripts by hand.
 
 ## Agent quick start
 
-Run this inside Fusion. Replace the clone path, project name, and folder root.
+Run this inside Fusion. Replace the handbuilt-cad clone path, project name, and folder root.
 
 ```python
 import sys
-sys.path.insert(0, "/path/to/sr-cadlib")
+sys.path.insert(0, "/path/to/handbuilt-cad/fusion/sr-cadlib")
 
 import sr_cadlib as cad
 from pathlib import Path
@@ -85,7 +83,3 @@ Import: `import sr_cadlib as cad`
 **Low-level:** `P`, `V`, `VI`, `TB()`, `m2s`, `base_plane`, `cplane`, `sk_normal`, `OPS`
 
 Copy-paste examples and limits: [docs/usage.md](docs/usage.md). Install for an agent: [docs/install.md](docs/install.md). Full wiki: [docs/README.md](docs/README.md).
-
-## License
-
-[MIT](LICENSE). Copyright (c) 2026 Spark Robotic.

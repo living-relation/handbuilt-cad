@@ -9,8 +9,7 @@ registry path and log path. There are no built-in project or machine paths.
 Typical import from an agent-run Fusion script::
 
     import sys
-    from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sr-cadlib"))
+    sys.path.insert(0, "/path/to/handbuilt-cad/fusion/sr-cadlib")
 
     import sr_cadlib as cad
     cad.configure(
