@@ -127,6 +127,17 @@ automations:
     enabled: true
     run_cmd: bash .github/state-files-gate.sh HEAD
     owner: maintainer
+  - id: state-fresh
+    script: .github/workflows/state-fresh.yml
+    helpers: [.github/state-fresh.sh]
+    trigger: pull-request
+    reads: [PR diff against the base, .state-check-paths]
+    writes: []
+    committed: no
+    auto_commit: false
+    enabled: true
+    run_cmd: bash .github/state-fresh.sh origin/main HEAD
+    owner: maintainer
   - id: pages
     script: .github/workflows/pages.yml
     trigger: push to main and workflow_dispatch
