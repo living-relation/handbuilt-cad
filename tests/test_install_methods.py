@@ -49,7 +49,7 @@ def test_prompt_matches_setup_prompt_file():
     assert "fully quit and reopen Cursor after the copy." in prompt
     assert "Developer: Reload Window" not in prompt
     assert "reload the Cursor window" not in prompt.lower()
-    assert "copies .cursor-plugin and skills to ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy" in prompt
+    assert "copies .cursor-plugin, skills and commands to ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy" in prompt
     assert "https://claude.ai/customize/plugins" in prompt
     assert "Do not create a CLAUDE.md." in prompt
     assert "living-relation-plugins" not in prompt
@@ -97,7 +97,7 @@ def test_four_routes_and_readme_points_at_the_plugin():
     assert "Turn Sync automatically on" in (ROOT / "skills" / "README.md").read_text(encoding="utf-8")
     assert "still updates by re-running" in (ROOT / "skills" / "README.md").read_text(encoding="utf-8")
     assert "handbuilt-cad-plugins" in install
-    copy_line = "copies .cursor-plugin and skills to ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy"
+    copy_line = "copies .cursor-plugin, skills and commands to ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy"
     assert copy_line in install.replace("`", "")
     assert copy_line in readme.replace("`", "")
     assert "Fully quit and reopen Cursor after the copy." in install
@@ -148,7 +148,7 @@ def test_own_catalog_and_nothing_claude_removed_is_back():
         assert "The handbuilt-cad plugin is present on claude.ai." in text
         assert "handbuilt-cad@handbuilt-cad-plugins" in text
         assert "WARN: handbuilt-cad plugin not added on claude.ai yet: add catalog living-relation/handbuilt-cad and turn on handbuilt-cad." in text
-        assert "copies .cursor-plugin and skills to ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy" in text
+        assert "copies .cursor-plugin, skills and commands to ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy" in text
         assert "Fully quit and reopen Cursor." in text
         assert "Developer: Reload Window" not in text
         assert "Reload the Cursor window." not in text
@@ -184,6 +184,7 @@ def test_install_plugins_sh_copies_without_opening_a_browser(tmp_path):
     dest = home / ".cursor" / "plugins" / "local" / "handbuilt-cad"
     assert (dest / ".cursor-plugin" / "plugin.json").is_file()
     assert (dest / "skills" / "cad-drawing" / "SKILL.md").is_file()
+    assert (dest / "commands" / "cad-drawing.md").is_file()
     assert not (dest / "README.md").exists()
     assert not (dest / ".git").exists()
     assert not (home / ".cursor" / "skills").exists()
@@ -310,7 +311,7 @@ def test_ps1_copy_replaces_cursor_plugin_and_checks_the_same_key():
     assert "handbuilt-cad@handbuilt-cad-plugins" in ps1
     assert "Remove-Item -LiteralPath $fullDest -Recurse -Force" in ps1
     assert ps1.index("Remove-Item -LiteralPath $fullDest") < ps1.index("Copy-Item -LiteralPath $from")
-    assert "@('.cursor-plugin', 'skills')" in ps1
+    assert "@('.cursor-plugin', 'skills', 'commands')" in ps1
     assert "Join-Path $copyHome '.cursor\\plugins\\local\\handbuilt-cad'" in ps1
     assert "[string]$UserHome" in ps1
     assert "WhatIfPreference" in ps1

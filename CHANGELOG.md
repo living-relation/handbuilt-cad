@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14: slash commands
+
+- New `commands/` folder: one `/` command per skill (`/cad-drawing`, `/cnc-part-check`, ...). Each one just points at its skill, so Cursor shows the skills in its `/` menu. Re-run install-plugins to get them in the Cursor copy; claude.ai picks them up on sync.
+
 ## 2026-12-14: SR CADLib joins handbuilt-cad
 
 - The SR CADLib Fusion scripting helper (was the separate sr-cadlib repo) now lives in `fusion/sr-cadlib/` with its full history. Agents load it inside Fusion from the handbuilt-cad clone; import name `sr_cadlib` is unchanged. Its tests run with the repo's tests. No license or copyright line, same as the rest of this repo.

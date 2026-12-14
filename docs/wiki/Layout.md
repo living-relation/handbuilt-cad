@@ -25,6 +25,7 @@ handbuilt-cad/
 ├── pipelines/fairsolid/   scan -> parametric STEP pipeline
 ├── sim/                   simulation: env.sh, SIM_TOOLS.md, install and smoke scripts, FreeCAD wrappers (freecad/)
 ├── skills/                agent skills; the plugin installs them
+├── commands/              slash commands: one thin wrapper per skill (Cursor / menu)
 ├── examples/bracket/      worked example (run_all.sh)
 ├── templates/parts-home/ owner AGENTS.md that setup.sh puts in the parts home
 ├── scans/INDEX.md         list of raw scans (scans themselves are not in git)
