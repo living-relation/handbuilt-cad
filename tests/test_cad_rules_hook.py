@@ -92,3 +92,15 @@ def test_cad_home_from_env_and_env_file(tmp_path):
     f.write_text('export CAD_HOME="${CAD_HOME:-/home/u/projects/handbuilt-cad}"\n')
     assert hook.cad_home({}, f) == '/home/u/projects/handbuilt-cad'
     assert hook.cad_home({}, tmp_path / 'missing.sh') == ''
+
+
+def test_plugin_problem_rule_reaches_other_repos(tmp_path):
+    (tmp_path / 'part.step').write_text('x')
+    plain = tmp_path / 'plain'
+    plain.mkdir()
+    for ctx in (run(tmp_path)['additionalContext'], run(plain)['additionalContext']):
+        assert 'PLUGIN PROBLEMS' in ctx and 'HB and WS Plugins' in ctx and 'do not change or push' in ctx
+    assert 'PLUGIN PROBLEMS' not in run(ROOT)['additionalContext']
+    rules = (ROOT / 'CAD-RULES.md').read_text(encoding='utf-8')
+    assert "## Problems with the handbuilt-cad plugin: report, don't fix" in rules
+    assert 'Plugin problem: handbuilt-cad' in rules

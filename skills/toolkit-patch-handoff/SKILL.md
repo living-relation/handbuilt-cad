@@ -1,11 +1,13 @@
 ---
 name: toolkit-patch-handoff
 description: >-
-  Use when improving a shared CAD toolkit repo: edit and test only in a
-  scratch clone on the user's machine, never commit from the worker, hand the
-  reviewer a patch and report.
+  Use when the user asks you to improve a shared CAD toolkit repo: edit and
+  test only in a scratch clone on the user's machine, never commit from the
+  worker, hand the reviewer a patch and report.
 ---
 Use this whenever an agent improves tools, docs or scripts in a shared CAD toolkit repo (or the same pattern for another shared repo). All work runs on the user's machine (e.g. in WSL), never on the agent's own computer; if that machine is offline, stop and tell the user. Follow the repo's own rules (AGENTS.md, hooks, CI) throughout; they win over this skill. Hand the reviewer a clean patch plus report; the reviewer pushes a branch and opens a PR, and never commits to main.
+
+**Problems found in the handbuilt-cad plugin itself** while using it in another repo follow CAD-RULES.md "Problems with the handbuilt-cad plugin: report, don't fix": the reviewer is the "HB and WS Plugins" project, never you or another agent in that repo. Stop after step 7, put the plugin-problem block from that rule in your reply (with the scratch folder path if you made a patch), and skip steps 8 and 9. A patch is optional there; the block alone is enough.
 
 ## Steps
 1. **Scratch clone only.** Work in a disposable clone outside every live checkout (e.g. `<scratch_dir>/<agent>/<task>/`, where `scratch_dir` is a folder the user set aside for scratch work, outside the repo). Never edit the user's or another agent's working copy of the repo.

@@ -8,6 +8,7 @@ pointer to every session's context:
 - otherwise (a project that has not decided it is a CAD project yet): one line saying to read them first if the
   session turns to CAD work;
 - the working folder is the handbuilt-cad repo itself: one line saying the CAD rules are for projects.
+Outside the plugin repo it also says: report plugin problems to the user as a handoff, never change the plugin.
 Rule titles and their count are read from CAD-RULES.md at run time, so a new rule never drifts out of the hook.
 It also names CAD_HOME, the handbuilt-cad clone that holds the tools (env CAD_HOME, else the setup env file).
 
@@ -123,6 +124,12 @@ def lock_note(rules):
             '-Holder <your name>. Never delete a lock file by hand.' % (rules, script))
 
 
+def problem_note(rules):
+    return (' PLUGIN PROBLEMS: if a handbuilt-cad skill, tool, hook or rule is broken or wrong, do not change or push '
+            'the plugin repo or its installed copy; give the user the short plugin-problem block for the "HB and WS '
+            'Plugins" project (%s "Problems with the handbuilt-cad plugin").' % rules)
+
+
 def message(signals, plugin_self=False, home=''):
     rules = PLUGIN / 'CAD-RULES.md'
     drawing = PLUGIN / 'drawing' / 'DRAWING-RULES.md'
@@ -138,10 +145,10 @@ def message(signals, plugin_self=False, home=''):
                 'BOMs, fasteners, Fusion or script builds), read the CAD rules in %s ("CAD and drawing rules", %d rules) '
                 'and %s, and load the matching handbuilt-cad skill (cad-drawing, cnc-part-check, '
                 'primary-source-spec-check, publish-to-models, sim-stack ...). Rule titles: %s. The project\'s own rules '
-                'still bind where they are stricter.%s%s' % (', '.join(signals), rules, len(titles), drawing, listed, where,
-                                                          lock_note(rules)))
+                'still bind where they are stricter.%s%s%s' % (', '.join(signals), rules, len(titles), drawing, listed, where,
+                                                            problem_note(rules), lock_note(rules)))
     return ('HANDBUILT-CAD RULES: if this session turns to CAD work (models, drawings, STEP or Fusion files, '
-            'fasteners, BOMs), read the CAD rules in %s first.%s' % (rules, lock_note(rules)))
+            'fasteners, BOMs), read the CAD rules in %s first.%s%s' % (rules, problem_note(rules), lock_note(rules)))
 
 
 def main(argv):
