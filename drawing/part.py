@@ -446,7 +446,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                             iso=spec.get('iso','iso'),notes=spec.get('stage_notes'))
     import revmarks as _RM
     rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None)
-    _RM.warn_if_missing(spec,rev,rm)
+    rm.update(_RM.check(spec,rev,rm,revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra=dict(tangent_lines_trimetric=len(V['iso'].tan),**rm)
     if spec.get('_hole_flags'): extra['hole_flags']=spec['_hole_flags']
@@ -454,6 +454,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         want=[it['item'] for it in spec['stage_items'] if it.get('shapes') and not it.get('no_balloon')]
         extra['not_ballooned']=[i for i in want if i not in log.ballooned]
     spec['_checks']=write_checks(out_pdf,spec['pn'],log,notes,info.get('tol'),extra)
+    _RM.raise_if_problems(spec['pn'],spec['_checks'])
     return s
 
 def _detail_body(sh,pv,dt,px,py):

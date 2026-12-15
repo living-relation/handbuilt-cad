@@ -663,6 +663,8 @@ def resolve_revlog(spec,step_path=None):
     bad=_R.initials_problems(ent) if ent else []
     if bad: raise ValueError(f"{spec.get('pn')}: rev log initials ({src}): "+'; '.join(bad)+" - BY is the initials of the person who requested the change")
     spec['_drawn']=_R.drawn_by(ent) or (_S.check_initials(spec['drawn']) if spec.get('drawn') else _S.requester_initials())
+    # each letter's date comes from its release record (version folder SUMMARY.md or RELEASES.json), never a typed guess
+    spec['_revlog_date_problems']=_R.date_problems(ent,_R.release_records(p,spec.get('pn'))) if p else []
     rows=_R.table_rows(ent,spec.get('revlog_max_rows',_R.REVLOG_MAX_ROWS))
     rev=spec.get('rev')
     if rev in (None,'','1') and rows: rev=rows[-1].rev
@@ -756,6 +758,10 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     if d.get('sheet_ref_problems'):
         d['ok']=False
         print(f"WARNING: {pn}: sheet references (DRAWING-RULES 13b): {d['sheet_ref_problems'][:5]}")
+    if d.get('rev_marks_missing') or d.get('revlog_date_problems'):
+        d['ok']=False
+        print(f"WARNING: {pn}: revision record (DRAWING-RULES 33, 12): no triangle for rev {d.get('rev_marks_missing')}; "
+              f"rev log dates vs release records: {d.get('revlog_date_problems')}")
     if d.get('layout_overlaps'):
         d['ok']=False
         print(f"WARNING: {pn}: {len(d['layout_overlaps'])} item(s) touch the title block, tolerance block, rev log or border: "

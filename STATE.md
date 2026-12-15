@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: cc26abc
-Updated: 2026-12-15 -- Claude (report plugin problems, don't fix)
+Updated: 2026-12-15 -- Claude (drawings fail on missing rev triangles and wrong rev-log dates)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/. The plugin says when a PC's setup is behind (SETUP-ID, cad-doctor).
@@ -18,6 +18,6 @@ Updated: 2026-12-15 -- Claude (report plugin problems, don't fix)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-15 report plugin problems, don't fix (DECISIONS.md)
+- Latest_ADR: 2026-12-15 incomplete revision record fails the drawing build (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-09 @ pending (deep clean PR)

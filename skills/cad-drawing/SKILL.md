@@ -52,7 +52,7 @@ Hole and thread callouts go in capped assembly sections/details, not standalone 
    - groove and hole details have verified dimensions, tolerances and callouts (THRU with no depth for through holes; actual thread and hole depths for blind holes, both when the hole is deeper than the thread);
    - explode routes agree with real insertion/removal paths and do not cross solids;
    - construction sketches, planes, stale circles, superseded hole marks, dangling annotations and obsolete views are absent;
-   - title block filled; rev letter, Rev log and revision triangles match the model's rev;
+   - title block filled; rev letter, Rev log and revision triangles match the model's rev (every logged letter after A has a triangle, rev-log dates match the release records, or the build fails);
    - one consistent BOM/balloon identity agrees with all sheet quantities and the actual assembly;
    - the BOM stops above the title block and any rest is on BOM sheets right after sheet 1 ("BOM CONTINUED ON SHEET N"); `layout_overlaps` in `<pdf>.checks.json` is empty (the engine fails the run otherwise, DRAWING-RULES 13a);
    - every sheet reference in notes, step text and revision marks is an anchor (`{sheet:step:3}`, `{sheets:step:1..step:7}`, `{sheet:bom}`), never a typed number, and each one points at the right sheet; `sheet_ref_problems` is empty (DRAWING-RULES 13b);

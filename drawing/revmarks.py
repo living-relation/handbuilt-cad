@@ -24,7 +24,9 @@ newer than the drawing's rev are ignored.
 Placement: the triangle goes in the nearest free spot round its anchor (preferred side first), where it touches no line, text, other
 triangle, the frame or the title block. A mark that finds no free spot is reported in `unplaced`, never drawn on top of something.
 `apply()` returns the report that goes into `<pdf>.checks.json`: `rev_marks` {letter: placed count}, `rev_marks_unplaced`,
-`rev_marks_accumulate`.
+`rev_marks_accumulate`. `check()` adds `rev_marks_missing`: the drawing's letter and (accumulate on) every older logged full letter
+after A and after `rev_marks_exempt_through` that has no triangle. Any miss, or a rev-log date that differs from its release record
+(`revlog_date_problems`), makes `ok` false and the build raises RevRecordError.
 """
 import json
 import math
@@ -250,15 +252,58 @@ def apply(spec, sheets, rev, revlog_path=None, PW=431.8, PH=279.4, anchors=None)
     return rep
 
 
-def warn_if_missing(spec, rev, rep):
-    """Print a warning when a full-letter rev (not Rev A, not exempt) has no triangle at all."""
+class RevRecordError(ValueError):
+    """A released drawing's revision record is incomplete: a full letter with no triangle, or rev-log dates that do not
+    match the release records. `<pdf>.checks.json` lists both and has ok = false."""
+
+
+def logged_letters(spec, revlog_path=None):
+    """Every full letter in the model's whole rev log (not just the rows the table shows), oldest first."""
+    if revlog_path and os.path.isfile(str(revlog_path)):
+        ent = R.read_revlog(revlog_path)
+    else:
+        ent = R.from_spec_revs(spec.get('revs'))
+    out = []
+    for e in ent:
+        try:
+            l, c = R.parse_rev(e.rev)
+        except ValueError:
+            continue
+        if not c and l not in out:
+            out.append(l)
+    return sorted(out, key=R.letter_to_index)
+
+
+def missing(spec, rev, rep, logged=()):
+    """Full letters that need a triangle and have none on the sheets: the drawing's own letter, and (accumulate on)
+    every older logged letter. Rev A and letters at or below spec['rev_marks_exempt_through'] need none."""
     if not rev or rev in ('-', ''):
-        return
-    L = R.base_letter(rev)
-    if L == 'A':
-        return
+        return []
+    cur = R.letter_to_index(R.base_letter(rev))
     ex = spec.get('rev_marks_exempt_through')
-    if ex and R.letter_to_index(L) <= R.letter_to_index(ex):
+    floor = max(0, R.letter_to_index(ex)) if ex else 0
+    want = {R.base_letter(rev)}
+    if rep.get('rev_marks_accumulate', ACCUMULATE_DEFAULT):
+        want |= {L for L in logged if R.letter_to_index(L) < cur}
+    need = [L for L in want if R.letter_to_index(L) > floor]
+    return sorted((L for L in need if not rep.get('rev_marks', {}).get(L)), key=R.letter_to_index)
+
+
+def check(spec, rev, rep, revlog_path=None):
+    """The checks.json fields for the revision record: `rev_marks_missing` (letters with no triangle) and
+    `revlog_date_problems` (set by dwg.resolve_revlog from the release records)."""
+    return dict(rev_marks_missing=missing(spec, rev, rep, logged_letters(spec, revlog_path)),
+                revlog_date_problems=list(spec.get('_revlog_date_problems') or []))
+
+
+def raise_if_problems(pn, ck):
+    """Fail the build (after checks.json is written) when the revision record is incomplete."""
+    miss, dates = ck.get('rev_marks_missing') or [], ck.get('revlog_date_problems') or []
+    if not miss and not dates:
         return
-    if not rep['rev_marks'].get(L):
-        print(f"WARNING: {spec.get('pn')}: rev {L} has no revision triangle (DRAWING-RULES 33): add rev_marks for what changed in {L}")
+    parts = []
+    if miss:
+        parts.append(f"no revision triangle for rev {', '.join(miss)} (DRAWING-RULES 33): add rev_marks for what changed")
+    if dates:
+        parts.append("rev log dates do not match the release records: " + '; '.join(dates))
+    raise RevRecordError(f"{pn}: " + ' | '.join(parts))

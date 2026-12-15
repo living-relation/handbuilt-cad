@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-15: drawings fail on missing old rev triangles and wrong rev-log dates
+
+- With old triangles kept (the default), every full letter in the rev log after Rev A (and after `rev_marks_exempt_through`) now needs at least one triangle. A missing one, or a missing triangle for the drawing's own letter, used to print a warning; now `<pdf>.checks.json` lists it under `rev_marks_missing`, says `ok: false`, and the build stops with `RevRecordError`.
+- Rev-log dates come from each letter's release record: the version folder's `SUMMARY.md` (or a `RELEASES.json` manifest beside the rev log). `revs.add_release` uses that date and refuses a typed date, or an older row, that differs. The drawing build lists every wrong date under `revlog_date_problems` and fails the same way.
+
 ## 2026-12-15: report plugin problems, don't fix them
 
 - New CAD-RULES.md section "Problems with the handbuilt-cad plugin: report, don't fix": an agent using the plugin in another repo that finds a problem gives you a short paste-ready block for the "HB and WS Plugins" project instead of changing or pushing the plugin. The session hook repeats the rule in one line. `toolkit-patch-handoff` starts only when you ask for toolkit work.
