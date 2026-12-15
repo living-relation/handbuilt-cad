@@ -485,6 +485,7 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
         sheets.append(sh)
 
 def make_assembly(spec,out_pdf,png_prefix=None):
+    set_units(spec.get('units'))   # inches unless the spec says units='mm'; values are converted only when printed
     items=spec['items']
     allsh=[s for it in items for s in (it.get('shapes') or []) if not it.get('hide_in_asm')]
     ctx=spec.get('context',[])  # shapes drawn but not in BOM (phantom-ish)
@@ -492,7 +493,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     bb=comp.bounding_box()
     sheets=[]; log=BalloonLog()
     lviews=spec.get('label_views',[])
-    info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',source=spec.get('source',''),project=spec.get('project'),drawn=spec.get('drawn'))
+    info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units') or 'in',source=spec.get('source',''),project=spec.get('project'),drawn=spec.get('drawn'))
     if spec.get('tol'): info['tol']=spec['tol']
     # ---- sheet 1
     revrows,rev,revsrc=resolve_revlog(spec,spec.get('file'))
@@ -590,10 +591,10 @@ def make_assembly(spec,out_pdf,png_prefix=None):
         balloon_view(sh,v,sbk,log,margin=9,bounds=(cell[0]+1,cell[1]+10,cell[2]-1,cell[3]-1),am=am,drawn=drawn)
     # overall reference dims
     fv=V['front']; x0_,y0_,x1_,y1_=fv.bbox()
-    dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',y0_-9,f"({fmt(bb.size.X,1)})")
-    dim_lin(sh,(x0_,y0_),(x0_,y1_),'v',x0_-9,f"({fmt(bb.size.Z,1)})")
+    dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',y0_-9,f"({dlen(bb.size.X,1)})")
+    dim_lin(sh,(x0_,y0_),(x0_,y1_),'v',x0_-9,f"({dlen(bb.size.Z,1)})")
     rv=V['right']; x0_,y0_,x1_,y1_=rv.bbox()
-    dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',y0_-9,f"({fmt(bb.size.Y,1)})")
+    dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',y0_-9,f"({dlen(bb.size.Y,1)})")
     sh.txt(fv.cx+ (V['right'].cx-fv.cx)/2,fv.bbox()[1]-17,f"FRONT / TOP / RIGHT VIEWS  SCALE {scale_str(s)}",h=3.0,bold=True,va='top')
     if spec.get('notes'): notes_block(sh,14,ry0-2,spec['notes'],h=2.2,width=130)
     info1=dict(info,scale=scale_str(s))

@@ -104,19 +104,19 @@ def hole_callouts(solid,process,spec):
                 if tdep is None:
                     flags.append(dict(kind='missing_thread_depth',thread=tn,dia=d0,hole_depth=depth,axis=ax))
                     lines.append(f"{tn}-6H")
-                    lines.append(f"⌀{fmt(tapd,2)} ↧{fmt(depth,1)}")
+                    lines.append(f"⌀{dlen(tapd,2)} ↧{dlen(depth,1)}")
                 else:
-                    lines.append(f"{tn}-6H ↧{fmt(tdep,1)}")
+                    lines.append(f"{tn}-6H ↧{dlen(tdep,1)}")
                     # When hole depth differs from thread depth, call out both.
                     if fmt(depth,1)!=fmt(tdep,1):
-                        lines.append(f"⌀{fmt(tapd,2)} ↧{fmt(depth,1)}")
+                        lines.append(f"⌀{dlen(tapd,2)} ↧{dlen(depth,1)}")
                     if tdep+1e-9 < 1.5*D:
                         flags.append(dict(kind='thread_under_1_5D',thread=tn,thread_depth=tdep,major=D,min=1.5*D,axis=ax))
         else:
-            lines.append(f"⌀{fmt(d0,2)} " + ("THRU" if h['through'] else f"↧{fmt(depth,1)}"))
-        if cb: lines.append(f"⌴ ⌀{fmt(cb[0],2)} ↧{fmt(cb[1],1)}")
-        if fcb: lines.append(f"⌴ ⌀{fmt(fcb[0],2)} ↧{fmt(fcb[1],1)} FAR SIDE")
-        if csk: lines.append(f"⌵ ⌀{fmt(csk[0],1)} X {fmt(csk[1],0)}°")
+            lines.append(f"⌀{dlen(d0,2)} " + ("THRU" if h['through'] else f"↧{dlen(depth,1)}"))
+        if cb: lines.append(f"⌴ ⌀{dlen(cb[0],2)} ↧{dlen(cb[1],1)}")
+        if fcb: lines.append(f"⌴ ⌀{dlen(fcb[0],2)} ↧{dlen(fcb[1],1)} FAR SIDE")
+        if csk: lines.append(f"⌵ ⌀{dlen(csk[0],1)} X {fmt(csk[1],0)}°")
         bn=spec.get('boss_note',{}).get(dk)
         if bn and not h['through'] and depth<7: lines.append(bn)
         txt='\n'.join(lines)
@@ -195,6 +195,7 @@ def auto_align_angle(solid,min_share=0.25):
     return round(rot,3)
 
 def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
+    set_units(spec.get('units'))   # inches unless the spec says units='mm'; values are converted only when printed
     shp=import_step(spec['file'])
     sols=shp.solids()
     solid=sols[spec.get('solid_index',0)] if spec.get('single',True) else shp
@@ -286,18 +287,18 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     # overall dims
     if spec.get('overall',True):
         fv=V['front']; x0_,y0_,x1_,y1_=fv.bbox()
-        dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',side_pos(fv,'below'),paren(fmt(W,2)))
-        dim_lin(sh,(x0_,y0_),(x0_,y1_),'v',side_pos(fv,'left'),paren(fmt(H,2)))
+        dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',side_pos(fv,'below'),paren(dlen(W,2)))
+        dim_lin(sh,(x0_,y0_),(x0_,y1_),'v',side_pos(fv,'left'),paren(dlen(H,2)))
         rv=V.get('right')
         x0_,y0_,x1_,y1_=rv.bbox()
-        dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',side_pos(rv,'below'),paren(fmt(D,2)))
+        dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',side_pos(rv,'below'),paren(dlen(D,2)))
     # manual dims
     for d in spec.get('dims',[]):
         kind=d[0]
         if kind=='lin':
             _,vn,p1,p2,orient,side=d[:6]; o=d[6] if len(d)>6 else {}
             v=V[vn]; a=v.P(p1); b=v.P(p2)
-            t=o.get('text') or fmt(lin_val(v,p1,p2,orient),2)
+            t=o.get('text') or dlen(lin_val(v,p1,p2,orient),2)
             if proc!='machined' and not o.get('text'): t=f"({t})"
             dim_lin(sh,a,b,orient,side_pos(v,side,o.get('tier')),t+o.get('suffix',''))
         elif kind=='note':
@@ -412,7 +413,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         pc=arcpt(pick)[1]
         ovt=spec.get('radius_text',{}).get(rr)
         if ovt=='skip': continue
-        n=len(inst); t=(ovt or f"R{fmt(rr,2)}")+(f" ({n}X)" if n>1 else '')
+        n=len(inst); t=(ovt or f"R{dlen(rr,2)}")+(f" ({n}X)" if n>1 else '')
         if proc!='machined': t=f"({t})" if False else t
         x0_,y0_,x1_,y1_=v.bbox()
         right=tip[0]>v.cx
@@ -425,7 +426,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         lbl=labels.get(k,k.upper())
         if k==secslot or spec.get('label_views'):
             sh.txt(v.cx,side_pos(v,'below',tiers[(id(v),'below')]+1)+2,lbl,h=3.5,bold=True,va='top')
-    info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],scale=scale_str(s),source=spec.get('source',''),rev=rev or '-',revlog=revrows,project=spec.get('project'),drawn=spec['_drawn'])
+    info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],scale=scale_str(s),units=spec.get('units') or 'in',source=spec.get('source',''),rev=rev or '-',revlog=revrows,project=spec.get('project'),drawn=spec['_drawn'])
     if spec.get('tol'): info['tol']=spec['tol']
     groups=spec.get('stage_sheets') or []      # step sheets (install steps) after the shop sheet: DRAWING-RULES 31
     import asm as _A0

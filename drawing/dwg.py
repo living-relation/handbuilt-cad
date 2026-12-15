@@ -31,10 +31,55 @@ DXF_LAYER={'vis':('VISIBLE','CONTINUOUS',7),'hid':('HIDDEN','HIDDEN',8),'ctr':('
      'dim':('DIM','CONTINUOUS',3),'border':('BORDER','CONTINUOUS',7),'tb':('TITLE','CONTINUOUS',7),'phantom':('PHANTOM','PHANTOM',6),
      'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'detail':('DETAIL','DASHED',5),'tan':('TANGENT','CONTINUOUS',7)}
 TH=3.0  # standard text height mm
-# the "unless otherwise specified" block; a spec's 'tol' replaces it.
+# ---------------- units and the "unless otherwise specified" block ----------------
+# Inches are the default; a metric drawing (spec units='mm') says mm everywhere. The engine works in mm inside:
+# only printed length values are converted (dlen). A spec's 'tol' replaces the generated block.
+# Tolerance rows use the same decimals as their X type; there is no whole-number row and no surface-finish line.
 # Edge-break notes do not belong here (docs/CNC-MACHINING-RULES.md CNC-EDGE-BREAK, DRAWING-RULES 19):
 # never auto-applied, and only a leader note after the user approves one.
-DEFAULT_TOL="DIMENSIONS ARE IN MILLIMETERS\nTOLERANCES:\n  X     ±0.5      X.X  ±0.2\n  X.XX  ±0.05    ANGLES ±0.5°\nSURFACE FINISH Ra 3.2 µm\nINTERPRET PER ASME Y14.5-2018"
+MM_PER_IN=25.4
+TOL_TIERS={'in':((1,0.1),(2,0.01),(3,0.005)),'mm':((1,0.2),(2,0.05),(3,0.005))}
+ANGLE_TOL=1.0
+UNITS='in'                 # units of the drawing being built (set_units); module default is inches
+
+def units_key(u):
+    """'mm' for a metric name, else 'in' (inches are the default)."""
+    return 'mm' if str(u or 'in').strip().lower() in ('mm','millimeter','millimeters','millimetre','millimetres','metric') else 'in'
+
+def set_units(u):
+    """set the units of the drawing being built; returns 'in' or 'mm'."""
+    global UNITS
+    UNITS=units_key(u); return UNITS
+
+def units_label(u=None):
+    """value of the title block's UNITS box."""
+    return 'mm' if units_key(u or UNITS)=='mm' else 'inches'
+
+def _tol_num(v,inch):
+    s=f"{v:.6f}".rstrip('0').rstrip('.')
+    return s[1:] if inch and s.startswith('0.') else s
+
+def tol_block(u=None):
+    """the default tolerance block text for units u ('in' or 'mm')."""
+    inch=units_key(u or UNITS)=='in'
+    rows=[(('.' if inch else 'X.')+'X'*d,_tol_num(v,inch)) for d,v in TOL_TIERS['in' if inch else 'mm']]
+    return '\n'.join([f"DIMENSIONS ARE IN {'INCHES' if inch else 'MILLIMETERS'}","TOLERANCES:"]
+                     +[f"  {p:<6}±{v}" for p,v in rows]+[f"  ANGLES ±{_tol_num(ANGLE_TOL,False)}°","INTERPRET PER ASME Y14.5-2018"])
+
+DEFAULT_TOL=tol_block('in')   # the default block (inches); a metric drawing uses tol_block('mm')
+
+def dlen(x_mm,dec=2,u=None):
+    """a printed length from a value in mm, in the drawing's units.
+    Inches: always 3 decimals (.XXX ±.005), no leading zero (ASME Y14.5), e.g. .250, 1.000.
+    mm: up to `dec` decimals with trailing zeros dropped, but never fewer than one, so every value falls in a
+    tolerance row (there is no whole-number row): 50 -> 50.0, 12.50 -> 12.5."""
+    if units_key(u or UNITS)=='in':
+        s=f"{x_mm/MM_PER_IN:.3f}"
+        if s.startswith('0.'): s=s[1:]
+        elif s.startswith('-0.'): s='-'+s[2:]
+        return '.000' if s in ('-.000',) else s
+    s=fmt(x_mm,max(1,dec))
+    return s if '.' in s else s+'.0'
 
 class Sheet:
     def __init__(s): s.items=[]; s.rects=[]; s.anch=dict(balloon={},bom={},note={},view={})   # anch: where things are, for revmarks
@@ -491,17 +536,18 @@ def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8):
             x=p[0]; pos=max(x,last+h*1.25); last=pos
             sgn=1 if at>p[1] else -1
             sh.pl([(x,p[1]+sgn*1.2),(x,at-sgn*3),(pos,at-sgn*0.5)],'dim')
-            sh.txt(pos,at,fmt(v,2),h=h,rot=90,ha='center',va='bottom' if sgn>0 else 'top')
+            sh.txt(pos,at,dlen(v,2),h=h,rot=90,ha='center',va='bottom' if sgn>0 else 'top')
         else:
             y=p[1]; pos=max(y,last+h*1.25); last=pos
             sgn=1 if at>p[0] else -1
             sh.pl([(p[0]+sgn*1.2,y),(at-sgn*3,y),(at-sgn*0.5,pos)],'dim')
-            sh.txt(at,pos,fmt(v,2),h=h,ha='left' if sgn>0 else 'right')
+            sh.txt(at,pos,dlen(v,2),h=h,ha='left' if sgn>0 else 'right')
 
 # ---------------- frame ----------------
 FRAME_M=10.0               # border inset from the sheet edge
 TB_W,TB_H=178.0,52.0       # title block, bottom right inside the border
 TOL_W,TOL_H=92.0,40.0      # "unless otherwise specified" block, left of the title block
+VALUE_H,TITLE_H,SOURCE_H=3.2,4.6,2.2   # title-block value text: one standard size, the title larger, the source file smaller
 KEEP_GAP=3.0               # clear space a table or note keeps from the title block, tolerance block, rev log and border
 
 def title_block_rect():
@@ -546,18 +592,22 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
         sh.txt(a+1,d-1,label,h=1.8,ha='left',va='top')
         sh.txt((a+c)/2,(b+d)/2-1.2,val,h=vh,bold=bold)
     # rows
-    box(x0,y1-10,x1,y1,'COMPANY / PROJECT',info['project'],3.2,True)
-    box(x0,y1-24,x1,y1-10,'TITLE',info['title'],4.6 if len(info['title'])<38 else 3.6,True)
-    box(x0,y1-34,x0+90,y1-24,'PART / DWG NO.',info['pn'],3.2,True)
-    box(x0+90,y1-34,x0+110,y1-24,'REV',info.get('rev','1'),3.6,True)
-    box(x0+110,y1-34,x1,y1-24,'MATERIAL',info.get('material','-'),2.6 if len(info.get('material',''))>22 else 3.0)
-    box(x0,y0+8,x0+30,y1-34,'SCALE',info.get('scale','-'),3.0)
-    box(x0+30,y0+8,x0+52,y1-34,'UNITS','mm',3.0)
-    box(x0+52,y0+8,x0+80,y1-34,'SIZE','B (11x17)',2.6)
-    box(x0+80,y0+8,x0+108,y1-34,'SHEET',f"{sheet_no} OF {n_sheets}",3.0)
-    box(x0+108,y0+8,x0+140,y1-34,'DATE',info.get('date',datetime.date.today().isoformat()),2.8)
-    box(x0+140,y0+8,x1,y1-34,'DRAWN',info['drawn'],3.0 if len(info['drawn'])<20 else 2.4)
-    box(x0,y0,x0+140,y0+8,'SOURCE',info.get('source',''),min(2.0,2.0*86/max(1,len(info.get('source','')))))
+    fit=lambda v,w,h=VALUE_H:min(h,h*(w-2)/max(1e-9,_tw(str(v),h)))   # standard size, shrunk only when it would not fit
+    box(x0,y1-10,x1,y1,'COMPANY / PROJECT',info['project'],fit(info['project'],TB_W),True)
+    box(x0,y1-24,x1,y1-10,'TITLE',info['title'],TITLE_H if len(info['title'])<38 else 3.6,True)
+    box(x0,y1-34,x0+90,y1-24,'PART / DWG NO.',info['pn'],fit(info['pn'],90),True)   # part number: always bold
+    box(x0+90,y1-34,x0+110,y1-24,'REV',info.get('rev','1'),fit(info.get('rev','1'),20),True)
+    box(x0+110,y1-34,x1,y1-24,'MATERIAL',info.get('material','-'),fit(info.get('material','-'),TB_W-110))
+    # one standard value size (VALUE_H) in every box; the title larger, the source file name smaller; part number bold
+    box(x0,y0+8,x0+30,y1-34,'SCALE',info.get('scale','-'),fit(info.get('scale','-'),30))
+    box(x0+30,y0+8,x0+52,y1-34,'UNITS',units_label(info.get('units')),fit(units_label(info.get('units')),22))
+    box(x0+52,y0+8,x0+80,y1-34,'SIZE','B (11x17)',fit('B (11x17)',28),True)
+    box(x0+80,y0+8,x0+108,y1-34,'SHEET',f"{sheet_no} OF {n_sheets}",fit(f"{sheet_no} OF {n_sheets}",28))
+    dt=info.get('date',datetime.date.today().isoformat())
+    box(x0+108,y0+8,x0+140,y1-34,'DATE',dt,fit(dt,32))
+    box(x0+140,y0+8,x1,y1-34,'DRAWN BY',info['drawn'],fit(info['drawn'],x1-x0-140))
+    src=info.get('source','')
+    box(x0,y0,x0+140,y0+8,'SOURCE',src,min(SOURCE_H,SOURCE_H*86/max(1,len(src))))
     # projection symbol (third angle)
     a,b=x0+140,y0
     sh.pl([(a,b),(x1,b),(x1,b+8),(a,b+8)],'thin',closed=True)
@@ -570,7 +620,7 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     tx0,_,tx1,ty1=tol_block_rect()
     sh.pl([(tx0,y0),(tx1,y0),(tx1,ty1),(tx0,ty1)],'tb',closed=True)
     sh.txt(tx0+2,y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
-    tol=info.get('tol') or DEFAULT_TOL
+    tol=info.get('tol') or tol_block(info.get('units'))
     sh.txt(tx0+2,y0+33.5,tol,h=2.2,ha='left',va='top')
     if sheet_no==1 and info.get('revlog') is not None:
         revlog_table(sh,info['revlog'])
@@ -747,7 +797,7 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     """<pdf minus .pdf>.checks.json: what the engine's drawing rules found, plus the printed notes, for project gates."""
     sha=hashlib.sha256(open(out_pdf,'rb').read()).hexdigest()[:16]
     d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-11-30',tangent_edges_in_pictorial=True,dotted_explode_lines=True,
-           notes=list(notes or []),tol_block=tol or DEFAULT_TOL)
+           notes=list(notes or []),tol_block=tol or tol_block(),units=UNITS)
     if log is not None:
         d['balloon_views']=log.views
         d['not_ballooned']=sorted(map(str,(extra or {}).get('not_ballooned',[])))
