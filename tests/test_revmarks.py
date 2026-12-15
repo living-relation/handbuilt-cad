@@ -99,15 +99,39 @@ def test_clerical_rev_draws_current_letters_marks_only_for_that_letter():
     assert rep['rev_marks'] == {'B': 1}
 
 
-def test_warning_for_a_full_letter_without_triangles(capsys):
-    RM.warn_if_missing(dict(pn='T'), 'C', dict(rev_marks={}))
-    assert 'rev C has no revision triangle' in capsys.readouterr().out
-    RM.warn_if_missing(dict(pn='T'), 'A', dict(rev_marks={}))                              # a new drawing: nothing changed
-    RM.warn_if_missing(dict(pn='T'), 'C.01', dict(rev_marks={'C': 1}))
-    RM.warn_if_missing(dict(pn='T', rev_marks_exempt_through='C'), 'C', dict(rev_marks={}))   # before the rule
-    RM.warn_if_missing(dict(pn='T', rev_marks_exempt_through='C'), 'D.01', dict(rev_marks={}))
-    out = capsys.readouterr().out
-    assert out.count('has no revision triangle') == 1 and 'rev D' in out
+def test_missing_current_letter():
+    assert RM.missing(dict(pn='T'), 'C', dict(rev_marks={})) == ['C']
+    assert RM.missing(dict(pn='T'), 'A', dict(rev_marks={})) == []                              # a new drawing: nothing changed
+    assert RM.missing(dict(pn='T'), 'C.01', dict(rev_marks={'C': 1})) == []
+    assert RM.missing(dict(pn='T', rev_marks_exempt_through='C'), 'C', dict(rev_marks={})) == []  # before the rule
+    assert RM.missing(dict(pn='T', rev_marks_exempt_through='C'), 'D.01', dict(rev_marks={})) == ['D']
+    assert RM.missing(dict(pn='T'), '-', dict(rev_marks={})) == []
+
+
+def test_missing_every_logged_letter_when_accumulating():
+    """The custom-pdm case: rev F.02 with marks for F only and B..F logged fails for B, C, D and E."""
+    logged = ['A', 'B', 'C', 'D', 'E', 'F']
+    rep = dict(rev_marks={'F': 2}, rev_marks_accumulate=True)
+    assert RM.missing(dict(pn='T'), 'F.02', rep, logged) == ['B', 'C', 'D', 'E']
+    assert RM.missing(dict(pn='T', rev_marks_exempt_through='C'), 'F.02', rep, logged) == ['D', 'E']
+    assert RM.missing(dict(pn='T'), 'F.02', dict(rep, rev_marks={'B': 1, 'C': 1, 'D': 1, 'E': 1, 'F': 1}), logged) == []
+    assert RM.missing(dict(pn='T'), 'F.02', dict(rep, rev_marks_accumulate=False), logged) == []    # only F's are shown
+    assert RM.missing(dict(pn='T'), 'D', dict(rep, rev_marks={'D': 1}), logged) == ['B', 'C']        # newer letters ignored
+
+
+def test_logged_letters_reads_the_whole_log(tmp_path):
+    log = tmp_path / 'T.REVLOG.md'
+    rows = ''.join(f'| {L} | x | DG | 20/11/26 |\n' for L in 'ABCDEFGH')
+    log.write_text('| Rev | Description | By | Date |\n|---|---|---|---|\n' + rows)
+    assert RM.logged_letters({}, str(log)) == list('ABCDEFGH')                   # more than the 6 rows the table shows
+    assert RM.logged_letters(dict(revs=[('A', 'Initial', '', 'DG'), ('B', 'x', '', 'DG')]), None) == ['A', 'B']
+
+
+def test_raise_if_problems():
+    RM.raise_if_problems('T', dict(rev_marks_missing=[], revlog_date_problems=[]))
+    with pytest.raises(RM.RevRecordError, match=r'rev B, C, D, E.*release records: rev B'):
+        RM.raise_if_problems('T', dict(rev_marks_missing=['B', 'C', 'D', 'E'],
+                                       revlog_date_problems=['rev B: rev log says 22/11/26, release record says 20/11/26 (x)']))
 
 
 def test_assembly_drawing_gets_triangles_and_report(tmp_path):
@@ -127,3 +151,25 @@ def test_assembly_drawing_gets_triangles_and_report(tmp_path):
     asm.make_assembly(spec2, str(tmp_path / 't2.pdf'))
     d2 = json.load(open(tmp_path / 't2.checks.json'))
     assert d2['rev_marks'] == {'C': 3} and d2['rev_marks_accumulate'] is False
+
+
+def test_assembly_fails_on_missing_old_triangles_and_wrong_dates(tmp_path):
+    """Repro of the plugin problem: marks for the newest letter only and one date for B..F. The build must fail,
+    checks.json must say ok = false and list the missing letters and the real dates from the version folders."""
+    job = tmp_path / 'job'
+    real = {'A': '2026-11-19', 'B': '2026-11-20', 'C': '2026-11-20', 'D': '2026-11-21', 'E': '2026-11-21', 'F': '2026-11-22'}
+    for L, d in real.items():
+        (job / f'rev{L}').mkdir(parents=True)
+        (job / f'rev{L}' / 'SUMMARY.md').write_text(f'# job / rev{L}\n\n- Created: {d}\n- Rev: {L}\n')
+    log = job / 'revF' / 'T-400.REVLOG.md'
+    rows = '| A | Initial | DG | 19/11/26 |\n' + ''.join(f'| {L} | change {L} | DG | 22/11/26 |\n' for L in 'BCDEF')
+    log.write_text('| Rev | Description | By | Date |\n|---|---|---|---|\n' + rows)
+    items = [dict(item=1, qty=1, pn='P-1', desc='BASE', shapes=[Box(80, 60, 4)], primary=True)]
+    spec = dict(title='T', pn='T-400', items=items, rev='F.02', revlog=str(log), rev_marks=[M('F', item=1)])
+    with pytest.raises(RM.RevRecordError) as e:
+        asm.make_assembly(spec, str(tmp_path / 't.pdf'))
+    assert 'rev B, C, D, E' in str(e.value)
+    d = json.load(open(tmp_path / 't.checks.json'))
+    assert d['ok'] is False and d['rev_marks_missing'] == ['B', 'C', 'D', 'E']
+    got = {p.split(':')[0]: p.split('release record says ')[1].split(' ')[0] for p in d['revlog_date_problems']}
+    assert got == {'rev B': '20/11/26', 'rev C': '20/11/26', 'rev D': '21/11/26', 'rev E': '21/11/26'}

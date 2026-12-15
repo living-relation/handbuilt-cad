@@ -143,17 +143,101 @@ def write_revlog(path, entries, title=""):
         for e in entries:
             f.write(f"| {e.rev} | {e.desc.replace('|', '/')} | {e.by} | {to_ddmmyy(e.date)} |\n")
 
-def add_release(path, rev, desc, by=None, date=None, title=""):
+# ---------------- release records (where a letter's date comes from) ----------------
+class ReleaseDateError(ValueError):
+    """A rev-log date does not match that letter's release record."""
+
+_REVDIR_RE = re.compile(r"^rev([A-Z]+)(?:\.\d{2})?$")
+_SUMMARY_DATE_RE = re.compile(r"^\s*-\s*(Released|Created):\s*(\S+)", re.I | re.M)
+RELEASES_NAME = "RELEASES.json"
+
+def _summary_date(summary):
+    """The release date in a version folder's SUMMARY.md: a '- Released:' line wins over the '- Created:' line
+    that tools/rev.py writes when it files the version. None when neither holds a date."""
+    try: txt = open(summary, encoding="utf-8").read()
+    except OSError: return None
+    found = {k.lower(): v for k, v in _SUMMARY_DATE_RE.findall(txt)}
+    for k in ("released", "created"):
+        if k in found:
+            try: return to_ddmmyy(found[k])
+            except ValueError: continue
+    return None
+
+def release_records(revlog_path, pn=None):
+    """{letter: (dd/mm/yy, source)}: each full letter's release date from its release record.
+    - Version folders (publish-to-models layout): rev<LETTER>/SUMMARY.md in the job folder that holds the rev log's
+      version folder (or in the rev log's own folder). Clerical rev<LETTER>.NN folders are not releases.
+    - A release manifest beside the rev log, `<part no>.RELEASES.json` or `RELEASES.json`: {"B": "2026-11-20", ...},
+      for projects whose release register lives elsewhere (a repo, a PDM). A version folder wins over the manifest.
+    Letters with no record are left out (they cannot be checked)."""
+    out = {}
+    if not revlog_path: return out
+    d = os.path.dirname(os.path.abspath(revlog_path))
+    base = os.path.basename(revlog_path)
+    if pn is None and base.endswith(f".{REVLOG_NAME}"): pn = base[:-len(REVLOG_NAME) - 1]
+    for name in ([f"{pn}.{RELEASES_NAME}"] if pn else []) + [RELEASES_NAME]:
+        mp = os.path.join(d, name)
+        if os.path.isfile(mp):
+            import json
+            for k, v in (json.load(open(mp, encoding="utf-8")) or {}).items():
+                l, c = parse_rev(k)
+                if not c: out[l] = (to_ddmmyy(v), mp)
+            break
+    roots = [d]
+    if _REVDIR_RE.match(os.path.basename(d)): roots.insert(0, os.path.dirname(d))
+    for root in roots:
+        try: kids = os.listdir(root)
+        except OSError: continue
+        for k in kids:
+            m = re.match(r"^rev([A-Z]+)$", k)
+            if not m or not is_valid_letter(m.group(1)): continue
+            sm = os.path.join(root, k, "SUMMARY.md")
+            dt = _summary_date(sm) if os.path.isfile(sm) else None
+            if dt: out[m.group(1)] = (dt, sm)
+    return out
+
+def date_problems(entries, records):
+    """One line per logged full letter whose date differs from its release record (empty = clean)."""
+    out = []
+    for e in entries:
+        try: l, c = parse_rev(e.rev)
+        except ValueError: continue
+        if c or l not in records: continue
+        try: got = to_ddmmyy(e.date)
+        except ValueError: got = str(e.date)
+        want, src = records[l]
+        if got != want:
+            out.append(f"rev {l}: rev log says {got or 'no date'}, release record says {want} ({src})")
+    return out
+
+def add_release(path, rev, desc, by=None, date=None, title="", records=None):
     """Record one release. Clerical revs are refused (not logged). If the letter is already logged
     (several edits in one PR / session), the existing row is updated instead of adding a new one.
     `by` = the initials of the person who REQUESTED the change (never an agent or tool name); None = the
-    requester's initials from settings (env DRAWING_INITIALS / ~/.drawing-initials; prompts a human, stops an agent)."""
+    requester's initials from settings (env DRAWING_INITIALS / ~/.drawing-initials; prompts a human, stops an agent).
+    Date: the letter's release record (`release_records`, or `records` = {letter: date}) when it has one, and a typed
+    `date` that differs from it raises ReleaseDateError; with no record, the typed date or today. Older rows whose
+    dates differ from their records raise too, so one date can never be stamped on a run of letters."""
     import settings as _S
     by = _S.check_initials(by) if by else _S.requester_initials()
     l, c = parse_rev(rev)
     if c: raise ValueError(f"{rev} is a clerical rev; clerical revs are not listed in the rev log")
     entries = read_revlog(path) if os.path.exists(path) else []
     if l == "A": desc = "Initial"
+    if records is None:
+        rec = release_records(path)
+    else:
+        rec = {}
+        for k, v in records.items():
+            kl, kc = parse_rev(k)
+            if not kc: rec[kl] = (to_ddmmyy(v), "records")
+    bad = date_problems([x for x in entries if x.rev != l], rec)     # this letter's own row is rewritten below
+    if l in rec:
+        if date not in (None, "") and to_ddmmyy(date) != rec[l][0]:
+            bad.append(f"rev {l}: typed date {to_ddmmyy(date)}, release record says {rec[l][0]} ({rec[l][1]})")
+        date = rec[l][0]
+    if bad:
+        raise ReleaseDateError(f"{path}: rev log dates must come from each letter's release record: " + "; ".join(bad))
     date = to_ddmmyy(date or datetime.date.today())
     e = RevEntry(l, desc, by, date)
     logged = [x.rev for x in entries if not is_clerical(x.rev)]

@@ -635,7 +635,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     assert len(sheets)==nsheets and [s.sheet_no for s in sheets]==[o[0] for o in order], "sheet order drifted from the plan"
     import revmarks as _RM
     rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None,PW=PW,PH=PH,anchors=ref.amap)
-    _RM.warn_if_missing(spec,rev,rm)
+    rm.update(_RM.check(spec,rev,rm,revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
     # nothing may touch the title block, tolerance block, rev log or border (tables, notes, views, balloons, triangles)
     lay=[p for i,s in enumerate(sheets) for p in layout_problems(s,i+1)]
     # every sheet number printed outside the title block came from an anchor; rev marks placed by anchor, not by number
@@ -653,6 +653,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
                             f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")
     if srp:
         raise SR.SheetRefError(f"{spec['pn']}: sheet references (DRAWING-RULES 13b): {srp}")
+    _RM.raise_if_problems(spec['pn'],ck)
     return ck
 
 def _resolve_sheet_refs(spec,ref):
