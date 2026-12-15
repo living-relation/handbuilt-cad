@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15: drawings are in inches by default, new title block
+
+- New drawings are in inches. The UNITS box reads `inches` and the note starts `DIMENSIONS ARE IN INCHES`; every printed length is converted from the model's mm (3 decimals, no leading zero, e.g. `.250`). Set `units: 'mm'` in a spec for a metric drawing; it still says mm.
+- Tolerance rows match their decimals: `.X ±.1`, `.XX ±.01`, `.XXX ±.005` (in) or `X.X ±0.2`, `X.XX ±0.05`, `X.XXX ±0.005` (mm). No whole-number row, angles ±1°, no surface-finish line. Metric values now print at least one decimal (`50.0`) so each falls in a row.
+- `DRAWN` is now `DRAWN BY`. One standard value size in the title block, the source file name smaller, the part number always bold. DRAWING-RULES 43.
+
 ## 2026-12-15: drawings fail on missing old rev triangles and wrong rev-log dates
 
 - With old triangles kept (the default), every full letter in the rev log after Rev A (and after `rev_marks_exempt_through`) now needs at least one triangle. A missing one, or a missing triangle for the drawing's own letter, used to print a warning; now `<pdf>.checks.json` lists it under `rev_marks_missing`, says `ok: false`, and the build stops with `RevRecordError`.

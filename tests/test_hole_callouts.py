@@ -5,8 +5,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from build123d import *
 import part as P
+import dwg
+import pytest
 
 M4 = {3.3: ('M4x0.7', 0.7)}
+
+
+@pytest.fixture(autouse=True)
+def _metric():
+    # these cases check metric callout text; inches are the default (DRAWING-RULES 43), so set mm explicitly
+    dwg.set_units('mm')
+    yield
+    dwg.set_units('in')
 
 def _box_hole(*, size_z, hole_d, hole_len, through):
     b = Box(20, 20, size_z, align=(Align.MIN, Align.MIN, Align.MIN))
@@ -90,3 +100,12 @@ def test_over_2D_still_called_out_not_flagged():
     kinds = [f['kind'] for f in flags]
     assert 'thread_over_2D' not in kinds
     assert 'thread_under_1_5D' not in kinds
+
+
+def test_inch_drawing_converts_callout_values():
+    # the engine works in mm inside; an inch drawing prints converted values, 3 decimals, no leading zero
+    dwg.set_units('in')
+    solid = _box_hole(size_z=20, hole_d=6.35, hole_len=12.7, through=False)
+    groups, _, _ = P.hole_callouts(solid, 'machined', {})
+    t = _texts(groups)[0]
+    assert '⌀.250 ↧.500' in t
