@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15: report plugin problems, don't fix them
+
+- New CAD-RULES.md section "Problems with the handbuilt-cad plugin: report, don't fix": an agent using the plugin in another repo that finds a problem gives you a short paste-ready block for the "HB and WS Plugins" project instead of changing or pushing the plugin. The session hook repeats the rule in one line. `toolkit-patch-handoff` starts only when you ask for toolkit work.
+
 ## 2026-12-14: Claude Code skips the slash-command wrappers
 
 - Claude Code no longer loads `commands/`: `.claude-plugin/plugin.json` sets `"commands": []`. There the wrapper had replaced the skill of the same name, so `/handbuilt-cad:<skill>` (and Claude picking a skill on its own) got only "Read and follow skills/<name>/SKILL.md" with no folder path. Each skill now loads in full again, once. Cursor is unchanged.

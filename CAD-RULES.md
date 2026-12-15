@@ -5,6 +5,30 @@ each Claude Code session here. The project's own rules (its AGENTS.md, decision 
 they are stricter or say otherwise. Rules for editing the handbuilt-cad plugin itself are in its `CONTRIBUTING.md`, not here.
 Paths below such as `tools/...`, `drawing/...` and `docs/...` are inside the handbuilt-cad clone (`$CAD_HOME`).
 
+## Problems with the handbuilt-cad plugin: report, don't fix
+The "HB and WS Plugins" project owns this plugin and fixes it. An agent using the plugin's skills, tools, hooks,
+rules or drawing engine in any other repo that finds a problem with them (a bug, a wrong or clashing rule, a broken
+step, a missing tool, setup or doctor trouble) does this:
+- **Don't change the plugin.** No edits, commits, branches, PRs or pushes to the handbuilt-cad repo, and no edits to
+  its installed copy or the CAD clone (`$CAD_HOME`). Work around it in your own project only when that is safe, and say
+  that you did.
+- **Hand it to the user.** End your reply with a short plain-language block the user can paste into the "HB and WS
+  Plugins" project, then carry on with your own task where the problem does not block it:
+
+  ```
+  Plugin problem: handbuilt-cad
+  What broke: <one or two sentences, plain words>
+  Where: <skill, tool, hook or rule, with its file path>; repo <name>, PC <name>
+  How to see it: <exact steps or command>; got <what happened>, expected <what should happen>
+  Suggested fix: <your best idea, or "unknown">
+  Versions: plugin <install commit or claude.ai version>, PC setup <cad-doctor stamp>, <Claude Code or Cursor version>
+  ```
+  `cad-doctor` (`scripts/doctor.py`) shows the plugin and setup stamps. Leave out secrets, passwords and personal paths.
+- A scratch-clone patch (`toolkit-patch-handoff`) is optional; if you made one, give its folder in the block. Nobody
+  outside the "HB and WS Plugins" project applies it.
+- **Exception:** a session whose task is changing this plugin in its own repo, for the "HB and WS Plugins" project,
+  follows `CONTRIBUTING.md` instead.
+
 ## Where files go
 Everything a person writes or decides lives in the working project repo; big files stay outside git (the user's E1 a, 2026-12-08).
 - **Project repo** (where its rules say; if they say nothing, `cad/<job>/`): build scripts, specs and spec dicts, params, interface JSON, `MADE-WITH.md`, notes, small result summaries (JSON/CSV, a few review PNGs).
