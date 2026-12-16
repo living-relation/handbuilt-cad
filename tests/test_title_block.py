@@ -59,7 +59,7 @@ def test_tol_in_other_units_is_an_error():
 
 def test_source_is_file_name_only():
     assert dwg.source_name('C:\\jobs\\st185\\bracket rev B.step') == 'bracket rev B.step'
-    assert dwg.source_name('/home/u/cad-parts/job/bracket.STEP') == 'bracket.STEP'
+    assert dwg.source_name('/srv/jobs/job/bracket.STEP') == 'bracket.STEP'
     assert dwg.source_name('') == '' and dwg.source_name(None) == ''
     for bad in ('bracket.step from Fusion', 'Fusion model', 'see PDM'):
         with pytest.raises(dwg.BadSource):

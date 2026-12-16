@@ -92,7 +92,7 @@ def check_tol(tol,u=None):
     """raise TolUnitsMismatch when a spec 'tol' names other units than the sheet's (u); returns tol."""
     want=units_key(u or UNITS); named=tol_units(tol)
     if named-{want}:
-        raise TolUnitsMismatch(f"spec 'tol' names {'/'.join(sorted(named-{want}))} but the sheet is in {units_label(want)}; "
+        raise TolUnitsMismatch(f"spec 'tol' names {'/'.join(units_label(x) for x in sorted(named-{want}))} but the sheet is in {units_label(want)}; "
                                f"fix the spec 'tol' or 'units' (DRAWING-RULES 43)")
     return tol
 
