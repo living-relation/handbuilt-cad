@@ -196,6 +196,8 @@ def auto_align_angle(solid,min_share=0.25):
 
 def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     set_units(spec.get('units'))   # inches unless the spec says units='mm'; values are converted only when printed
+    check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
+    src=source_name(spec.get('source') or spec['file'])   # SOURCE box: model file name and extension only
     shp=import_step(spec['file'])
     sols=shp.solids()
     solid=sols[spec.get('solid_index',0)] if spec.get('single',True) else shp
@@ -426,8 +428,8 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         lbl=labels.get(k,k.upper())
         if k==secslot or spec.get('label_views'):
             sh.txt(v.cx,side_pos(v,'below',tiers[(id(v),'below')]+1)+2,lbl,h=3.5,bold=True,va='top')
-    info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],scale=scale_str(s),units=spec.get('units') or 'in',source=spec.get('source',''),rev=rev or '-',revlog=revrows,project=spec.get('project'),drawn=spec['_drawn'])
-    if spec.get('tol'): info['tol']=spec['tol']
+    info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],scale=scale_str(s),units=spec.get('units') or 'in',source=src,rev=rev or '-',revlog=revrows,project=spec.get('project'),drawn=spec['_drawn'],process=proc)
+    info['tol']=spec.get('tol') or tol_block(info['units'],proc)   # metric: ISO 2768-m machined, -c printed (DRAWING-RULES 43)
     groups=spec.get('stage_sheets') or []      # step sheets (install steps) after the shop sheet: DRAWING-RULES 31
     import asm as _A0
     nst=_A0.stage_sheet_count(groups)
