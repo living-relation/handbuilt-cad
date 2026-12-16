@@ -1,5 +1,5 @@
 """2D drawing engine: HLR views (build123d/OCCT) -> 11x17 ANSI B sheets -> PDF (+DXF)."""
-import math, datetime, os, sys, json, hashlib, numpy as np
+import math, datetime, os, re, sys, json, hashlib, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from settings import title_info
 from build123d import *
@@ -33,13 +33,17 @@ DXF_LAYER={'vis':('VISIBLE','CONTINUOUS',7),'hid':('HIDDEN','HIDDEN',8),'ctr':('
 TH=3.0  # standard text height mm
 # ---------------- units and the "unless otherwise specified" block ----------------
 # Inches are the default; a metric drawing (spec units='mm') says mm everywhere. The engine works in mm inside:
-# only printed length values are converted (dlen). A spec's 'tol' replaces the generated block.
-# Tolerance rows use the same decimals as their X type; there is no whole-number row and no surface-finish line.
+# only printed length values are converted (dlen).
+# Inch block: rows use the same decimals as their X type, angles ±1°. Metric block: one ISO 2768-1 general
+# tolerance line, class m (machined parts, assemblies) or c (printed parts), chosen by the spec's process; ISO 2768
+# covers angles too, so no rows. No surface-finish line on either. A spec's 'tol' replaces the generated block, but
+# never in other units than the sheet's (check_tol raises TolUnitsMismatch).
 # Edge-break notes do not belong here (docs/CNC-MACHINING-RULES.md CNC-EDGE-BREAK, DRAWING-RULES 19):
 # never auto-applied, and only a leader note after the user approves one.
 MM_PER_IN=25.4
-TOL_TIERS={'in':((1,0.1),(2,0.01),(3,0.005)),'mm':((1,0.2),(2,0.05),(3,0.005))}
+TOL_TIERS={'in':((1,0.1),(2,0.01),(3,0.005))}
 ANGLE_TOL=1.0
+ISO2768_CLASS={'printed':'c'}   # spec process -> ISO 2768-1 class on metric sheets; anything else (machined, assemblies) is m
 UNITS='in'                 # units of the drawing being built (set_units); module default is inches
 
 def units_key(u):
@@ -59,14 +63,51 @@ def _tol_num(v,inch):
     s=f"{v:.6f}".rstrip('0').rstrip('.')
     return s[1:] if inch and s.startswith('0.') else s
 
-def tol_block(u=None):
-    """the default tolerance block text for units u ('in' or 'mm')."""
-    inch=units_key(u or UNITS)=='in'
-    rows=[(('.' if inch else 'X.')+'X'*d,_tol_num(v,inch)) for d,v in TOL_TIERS['in' if inch else 'mm']]
-    return '\n'.join([f"DIMENSIONS ARE IN {'INCHES' if inch else 'MILLIMETERS'}","TOLERANCES:"]
+def iso2768_class(process=None):
+    """ISO 2768-1 class for a metric sheet: 'c' for printed parts, else 'm' (machined parts and assemblies)."""
+    return ISO2768_CLASS.get(str(process or '').strip().lower(),'m')
+
+def tol_block(u=None,process=None):
+    """the default tolerance block text for units u ('in' or 'mm'); process picks the ISO 2768 class on mm sheets."""
+    if units_key(u or UNITS)=='mm':
+        return '\n'.join(["DIMENSIONS ARE IN MILLIMETERS",f"GENERAL TOLERANCES ISO 2768-{iso2768_class(process)}",
+                          "INTERPRET PER ASME Y14.5-2018"])
+    rows=[('.'+'X'*d,_tol_num(v,True)) for d,v in TOL_TIERS['in']]
+    return '\n'.join(["DIMENSIONS ARE IN INCHES","TOLERANCES:"]
                      +[f"  {p:<6}±{v}" for p,v in rows]+[f"  ANGLES ±{_tol_num(ANGLE_TOL,False)}°","INTERPRET PER ASME Y14.5-2018"])
 
-DEFAULT_TOL=tol_block('in')   # the default block (inches); a metric drawing uses tol_block('mm')
+DEFAULT_TOL=tol_block('in')   # the default block (inches); a metric drawing uses tol_block('mm', process)
+
+class TolUnitsMismatch(ValueError):
+    """a spec 'tol' block names other units than the sheet's."""
+
+_TOL_MM=re.compile(r'MILLIMET|\bMM\b|ISO\s*2768',re.I)
+_TOL_IN=re.compile(r'\bINCH(ES)?\b|\d\s*"',re.I)
+
+def tol_units(text):
+    """the units a tolerance block names: {'mm'}, {'in'}, both, or none (ISO 2768 counts as mm)."""
+    t=str(text or ''); return ({'mm'} if _TOL_MM.search(t) else set())|({'in'} if _TOL_IN.search(t) else set())
+
+def check_tol(tol,u=None):
+    """raise TolUnitsMismatch when a spec 'tol' names other units than the sheet's (u); returns tol."""
+    want=units_key(u or UNITS); named=tol_units(tol)
+    if named-{want}:
+        raise TolUnitsMismatch(f"spec 'tol' names {'/'.join(sorted(named-{want}))} but the sheet is in {units_label(want)}; "
+                               f"fix the spec 'tol' or 'units' (DRAWING-RULES 43)")
+    return tol
+
+class BadSource(ValueError):
+    """the spec 'source' is not a model file name."""
+
+_SOURCE_OK=re.compile(r'^[^\s].*\.[A-Za-z0-9]{1,8}$')
+
+def source_name(src):
+    """the SOURCE box value: the model file's name and extension only (folders dropped). '' stays ''.
+    Raises BadSource for text that is not a file name, e.g. extra words after the extension."""
+    s=re.split(r'[\\/]',str(src or '').strip())[-1].strip()
+    if s and not _SOURCE_OK.match(s):
+        raise BadSource(f"spec 'source' must be the model file name with its extension (e.g. bracket.step), got {src!r}")
+    return s
 
 def dlen(x_mm,dec=2,u=None):
     """a printed length from a value in mm, in the drawing's units.
@@ -606,7 +647,7 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     dt=info.get('date',datetime.date.today().isoformat())
     box(x0+108,y0+8,x0+140,y1-34,'DATE',dt,fit(dt,32))
     box(x0+140,y0+8,x1,y1-34,'DRAWN BY',info['drawn'],fit(info['drawn'],x1-x0-140))
-    src=info.get('source','')
+    src=source_name(info.get('source',''))
     box(x0,y0,x0+140,y0+8,'SOURCE',src,min(SOURCE_H,SOURCE_H*86/max(1,len(src))))
     # projection symbol (third angle)
     a,b=x0+140,y0
@@ -620,7 +661,7 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     tx0,_,tx1,ty1=tol_block_rect()
     sh.pl([(tx0,y0),(tx1,y0),(tx1,ty1),(tx0,ty1)],'tb',closed=True)
     sh.txt(tx0+2,y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
-    tol=info.get('tol') or tol_block(info.get('units'))
+    tol=check_tol(info.get('tol'),info.get('units')) or tol_block(info.get('units'),info.get('process'))
     sh.txt(tx0+2,y0+33.5,tol,h=2.2,ha='left',va='top')
     if sheet_no==1 and info.get('revlog') is not None:
         revlog_table(sh,info['revlog'])

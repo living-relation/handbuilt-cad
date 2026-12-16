@@ -486,6 +486,8 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
 
 def make_assembly(spec,out_pdf,png_prefix=None):
     set_units(spec.get('units'))   # inches unless the spec says units='mm'; values are converted only when printed
+    check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
+    src=source_name(spec.get('source') or spec.get('file',''))   # SOURCE box: model file name and extension only
     items=spec['items']
     allsh=[s for it in items for s in (it.get('shapes') or []) if not it.get('hide_in_asm')]
     ctx=spec.get('context',[])  # shapes drawn but not in BOM (phantom-ish)
@@ -493,8 +495,8 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     bb=comp.bounding_box()
     sheets=[]; log=BalloonLog()
     lviews=spec.get('label_views',[])
-    info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units') or 'in',source=spec.get('source',''),project=spec.get('project'),drawn=spec.get('drawn'))
-    if spec.get('tol'): info['tol']=spec['tol']
+    info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units') or 'in',source=src,project=spec.get('project'),drawn=spec.get('drawn'))
+    info['tol']=spec.get('tol') or tol_block(info['units'],'assembly')   # metric: ISO 2768-m for assemblies (DRAWING-RULES 43)
     # ---- sheet 1
     revrows,rev,revsrc=resolve_revlog(spec,spec.get('file'))
     info.update(rev=rev or '-',revlog=revrows,drawn=spec['_drawn'])

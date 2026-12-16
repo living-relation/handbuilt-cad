@@ -69,7 +69,7 @@ def _items():
 
 
 def test_hidden_part_not_ballooned_and_reported(tmp_path):
-    spec = dict(title="T", pn="T-100", items=_items(), notes=["ONE NOTE"], tol="DIMENSIONS ARE IN MILLIMETERS")
+    spec = dict(title="T", pn="T-100", items=_items(), notes=["ONE NOTE"], tol="DIMENSIONS ARE IN MILLIMETERS", units="mm")
     out = str(tmp_path / "t.pdf")
     rep = asm.make_assembly(spec, out)
     assert os.path.exists(str(tmp_path / "t.checks.json"))
@@ -178,3 +178,11 @@ def test_projected_lines_outside_the_part_box_are_dropped():
 def test_project_keeps_every_line_of_a_normal_part():
     vis, hid, _ = dwg.project(rounded_block(), 'front')
     assert vis and dwg.LAST_PROJECT_STATS['outside_box'] == 0
+
+
+def test_tol_in_other_units_fails_before_the_build(tmp_path):
+    import dwg
+    spec = dict(title="T", pn="T-100", items=_items(), tol="DIMENSIONS ARE IN MILLIMETERS")   # inch sheet by default
+    with pytest.raises(dwg.TolUnitsMismatch):
+        asm.make_assembly(spec, str(tmp_path / "t.pdf"))
+    assert not os.path.exists(str(tmp_path / "t.pdf"))

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-16: standard general tolerances, file-name-only SOURCE, part drawings allowed
+
+- Metric drawings now say `GENERAL TOLERANCES ISO 2768-m` (machined parts and assemblies) or `ISO 2768-c` (printed parts, spec `process: 'printed'`) instead of mm decimal rows. Inch drawings keep `.X ±.1`, `.XX ±.01`, `.XXX ±.005`, angles ±1°. No surface-finish line.
+- A spec `tol` that names other units than the sheet's now stops the build with `TolUnitsMismatch` instead of printing a wrong block.
+- The SOURCE box shows only the model file name and extension. Folders are dropped; other text stops the build with `BadSource`. Part drawings fill it from their `file` when `source` is empty.
+- CAD-RULES.md rule 26: machined and printed parts get their own part drawing as well as the assembly package. DRAWING-RULES 40 and 43.
+
 ## 2026-12-15: drawings are in inches by default, new title block
 
 - New drawings are in inches. The UNITS box reads `inches` and the note starts `DIMENSIONS ARE IN INCHES`; every printed length is converted from the model's mm (3 decimals, no leading zero, e.g. `.250`). Set `units: 'mm'` in a spec for a metric drawing; it still says mm.

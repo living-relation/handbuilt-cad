@@ -1,7 +1,11 @@
-"""Title block and tolerance block (DRAWING-RULES 43): inches by default, tolerance rows match their decimals,
-angles ±1°, no surface-finish line, DRAWN BY, no PROJECTION word, part number bold, one value size."""
+"""Title block and tolerance block (DRAWING-RULES 43): inches by default, inch tolerance rows match their decimals,
+angles ±1°; metric sheets say ISO 2768-m (machined, assemblies) or -c (printed); no surface-finish line; a spec 'tol'
+in other units than the sheet's is an error; SOURCE is the model file name only; DRAWN BY, no PROJECTION word,
+part number bold, one value size."""
 import os
 import sys
+
+import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "drawing"))
@@ -14,8 +18,8 @@ def _texts(sh):
 
 def _frame(**kw):
     sh = dwg.Sheet()
-    info = dict(title='BRACKET', pn='HB-100', material='6061-T6', scale='1:1', source='bracket.step',
-                rev='A', project='PROJ', drawn='DG', **kw)
+    info = dict(dict(title='BRACKET', pn='HB-100', material='6061-T6', scale='1:1', source='bracket.step',
+                     rev='A', project='PROJ', drawn='DG'), **kw)
     dwg.frame(sh, info, 1, 1)
     return sh
 
@@ -29,12 +33,39 @@ def test_inch_block_is_the_default():
     assert 'SURFACE' not in t and '±0.5' not in t
 
 
-def test_metric_block_has_no_whole_number_row():
-    t = dwg.tol_block('mm')
-    assert t.startswith('DIMENSIONS ARE IN MILLIMETERS')
-    for row in ('X.X   ±0.2', 'X.XX  ±0.05', 'X.XXX ±0.005', 'ANGLES ±1°'):
-        assert row in t
-    assert '\n  X ' not in t and 'SURFACE' not in t
+def test_metric_block_is_iso_2768_by_process():
+    m = dwg.tol_block('mm')
+    assert m == 'DIMENSIONS ARE IN MILLIMETERS\nGENERAL TOLERANCES ISO 2768-m\nINTERPRET PER ASME Y14.5-2018'
+    assert dwg.tol_block('mm', 'machined') == m and dwg.tol_block('mm', 'assembly') == m
+    assert 'GENERAL TOLERANCES ISO 2768-c' in dwg.tol_block('mm', 'printed')
+    for gone in ('X.X', '±0.2', '±0.05', '±0.005', 'ANGLES', 'SURFACE', 'Ra'):  # no mm rows, no finish line
+        assert gone not in m
+    assert dwg.tol_block('in', 'printed') == dwg.tol_block('in')   # inch block does not depend on process
+
+
+def test_tol_in_other_units_is_an_error():
+    with pytest.raises(dwg.TolUnitsMismatch):
+        dwg.check_tol(dwg.tol_block('mm'), 'in')
+    with pytest.raises(dwg.TolUnitsMismatch):
+        dwg.check_tol(dwg.tol_block('in'), 'mm')
+    with pytest.raises(dwg.TolUnitsMismatch):
+        dwg.check_tol('GENERAL TOLERANCES ISO 2768-f', 'in')
+    with pytest.raises(dwg.TolUnitsMismatch):
+        _frame(tol='DIMENSIONS ARE IN MILLIMETERS')          # inch sheet, mm block: never printed
+    assert dwg.check_tol(dwg.tol_block('in'), 'in') == dwg.tol_block('in')
+    assert dwg.check_tol('ALL DIMS ±.010', 'mm') == 'ALL DIMS ±.010'     # names no units: allowed
+    assert dwg.check_tol(None, 'mm') is None
+
+
+def test_source_is_file_name_only():
+    assert dwg.source_name('C:\\jobs\\st185\\bracket rev B.step') == 'bracket rev B.step'
+    assert dwg.source_name('/home/u/cad-parts/job/bracket.STEP') == 'bracket.STEP'
+    assert dwg.source_name('') == '' and dwg.source_name(None) == ''
+    for bad in ('bracket.step from Fusion', 'Fusion model', 'see PDM'):
+        with pytest.raises(dwg.BadSource):
+            dwg.source_name(bad)
+    vals = {t[3] for t in _texts(_frame(source='/x/y/bracket.step'))}
+    assert 'bracket.step' in vals and '/x/y/bracket.step' not in vals
 
 
 def test_title_block_labels_units_and_bold():
@@ -54,13 +85,15 @@ def test_title_block_labels_units_and_bold():
 def test_metric_title_block_says_mm():
     vals = {t[3]: t for t in _texts(_frame(units='mm'))}
     assert 'mm' in vals and 'inches' not in vals
-    assert any(k.startswith('DIMENSIONS ARE IN MILLIMETERS') for k in vals)
+    assert dwg.tol_block('mm') in vals
+    vals = {t[3] for t in _texts(_frame(units='mm', process='printed'))}
+    assert dwg.tol_block('mm', 'printed') in vals
 
 
 def test_dlen_converts_mm_values():
     assert dwg.dlen(25.4, u='in') == '1.000'
     assert dwg.dlen(6.35, u='in') == '.250'
-    assert dwg.dlen(50, u='mm') == '50.0'                    # never a whole number: no whole-number tolerance row
+    assert dwg.dlen(50, u='mm') == '50.0'                    # at least one decimal
     assert dwg.dlen(12.5, u='mm') == '12.5'
     assert dwg.dlen(3.3, 2, u='mm') == '3.3'
     assert dwg.units_key(None) == 'in' and dwg.units_key('millimeters') == 'mm'

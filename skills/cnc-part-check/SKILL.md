@@ -6,7 +6,7 @@ description: >-
 model: sonnet
 effort: medium
 ---
-Use for 3D CAD models (single parts or assemblies) of CNC-made parts, before calling a model done, ready for review, or ready for FEA. Checks include valid bodies, STEP round-trip, size/weight/fit vs saved limits, CNC wall minimums (`docs/CNC-MACHINING-RULES.md`; 3D-printed bodies use the structural-only minimum wall), machinability sanity, and saved review views. This skill checks the model only; drawings are a separate step (cad-drawing: assembly-only packages, no separate part drawings or DXFs). The model always shows the finished part.
+Use for 3D CAD models (single parts or assemblies) of CNC-made parts, before calling a model done, ready for review, or ready for FEA. Checks include valid bodies, STEP round-trip, size/weight/fit vs saved limits, CNC wall minimums (`docs/CNC-MACHINING-RULES.md`; 3D-printed bodies use the structural-only minimum wall), machinability sanity, and saved review views. This skill checks the model only; drawings are a separate step (cad-drawing: assembly packages plus machined and printed part drawings, no DXFs unless asked). The model always shows the finished part.
 
 The project's own rules (AGENTS.md, decision log, revision register) win over this skill wherever they differ.
 
@@ -68,6 +68,6 @@ Check the primary file(s) named on the Files line of the version's SUMMARY.md (a
 
 ## Notes
 - New versions follow publish-to-models: a new `rev<LETTER>/` folder in the job (existing job names kept), AP242 STEP only. Never edit an existing version. The 2 latest versions of each assembly are kept. Run `tools/checks/release_structure.py` on the job folder.
-- Drawings follow the drawing rules (cad-drawing, assembly-only): no hidden lines, no mesh lines, the model drives the drawing. Workflow: redline the drawing, then change the model, then regenerate the drawing.
+- Drawings follow the drawing rules (cad-drawing): no hidden lines, no mesh lines, the model drives the drawing. Workflow: redline the drawing, then change the model, then regenerate the drawing.
 - Designs with electronics need a plan document (wiring tables, schematic, electronics BOM) per `CAD-RULES.md` "Electrical and design plans". Wiring tables list every required wire; unplanned GPIO/PCB pins are TBA. Electrical designs use real gauges, connectors, routing and device specs.
 - The in-repo Xometry *Design Guide: CNC Machining* text is `docs/references/xometry-design-guide-cnc-machining-2025-04-16.md`; `docs/CNC-MACHINING-RULES.md` is the project rules pointer. The full PDF stays in the models folder (`references/`).
