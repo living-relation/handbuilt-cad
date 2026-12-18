@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: claude/project-thread-98hjna
-Last_Verified_SHA: 038e16b
+Last_Verified_SHA: 651ae54
 Updated: 2026-12-18 -- Claude (no-clone PC setup, every part optional, small-PC block)
 
 ## Current Goal
@@ -13,7 +13,7 @@ Updated: 2026-12-18 -- Claude (no-clone PC setup, every part optional, small-PC 
 - Detail: none
 
 ## Next Single Step
-- [NEXT] PC check on a Windows PC: setup.ps1 -WhatIf from the synced plugin copy, a real run with chosen parts (package home, WSL link), the handbuilt-cad setup shortcut, retire-cli-copy on both Claude configs; do-not-install marker on the small laptop; then merge.
+- [NEXT] After merge: put the do-not-install file on the small laptop when it is online; clone PCs keep their clone (pull it, run its setup.ps1); run setup part cleanup once to remove the extra command-line plugin copies.
 
 ## Pointers
 - Branch_States: none
