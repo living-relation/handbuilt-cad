@@ -16,6 +16,10 @@
   - Project and local scope copies are only reported: removing them edits that project's own settings file, so
     that is a choice for that project (uninstall there with --scope project).
   Never touches another plugin or catalog. A missing claude CLI skips everything (exit 0).
+  Then the same cleanup inside WSL: WSL keeps its own Claude Code config folders with their own copies, so
+  retire-cli-copy.py runs there (wsl.exe, default distro, python3). Its lines start with "WSL ". -NoWsl skips it.
+.PARAMETER NoWsl
+  Leave the WSL config folders alone.
 .PARAMETER WhatIf
   Print what would be removed and change nothing.
 .PARAMETER UserHome
@@ -26,10 +30,12 @@
 [CmdletBinding()]
 param(
   [switch]$WhatIf,
-  [string]$UserHome
+  [string]$UserHome,
+  [switch]$NoWsl
 )
 
 $ErrorActionPreference = 'Stop'
+$TestHome = $PSBoundParameters.ContainsKey('UserHome')
 $Plugin = 'handbuilt-cad'
 $Catalog = 'handbuilt-cad-plugins'
 $Key = "$Plugin@$Catalog"
@@ -51,7 +57,33 @@ foreach ($c in $cands) {
   $full = [IO.Path]::GetFullPath($c).TrimEnd('\', '/')
   if (-not ($configs | Where-Object { $_ -ieq $full })) { $configs.Add($full) }
 }
-if ($configs.Count -eq 0) { Write-Output "OK no command-line plugin copies on this PC"; exit 0 }
+function Invoke-WslCleanup {
+  # WSL has its own Claude Code configs (~/.claude, ~/.claude-*); retire-cli-copy.py does the same cleanup there.
+  if ($NoWsl -or $TestHome) { return }
+  if (-not $IsWindows -and $PSVersionTable.PSEdition -eq 'Core') { return }
+  $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $wsl) { return }
+  $py = Join-Path $PSScriptRoot 'retire-cli-copy.py'
+  if (-not (Test-Path -LiteralPath $py)) { return }
+  $ErrorActionPreference = 'Continue'
+  $distros = @(& $wsl.Source -l -q 2>$null | ForEach-Object { ("$_" -replace "`0", '').Trim() } | Where-Object { $_ })
+  $ErrorActionPreference = 'Stop'
+  if (-not $distros.Count) { return }
+  $full = [IO.Path]::GetFullPath($py)
+  $lin = '/mnt/' + $full.Substring(0, 1).ToLowerInvariant() + ($full.Substring(2) -replace '\\', '/')
+  $wslArgs = @('--', 'python3', $lin)
+  if ($WhatIf) { $wslArgs += '--dry-run' }
+  $ErrorActionPreference = 'Continue'
+  try {
+    $out = @(& $wsl.Source @wslArgs 2>&1 | ForEach-Object { "$_" } | Where-Object { $_.Trim() })
+    $code = $LASTEXITCODE
+  } catch { $out = @("$($_.Exception.Message)"); $code = 1 }
+  $ErrorActionPreference = 'Stop'
+  if ($code) { Write-Output ("WARN WSL cleanup did not run (exit $code): " + (($out | Select-Object -Last 2) -join ' ')); return }
+  foreach ($l in $out) { if ($l -match '^(DONE|WOULD|OK|SKIP|WARN) ') { $l -replace '^(\w+) ', '$1 WSL ' } }
+}
+
+if ($configs.Count -eq 0) { Write-Output "OK no command-line plugin copies on this PC"; Invoke-WslCleanup; exit 0 }
 
 $claude = Get-Command claude -ErrorAction SilentlyContinue | Select-Object -First 1
 
@@ -111,4 +143,5 @@ foreach ($cfg in $configs) {
   if ($res.Code) { Write-Output "WARN $name`: could not remove the $Catalog catalog (exit $($res.Code)): $($res.Text)" }
   else { Write-Output "DONE $name`: removed the $Catalog catalog" }
 }
+Invoke-WslCleanup
 exit 0
