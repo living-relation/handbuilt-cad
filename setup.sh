@@ -3,7 +3,7 @@
 # uv's Python store, and (unless --no-models) creates <Desktop>/models if it is missing. By default it also installs
 # the sim tools (apt-sim.txt via sudo apt-get, the sim venv), uv in ~/.local/bin, and an env file loaded by login
 # shells; then scripts/verify-install.sh checks everything and fails loudly if anything is missing.
-#   bash setup.sh [--no-models] [--with-fairsolid] [--no-sim] [--no-profile]
+#   bash setup.sh [--no-models] [--with-fairsolid] [--no-sim] [--no-profile] [--no-hooks]
 #   Chat, Cowork, and Claude Code get skills when handbuilt-cad is on for the claude.ai account.
 #   This script does not add that plugin and does not copy skills onto this machine.
 set -euo pipefail
@@ -21,9 +21,9 @@ esac
 export UV_PROJECT_ENVIRONMENT="$VENV" CAD_PY="$VENV/bin/python"   # every uv call below (and child scripts) uses this venv
 UV_VERSION=0.13.0
 UV_SHA=1468ebd5a5541121837c5a2817b9972ba6090fa6caa3d142620850a47fb75154  # uv-x86_64-unknown-linux-gnu.tar.gz
-NO_MODELS=0; WITH_FS=0; SIM=1; PROFILE=1
+NO_MODELS=0; WITH_FS=0; SIM=1; PROFILE=1; NO_HOOKS=0
 # --sim is the default now; still accepted so old commands keep working.
-for a in "$@"; do case $a in --no-models) NO_MODELS=1;; --with-fairsolid) WITH_FS=1;; --sim) SIM=1;; --no-sim) SIM=0;; --no-profile) PROFILE=0;; *) echo "unknown option $a"; exit 2;; esac; done
+for a in "$@"; do case $a in --no-models) NO_MODELS=1;; --with-fairsolid) WITH_FS=1;; --sim) SIM=1;; --no-sim) SIM=0;; --no-profile) PROFILE=0;; --no-hooks) NO_HOOKS=1;; *) echo "unknown option $a"; exit 2;; esac; done
 
 # 1. pinned uv (use the one on PATH if it is the pinned version, else fetch into .tools/)
 UV=$(command -v uv || true)
@@ -93,12 +93,15 @@ if [ "$SIM" = 1 ]; then
   echo "sim venv: $SIM_VENV ($("$SIM_VENV/bin/python" -V))"
 fi
 
-# 3. hooks: pinned gitleaks + core.hooksPath so the hooks run on a fresh clone
+# 3. hooks: pinned gitleaks + core.hooksPath so the hooks run on a fresh clone. Only in a git clone: the package home
+#    (a copy with no git, DECISIONS 2026-12-18 no-clone setup) commits nothing. --no-hooks skips it too.
+if [ "$NO_HOOKS" = 0 ] && [ -e .git ]; then
 sh scripts/fetch-gitleaks.sh
 #    Set the hooks path only when nothing is set: another hook manager set there keeps its place.
 HP=$(git config --get core.hooksPath || true)
 if [ -z "$HP" ] || [ "$HP" = .githooks ]; then git config core.hooksPath .githooks; echo "hooks path: .githooks"
 else echo "hooks path: kept $HP (not changed). To keep this repo's guard and gitleaks, have that hook manager also run .githooks."; fi
+else echo "repo hooks: skipped (not a git clone, or --no-hooks)"; fi
 
 # 4. local settings
 [ -f local.toml ] || cp local.toml.example local.toml

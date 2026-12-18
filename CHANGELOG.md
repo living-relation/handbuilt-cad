@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-18: PC setup with no clone, every part optional
+
+- Windows PC setup runs straight from the plugin copy (ask Claude to set up this PC for CAD, skill `cad-setup`) or from a one-line download (INSTALL.md). No clone needed. It moves itself into `%LOCALAPPDATA%\handbuilt-cad\package` and can add a **handbuilt-cad setup** Desktop shortcut.
+- Every part is optional: venv, models, wsl, sim, cursor, shortcut, cleanup. A menu, or `-Pieces` / `-Skip`. `-WhatIf` is a dry run.
+- claude.ai sync is the only plugin channel; part `cleanup` removes the old command-line copy where the claude.ai copy is already there.
+- Setup refuses on a PC marked `%LOCALAPPDATA%\handbuilt-cad-no-install`, and a first setup with under 20 GB free.
+
 ## 2026-12-16: standard general tolerances, file-name-only SOURCE, part drawings allowed
 
 - Metric drawings now say `GENERAL TOLERANCES ISO 2768-m` (machined parts and assemblies) or `ISO 2768-c` (printed parts, spec `process: 'printed'`) instead of mm decimal rows. Inch drawings keep `.X ±.1`, `.XX ±.01`, `.XXX ±.005`, angles ±1°. No surface-finish line.

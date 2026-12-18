@@ -20,19 +20,25 @@ Skip this if you don't use Claude.
 
 Updates arrive automatically after merges to main.
 
-**Install in one repo (Claude Code)**
+**Claude Code.** Nothing to install: claude.ai sync reaches every Claude Code session signed in to that account (DECISIONS 2026-12-18, one plugin channel). The `cleanup` part of setup removes the extra command-line copy older setups added.
 
-Run both from inside the target repo, then commit its `.claude/settings.json` through a PR. The first command writes the catalog source to that file and the second turns the plugin on there. The install command alone only writes the plugin line, and it fails on a PC that does not have the catalog yet.
+## PC setup without a clone (Windows)
 
-```powershell
-claude plugin marketplace add living-relation/handbuilt-cad --scope project
-```
+No clone is needed (DECISIONS 2026-12-18). Ask Claude "set up this PC for CAD" (skill `handbuilt-cad:cad-setup`): it runs `setup.ps1` straight from the plugin copy Claude already has, as a dry run first, asks which parts you want, then runs only those. With no agent, paste this one line into a normal PowerShell window (not Administrator); it downloads the small launcher `pc-setup.ps1`, which uses the plugin copy on this PC (else a download of main) and shows a menu of the parts:
 
 ```powershell
-claude plugin install handbuilt-cad@handbuilt-cad-plugins --scope project
+$f = "$env:TEMP\hb-pc-setup.ps1"; Invoke-WebRequest https://raw.githubusercontent.com/living-relation/handbuilt-cad/main/pc-setup.ps1 -OutFile $f -UseBasicParsing; powershell -NoProfile -ExecutionPolicy Bypass -File $f; Remove-Item $f
 ```
 
-Committing the file does not install the plugin on other clones. In each other clone, run the install command above once. On a PC that does not have the catalog yet, run `claude plugin marketplace add living-relation/handbuilt-cad` first.
+- Setup copies the package to one fixed folder, `%LOCALAPPDATA%\handbuilt-cad\package` (the package home), and runs from there. WSL links to that folder.
+- Every part is optional: `venv`, `models`, `wsl`, `sim`, `cursor`, `shortcut`, `cleanup` (`-Pieces a,b` or `-Skip a,b`; the last choice is the next default). `-WhatIf` changes nothing.
+- The `shortcut` part puts **handbuilt-cad setup** on the Desktop for later re-runs and updates.
+- The `cleanup` part removes the extra command-line plugin copy older setups added, only where the claude.ai copy is already there (claude.ai sync is the only plugin channel).
+- Setup refuses (exit 4) on a PC with the file `%LOCALAPPDATA%\handbuilt-cad-no-install`, and a first setup on a drive with less than 20 GB free. Put that file on a PC that must never get the CAD toolkit.
+- A PC that already runs the toolkit from a git clone keeps that clone (setup says so, exit 5): pull it and run its `setup.ps1`, or add `-UsePackageHome` to move.
+- A clone is only for changing this repo; the commands below cover it.
+
+## Setup from a clone (changing this repo)
 
 `<projects>` is your Projects folder. Each block below is one command.
 

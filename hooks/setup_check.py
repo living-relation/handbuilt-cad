@@ -45,16 +45,26 @@ def finding() -> str:
             d = {}
         have = str(d.get("setup_id", "")) if isinstance(d, dict) else ""
         if have != want:
-            clone = d.get("clone", "<your handbuilt-cad clone>") if isinstance(d, dict) else "<your handbuilt-cad clone>"
+            d = d if isinstance(d, dict) else {}
+            clone = str(d.get("clone") or "<the toolkit folder>")
+            last = ", ".join(str(x) for x in d.get("pieces") or []) or "all"
             win = bool(os.environ.get("LOCALAPPDATA"))
-            run = ('powershell -NoProfile -ExecutionPolicy Bypass -File "%s\\setup.ps1"' % clone) if win else \
-                  ('bash "%s/setup.sh"' % clone)
+            if not win:
+                how = ('`bash "%s/setup.sh"` (plain Linux; on WSL the Windows setup.ps1 does both halves)' % clone)
+            elif (Path(clone) / ".git").exists():
+                how = ('this PC runs from the clone %s: `git -C "%s" pull --ff-only`, then '
+                       '`powershell -NoProfile -ExecutionPolicy Bypass -File "%s\\setup.ps1" -WhatIf`, then the real run'
+                       % (clone, clone, clone))
+            else:
+                how = ('use the handbuilt-cad:cad-setup skill: dry run `powershell -NoProfile -ExecutionPolicy Bypass '
+                       '-File "%s" -WhatIf` (this plugin copy; no clone or pull needed; it moves itself into the package '
+                       'home, last set up from %s), ask which parts to set up (last time: %s), then the real run with '
+                       '-Pieces' % (PLUGIN / "setup.ps1", clone, last))
             return (
                 "handbuilt-cad PC setup is behind (plugin SETUP-ID %s, this PC %s). Ask the user whether to run it now. "
-                "Setup is a full, safe re-run that installs tools and can take minutes, so say that first. On a yes: "
-                "`git -C \"%s\" pull --ff-only`, then `%s`, then `scripts/verify-install.sh` must pass. Never run it "
-                "without a yes. It is once per PC, not per project; on WSL the Windows setup.ps1 does both halves."
-                % (want, have or "none", clone, run))
+                "Setup is a full, safe re-run that installs tools and can take minutes, so say that first. On a yes, %s; "
+                "`scripts/verify-install.sh` must pass. Never run it without a yes. It is once per PC, not per project."
+                % (want, have or "none", how))
     return ""
 
 
