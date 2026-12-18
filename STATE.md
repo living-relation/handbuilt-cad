@@ -2,10 +2,10 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 038e16b
-Updated: 2026-12-18 -- Claude (Last_Cleanup marker set to the merged deep clean); also on main: part drawing rules 44-73, Cursor copy refreshes itself from main
+Updated: 2026-12-18 -- Claude (PC setup with no clone, every part optional, small-PC block)
 
 ## Current Goal
-- Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/. The plugin says when a PC's setup is behind (SETUP-ID, cad-doctor). The Cursor copy refreshes itself from main (sessionStart hook).
+- Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/. The plugin says when a PC's setup is behind (SETUP-ID, cad-doctor). The Cursor copy refreshes itself from main (sessionStart hook). PC setup needs no clone: setup.ps1 runs from the plugin copy (cad-setup skill, handbuilt-cad setup shortcut, INSTALL.md one-liner) into %LOCALAPPDATA%\handbuilt-cad\package, every part optional; a clone PC keeps its clone; it refuses a PC with the do-not-install file or a first setup under 20 GB free.
 - Spec_Ref: none
 
 ## Active Blocker
@@ -13,11 +13,11 @@ Updated: 2026-12-18 -- Claude (Last_Cleanup marker set to the merged deep clean)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Re-run setup and install-plugins once on each PC (PyMuPDF for the redline tool; Cursor gets the slash commands); then scan-to-parametric follow-ups from BACKLOG.md (freeform phase B) on their own branches.
+- [NEXT] Re-run setup once on each PC (clone PCs: pull, then the clone's setup.ps1; PyMuPDF for the redline tool), with part cleanup to remove the extra command-line plugin copies; put the do-not-install file on the small laptop; then scan-to-parametric follow-ups from BACKLOG.md (freeform phase B) on their own branches.
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-18 part drawings follow the owner's drawing reviews (DECISIONS.md)
+- Latest_ADR: 2026-12-18 PC setup needs no clone (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-09 @ 100061b (deep clean, PR 118)

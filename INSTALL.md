@@ -4,9 +4,25 @@ Claude Chat, Cowork, and Claude Code get the skills when you add this repo's cat
 
 The Claude catalog is in this repo: `.claude-plugin/marketplace.json`, named `handbuilt-cad-plugins`. It lists only handbuilt-cad, with source `./` (this repo). On claude.ai you paste `living-relation/handbuilt-cad`. Do not add another plugin to that file. The Cursor marketplace at `.cursor-plugin/marketplace.json` also lists only this plugin (`"source": "."`). Do not add a marketplace here that lists other repos.
 
-Two words are used everywhere. **Plugin** is the handbuilt-cad copy from claude.ai; it updates itself and carries skills, hooks and rules. **PC setup** is running `install.cmd` / `setup.ps1` / `setup.sh` on a computer (tools, venvs, WSL link); once per PC. A session-start notice says when the PC setup is behind the plugin (`SETUP-ID`), and the `cad-doctor` skill shows both. A machine where setup never ran gets no notice.
+Two words are used everywhere. **Plugin** is the handbuilt-cad copy from claude.ai; it updates itself and carries skills, hooks and rules. **PC setup** is running `setup.ps1` (from the plugin copy, the **handbuilt-cad setup** shortcut or a clone) or `setup.sh` on a computer (tools, venvs, WSL link); once per PC, no clone needed. A session-start notice says when the PC setup is behind the plugin (`SETUP-ID`), and the `cad-doctor` skill shows both. A machine where setup never ran gets no notice.
 
 `<projects>` means your Projects folder.
+
+## PC setup without a clone (Windows)
+
+No clone is needed (DECISIONS 2026-12-18). Ask Claude "set up this PC for CAD" (skill `handbuilt-cad:cad-setup`): it runs `setup.ps1` straight from the plugin copy Claude already has, as a dry run first, asks which parts you want, then runs only those. With no agent, paste this one line into a normal PowerShell window (not Administrator); it downloads the small launcher `pc-setup.ps1`, which uses the plugin copy on this PC (else a download of main) and shows a menu of the parts:
+
+```powershell
+$f = "$env:TEMP\hb-pc-setup.ps1"; Invoke-WebRequest https://raw.githubusercontent.com/living-relation/handbuilt-cad/main/pc-setup.ps1 -OutFile $f -UseBasicParsing; powershell -NoProfile -ExecutionPolicy Bypass -File $f; Remove-Item $f
+```
+
+- Setup copies the package to one fixed folder, `%LOCALAPPDATA%\handbuilt-cad\package` (the package home), and runs from there. WSL links to that folder.
+- Every part is optional: `venv`, `models`, `wsl`, `sim`, `cursor`, `shortcut`, `cleanup` (`-Pieces a,b` or `-Skip a,b`; the last choice is the next default). `-WhatIf` changes nothing.
+- The `shortcut` part puts **handbuilt-cad setup** on the Desktop for later re-runs and updates.
+- The `cleanup` part removes the extra command-line plugin copy older setups added, only where the claude.ai copy is already there (claude.ai sync is the only plugin channel).
+- Setup refuses (exit 4) on a PC with the file `%LOCALAPPDATA%\handbuilt-cad-no-install`, and a first setup on a drive with less than 20 GB free. Put that file on a PC that must never get the CAD toolkit.
+- A PC that already runs the toolkit from a git clone keeps that clone (setup says so, exit 5): pull it and run its `setup.ps1`, or add `-UsePackageHome` to move.
+- A clone is only for changing this repo; the sections below cover it.
 
 ## 1. Installer or shortcut
 
@@ -107,7 +123,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1
 Copy all of [SETUP-PROMPT.txt](SETUP-PROMPT.txt) into a new agent chat. The agent runs the toolkit setup and the install-plugins command (no browser; it copies `.cursor-plugin`, `skills`, `commands` and `hooks` to `~/.cursor/plugins/local/handbuilt-cad` and replaces the old copy), then gives you the claude.ai clicks. It must not copy skills into `~/.claude/skills` or `~/.cursor/skills`, and it must not upload zips.
 
 ```prompt
-Set up handbuilt-cad on this PC, then stop for the plugin steps. Skills come only from the handbuilt-cad plugin (claude.ai is the recommended way to add it). Do not copy skills into ~/.claude/skills or ~/.cursor/skills. Do not upload skill zips. Turn Sync automatically on. Leave Cursor Auto Refresh off. Do not create a CLAUDE.md. Do not edit Claude memory files. Do not touch st185-link-ecu-config. Do not add a scheduled task or a startup task. The catalog is already in this repo. Do not add a second catalog file, and do not add another plugin to it. This setup adds the plugin through claude.ai, the recommended Claude route; do not add or install it from the Claude Code command line here (that route is for one repo, see README.md). Cursor is separate.
+Set up handbuilt-cad on this PC, then stop for the plugin steps. Skills come only from the handbuilt-cad plugin (claude.ai is the recommended way to add it). Do not copy skills into ~/.claude/skills or ~/.cursor/skills. Do not upload skill zips. Turn Sync automatically on. Leave Cursor Auto Refresh off. Do not create a CLAUDE.md. Do not edit Claude memory files. Do not touch st185-link-ecu-config. Do not add a scheduled task or a startup task. The catalog is already in this repo. Do not add a second catalog file, and do not add another plugin to it. This setup adds the plugin through claude.ai, the recommended Claude route; do not add or install it from the Claude Code command line (claude.ai sync is the only plugin channel). Cursor is separate. On Windows no clone is needed: the handbuilt-cad:cad-setup skill, or the one line in INSTALL.md (PC setup without a clone), runs setup straight from the plugin copy and asks which parts to set up; then skip steps 1, 3 and 4.
 
 1. Find the clone. On Windows it is <projects>\active\handbuilt-cad (one clone, in Windows). On plain Linux it is ~/projects/handbuilt-cad. If it is missing, clone it in a normal terminal (not Administrator, not root). On Windows the last argument is <projects>\active\handbuilt-cad. On plain Linux the last argument is ~/projects/handbuilt-cad. The URL is https://github.com/living-relation/handbuilt-cad.git. Do not make a second WSL clone. WSL uses the Windows clone through ~/projects/handbuilt-cad.
 
