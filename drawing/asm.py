@@ -495,7 +495,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     bb=comp.bounding_box()
     sheets=[]; log=BalloonLog()
     lviews=spec.get('label_views',[])
-    info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units') or 'in',source=src,project=spec.get('project'),drawn=spec.get('drawn'))
+    info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units') or 'in',source=src,project=spec.get('project'),drawn=spec.get('drawn'),approved=spec.get('approved'))
     info['tol']=spec.get('tol') or tol_block(info['units'],'assembly')   # metric: ISO 2768-m for assemblies (DRAWING-RULES 43)
     # ---- sheet 1
     revrows,rev,revsrc=resolve_revlog(spec,spec.get('file'))

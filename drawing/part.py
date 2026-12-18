@@ -1,9 +1,9 @@
-import math, numpy as np, copy
+import math, os, numpy as np, copy
 from collections import defaultdict
 from build123d import *
 from shapely.geometry import LineString as SLine, Polygon as SPoly, Point as SPoint, box as sbox
 from dwg import *
-from dwg import _tw
+from dwg import _tw, _text_box
 import feat
 
 TAP={2.5:('M3x0.5',0.5),3.3:('M4x0.7',0.7),4.2:('M5x0.8',0.8),5.0:('M6x1.0',1.0),6.8:('M8x1.25',1.25),8.5:('M10x1.5',1.5),10.2:('M12x1.75',1.75)}
@@ -194,17 +194,19 @@ def auto_align_angle(solid,min_share=0.25):
     if bb.size.Y>bb.size.X*1.05: rot+=90 if rot<=0 else -90
     return round(rot,3)
 
-def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
-    set_units(spec.get('units'))   # inches unless the spec says units='mm'; values are converted only when printed
-    check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
-    src=source_name(spec.get('source') or spec['file'])   # SOURCE box: model file name and extension only
-    shp=import_step(spec['file'])
+_STEP_CACHE={}
+
+def _load_solid(spec):
+    """the part solid for one sheet: imported once per file, centred on X/Y with its base on Z=0, squared to the views
+    (auto_align) and turned by the sheet's 'rotate' (DRAWING-RULES 46: turn the parent view so a section comes out in line)."""
+    f=spec['file']; st=os.stat(f); key=(os.path.abspath(f),st.st_mtime_ns,st.st_size)
+    if key not in _STEP_CACHE: _STEP_CACHE.clear(); _STEP_CACHE[key]=import_step(f)
+    shp=_STEP_CACHE[key]
     sols=shp.solids()
     solid=sols[spec.get('solid_index',0)] if spec.get('single',True) else shp
-    if spec.get('move_to_origin',False) or True:
-        bb=solid.bounding_box(); off=Vector(-(bb.min.X+bb.max.X)/2,-(bb.min.Y+bb.max.Y)/2,-bb.min.Z)
-        if 'offset' in spec: off=Vector(*spec['offset'])
-        solid=solid.moved(Location(off))
+    bb=solid.bounding_box(); off=Vector(-(bb.min.X+bb.max.X)/2,-(bb.min.Y+bb.max.Y)/2,-bb.min.Z)
+    if 'offset' in spec: off=Vector(*spec['offset'])
+    solid=solid.moved(Location(off))
     spec['_off']=off
     if 'rotate' not in spec and spec.get('auto_align',True):
         ang=auto_align_angle(solid)
@@ -217,22 +219,95 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         for ax,ang in spec['rotate']:
             solid=solid.rotate({'X':Axis.X,'Y':Axis.Y,'Z':Axis.Z}[ax],ang)
         bb=solid.bounding_box(); solid=solid.moved(Location(Vector(-(bb.min.X+bb.max.X)/2,-(bb.min.Y+bb.max.Y)/2,-bb.min.Z)))
+    return solid
+
+# Sheets 2+ repeat nothing from sheet 1 unless their overrides ask for it (DRAWING-RULES 45): no overall dims, hole
+# callouts, ordinates, notes, section or details. The trimetric is drawn once, on spec 'iso_sheet' (default 1).
+NO_REPEAT=dict(overall=False,max_hole_groups=0,hole_callouts=False,center_marks=True,notes=[],ordinates=False,dims=[],details=[])
+# the standard view a section lines up with (third-angle projection): a right or top section sits beside / above the
+# front view, a front section below the top view; the cutting line is drawn on that view (DRAWING-RULES 46)
+SECTION_PARENT={'right':'front','top':'front','front':'top'}
+
+def _sheet_spec(spec,ov,no):
+    sp={k:v for k,v in spec.items() if k!='extra_sheets' and not k.startswith('_')}
+    for k,v in NO_REPEAT.items(): sp[k]=v
+    sp.pop('section',None)
+    sp.update(ov)
+    return sp
+
+def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
+    """Part drawing: sheet 1 (the display sheet), then one sheet per spec['extra_sheets'] entry (overrides of the spec:
+    views, hide_views, view_at, section, details, dims, scale, rotate ...), then any install-step sheets (DRAWING-RULES 31),
+    in one PDF with one <pdf>.checks.json. Returns sheet 1's scale."""
+    set_units(spec.get('units'))   # inches unless the spec says units='mm'; values are converted only when printed
+    check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
+    src=source_name(spec.get('source') or spec['file'])   # SOURCE box: model file name and extension only
     proc=spec['process']
     revrows,rev,revsrc=resolve_revlog(spec,spec['file'])   # model drives the letter; drawing must match
-    rlr=revlog_rect(revrows)
+    extra=list(spec.get('extra_sheets') or [])
+    groups=spec.get('stage_sheets') or []      # step sheets (install steps) after the part sheets: DRAWING-RULES 31
+    import asm as _A0
+    nst=_A0.stage_sheet_count(groups)
+    n=1+len(extra)+nst
+    info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],units=spec.get('units') or 'in',source=src,rev=rev or '-',
+              revlog=revrows,project=spec.get('project'),drawn=spec['_drawn'],approved=spec.get('approved'),process=proc)
+    info['tol']=spec.get('tol') or tol_block(info['units'],proc)   # metric: ISO 2768-m machined, -c printed (DRAWING-RULES 43)
+    sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
+    for i,ov in enumerate([None]+extra):
+        no=i+1
+        sp=spec if ov is None else _sheet_spec(spec,ov,no)
+        sh,V,s,sinfo=_part_sheet(sp,no,n,info,revrows if no==1 else None,proc)
+        sheets.append(sh); flags+= [dict(f,sheet=no) if no>1 else f for f in sp.get('_hole_flags') or []]
+        if s1 is None: s1=s; spec['_view_stats']={k:getattr(v,'stats',{}) for k,v in V.items()}
+        for k in V:
+            shown[k].append(no)
+        if 'iso' in V: iso_tan+=len(V['iso'].tan)
+    spec['_revlog_src']=revsrc
+    if extra: spec['_hole_flags']=flags
+    log=None
+    if groups:
+        import asm as _A
+        log=_A.BalloonLog()
+        info_s=dict(info,scale=scale_str(s1))
+        _A.add_stage_sheets(sheets,spec['stage_items'],groups,spec.get('stage_context',[]),info_s,n,log,
+                            iso=spec.get('iso','iso'),notes=spec.get('stage_notes'))
+    import revmarks as _RM
+    rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None)
+    rm.update(_RM.check(spec,rev,rm,revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
+    render(sheets,out_pdf,out_dxf,png_prefix)
+    extra_ck=dict(tangent_lines_trimetric=iso_tan,**rm)
+    extra_ck['sheets']=len(sheets)
+    rep={k:v for k,v in shown.items() if len(v)>1}
+    if rep:
+        extra_ck['repeated_views']=rep    # allowed only for room or to carry a section / detail (DRAWING-RULES 45)
+        print(f"NOTE: {spec['pn']}: views on more than one sheet {rep}: only for a section, detail or room (DRAWING-RULES 45)")
+    if spec.get('_hole_flags'): extra_ck['hole_flags']=spec['_hole_flags']
+    if log is not None:
+        want=[it['item'] for it in spec['stage_items'] if it.get('shapes') and not it.get('no_balloon')]
+        extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]
+    notes=list(spec.get('notes',[]))
+    spec['_checks']=write_checks(out_pdf,spec['pn'],log,notes,info.get('tol'),extra_ck)
+    _RM.raise_if_problems(spec['pn'],spec['_checks'])
+    return s1
+
+def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
+    """one part sheet (not rendered): returns (sheet, views, scale, info)."""
+    solid=_load_solid(spec)
+    rlr=revlog_rect(revrows) if revrows is not None else (PW-10,PH-10,PW-10,PH-10)
     hidden=False  # RULE 2026-10-17: never show hidden lines; spec 'hidden' ignored
     bb=solid.bounding_box()
     W,D,H=bb.size.X,bb.size.Y,bb.size.Z
     names=spec.get('views',['front','top','right'])
     V={}
-    for n in names:
-        if n=='section':
+    for nm in names:
+        if nm=='section':
             continue
-        V[n]=View(solid,n,1.0,hidden=hidden and n in spec.get('hidden_views',['front','top','right']),name=n)
+        V[nm]=View(solid,nm,1.0,hidden=hidden and nm in spec.get('hidden_views',['front','top','right']),name=nm)
     sec=spec.get('section')
     if sec:
         V[sec['slot']]=section_view(solid,sec['slot'],sec['origin'],1.0,'section')
-    V['iso']=View(solid,spec.get('iso','iso'),1.0)
+    iso_on=int(spec.get('iso_sheet',1))==sheet_no
+    if iso_on: V['iso']=View(solid,spec.get('iso','iso'),1.0)
     slot_right='right'
     Wf=V['front'].w; Hf=V['front'].h; Ht=V['top'].h; Wr=V[slot_right].w
     gx=spec.get('gx',42); gy=spec.get('gy',36)
@@ -247,32 +322,47 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     V['front'].place(fx,fy)
     V['top'].place(fx,y0+Hf*s+gy+Ht*s/2)
     V[slot_right].place(x0+Wf*s+gx+Wr*s/2,fy)
-    # iso in top-right box
-    iso=V['iso']; isb=(318,150,418,min(262,rlr[1]-6))   # below the rev log
-    isc=min(s*2,(isb[2]-isb[0])/(iso.umax-iso.umin),(isb[3]-isb[1]-10)/(iso.vmax-iso.vmin))
-    isc=max([q for q in [3,2,1.5,1.25,1,0.8,0.75,0.6,0.5,0.4,0.3,0.25,0.2,0.15,0.1] if q<=isc+1e-9] or [0.1]); iso.scale=isc; iso.w=(iso.umax-iso.umin)*isc; iso.h=(iso.vmax-iso.vmin)*isc
-    iso.place((isb[0]+isb[2])/2,(isb[1]+isb[3])/2+4)
+    for k,at in (spec.get('view_at') or {}).items():      # a view's page centre (e.g. one large view on its own sheet)
+        if k in V: V[k].place(*at)
+    for k in spec.get('hide_views') or ():                  # standard views left off this sheet (DRAWING-RULES 45)
+        if k in V and k!='iso': del V[k]
+    isc=None
+    if 'iso' in V:
+        # one trimetric, at the sheet scale where it fits (DRAWING-RULES 44, 45); its scale is printed only when it differs
+        iso=V['iso']
+        if spec.get('iso_at'):
+            isc=spec.get('iso_scale') or s
+            iso.scale=isc; iso.w=(iso.umax-iso.umin)*isc; iso.h=(iso.vmax-iso.vmin)*isc
+            iso.place(*spec['iso_at'])
+        else:
+            isb=(318,150,418,min(262,rlr[1]-6))   # below the rev log
+            isc=min(s,(isb[2]-isb[0])/(iso.umax-iso.umin),(isb[3]-isb[1]-10)/(iso.vmax-iso.vmin))
+            isc=spec.get('iso_scale') or max([q for q in STD_SCALES if q<=isc+1e-9] or [STD_SCALES[-1]])
+            iso.scale=isc; iso.w=(iso.umax-iso.umin)*isc; iso.h=(iso.vmax-iso.vmin)*isc
+            iso.place((isb[0]+isb[2])/2,(isb[1]+isb[3])/2+4)
     sh=Sheet(); occ=Occ(); occ.rects=sh.rects
     sh.anch['view'].update(V)
     for k,v in V.items(): occ.add(v.bbox())
     occ.add(rlr)
-    labels={'front':'FRONT','top':'TOP','right':'RIGHT'}
-    if sec: labels[sec['slot']]=f"SECTION {sec['label']}"
     secslot=sec['slot'] if sec else None
     for k,v in V.items():
-        if k=='iso': v.draw(sh); sh.txt(v.cx,v.cy-v.h/2-4,f"TRIMETRIC VIEW  (SCALE {scale_str(isc)})",h=2.8,va='top',bold=True); continue
-        v.lab_off=spec.get('lab_off',{}).get(k,22 if k=='front' else 8)
-        v.draw(sh,None)
-    # section cutting line on top view
+        v.draw(sh,None)                       # standard views carry no label (DRAWING-RULES 44)
+        if k=='iso' and abs(isc-s)>1e-9:
+            sh.txt(v.cx,v.cy-v.h/2-4,f"SCALE {scale_str(isc)}",h=2.8,va='top',bold=True)
+    # section cutting line, on the view the section projects from (DRAWING-RULES 46)
     if sec:
-        tv=V['top']; o=np.array(sec['origin'],float); c,r,u=basis(*VIEWDIR[sec['slot']])
-        if abs(c[0])>0.9:
-            a=tv.P(o+[0,-D/2-6,0]); b=tv.P(o+[0,D/2+6,0]); a[0]=b[0]=tv.P(o)[0]
-            a[1]=tv.bbox()[1]-6; b[1]=tv.bbox()[3]+6
+        pn_=sec.get('parent') or SECTION_PARENT.get(sec['slot'],'front')
+        if pn_ not in V: raise ValueError(f"section {sec['label']}: its parent view {pn_!r} is not on the sheet (DRAWING-RULES 46)")
+        if SECTION_PARENT.get(sec['slot'])!=pn_:
+            print(f"WARNING: {spec.get('pn')}: section {sec['label']} in slot {sec['slot']} is not in projection with {pn_} (DRAWING-RULES 46)")
+        pv=V[pn_]; o=np.array(sec['origin'],float); c,r,u=basis(*VIEWDIR[sec['slot']])
+        po=pv.P(o); dn=np.array([c@pv.r,c@pv.u]); bx=pv.bbox()
+        if abs(dn[0])>=abs(dn[1]):               # plane seen edge-on as a vertical line
+            a=np.array([po[0],bx[1]-6]); b=np.array([po[0],bx[3]+6])
         else:
-            a=tv.P(o); b=a.copy(); a[0]=tv.bbox()[0]-6; b[0]=tv.bbox()[2]+6; a[1]=b[1]=tv.P(o)[1]
+            a=np.array([bx[0]-6,po[1]]); b=np.array([bx[2]+6,po[1]])
         sh.line(a,b,'cut')
-        dirp=-np.array([c@tv.r,c@tv.u]); dirp/=np.linalg.norm(dirp)
+        dirp=-dn/np.linalg.norm(dn)
         for p in (a,b):
             sh.line(p,p+dirp*8,'thin'); sh.arrow(p+dirp*8,p,L=3.5,W=1.4)
             sh.txt(*(p+dirp*12),sec['label'][0],h=4.5,bold=True)
@@ -287,13 +377,14 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         return {'below':y0-d,'above':y1+d,'left':x0-d,'right':x1+d}[side]
     paren=lambda t:(f"({t})" if proc=='printed' or proc=='purchased' else t)
     # overall dims
-    if spec.get('overall',True):
+    if spec.get('overall',True) and 'front' in V:
         fv=V['front']; x0_,y0_,x1_,y1_=fv.bbox()
         dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',side_pos(fv,'below'),paren(dlen(W,2)))
         dim_lin(sh,(x0_,y0_),(x0_,y1_),'v',side_pos(fv,'left'),paren(dlen(H,2)))
         rv=V.get('right')
-        x0_,y0_,x1_,y1_=rv.bbox()
-        dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',side_pos(rv,'below'),paren(dlen(D,2)))
+        if rv is not None:
+            x0_,y0_,x1_,y1_=rv.bbox()
+            dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',side_pos(rv,'below'),paren(dlen(D,2)))
     # manual dims
     for d in spec.get('dims',[]):
         kind=d[0]
@@ -308,17 +399,22 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
             leader(sh,tip,tip+np.array([dx,dy]),text)
         elif kind=='text':
             _,x,y,text=d[:4]; sh.txt(x,y,text,h=d[4] if len(d)>4 else TH,ha='left',va='top')
+    # named ordinates, hole tables, angle dimensions (DRAWING-RULES 51, 52, 65)
+    import partdims
+    partdims.ords(sh,V,spec.get('dims',[]))
+    for r_ in partdims.htable(sh,V,spec.get('dims',[])): occ.add(r_)
+    partdims.angs(sh,V,spec.get('dims',[]))
     # holes
     groups,rgroups,hole_flags=hole_callouts(solid,proc,spec)
     for f in hole_flags:
         if f.get('kind')=='missing_thread_depth':
             print(f"WARNING: {spec.get('pn','')}: blind {f['thread']} is missing thread_depth; callout has no invented depth")
     ordpts=defaultdict(list); pending=[]; marked=defaultdict(list)
-    callout_n=0
     gl=sorted(groups.items(),key=lambda kv:(kv[0][0],-kv[1][0]['r']))
     if proc!='machined':
         gl=[g for g in gl if g[1][0]['r']*2>=spec.get('min_hole',2.5)]
         gl=sorted(gl,key=lambda kv:-len(kv[1]))[:spec.get('max_hole_groups',4)]
+    if not spec.get('hole_callouts',True): gl=[]
     for (ax,txt),inst in gl:
         vn=VIEW_FOR_AXIS[ax]
         if spec.get('hole_view',{}).get(ax): vn=spec['hole_view'][ax]
@@ -331,18 +427,17 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         cpg=np.array([v.cx,v.cy])
         pick=max(inst,key=lambda i:(v.P(i['c'])-cpg)@np.array([1,0.6])+0.001*np.linalg.norm(v.P(i['c'])-cpg))
         pc=v.P(pick['c']); rr=pick['rmax']*v.scale
-        dirv=pc-cpg; 
+        dirv=pc-cpg
         if np.linalg.norm(dirv)<1e-6: dirv=np.array([1,1.])
         dirv=dirv/np.linalg.norm(dirv)
         ang=math.atan2(dirv[1],dirv[0]); ang=math.radians(45 if dirv[0]>=0 else 135) if abs(dirv[1])<0.95 else ang
         tip=pc+rr*np.array([math.cos(ang),math.sin(ang)])
-        n=len(inst); t=txt+(f"  ({n}X)" if n>1 else '')
+        nn=len(inst); t=txt+(f"  ({nn}X)" if nn>1 else '')
         import re
-        if n>1 and re.match(r'^\d+X ',txt): t=txt
-        elif n>1:
+        if nn>1 and re.match(r'^\d+X ',txt): t=txt
+        elif nn>1:
             first,rest=t.split('\n')[0],t.split('\n')[1:]
-            t='\n'.join([f"{n}X "+first.replace(f"  ({n}X)",'')]+[l.replace(f"  ({n}X)",'') for l in rest])
-        if proc!='machined': t=t
+            t='\n'.join([f"{nn}X "+first.replace(f"  ({nn}X)",'')]+[l.replace(f"  ({nn}X)",'') for l in rest])
         right = dirv[0]>=0
         pending.append((v,tip,t,right,dirv))
     # center marks for every visible hole / arc the feature finder missed (exact B-rep circles, any part orientation)
@@ -352,24 +447,23 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
             for pc,rp,kind in circle_marks(solid,v,spec.get('arc_mark_min_sweep',150.0)):
                 if any(np.linalg.norm(pc-q)<0.5 for q in marked[vn]): continue
                 centermark(sh,pc,rp,arc=(kind=='arc')); marked[vn].append(pc)
-    # ordinate hole locations
+    # ordinate hole locations (origin at the view's bottom-left: no minus signs, DRAWING-RULES 65)
     if spec.get('ordinates',proc=='machined'):
+        if spec.get('datum_center'):
+            print(f"WARNING: {spec.get('pn')}: datum_center gives negative ordinates; put 0,0 at the bottom-left (DRAWING-RULES 65)")
         for vn,pts in ordpts.items():
             v=V[vn]; x0_,y0_,x1_,y1_=v.bbox()
-            uvs=np.array([v.uv(p) for p in pts]); 
+            uvs=np.array([v.uv(p) for p in pts])
             ux=sorted(set(np.round(uvs[:,0],2))); uy=sorted(set(np.round(uvs[:,1],2)))
             datum=np.array([v.umin,v.vmin])
             if spec.get('datum_center'): datum=np.array([(v.umin+v.umax)/2,(v.vmin+v.vmax)/2])
             ax_side=spec.get('ord_x_side',{}).get(vn,'above'); ay_side=spec.get('ord_y_side',{}).get(vn,'left')
             atx=side_pos(v,ax_side); aty=side_pos(v,ay_side)
-            # x ordinates
             P=[];vals=[]
             for x in [datum[0]]+ux:
                 ys=[q for q in uvs if abs(q[0]-x)<0.01]
                 yref=(max(q[1] for q in ys) if ax_side=='above' else min(q[1] for q in ys)) if ys else (v.vmax if ax_side=='above' else v.vmin)
-                if not ys: yref=v.vmax if ax_side=='above' else v.vmin
                 P.append(v.uv2pg([x,yref])); vals.append(x-datum[0])
-            # dedupe
             seen=set();PP=[];VV=[]
             for p,val in zip(P,vals):
                 if round(val,2) in seen: continue
@@ -389,17 +483,15 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
             occ.add((aty-14,y0_,min(x0_,aty+3),y1_) if ay_side=='left' else (max(x1_,aty-3),y0_,aty+14,y1_))
     # radii
     for (ax,rr),inst in sorted(rgroups.items()):
-        if spec.get('radii') is False or proc!='machined': break
+        if spec.get('radii') is False or proc!='machined' or not spec.get('hole_callouts',True): break
         if rr in spec.get('skip_radii',[]): continue
         vn=VIEW_FOR_AXIS[ax]
         if vn not in V: continue
         v=V[vn]; cpg=np.array([v.cx,v.cy])
-        # only those that appear as arcs on the visible outline near; pick the one farthest from center
         def arcpt(i):
             b=i['base']+i['t']*feat.AX[ax]
             pc=v.P(b); dd=pc-cpg; dd=dd/ (np.linalg.norm(dd)+1e-9)
             return pc+dd*rr*v.scale, pc
-        pick=max(inst,key=lambda i:(arcpt(i)[0]-cpg)@np.array([-1,1.0]))
         def vis_tip(i):
             """leader tip on a visible part of the arc, or None if the arc isn't drawn in this view."""
             t0,pc0=arcpt(i)
@@ -412,55 +504,34 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         cand=[(i,vis_tip(i)) for i in inst]; cand=[(i,t) for i,t in cand if t is not None]
         if not cand: continue              # radius not visible in this view: no leader to a hidden feature
         pick,tip=max(cand,key=lambda it:(it[1]-cpg)@np.array([-1,1.0]))
-        pc=arcpt(pick)[1]
         ovt=spec.get('radius_text',{}).get(rr)
         if ovt=='skip': continue
-        n=len(inst); t=(ovt or f"R{dlen(rr,2)}")+(f" ({n}X)" if n>1 else '')
-        if proc!='machined': t=f"({t})" if False else t
-        x0_,y0_,x1_,y1_=v.bbox()
+        nn=len(inst); t=(ovt or f"R{dlen(rr,2)}")+(f" ({nn}X)" if nn>1 else '')
         right=tip[0]>v.cx
         pending.append((v,tip,t,right,None))
-    # place leaders
     place_leaders(sh,occ,pending)
-    # view labels
-    for k,v in V.items():
-        if k=='iso': continue
-        lbl=labels.get(k,k.upper())
-        if k==secslot or spec.get('label_views'):
-            sh.txt(v.cx,side_pos(v,'below',tiers[(id(v),'below')]+1)+2,lbl,h=3.5,bold=True,va='top')
-    info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],scale=scale_str(s),units=spec.get('units') or 'in',source=src,rev=rev or '-',revlog=revrows,project=spec.get('project'),drawn=spec['_drawn'],process=proc)
-    info['tol']=spec.get('tol') or tol_block(info['units'],proc)   # metric: ISO 2768-m machined, -c printed (DRAWING-RULES 43)
-    groups=spec.get('stage_sheets') or []      # step sheets (install steps) after the shop sheet: DRAWING-RULES 31
-    import asm as _A0
-    nst=_A0.stage_sheet_count(groups)
-    frame(sh,info,1,1+nst)
-    nb=overlap_warnings(sh,rlr)
-    if nb: print(f"WARNING: {nb} view/dim lines run into the rev log table on {spec['pn']}")
-    spec['_revlog_src']=revsrc; spec['_view_stats']={k:getattr(v,'stats',{}) for k,v in V.items()}
+    # section caption: under every dimension below the view, named ordinates included (DRAWING-RULES 67)
+    if sec and secslot in V:
+        v=V[secslot]
+        y=side_pos(v,'below',tiers[(id(v),'below')]+1)+2
+        fl=partdims.floor_below(sh,v.bbox())
+        if fl is not None: y=min(y,fl-2.0)
+        sh.txt(v.cx,y,f"SECTION {sec['label']}",h=3.5,bold=True,va='top')
+    info=dict(info0,scale=scale_str(s))
+    frame(sh,info,sheet_no,n_sheets)
+    if revrows is not None:
+        nb=overlap_warnings(sh,rlr)
+        if nb: print(f"WARNING: {nb} view/dim lines run into the rev log table on {spec['pn']}")
     notes=list(spec.get('notes',[]))
-    notes_block(sh,14,72,notes,h=2.3,width=128)
+    if notes: notes_block(sh,14,72,notes,h=2.3,width=128)   # a sheet with no notes has no NOTES block (DRAWING-RULES 56)
     for dt in spec.get('details',[]):
         draw_detail(sh,V[dt['parent']],dt)
-    sheets=[sh]; log=None
-    if groups:
-        import asm as _A
-        log=_A.BalloonLog()
-        _A.add_stage_sheets(sheets,spec['stage_items'],groups,spec.get('stage_context',[]),info,1+nst,log,
-                            iso=spec.get('iso','iso'),notes=spec.get('stage_notes'))
-    import revmarks as _RM
-    rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None)
-    rm.update(_RM.check(spec,rev,rm,revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
-    render(sheets,out_pdf,out_dxf,png_prefix)
-    extra=dict(tangent_lines_trimetric=len(V['iso'].tan),**rm)
-    if spec.get('_hole_flags'): extra['hole_flags']=spec['_hole_flags']
-    if log is not None:
-        want=[it['item'] for it in spec['stage_items'] if it.get('shapes') and not it.get('no_balloon')]
-        extra['not_ballooned']=[i for i in want if i not in log.ballooned]
-    spec['_checks']=write_checks(out_pdf,spec['pn'],log,notes,info.get('tol'),extra)
-    _RM.raise_if_problems(spec['pn'],spec['_checks'])
-    return s
+    return sh,V,s,info
 
 def _detail_body(sh,pv,dt,px,py):
+    """the enlarged view of a detail at page (px, py): geometry clipped to its circle, its own named ordinates, feature
+    tags, angle and linear dims in the detail's scale, then its caption under all of them (DRAWING-RULES 68, 71, 73)."""
+    import partdims
     c=np.asarray(dt['center'],float); R=dt['radius']; sc=dt['scale']; lab=dt['label']
     cu=pv.uv(c); circ=SPoint(cu).buffer(R,64)
     T=lambda q:(px+(q[0]-cu[0])*sc,py+(q[1]-cu[1])*sc)
@@ -478,23 +549,45 @@ def _detail_body(sh,pv,dt,px,py):
         for g in geoms:
             if g.geom_type=='LineString' and len(g.coords)>1: sh.pl([T(q) for q in g.coords],'vis')
     sh.circle((px,py),R*sc,'thin')
-    sh.txt(px,py-R*sc-3,f"DETAIL {lab}\nSCALE {scale_str(sc)}",h=3.5,bold=True,va='top')
+    UV=lambda q:pv.uv(np.asarray(q,float))
+    P=lambda q:np.array(T(UV(q)))
+    Rd=R*sc; box=(px-Rd,py-Rd,px+Rd,py+Rd)
+    for g in dt.get('ords') or []:      # (axis, side, origin, [(point, name), ...], {'tier', 'origin_name'})
+        axis,side,origin,items=g[:4]
+        partdims.ord_group(sh,P,UV,box,axis,side,origin,items,dict(g[4]) if len(g)>4 else {})
+    for t in dt.get('tags') or []:      # (text, point, (dx, dy) page mm)
+        text,q=t[:2]; dx,dy=t[2] if len(t)>2 else (0.0,0.0); qq=P(q)
+        sh.txt(qq[0]+dx,qq[1]+dy,text,h=2.2,ha='center',va='center')
+    for a in dt.get('angs') or []:      # (vertex, p1, p2, {'r', 'text'})
+        vx,p1,p2=a[:3]; q=P(vx)
+        partdims.ang(sh,q,[P(p1)-q,P(p2)-q],dict(a[3]) if len(a)>3 else {})
+    low=py-Rd
     for d in dt.get('dims',[]):
         _,p1,p2,orient,off,text=d
         a=np.array(T(pv.uv(p1))); b=np.array(T(pv.uv(p2)))
-        at=(min(a[1],b[1])-off if off<0 else max(a[1],b[1])+off) if orient=='h' else (min(a[0],b[0])-abs(off) if off<0 else max(a[0],b[0])+off)
+        # off < 0 puts the dim below ('h') or left ('v') of the two points; > 0 above or right
+        at=(min(a[1],b[1])-abs(off) if off<0 else max(a[1],b[1])+off) if orient=='h' else (min(a[0],b[0])-abs(off) if off<0 else max(a[0],b[0])+off)
         dim_lin(sh,a,b,orient,at,text)
+        if orient=='h': low=min(low,at-TH*1.6)
+    cy=min(py-Rd-3,low-2)
+    fl=partdims.floor_below(sh,box)
+    if fl is not None: cy=min(cy,fl-2.0)
+    sh.txt(px,cy,f"DETAIL {lab}\nSCALE {scale_str(sc)}",h=3.5,bold=True,va='top')
 
 def _obstacles(sh):
+    """what a detail and its leader must not touch: lines (ordinate extension lines excepted: a leader may cross them),
+    hatches, triangles, text (ordinate values and names included) and reserved boxes."""
     from shapely.geometry import box as sbox
-    G=[]
+    G=[]; skip=getattr(sh,'ord_lines',set())
     for it in sh.items:
         if it[0]=='pl' and len(it[1])>1:
+            if id(it) in skip: continue
             p=it[1]; G.append(SLine(np.vstack([p,p[:1]]) if it[3] else p))
         elif it[0]=='ha':
             try: G.append(SPoly(it[1][0]).buffer(0))
             except Exception: pass
         elif it[0]=='tri': G.append(SPoly(it[1]))
+        elif it[0]=='tx' and str(it[3]).strip(): G.append(sbox(*_text_box(it)))
     for r in sh.rects: G.append(sbox(*r))
     return G
 
@@ -508,12 +601,15 @@ def draw_detail(sh,pv,dt):
         tgt=max(Rd0,22)/dt['radius']; dt['scale']=max([x for x in STD_SCALES if x<=tgt] or [min(STD_SCALES)])
     R=dt['radius']; sc=dt['scale']; lab=dt['label']
     cu=pv.uv(np.asarray(dt['center'],float)); cpg=np.asarray(pv.uv2pg(cu),float); Rp=R*pv.scale
+    if dt.get('at'):
+        return _detail_at(sh,pv,dt,cpg,Rp)
     G=_obstacles(sh); tree=STRtree(G)
     def hit(g,buf=0.0):
         gg=g.buffer(buf) if buf else g
         return any(G[k].intersects(gg) for k in tree.query(gg))
     tmp=Sheet(); _detail_body(tmp,pv,dt,0.0,0.0)
-    P=np.vstack([it[1] for it in tmp.items if it[0]=='pl']+[np.array([[r[0],r[1]],[r[2],r[3]]]) for r in tmp.rects])
+    P=np.vstack([it[1] for it in tmp.items if it[0]=='pl']+[np.array([[r[0],r[1]],[r[2],r[3]]]) for r in tmp.rects]
+                +[np.array([[b[0],b[1]],[b[2],b[3]]]) for b in (_text_box(it) for it in tmp.items if it[0]=='tx')])
     fx0,fy0=P.min(0); fx1,fy1=P.max(0); Rd=R*sc
     FP=[]
     for px in np.arange(16,PW-16,3.0):
@@ -566,7 +662,7 @@ def draw_detail(sh,pv,dt):
                 if hit(SLine([v2,c-u*(Rd+1.0)]),1.5): continue
                 best=(cost,c,[a,v,v2,c-u*(Rd+0.3)])
     if best is None:
-        raise RuntimeError(f"no clear spot for detail {lab}")
+        raise RuntimeError(f"no clear spot for detail {lab}: give the detail 'at': (x, y), its page centre (DRAWING-RULES 68)")
     _,c,path=best; px,py=c; u=(path[1]-path[0]); u=u/np.linalg.norm(u)
     sh.circle(cpg,Rp,'detail')
     sh.pl(path,'thin')
@@ -583,3 +679,16 @@ def draw_detail(sh,pv,dt):
     sh.txt(*bestl[1],lab,h=4.5,bold=True)
     _detail_body(sh,pv,dt,px,py)
     dt['_placed']=(px,py)
+
+def _detail_at(sh,pv,dt,cpg,Rp):
+    """a detail placed by the spec (dt['at'] = page centre of the enlarged view), for when the placer finds no clear spot
+    (DRAWING-RULES 68): the circle on the parent, a straight leader from its edge to the detail, the letter beside the circle
+    (dt['lab_off'] = page offset from the circle centre, default above-left), then the detail body."""
+    Rd=dt['radius']*dt['scale']
+    c=np.asarray(dt['at'],float); u=(c-cpg)/np.linalg.norm(c-cpg)
+    sh.circle(cpg,Rp,'detail')
+    sh.pl([cpg+u*(Rp+0.3),c-u*(Rd+0.3)],'thin')
+    lo=dt.get('lab_off',(-(Rp+3.2)*0.7,(Rp+3.2)*0.7))
+    sh.txt(cpg[0]+lo[0],cpg[1]+lo[1],dt['label'],h=4.5,bold=True)
+    _detail_body(sh,pv,dt,c[0],c[1])
+    dt['_placed']=tuple(c)
