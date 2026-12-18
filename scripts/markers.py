@@ -26,6 +26,7 @@ SETUP_FILES = [
     "pc-setup.ps1",
     "install-plugins.ps1",
     "scripts/retire-cli-copy.ps1",
+    "scripts/retire-cli-copy.py",
     "scripts/verify-install.sh",
     "scripts/hbcad-env.sh",
     "uv.lock",

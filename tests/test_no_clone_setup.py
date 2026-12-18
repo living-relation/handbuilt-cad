@@ -170,3 +170,36 @@ def test_launcher_prefers_the_synced_copy(tmp_path):
                                          "LOCALAPPDATA": str(tmp_path / "local")})
     assert p.returncode == 0, p.stdout + p.stderr
     assert "claude.ai synced copy" in p.stdout and "handbuilt-cad~g2" in p.stdout
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the shim is a POSIX script")
+def test_linux_and_wsl_cleanup_same_rules(tmp_path):
+    """retire-cli-copy.py: the same cleanup on Linux and inside WSL (the Windows script runs it there)."""
+    fake_config(tmp_path, ".claude", {KEY: [{"scope": "user"}, {"scope": "project", "projectPath": "/p/r"}]}, True)
+    fake_config(tmp_path, ".claude-personal", {KEY: [{"scope": "user"}]}, False)
+    claude_shim(tmp_path / "bin")
+    log = tmp_path / "claude.log"
+    env = os.environ.copy()
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    env.update({"PATH": str(tmp_path / "bin") + os.pathsep + env.get("PATH", ""), "CLAUDE_LOG": str(log)})
+
+    def run(*extra):
+        return subprocess.run(["python3", str(ROOT / "scripts" / "retire-cli-copy.py"), "--home", str(tmp_path), *extra],
+                              capture_output=True, text=True, env=env, timeout=60)
+
+    p = run("--dry-run")
+    assert p.returncode == 0 and not log.exists() and "WOULD .claude: claude plugin uninstall" in p.stdout
+    p = run()
+    assert p.returncode == 0, p.stdout + p.stderr
+    calls = log.read_text(encoding="utf-8").splitlines()
+    assert f"plugin uninstall {KEY} --scope user" in calls
+    assert len([c for c in calls if "uninstall" in c]) == 1
+    assert "--scope project" not in "\n".join(calls)
+    assert "SKIP .claude keeps the project-scope copy" in p.stdout
+    assert "WARN .claude-personal kept its command-line copy" in p.stdout
+
+
+def test_windows_cleanup_also_runs_in_wsl():
+    text = RETIRE.read_text(encoding="utf-8")
+    assert "retire-cli-copy.py" in text and "[switch]$NoWsl" in text
+    assert "if ($NoWsl -or $TestHome) { return }" in text, "tests with -UserHome never reach the real WSL"

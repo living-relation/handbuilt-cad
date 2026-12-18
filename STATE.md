@@ -1,11 +1,11 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 038e16b
-Updated: 2026-12-18 -- Claude (PC setup with no clone, every part optional, small-PC block)
+Last_Verified_SHA: 468a1b2
+Updated: 2026-12-18 -- Claude (plugin cleanup also covers WSL)
 
 ## Current Goal
-- Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/. The plugin says when a PC's setup is behind (SETUP-ID, cad-doctor). The Cursor copy refreshes itself from main (sessionStart hook). PC setup needs no clone: setup.ps1 runs from the plugin copy (cad-setup skill, handbuilt-cad setup shortcut, INSTALL.md one-liner) into %LOCALAPPDATA%\handbuilt-cad\package, every part optional; a clone PC keeps its clone; it refuses a PC with the do-not-install file or a first setup under 20 GB free.
+- Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/. The plugin says when a PC's setup is behind (SETUP-ID, cad-doctor). The Cursor copy refreshes itself from main (sessionStart hook). PC setup needs no clone: setup.ps1 runs from the plugin copy (cad-setup skill, handbuilt-cad setup shortcut, INSTALL.md one-liner) into %LOCALAPPDATA%\handbuilt-cad\package, every part optional; a clone PC keeps its clone; it refuses a PC with the do-not-install file or a first setup under 20 GB free. Part cleanup removes the extra command-line plugin copies in Windows and inside WSL.
 - Spec_Ref: none
 
 ## Active Blocker
