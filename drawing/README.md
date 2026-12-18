@@ -1,6 +1,7 @@
 # drawing/
 
-- Drawing engine (build123d + OCCT hidden-line removal): `part.py` (part drawings), `asm.py` (assemblies), `dwg.py` (sheet, title block, rev log table), `feat.py`, `hw.py`.
+- Drawing engine (build123d + OCCT hidden-line removal): `part.py` (part drawings, one or more sheets), `partdims.py` (named ordinates, hole tables, angle dimensions), `asm.py` (assemblies), `dwg.py` (sheet, title block, rev log table), `feat.py`, `hw.py`.
+- `redline.py` - the redlined copy of an old drawing against a new one (DRAWING-RULES 61).
 - `revs.py` - rev letters (A..Z skipping I, L, O, Q, then AA ...), clerical decimals, and the per-model `REVLOG.md`. Tests: `tests/test_revs.py`.
 - `DRAWING-RULES.md` - the drawing rules this engine enforces (marked "(engine)").
 - `templates/` - `REVLOG.md`, `DRAWING-REVS.md` (revision register with Made with and Evidence columns), `MADE-WITH.md`.
