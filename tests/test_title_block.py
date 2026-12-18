@@ -34,13 +34,40 @@ def test_inch_block_is_the_default():
 
 
 def test_metric_block_is_iso_2768_by_process():
+    """DRAWING-RULES 43: metric sheets cite ISO 2768-1 and print the class's rows (the owner, 2026-12-17)."""
     m = dwg.tol_block('mm')
-    assert m == 'DIMENSIONS ARE IN MILLIMETERS\nGENERAL TOLERANCES ISO 2768-m\nINTERPRET PER ASME Y14.5-2018'
+    assert m.split('\n') == [
+        'DIMENSIONS ARE IN MILLIMETERS',
+        'GENERAL TOLERANCES ISO 2768-m:',
+        '  0.5-3 ±0.1  >3-6 ±0.1  >6-30 ±0.2',
+        '  >30-120 ±0.3  >120-400 ±0.5  >400-1000 ±0.8',
+        "ANGLES: ≤10 ±1°  >10-50 ±30'  >50-120 ±20'",
+        "  >120-400 ±10'  >400 ±5'",
+        'RADII, CHAMFERS: 0.5-3 ±0.2  >3-6 ±0.5  >6 ±1.0',
+        'INTERPRET PER ASME Y14.5-2018']
     assert dwg.tol_block('mm', 'machined') == m and dwg.tol_block('mm', 'assembly') == m
-    assert 'GENERAL TOLERANCES ISO 2768-c' in dwg.tol_block('mm', 'printed')
-    for gone in ('X.X', '±0.2', '±0.05', '±0.005', 'ANGLES', 'SURFACE', 'Ra'):  # no mm rows, no finish line
+    c = dwg.tol_block('mm', 'printed')
+    for row in ('GENERAL TOLERANCES ISO 2768-c:', '>6-30 ±0.5', '>120-400 ±1.2', '>400-1000 ±2.0', "≤10 ±1°30'",
+                ">10-50 ±1°", ">400 ±10'", 'RADII, CHAMFERS: 0.5-3 ±0.4  >3-6 ±1.0  >6 ±2.0'):
+        assert row in c
+    for gone in ('X.X', '±0.05', '±0.005', 'SURFACE', 'Ra'):  # no decimal-place rows, no finish line
         assert gone not in m
     assert dwg.tol_block('in', 'printed') == dwg.tol_block('in')   # inch block does not depend on process
+
+
+def test_metric_block_fits_its_box():
+    sh = _frame(units='mm', process='printed')
+    tol = [it for it in sh.items if it[0] == 'tx' and str(it[3]).startswith('DIMENSIONS ARE IN')][0]
+    x0, y0, x1, y1 = dwg._text_box(tol)
+    bx0, by0, bx1, by1 = dwg.tol_block_rect()
+    assert bx0 <= x0 and x1 <= bx1 and by0 <= y0 and y1 <= by1
+
+
+def test_approved_by_beside_drawn_by():
+    """DRAWING-RULES 43: APPROVED BY is always there, blank unless the spec names an approver."""
+    labels = [it[3] for it in _texts(_frame())]
+    assert 'DRAWN BY' in labels and 'APPROVED BY' in labels
+    assert 'JS' in [it[3] for it in _texts(_frame(approved='JS'))]
 
 
 def test_tol_in_other_units_is_an_error():

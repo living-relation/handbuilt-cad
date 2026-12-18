@@ -1,6 +1,6 @@
 # Install handbuilt-cad
 
-Claude Chat, Cowork, and Claude Code get the skills when you add this repo's catalog on claude.ai and turn on **handbuilt-cad**. That is the recommended Claude route; other install methods are fine too. Cursor is separate. Setup does not copy skills onto this machine. When you run it, `install-plugins.ps1` or `bash install-plugins.sh` copies `.cursor-plugin`, `skills` and `commands` to `~/.cursor/plugins/local/handbuilt-cad` and replaces the old copy. There is no zip upload. Nothing here adds or updates the plugin in the background, and nothing is scheduled.
+Claude Chat, Cowork, and Claude Code get the skills when you add this repo's catalog on claude.ai and turn on **handbuilt-cad**. That is the recommended Claude route; other install methods are fine too. Cursor is separate. Setup does not copy skills onto this machine. When you run it, `install-plugins.ps1` or `bash install-plugins.sh` copies `.cursor-plugin`, `skills`, `commands` and `hooks` to `~/.cursor/plugins/local/handbuilt-cad` and replaces the old copy. There is no zip upload. Nothing here adds or updates the plugin in the background, and nothing is scheduled.
 
 The Claude catalog is in this repo: `.claude-plugin/marketplace.json`, named `handbuilt-cad-plugins`. It lists only handbuilt-cad, with source `./` (this repo). On claude.ai you paste `living-relation/handbuilt-cad`. Do not add another plugin to that file. The Cursor marketplace at `.cursor-plugin/marketplace.json` also lists only this plugin (`"source": "."`). Do not add a marketplace here that lists other repos.
 
@@ -30,7 +30,7 @@ Windows only. Two shortcuts. Neither one adds the plugin by itself.
 
 **Toolkit.** In File Explorer, double-click `install.cmd` in the clone. That opens a normal window (not Administrator), runs `setup.ps1` with no extra flags, and waits. It does not open a browser and it does not copy skills onto this machine.
 
-**Plugin page.** Double-click `install-plugins.cmd` for the Cursor copy. That runs only because you started it. It copies `.cursor-plugin`, `skills` and `commands` to `~/.cursor/plugins/local/handbuilt-cad` and replaces the old copy. It does not open a browser. It prints the clicks, including Turn Sync automatically on. It cannot turn the plugin on. It does not schedule anything. Fully quit and reopen Cursor after the copy.
+**Plugin page.** Double-click `install-plugins.cmd` for the Cursor copy. That runs only because you started it. It copies `.cursor-plugin`, `skills`, `commands` and `hooks` to `~/.cursor/plugins/local/handbuilt-cad` and replaces the old copy. It does not open a browser. It prints the clicks, including Turn Sync automatically on. It cannot turn the plugin on. It does not schedule anything. Fully quit and reopen Cursor after the copy.
 
 **Update the toolkit.** Double-click `install.cmd` again. That is a full re-run of setup. It still does not add or update the plugin.
 
@@ -83,7 +83,7 @@ Skip this if you don't use Cursor.
 Open a Cursor agent chat in any folder and paste this:
 
 ```text
-Install the handbuilt-cad Cursor plugin from https://github.com/living-relation/handbuilt-cad: if it is not cloned yet, clone it into my projects folder; then from the clone run install-plugins (Windows: powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1; Linux: bash install-plugins.sh), which copies .cursor-plugin, skills and commands to ~/.cursor/plugins/local/handbuilt-cad and replaces any old copy. Tell me when done so I can fully quit and reopen Cursor.
+Install the handbuilt-cad Cursor plugin from https://github.com/living-relation/handbuilt-cad: if it is not cloned yet, clone it into my projects folder; then from the clone run install-plugins (Windows: powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1; Linux: bash install-plugins.sh), which copies .cursor-plugin, skills, commands and hooks to ~/.cursor/plugins/local/handbuilt-cad and replaces any old copy. Tell me when done so I can fully quit and reopen Cursor.
 ```
 
 Manual fallback. Windows PowerShell 5.1, normal window, not admin. `<projects-folder>` is the folder where you keep clones, for example `C:\Users\<you>\projects`.
@@ -120,7 +120,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1
 
 ## 3. Agent prompt
 
-Copy all of [SETUP-PROMPT.txt](SETUP-PROMPT.txt) into a new agent chat. The agent runs the toolkit setup and the install-plugins command (no browser; it copies `.cursor-plugin`, `skills` and `commands` to `~/.cursor/plugins/local/handbuilt-cad` and replaces the old copy), then gives you the claude.ai clicks. It must not copy skills into `~/.claude/skills` or `~/.cursor/skills`, and it must not upload zips.
+Copy all of [SETUP-PROMPT.txt](SETUP-PROMPT.txt) into a new agent chat. The agent runs the toolkit setup and the install-plugins command (no browser; it copies `.cursor-plugin`, `skills`, `commands` and `hooks` to `~/.cursor/plugins/local/handbuilt-cad` and replaces the old copy), then gives you the claude.ai clicks. It must not copy skills into `~/.claude/skills` or `~/.cursor/skills`, and it must not upload zips.
 
 ```prompt
 Set up handbuilt-cad on this PC, then stop for the plugin steps. Skills come only from the handbuilt-cad plugin (claude.ai is the recommended way to add it). Do not copy skills into ~/.claude/skills or ~/.cursor/skills. Do not upload skill zips. Turn Sync automatically on. Leave Cursor Auto Refresh off. Do not create a CLAUDE.md. Do not edit Claude memory files. Do not touch st185-link-ecu-config. Do not add a scheduled task or a startup task. The catalog is already in this repo. Do not add a second catalog file, and do not add another plugin to it. This setup adds the plugin through claude.ai, the recommended Claude route; do not add or install it from the Claude Code command line (claude.ai sync is the only plugin channel). Cursor is separate. On Windows no clone is needed: the handbuilt-cad:cad-setup skill, or the one line in INSTALL.md (PC setup without a clone), runs setup straight from the plugin copy and asks which parts to set up; then skip steps 1, 3 and 4.
@@ -131,7 +131,7 @@ Set up handbuilt-cad on this PC, then stop for the plugin steps. Skills come onl
 
 3. Install the toolkit. cd to the clone. On Windows, a normal PowerShell window (not Administrator), run powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1. On plain Linux, a normal terminal (not root), run bash setup.sh. Double-click install.cmd is the same Windows setup and adds no flags. Show the exit code. If it fails, stop. This step does not add the plugin and does not open a browser.
 
-4. Run the install-plugins command. cd to the clone. On Windows, a normal PowerShell window (not Administrator), run powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1. On plain Linux, a normal terminal (not root), run bash install-plugins.sh. It does not open a browser and it cannot add the Claude plugin. It copies .cursor-plugin, skills and commands to ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy. It does not copy skills into ~/.claude/skills or ~/.cursor/skills. Show the exit code.
+4. Run the install-plugins command. cd to the clone. On Windows, a normal PowerShell window (not Administrator), run powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1. On plain Linux, a normal terminal (not root), run bash install-plugins.sh. It does not open a browser and it cannot add the Claude plugin. It copies .cursor-plugin, skills, commands and hooks to ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy. It does not copy skills into ~/.claude/skills or ~/.cursor/skills. Show the exit code.
 
 5. Then give me the claude.ai clicks and wait; I do them, not you. The page is https://claude.ai/customize/plugins. Clicks: Add, Add marketplace, paste living-relation/handbuilt-cad, Turn Sync automatically on, then turn on handbuilt-cad. claude.ai covers chat, Cowork, and Claude Code signed in to that account. The catalog name is handbuilt-cad-plugins. It is .claude-plugin/marketplace.json in this repo. It lists only handbuilt-cad, source ./. Do not add a second catalog file and do not add another plugin to it. For Cursor, step 4 already made the copy. Leave Auto Refresh off. Tell me to fully quit and reopen Cursor after the copy.
 
@@ -164,7 +164,7 @@ Skip this if you don't use Cursor.
 Open a Cursor agent chat in any folder and paste this:
 
 ```text
-Install the handbuilt-cad Cursor plugin from https://github.com/living-relation/handbuilt-cad: if it is not cloned yet, clone it into my projects folder; then from the clone run install-plugins (Windows: powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1; Linux: bash install-plugins.sh), which copies .cursor-plugin, skills and commands to ~/.cursor/plugins/local/handbuilt-cad and replaces any old copy. Tell me when done so I can fully quit and reopen Cursor.
+Install the handbuilt-cad Cursor plugin from https://github.com/living-relation/handbuilt-cad: if it is not cloned yet, clone it into my projects folder; then from the clone run install-plugins (Windows: powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1; Linux: bash install-plugins.sh), which copies .cursor-plugin, skills, commands and hooks to ~/.cursor/plugins/local/handbuilt-cad and replaces any old copy. Tell me when done so I can fully quit and reopen Cursor.
 ```
 
 Manual fallback. Windows PowerShell 5.1, normal window, not admin. `<projects-folder>` is the folder where you keep clones, for example `C:\Users\<you>\projects`.

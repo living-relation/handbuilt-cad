@@ -34,9 +34,10 @@ TH=3.0  # standard text height mm
 # ---------------- units and the "unless otherwise specified" block ----------------
 # Inches are the default; a metric drawing (spec units='mm') says mm everywhere. The engine works in mm inside:
 # only printed length values are converted (dlen).
-# Inch block: rows use the same decimals as their X type, angles ±1°. Metric block: one ISO 2768-1 general
-# tolerance line, class m (machined parts, assemblies) or c (printed parts), chosen by the spec's process; ISO 2768
-# covers angles too, so no rows. No surface-finish line on either. A spec's 'tol' replaces the generated block, but
+# Inch block: rows use the same decimals as their X type, angles ±1°. Metric block: ISO 2768-1 general tolerances,
+# class m (machined parts, assemblies) or c (printed parts), chosen by the spec's process, with the class's rows printed
+# (the owner, 2026-12-17: the reader needs no copy of the standard): linear sizes by range, angles by the shorter leg,
+# external radii and chamfer heights. No surface-finish line on either. A spec's 'tol' replaces the generated block, but
 # never in other units than the sheet's (check_tol raises TolUnitsMismatch).
 # Edge-break notes do not belong here (docs/CNC-MACHINING-RULES.md CNC-EDGE-BREAK, DRAWING-RULES 19):
 # never auto-applied, and only a leader note after the user approves one.
@@ -44,6 +45,15 @@ MM_PER_IN=25.4
 TOL_TIERS={'in':((1,0.1),(2,0.01),(3,0.005))}
 ANGLE_TOL=1.0
 ISO2768_CLASS={'printed':'c'}   # spec process -> ISO 2768-1 class on metric sheets; anything else (machined, assemblies) is m
+# ISO 2768-1:1989 tables 1-3, classes m and c (mm): linear sizes, angles (by the shorter leg), external radii and chamfer heights
+ISO2768={
+    'm':dict(lin=('0.5-3 ±0.1','>3-6 ±0.1','>6-30 ±0.2','>30-120 ±0.3','>120-400 ±0.5','>400-1000 ±0.8'),
+             ang=("≤10 ±1°",">10-50 ±30'",">50-120 ±20'",">120-400 ±10'",">400 ±5'"),
+             rad=('0.5-3 ±0.2','>3-6 ±0.5','>6 ±1.0')),
+    'c':dict(lin=('0.5-3 ±0.2','>3-6 ±0.3','>6-30 ±0.5','>30-120 ±0.8','>120-400 ±1.2','>400-1000 ±2.0'),
+             ang=("≤10 ±1°30'",">10-50 ±1°",">50-120 ±30'",">120-400 ±15'",">400 ±10'"),
+             rad=('0.5-3 ±0.4','>3-6 ±1.0','>6 ±2.0')),
+}
 UNITS='in'                 # units of the drawing being built (set_units); module default is inches
 
 def units_key(u):
@@ -70,7 +80,11 @@ def iso2768_class(process=None):
 def tol_block(u=None,process=None):
     """the default tolerance block text for units u ('in' or 'mm'); process picks the ISO 2768 class on mm sheets."""
     if units_key(u or UNITS)=='mm':
-        return '\n'.join(["DIMENSIONS ARE IN MILLIMETERS",f"GENERAL TOLERANCES ISO 2768-{iso2768_class(process)}",
+        k=iso2768_class(process); t=ISO2768[k]
+        return '\n'.join(["DIMENSIONS ARE IN MILLIMETERS",f"GENERAL TOLERANCES ISO 2768-{k}:",
+                          '  '+'  '.join(t['lin'][:3]),'  '+'  '.join(t['lin'][3:]),
+                          'ANGLES: '+'  '.join(t['ang'][:3]),'  '+'  '.join(t['ang'][3:]),
+                          'RADII, CHAMFERS: '+'  '.join(t['rad']),
                           "INTERPRET PER ASME Y14.5-2018"])
     rows=[('.'+'X'*d,_tol_num(v,True)) for d,v in TOL_TIERS['in']]
     return '\n'.join(["DIMENSIONS ARE IN INCHES","TOLERANCES:"]
@@ -641,12 +655,15 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     box(x0+110,y1-34,x1,y1-24,'MATERIAL',info.get('material','-'),fit(info.get('material','-'),TB_W-110))
     # one standard value size (VALUE_H) in every box; the title larger, the source file name smaller; part number bold
     box(x0,y0+8,x0+30,y1-34,'SCALE',info.get('scale','-'),fit(info.get('scale','-'),30))
-    box(x0+30,y0+8,x0+52,y1-34,'UNITS',units_label(info.get('units')),fit(units_label(info.get('units')),22))
-    box(x0+52,y0+8,x0+80,y1-34,'SIZE','B (11x17)',fit('B (11x17)',28),True)
-    box(x0+80,y0+8,x0+108,y1-34,'SHEET',f"{sheet_no} OF {n_sheets}",fit(f"{sheet_no} OF {n_sheets}",28))
+    box(x0+30,y0+8,x0+50,y1-34,'UNITS',units_label(info.get('units')),fit(units_label(info.get('units')),20))
+    box(x0+50,y0+8,x0+74,y1-34,'SIZE','B (11x17)',fit('B (11x17)',24),True)
+    box(x0+74,y0+8,x0+96,y1-34,'SHEET',f"{sheet_no} OF {n_sheets}",fit(f"{sheet_no} OF {n_sheets}",22))
     dt=info.get('date',datetime.date.today().isoformat())
-    box(x0+108,y0+8,x0+140,y1-34,'DATE',dt,fit(dt,32))
-    box(x0+140,y0+8,x1,y1-34,'DRAWN BY',info['drawn'],fit(info['drawn'],x1-x0-140))
+    box(x0+96,y0+8,x0+122,y1-34,'DATE',dt,fit(dt,26))
+    box(x0+122,y0+8,x0+150,y1-34,'DRAWN BY',info['drawn'],fit(info['drawn'],28))
+    # APPROVED BY beside DRAWN BY, always there; blank unless the spec names an approver (DRAWING-RULES 43, 57; the owner 2026-12-17)
+    appr=str(info.get('approved') or '')
+    box(x0+150,y0+8,x1,y1-34,'APPROVED BY',appr,fit(appr,x1-x0-150) if appr else VALUE_H)
     src=source_name(info.get('source',''))
     box(x0,y0,x0+140,y0+8,'SOURCE',src,min(SOURCE_H,SOURCE_H*86/max(1,len(src))))
     # projection symbol (third angle)
@@ -837,7 +854,7 @@ def notes_block(sh,x,y,notes,h=2.6,title='NOTES:',width=136):
 def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     """<pdf minus .pdf>.checks.json: what the engine's drawing rules found, plus the printed notes, for project gates."""
     sha=hashlib.sha256(open(out_pdf,'rb').read()).hexdigest()[:16]
-    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-11-30',tangent_edges_in_pictorial=True,dotted_explode_lines=True,
+    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-12-18',tangent_edges_in_pictorial=True,dotted_explode_lines=True,
            notes=list(notes or []),tol_block=tol or tol_block(),units=UNITS)
     if log is not None:
         d['balloon_views']=log.views

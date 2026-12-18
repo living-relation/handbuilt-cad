@@ -1,0 +1,161 @@
+"""Part drawings after the owner's 2026-12-17 drawing reviews (DRAWING-RULES 44-46, 51, 52, 56, 61, 65, 67, 68, 71, 73): several sheets in
+one PDF, no labels on standard views, one trimetric, no empty NOTES block, sections in projection with their parent view, named
+ordinates, hole tables, angle dims, detail 'at' placement, captions under ordinates, the detail dim side fix, and the redline copy."""
+import json
+import os
+import sys
+
+import numpy as np
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "drawing"))
+import dwg  # noqa: E402
+import part  # noqa: E402
+from build123d import Box, Cylinder, Location, export_step  # noqa: E402
+
+
+def _plate(tmp_path):
+    """60 x 30 x 10 plate with four 4 mm through holes (centred on the origin, base on Z=0 after the engine moves it)."""
+    p = Box(60, 30, 10)
+    for x, y in ((-20, -8), (-20, 8), (20, -8), (20, 8)):
+        p = p - Cylinder(2, 10).moved(Location((x, y, 0)))
+    f = str(tmp_path / 'plate.step')
+    export_step(p, f)
+    return f
+
+
+def _spec(f, **kw):
+    d = dict(file=f, pn='T-200', title='PLATE', material='6061-T6', process='machined', units='mm',
+             )
+    d.update(kw)
+    return d
+
+
+@pytest.fixture
+def capture(monkeypatch):
+    """the engine's sheets, as rendered (PDF still written)."""
+    got = []
+    real = part.render
+
+    def render(sheets, *a, **k):
+        got.extend(sheets)
+        return real(sheets, *a, **k)
+    monkeypatch.setattr(part, 'render', render)
+    return got
+
+
+def _texts(sh):
+    return [str(it[3]) for it in sh.items if it[0] == 'tx']
+
+
+def test_standard_views_have_no_label_and_no_empty_notes(tmp_path, capture):
+    """Rules 44 and 56: no FRONT / TOP / RIGHT / TRIMETRIC captions; no NOTES block when there are no notes."""
+    part.make_part(_spec(_plate(tmp_path)), str(tmp_path / 'a.pdf'))
+    t = _texts(capture[0])
+    assert not any(x.startswith(('TRIMETRIC', 'FRONT', 'TOP', 'RIGHT')) for x in t)
+    assert 'NOTES:' not in t
+
+
+def test_trimetric_scale_printed_only_when_it_differs(tmp_path, capture):
+    part.make_part(_spec(_plate(tmp_path), scale=1, iso_scale=0.5), str(tmp_path / 'a.pdf'))
+    assert 'SCALE 1:2' in _texts(capture[0])
+    capture.clear()
+    part.make_part(_spec(_plate(tmp_path), scale=1, iso_scale=1), str(tmp_path / 'b.pdf'))
+    assert not any(x.startswith('SCALE ') for x in _texts(capture[0]))
+
+
+def test_extra_sheets_one_pdf_one_trimetric(tmp_path, capture):
+    """Rule 45: sheet 1 is the display sheet; detail sheets follow in the same PDF, numbered, with no repeated trimetric,
+    no notes block and none of sheet 1's dimensions unless asked."""
+    f = _plate(tmp_path)
+    sp = _spec(f, notes=['DEBURR.'], extra_sheets=[dict(views=['front', 'top', 'right'], hide_views=['right', 'top'],
+                                                         view_at={'front': (150, 150)}, scale=2)])
+    out = str(tmp_path / 'm.pdf')
+    part.make_part(sp, out, None, str(tmp_path / 'pv'))
+    assert len(capture) == 2
+    t1, t2 = _texts(capture[0]), _texts(capture[1])
+    assert '1 OF 2' in t1 and '2 OF 2' in t2
+    assert 'NOTES:' in t1 and 'NOTES:' not in t2 and not any('SEE SHEET' in x for x in t2)
+    assert 'iso' in capture[0].anch['view'] and 'iso' not in capture[1].anch['view']
+    assert set(capture[1].anch['view']) == {'front'}
+    assert os.path.exists(str(tmp_path / 'pv_sh2.png'))
+    ck = json.load(open(str(tmp_path / 'm.checks.json')))
+    assert ck['sheets'] == 2 and ck['ok'] is True
+    assert ck['repeated_views'] == {'front': [1, 2]}
+
+
+def test_section_cut_line_is_on_its_parent_view(tmp_path, capture):
+    """Rule 46: a right-slot section lines up with the front view, so its cutting line is drawn across the front view."""
+    sp = _spec(_plate(tmp_path), section=dict(slot='right', origin=(20, 0, 5), label='A-A'))
+    part.make_part(sp, str(tmp_path / 's.pdf'))
+    sh = capture[0]
+    fv = sh.anch['view']['front']
+    cut = [it[1] for it in sh.items if it[0] == 'pl' and it[2] == 'cut']
+    assert len(cut) == 1
+    (xa, ya), (xb, yb) = cut[0]
+    x0, y0, x1, y1 = fv.bbox()
+    assert xa == pytest.approx(xb) and x0 < xa < x1        # vertical line inside the front view's width
+    assert min(ya, yb) < y0 and max(ya, yb) > y1          # runs across the front view
+    sv = sh.anch['view']['right']
+    assert abs(sv.cy - fv.cy) < 1e-6                       # section lines up with its parent
+    assert 'SECTION A-A' in _texts(sh)
+
+
+def test_named_ordinates_hole_table_angle_and_section_caption_below(tmp_path, capture):
+    """Rules 51, 52, 65, 67: names on ordinate lines, positive values from the bottom-left 0, a hole table with size lines and
+    datums, and the section caption under the ordinate text."""
+    f = _plate(tmp_path)
+    holes = [((-20, -8, 10), 'HOLE'), ((20, -8, 10), 'HOLE')]
+    sp = _spec(f, overall=False, section=dict(slot='right', origin=(20, 0, 5), label='A-A'), dims=[
+        ('ord', 'front', 'u', 'below', (-30, 0, 0), [((-20, 0, 10), 'HOLE'), ((30, 0, 0), 'END')], {'origin_name': 'END FACE'}),
+        ('ord', 'right', 'u', 'below', (0, -15, 0), [((0, 15, 0), 'WALL')], {'origin_name': 'EDGE'}),
+        ('htable', 'top', (-30, -15, 10), [('A1', holes[0][0]), ('A2', holes[1][0])],
+         {'at': (40, 250), 'sizes': ['A1 - A2: ⌀4.0 THRU'], 'datums': ['0,0 = LEFT EDGE, BOTTOM EDGE']}),
+        ('ang', 'front', (-30, 0, 0), (30, 0, 0), (-30, 0, 10), {'r': 10, 'text': '90°'}),
+    ])
+    part.make_part(sp, str(tmp_path / 'o.pdf'))
+    sh = capture[0]
+    t = _texts(sh)
+    assert '0.0 END FACE' in t or 'END FACE 0.0' in t
+    assert 'HOLE 10.0' in t and 'END 60.0' in t
+    assert not any(x.startswith('-') and x[1:2].isdigit() for x in t)
+    for want in ('HOLE TABLE', 'TAG', 'X LOC', 'Y LOC', 'A1', 'A2', 'A1 - A2: ⌀4.0 THRU', '0,0 = LEFT EDGE, BOTTOM EDGE', '90°'):
+        assert want in t
+    cap = [it for it in sh.items if it[0] == 'tx' and it[3] == 'SECTION A-A'][0]
+    ordtxt = [it for it in sh.items if it[0] == 'tx' and str(it[3]).startswith(('EDGE', 'WALL', '0.0 EDGE', '30.0'))]
+    assert ordtxt
+    low = min(dwg._text_box(it)[1] for it in ordtxt)
+    assert dwg._text_box(cap)[3] <= low + 1e-6                # caption top is under the lowest ordinate text
+
+
+def test_detail_at_and_low_dim_goes_below(tmp_path, capture):
+    """Rules 68 and 73: a detail with 'at' is placed there; an 'h' detail dim with a negative offset goes below the points,
+    and the caption goes under it."""
+    f = _plate(tmp_path)
+    dt = dict(parent='front', center=(-20, 0, 10), radius=6, scale=4, label='C', at=(200, 120),
+              dims=[('lin', (-22, 0, 10), (-18, 0, 10), 'h', -6, '4.0')])
+    part.make_part(_spec(f, details=[dt]), str(tmp_path / 'd.pdf'))
+    sh = capture[0]
+    four = [it for it in sh.items if it[0] == 'tx' and it[3] == '4.0']
+    assert four and four[-1][2] < 120 - 3                    # below the points (they sit at the detail centre height)
+    cap = [it for it in sh.items if it[0] == 'tx' and str(it[3]).startswith('DETAIL C')][0]
+    assert dwg._text_box(cap)[3] <= dwg._text_box(four[-1])[1] + 1e-6
+    assert any(it[0] == 'tx' and it[3] == 'C' for it in sh.items)
+
+
+def test_redline_marks_changes(tmp_path):
+    """Rule 61: the old drawing as a redlined copy with a change list."""
+    import pymupdf
+    import redline
+    old, new = str(tmp_path / 'old.pdf'), str(tmp_path / 'new.pdf')
+    for path, txt in ((old, 'HOLE 4.0 THRU'), (new, 'SLOT 9.5 WIDE')):
+        d = pymupdf.open()
+        pg = d.new_page(width=1224, height=792)
+        pg.insert_text((300, 300), txt, fontsize=14)
+        pg.draw_rect(pymupdf.Rect(100, 100, 200, 200))
+        d.save(path)
+    rows = redline.redline(old, new, str(tmp_path / 'red.pdf'), notes=['hole grew'])
+    assert rows and any('HOLE' in r and 'SLOT' in r for r in rows)
+    out = pymupdf.open(str(tmp_path / 'red.pdf'))
+    assert out.page_count == 2 and 'REDLINE - CHANGE LIST' in out[1].get_text()

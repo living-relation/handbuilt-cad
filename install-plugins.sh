@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copy the Cursor plugin. It does not open a browser.
-# It cannot add the plugin on claude.ai. It copies .cursor-plugin, skills and commands to
+# It cannot add the plugin on claude.ai. It copies .cursor-plugin, skills, commands and hooks to
 # ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy.
 # It does not copy skills into ~/.claude/skills or ~/.cursor/skills.
 # It does not schedule anything.
@@ -91,7 +91,7 @@ Update: Turn Sync automatically on. Updates arrive automatically after merges to
 Remove: open handbuilt-cad, open its menu, choose Remove.
 
 Cursor is separate. Leave Auto Refresh off.
-This script copies .cursor-plugin, skills and commands to ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy. Fully quit and reopen Cursor. Open Customize and confirm the skills and slash commands.
+This script copies .cursor-plugin, skills, commands and hooks to ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy. Fully quit and reopen Cursor. Open Customize and confirm the skills and slash commands.
 Update that copy: the Cursor local copy still updates by re-running this script (replace the copy, then reload).
 Remove that copy: delete ~/.cursor/plugins/local/handbuilt-cad and reload.
 It does not copy skills into ~/.claude/skills or ~/.cursor/skills.
@@ -117,13 +117,13 @@ if [ "$WHAT_IF" -eq 1 ]; then
   echo "WhatIf: browser was not opened. Nothing was copied. Nothing was scheduled."
   exit 0
 fi
-if [ ! -d "$src/.cursor-plugin" ] || [ ! -d "$src/skills" ] || [ ! -d "$src/commands" ]; then
-  echo "Missing .cursor-plugin, skills or commands in $src"
+if [ ! -d "$src/.cursor-plugin" ] || [ ! -d "$src/skills" ] || [ ! -d "$src/commands" ] || [ ! -d "$src/hooks" ]; then
+  echo "Missing .cursor-plugin, skills, commands or hooks in $src"
   exit 1
 fi
 rm -rf "$dest"
 mkdir -p "$dest"
-cp -a -- "$src/.cursor-plugin" "$src/skills" "$src/commands" "$dest/"
+cp -a -- "$src/.cursor-plugin" "$src/skills" "$src/commands" "$src/hooks" "$dest/"
 echo "Copied handbuilt-cad to $dest. Fully quit and reopen Cursor."
 
 if [ -n "$USER_HOME" ]; then

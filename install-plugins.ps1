@@ -5,7 +5,7 @@
 .DESCRIPTION
   Run this yourself. Double-click install-plugins.cmd, or run this file.
   A script cannot turn the plugin on at claude.ai. A real run prints the clicks
-  and does not open a browser. It copies .cursor-plugin, skills and commands to
+  and does not open a browser. It copies .cursor-plugin, skills, commands and hooks to
   ~\.cursor\plugins\local\handbuilt-cad and replaces the old copy.
   It does not copy skills into ~\.claude\skills or ~\.cursor\skills.
   It does not create a scheduled task, a sign-in item, or a Run key.
@@ -76,7 +76,7 @@ Write-Host 'Update: Turn Sync automatically on. Updates arrive automatically aft
 Write-Host 'Remove: open handbuilt-cad, open its menu, choose Remove.'
 Write-Host ''
 Write-Host 'Cursor is separate. Leave Auto Refresh off.'
-Write-Host 'This script copies .cursor-plugin, skills and commands to ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy. Fully quit and reopen Cursor. Open Customize and confirm the skills and slash commands.'
+Write-Host 'This script copies .cursor-plugin, skills, commands and hooks to ~/.cursor/plugins/local/handbuilt-cad and replaces the old copy. Fully quit and reopen Cursor. Open Customize and confirm the skills and slash commands.'
 Write-Host 'Update that copy: the Cursor local copy still updates by re-running this script (replace the copy, then reload).'
 Write-Host 'Remove that copy: delete ~/.cursor/plugins/local/handbuilt-cad and reload.'
 Write-Host 'It does not copy skills into ~/.claude/skills or ~/.cursor/skills.'
@@ -111,7 +111,7 @@ if (Test-Path -LiteralPath $fullDest) {
   Remove-Item -LiteralPath $fullDest -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $fullDest | Out-Null
-foreach ($name in @('.cursor-plugin', 'skills', 'commands')) {
+foreach ($name in @('.cursor-plugin', 'skills', 'commands', 'hooks')) {
   $from = Join-Path $fullSrc $name
   if (-not (Test-Path -LiteralPath $from -PathType Container)) {
     Write-Host "Missing $name in $fullSrc"
