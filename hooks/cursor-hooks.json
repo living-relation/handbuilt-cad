@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "python \"${CURSOR_PLUGIN_ROOT}/hooks/cursor_copy_refresh.py\"",
+        "timeout": 10
+      }
+    ]
+  }
+}

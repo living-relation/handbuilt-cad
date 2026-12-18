@@ -1,5 +1,6 @@
 {
   "name": "handbuilt-cad",
   "description": "CAD rules, skills and tools for hand-built parts: build, check, draw, simulate and file solid-body models.",
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "hooks": "./hooks/cursor-hooks.json"
 }
