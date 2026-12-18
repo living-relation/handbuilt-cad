@@ -39,6 +39,7 @@ CURSOR_PLUGIN = {
     "name": "handbuilt-cad",
     "description": DESCRIPTION,
     "skills": "./skills/",
+    "hooks": "./hooks/cursor-hooks.json",  # the Cursor copy refresh hook (DECISIONS 2026-12-18)
 }
 CURSOR_MARKETPLACE = {
     "name": "handbuilt-cad",

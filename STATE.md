@@ -1,11 +1,11 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: cc26abc
-Updated: 2026-12-16 -- Claude (ISO 2768 metric tolerances, tol units check, file-name SOURCE, part drawings allowed)
+Last_Verified_SHA: 038e16b
+Updated: 2026-12-18 -- Claude (Cursor copy refreshes itself from main)
 
 ## Current Goal
-- Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/. The plugin says when a PC's setup is behind (SETUP-ID, cad-doctor).
+- Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/. The plugin says when a PC's setup is behind (SETUP-ID, cad-doctor). The Cursor copy refreshes itself from main (sessionStart hook).
 - Spec_Ref: none
 
 ## Active Blocker
@@ -18,6 +18,6 @@ Updated: 2026-12-16 -- Claude (ISO 2768 metric tolerances, tol units check, file
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-16 standard general tolerances, file-name SOURCE, part drawings (DECISIONS.md)
+- Latest_ADR: 2026-12-18 Cursor copy refresh (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-09 @ pending (deep clean PR)
