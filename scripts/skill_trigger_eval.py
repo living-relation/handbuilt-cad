@@ -85,6 +85,8 @@ def run_once(claude: str, query: str, skill: str, timeout: int, model: str | Non
         raise RuntimeError(f"claude printed no events (exit {out.returncode}): {out.stderr.strip()[:300]}")
     for ev in events:
         if ev.get("type") == "result" and ev.get("is_error"):
+            if ev.get("subtype") == "error_max_turns" or "max_turns" in str(ev.get("terminal_reason") or ""):
+                continue  # the turn cap is on purpose: the skill choice is made in the first turn
             raise RuntimeError(f"claude run failed: {str(ev.get('result') or ev.get('terminal_reason'))[:300]}")
     return triggered(events, skill)
 

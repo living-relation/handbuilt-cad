@@ -44,3 +44,20 @@ def test_run_once_survives_bytes_the_locale_cannot_decode(tmp_path):
         runner.write_text('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, fake), encoding="utf-8")
         runner.chmod(0o755)
     assert ev.run_once(str(runner), "is my CAD setup current?", "cad-doctor", 30, None)
+
+
+def test_hitting_the_turn_cap_is_not_a_failed_run(tmp_path):
+    import json
+    import sys
+    events = [_call("Skill", skill="handbuilt-cad:cad-setup"),
+              {"type": "result", "is_error": True, "subtype": "error_max_turns", "terminal_reason": "max_turns"}]
+    body = b"".join(json.dumps(e).encode() + b"\n" for e in events)
+    fake = tmp_path / "fake_claude.py"
+    fake.write_text("import sys\nsys.stdout.buffer.write(%r)\n" % body, encoding="utf-8")
+    runner = tmp_path / ("claude.cmd" if sys.platform == "win32" else "claude")
+    if sys.platform == "win32":
+        runner.write_text('@"%s" "%s" %%*\n' % (sys.executable, fake), encoding="utf-8")
+    else:
+        runner.write_text('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, fake), encoding="utf-8")
+        runner.chmod(0o755)
+    assert ev.run_once(str(runner), "set up this PC for CAD", "cad-setup", 30, None)
