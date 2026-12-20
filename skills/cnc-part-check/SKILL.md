@@ -16,7 +16,7 @@ All checks and CAD work run on the user's machine, never on the agent's own comp
   - `[python] cad_py` (`CAD_PY`): the CAD Python (build123d, pyvista). Empty = the repo's own `.venv`.
   - `HBCAD_PARTS_HOME` (`[paths] parts_home`, default `~/cad-parts`): the one place for working files, review renders and reports (`tools/paths.py`).
   - `[paths] freecad_dir` (`FREECAD_DIR`): folder holding `bin/freecadcmd` (`freecadcmd.exe` on Windows) for headless FreeCAD.
-  - If a key the step needs is empty or the path is missing, stop and ask the user to fill it in; don't guess.
+  - If a key the step needs is empty or the path is missing, find the value on this PC (the installed program or folder) and write it into `local.toml` yourself; if it can't be found, ask the user for the value, not to edit the file. Don't guess.
 - Use the project's check scripts if present, else the toolkit's (`tools/cnc_check.py`, `checks/`). A project that pins its own environment keeps it; never re-point or rebuild another project's environment.
 - Shared environments and tool folders are read-only for agents: use what's installed, never install or upgrade into them.
 - pyvista renders under WSL or headless Linux need offscreen mode (`PYVISTA_OFF_SCREEN=true` plus xvfb or osmesa), or they hang.
