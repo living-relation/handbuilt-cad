@@ -34,6 +34,11 @@ jobs:
           python -m pip install --quiet pytest==9.1.1
           python scripts/check_cursor_plugin.py
           python -m pytest -q tests/test_plugin_manifests.py
+      - name: Check skills against the Agent Skills spec
+        run: |
+          python -m pip install --quiet skills-ref==0.1.1
+          python scripts/check_skills.py
+          python -m pytest -q tests/test_check_skills.py
       - name: Validate Claude plugin
         env:
           CI: "true"
