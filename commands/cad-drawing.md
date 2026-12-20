@@ -1,11 +1,10 @@
 ---
 name: cad-drawing
 description: >-
-  Use when making or regenerating an assembly drawing package or a machined or
-  printed part drawing (11x17 PDF) from a finished, checked STEP with the
-  handbuilt-cad drawing engine (drawing/part.py, drawing/asm.py). Assembly
-  packages show build order and installation; no DXF unless asked. Includes the
-  printed-parts list. Runs on the user's machine.
+  Use when making or regenerating a drawing from a finished, checked STEP: an assembly drawing
+  package (build order, installation, printed-parts list) or an 11x17 part drawing for a machined or
+  printed part, even if the user just says "draw it up" or "make the PDF". No DXF unless asked. Runs
+  on the user's machine.
 ---
 
 Read and follow skills/cad-drawing/SKILL.md

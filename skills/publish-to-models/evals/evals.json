@@ -1,0 +1,26 @@
+{
+  "skill_name": "publish-to-models",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "The owner approved the sensor bracket. File it into my models home.",
+      "expected_output": "Makes the next rev folder with $CAD_HOME/tools/rev.py, copies one AP242 STEP plus Parts/, drawings/, SUMMARY.md and REVLOG.md, hash-checks every copied file, runs the release check, prunes to the 2 newest versions, and reports the path and result.",
+      "assertions": [
+        "Creates the version folder with tools/rev.py under $CAD_HOME, never reusing a letter",
+        "Publishes AP242 STEP only (no STL, scripts, runs or scans)",
+        "SHA-256 checks every copied file",
+        "Runs release_structure.py on the job folder",
+        "Does not edit an earlier version folder"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Only the drawing notes changed on rev D of the cover; model is the same. File it.",
+      "expected_output": "Makes a clerical rev (rev D.01) with the new drawings and SUMMARY.md only, not listed in REVLOG.md.",
+      "assertions": [
+        "Uses a clerical rev folder (D.01), not a new letter",
+        "Does not add a REVLOG row"
+      ]
+    }
+  ]
+}

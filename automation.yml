@@ -94,9 +94,9 @@ automations:
     owner: maintainer
   - id: plugin-validate
     script: .github/workflows/plugin-validate.yml
-    helpers: [scripts/check_cursor_plugin.py]
+    helpers: [scripts/check_cursor_plugin.py, scripts/check_skills.py, tests/test_check_skills.py]
     trigger: pull_request and push to main
-    reads: [".claude-plugin/**", ".cursor-plugin/**", "skills/**", "commands/**", scripts/check_cursor_plugin.py]
+    reads: [".claude-plugin/**", ".cursor-plugin/**", "skills/**", "commands/**", scripts/check_cursor_plugin.py, scripts/check_skills.py]
     writes: []
     committed: no
     auto_commit: false

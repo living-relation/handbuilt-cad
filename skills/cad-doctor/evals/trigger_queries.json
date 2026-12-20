@@ -1,0 +1,74 @@
+[
+  {
+    "query": "is my CAD setup on this PC up to date?",
+    "should_trigger": true
+  },
+  {
+    "query": "I got a notice saying 'PC setup is behind' for handbuilt-cad, what does that mean?",
+    "should_trigger": true
+  },
+  {
+    "query": "check whether the handbuilt-cad plugin is current",
+    "should_trigger": true
+  },
+  {
+    "query": "before I start this bracket, can you make sure the cad tools on this machine are the latest version",
+    "should_trigger": true
+  },
+  {
+    "query": "do I need to re-run the handbuilt-cad setup after the last update?",
+    "should_trigger": true
+  },
+  {
+    "query": "the session said my CAD toolkit setup is out of date. can you check what's behind",
+    "should_trigger": true
+  },
+  {
+    "query": "run the cad doctor",
+    "should_trigger": true
+  },
+  {
+    "query": "is the WSL side of my cad install current or does it need a rerun",
+    "should_trigger": true
+  },
+  {
+    "query": "which version of handbuilt-cad do I have and is setup current?",
+    "should_trigger": true
+  },
+  {
+    "query": "are my plugins up to date?",
+    "should_trigger": false
+  },
+  {
+    "query": "check if this PC is up to date with Windows updates",
+    "should_trigger": false
+  },
+  {
+    "query": "is my git clone of the website repo behind origin/main?",
+    "should_trigger": false
+  },
+  {
+    "query": "what version of Claude Code am I running",
+    "should_trigger": false
+  },
+  {
+    "query": "set up this new laptop for CAD work with handbuilt-cad",
+    "should_trigger": false
+  },
+  {
+    "query": "is my Python version new enough for build123d in general?",
+    "should_trigger": false
+  },
+  {
+    "query": "check if Fusion 360 has an update available",
+    "should_trigger": false
+  },
+  {
+    "query": "does this STEP file pass the CNC checks?",
+    "should_trigger": false
+  },
+  {
+    "query": "update all my VS Code extensions",
+    "should_trigger": false
+  }
+]

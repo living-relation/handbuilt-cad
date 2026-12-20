@@ -1,0 +1,26 @@
+{
+  "skill_name": "cad-drawing",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Make the 11x17 part drawing for the machined adapter plate. The checked STEP is ~/cad-parts/adapter/runs/20261218-1010/adapter.step, inch units.",
+      "expected_output": "Builds a part drawing with the drawing engine from $CAD_HOME/drawing (part.make_part), sheet 1 as the display sheet, dimensioned views on extra sheets, output in the run folder, then opens every PNG sheet and checks it before reporting.",
+      "assertions": [
+        "Uses $CAD_HOME/drawing (or HANDBUILT_CAD) for the engine, not a copy in the project",
+        "No DXF is produced",
+        "Units come from the spec (inches), not from the STEP",
+        "Writes output in the parts-home run folder, not the toolkit repo or the models folder",
+        "Reports an image of each sheet"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "The owner changed the bracket from rev D to E. Show them the drawing change.",
+      "expected_output": "Regenerates the drawing from the changed model and gives the old one as a redlined copy made with redline.py with the new letter and a note.",
+      "assertions": [
+        "Runs redline.py with --mark E and a --note",
+        "Does not hand-edit the PDF"
+      ]
+    }
+  ]
+}
