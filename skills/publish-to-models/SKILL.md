@@ -3,14 +3,17 @@ name: publish-to-models
 description: >-
   Use when a CAD part, assembly or scan-to-CAD job (or new version) is
   finished and must be filed into the user's models home as a new,
-  hash-verified version folder.
+  hash-verified version folder, even if the user just says "file it" or
+  "save the final".
 ---
 ## When to use
 File usable AP242 STEP models and drawings into the user's models home as a new version folder. Runs on the user's machine.
 
-Models home (the only one): `[paths] models_dir` in the toolkit repo's `local.toml` (or `MODELS_DIR`). Empty means `<Desktop>/models`, which the repo's setup step resolves from the system's Desktop folder (cloud-synced Desktops included) and creates if missing. Never hard-code a user or cloud-drive path; if the folder can't be resolved, stop and ask the user. Build scripts and working notes stay in the project repo, and runs and scans in the parts home (`HBCAD_PARTS_HOME`, default `~/cad-parts/<job>/`, `tools/paths.py`); see `CAD-RULES.md` "Where files go".
+Models home (the only one): `[paths] models_dir` in the toolkit repo's `local.toml` (or `MODELS_DIR`). Empty means `<Desktop>/models`, which the repo's setup step resolves from the system's Desktop folder (cloud-synced Desktops included) and creates if missing. Never hard-code a user or cloud-drive path; if the folder can't be resolved, stop and ask the user. Build scripts and working notes stay in the project repo, and runs and scans in the parts home (`HBCAD_PARTS_HOME`, default `~/cad-parts/<job>/`, `$CAD_HOME/tools/paths.py`); see `CAD-RULES.md` "Where files go".
 
 The project's own rules (AGENTS.md, decision log, revision register) win over this skill wherever they differ.
+
+Paths: `$CAD_HOME` is the CAD toolkit folder that setup made (the session hook names it; on Windows `%LOCALAPPDATA%\handbuilt-cad\package`, or the clone on a clone PC). When it is empty, setup has not run here: read the files in this plugin's folder (`${CLAUDE_PLUGIN_ROOT}`; outside Claude Code, two folders above this skill) and run the cad-setup skill before any tool.
 
 **A repo with its own CAD rule wins over the models home.** If the project repo says where its CAD is filed (for example a rule in its decision log), file it there by that rule and don't publish it to the models home. The models home is for everything else.
 
@@ -29,8 +32,12 @@ Part build scripts live in the project repo (`CAD-RULES.md` "Where files go"; ol
 ## Files others add are expected
 Drawings dropped into a job folder are legitimate. Do not add scripts, runs, scans, or working notes. Never edit a version folder this run did not just create. Unless the user asks for a cleanup, don't delete, move or overwrite files you didn't write. The only routine deletion is an assembly version older than the 2 latest (step 7).
 
+## Gotchas
+- Cloud-synced Desktops: a copied file can land as an online-only placeholder or stay locked by the sync client, and the sync can lag behind WSL. That is why step 5 confirms each file and re-checks hashes from Windows.
+- The release check fails a job with more than two model versions. Right after a third version is filed that is the prune in step 7 still to come, not a broken version.
+
 ## Steps
-1. Job folder: reuse the existing one for this subject, whatever its name. A new job folder is the plain subject. `tools/rev.py <job>` makes the next version folder `rev<LETTER>/` with its `SUMMARY.md`, and fails if it already exists; then re-read the folder and recompute, never reuse a letter.
+1. Job folder: reuse the existing one for this subject, whatever its name. A new job folder is the plain subject. `$CAD_HOME/tools/rev.py <job>` makes the next version folder `rev<LETTER>/` with its `SUMMARY.md`, and fails if it already exists; then re-read the folder and recompute, never reuse a letter.
 2. Unchanged? Compare the new output model(s) and every file listed in the last version's SUMMARY.md. If everything matches, don't make a new version; report "unchanged". If only drawings changed and fit, form and function are untouched, make a clerical rev (step 3). Different build switches or a different scan input always mean a new letter.
 3. Next letter (the model drives it; drawings carry the same letter). If the project has its own revision register, those rules win.
    - Letters: A, B, C ... Z, then AA, AB ... Skip I, L, O and Q in every position, first and second letter alike (so ... AG, AH, AJ, AK, AM ...). Lookup table:
@@ -40,18 +47,18 @@ Drawings dropped into a job folder are legitimate. Do not add scripts, runs, sca
    - Old numeric `rev<N>` folders are not converted. Count real releases and pass `--releases N` or `--letter X`.
    - Clerical rev: `rev<LETTER>.<NN>/` with the new drawings and SUMMARY.md only, pointing to its parent letter. Not listed in REVLOG.md. A model change takes the next letter.
 4. Publish only these files into the version folder:
-   - The assembly (or single part) as one AP242 STEP at the version root. Schema `AP242DIS`. No STL or second copy. Fusion exports to STEP; file the .f3d beside it too when it is needed to keep working (CAD-RULES 13). Fusion's own STEP export may bundle every part into one file (unverified); convert that with `tools/step_release.py` before filing.
-   - `Parts/`: every part and subassembly as its own AP242 STEP, referenced from the assembly STEP as `Parts/<part>.stp` (AP242 external references, resolvable on reopen). Write it with `tools/step_release.py`. A made part is one solid. A piece that installs in its own step is its own part. SR fastener bodies may stay inside the assembly STEP; other fasteners are files in `Parts/`.
-   - Bought parts: the maker's STEP in `Parts/` (re-saved as AP242 if the maker file is another schema), listed in SUMMARY.md under `## Bought parts` as `- name: Parts/<maker>.stp`, with the supplier part number on the BOM, a cited datasheet or maker page and the key values used; unconfirmed values are TBD (`skills/primary-source-spec-check`). Fasteners are real fastener-tool models, never placeholders. A missing maker file fails the check.
-   - `drawings/`: the assembly package and the machined and printed part drawings (`skills/cad-drawing`) and, for assemblies with 3D-printed parts, the one-page printed parts list. No DXFs unless the project asks.
-   - `SUMMARY.md` (from `tools/rev.py`): rev, what changed, made with (tool and version if known, else "unconfirmed"), source path, mass, material and bounding box, files, check results, approval and rev evidence, open issues, bought parts.
+   - The assembly (or single part) as one AP242 STEP at the version root. Schema `AP242DIS`. No STL or second copy. Fusion exports to STEP; file the .f3d beside it too when it is needed to keep working (CAD-RULES 13). Fusion's own STEP export may bundle every part into one file (unverified); convert that with `$CAD_HOME/tools/step_release.py` before filing.
+   - `Parts/`: every part and subassembly as its own AP242 STEP, referenced from the assembly STEP as `Parts/<part>.stp` (AP242 external references, resolvable on reopen). Write it with `$CAD_HOME/tools/step_release.py`. A made part is one solid. A piece that installs in its own step is its own part. SR fastener bodies may stay inside the assembly STEP; other fasteners are files in `Parts/`.
+   - Bought parts: the maker's STEP in `Parts/` (re-saved as AP242 if the maker file is another schema), listed in SUMMARY.md under `## Bought parts` as `- name: Parts/<maker>.stp`, with the supplier part number on the BOM, a cited datasheet or maker page and the key values used; unconfirmed values are TBD (primary-source-spec-check skill). Fasteners are real fastener-tool models, never placeholders. A missing maker file fails the check.
+   - `drawings/`: the assembly package and the machined and printed part drawings (cad-drawing skill) and, for assemblies with 3D-printed parts, the one-page printed parts list. No DXFs unless the project asks.
+   - `SUMMARY.md` (from `$CAD_HOME/tools/rev.py`): rev, what changed, made with (tool and version if known, else "unconfirmed"), source path, mass, material and bounding box, files, check results, approval and rev evidence, open issues, bought parts.
    - `REVLOG.md` beside the assembly STEP, cumulative: copy forward old rows, then add the new one (Rev, Description, By, Date dd/mm/yy). Rev A is "Initial". Clerical revs are not listed. Each row's date is that letter's release date from its version folder's SUMMARY.md (`revs.add_release` takes it and refuses a typed date that differs; DRAWING-RULES 12a). The drawing reads this file.
    - Do not publish `src/`, `runs/`, scripts, scans, renders, or other working notes.
 5. Copy, confirm each file landed (cloud-synced online-only or locked files can fail; let them download, retry if locked), then SHA-256 check every copied file; on Windows + WSL re-check the hashes from Windows, since sync clients can lag. Stop on any mismatch.
 6. Copy vs move. From a live project folder always copy. Move only when the user asks; then remove only sources whose hash matched. A source in a git repo is removed with a normal commit on a branch, following that repo's own rules.
-7. Retention: keep the 2 latest versions of each assembly (the user, 2026-11-20). After the new version is filed, hash-checked and passes step 9, run `tools/rev.py <job> --prune` to list older version folders, then `--prune --apply` to delete them with the parts inside them. Clerical decimals go with their letter. A folder holding a 3D scan is never deleted. Real changes always go in a new version, never into an existing one.
-8. Folder notes: run `.venv/bin/python tools/folder_notes.py` so a new job folder, and its parts-home `<job>/`, `src/` and `runs/`, each get a README.md from `templates/notes/` when one is missing. Never edit an existing README.
-9. Release check: `.venv/bin/python tools/checks/release_structure.py <job-folder>`. It fails more than two model versions, a non-AP242 STEP, a non-STEP model, a duplicate STEP, a bought part with no maker file, an assembly that embeds parts or references a missing one, a part in `Parts/` no assembly uses, or a script, run, scan or working note. A multi-solid made part is only flagged (WARN, exit 0): fix it for your own parts, and note it in SUMMARY.md when a third-party or reference part stays multi-body. Fix failures and re-file; do not edit the previous version.
+7. Retention: keep the 2 latest versions of each assembly (the user, 2026-11-20). After the new version is filed, hash-checked and passes step 9, run `$CAD_HOME/tools/rev.py <job> --prune` to list older version folders, then `--prune --apply` to delete them with the parts inside them. Clerical decimals go with their letter. A folder holding a 3D scan is never deleted. Real changes always go in a new version, never into an existing one.
+8. Folder notes: run `$CAD_PY $CAD_HOME/tools/folder_notes.py` so a new job folder, and its parts-home `<job>/`, `src/` and `runs/`, each get a README.md from `$CAD_HOME/templates/notes/` when one is missing. Never edit an existing README.
+9. Release check: `$CAD_PY $CAD_HOME/tools/checks/release_structure.py <job-folder>`. It fails more than two model versions, a non-AP242 STEP, a non-STEP model, a duplicate STEP, a bought part with no maker file, an assembly that embeds parts or references a missing one, a part in `Parts/` no assembly uses, or a script, run, scan or working note. A multi-solid made part is only flagged (WARN, exit 0): fix it for your own parts, and note it in SUMMARY.md when a third-party or reference part stays multi-body. Fix failures and re-file; do not edit the previous version.
 10. Report the version path, the files and the check result, and offer the complete finished assembly (all part and subassembly STEPs) for filing.
 
 ## Fusion checklist

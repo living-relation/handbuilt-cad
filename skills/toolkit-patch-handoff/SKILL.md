@@ -14,7 +14,7 @@ Use this whenever an agent improves tools, docs or scripts in a shared CAD toolk
 2. **Confirm clean start.** `git status` clean; note the base commit SHA (origin/main). Confirm the live checkouts are still clean and on the expected SHA before you finish.
 3. **Small scope.** Touch only the files the task names (tool plus its How-To-Use doc when docs are needed).
 4. **Patch, don't commit.** Produce a patch that applies cleanly to the base SHA. No commits and no pushes from the worker.
-5. **Test.** Run the repo's full tests/smoke checks plus any task-specific cases, using the repo's own environment (`[python] cad_py` in its `local.toml`, or the venv its setup builds). Capture a short log.
+5. **Test.** Run the repo's full tests and smoke checks plus any task-specific cases, using the repo's own environment (`[python] cad_py` in its `local.toml`, or the venv its setup builds). Capture a short log.
 6. **Secrets/path scan.** Grep the diff for home and user paths, cloud-drive paths, personal names, emails, tokens and passwords before handoff. Paths belong in `local.toml`, never in tracked files.
 7. **Handoff pack.** Put it in the scratch folder: `REPORT.md` (what/why/results/limitations), patch + diffstat, test log, and any sheets. Give the reviewer its path, the base SHA, and confirm the live checkouts are untouched.
 8. **Reviewer opens a PR.** The reviewer re-reads the report, applies the patch in its own clean clone on a new branch, commits only that change (hooks run normally, never `--no-verify`), pushes the branch and opens a PR. Never commit to main, never force-push.
