@@ -1,0 +1,74 @@
+[
+  {
+    "query": "the bracket is approved, file it into the models folder",
+    "should_trigger": true
+  },
+  {
+    "query": "publish rev C of the pump housing to my models home",
+    "should_trigger": true
+  },
+  {
+    "query": "save the final STEP and drawings for the adapter as a new version",
+    "should_trigger": true
+  },
+  {
+    "query": "the scan-to-CAD job for the pedal passed, file it",
+    "should_trigger": true
+  },
+  {
+    "query": "file it - the owner approved the gearbox assembly",
+    "should_trigger": true
+  },
+  {
+    "query": "make the next rev folder for the carriage and copy the finished files in",
+    "should_trigger": true
+  },
+  {
+    "query": "the drawings changed but the model didn't, file a clerical rev",
+    "should_trigger": true
+  },
+  {
+    "query": "put the approved enclosure assembly and all its parts in the models folder",
+    "should_trigger": true
+  },
+  {
+    "query": "archive the finished cover model where the other released parts live",
+    "should_trigger": true
+  },
+  {
+    "query": "is the bracket ready for the shop? check it",
+    "should_trigger": false
+  },
+  {
+    "query": "make the drawing package for the gearbox",
+    "should_trigger": false
+  },
+  {
+    "query": "commit my build script changes and open a PR",
+    "should_trigger": false
+  },
+  {
+    "query": "clean up old run folders from the parts home",
+    "should_trigger": false
+  },
+  {
+    "query": "back up my Desktop to OneDrive",
+    "should_trigger": false
+  },
+  {
+    "query": "upload the STEP to the vendor's quote portal",
+    "should_trigger": false
+  },
+  {
+    "query": "what rev letter comes after H?",
+    "should_trigger": false
+  },
+  {
+    "query": "copy this STL to the 3D printer's SD card",
+    "should_trigger": false
+  },
+  {
+    "query": "open the latest rev of the bracket in Fusion",
+    "should_trigger": false
+  }
+]

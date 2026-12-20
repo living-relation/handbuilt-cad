@@ -1,0 +1,74 @@
+[
+  {
+    "query": "make the drawing package for the gearbox assembly",
+    "should_trigger": true
+  },
+  {
+    "query": "I need an 11x17 PDF drawing of the machined adapter plate for the shop",
+    "should_trigger": true
+  },
+  {
+    "query": "regenerate the drawings for rev D now that the model changed",
+    "should_trigger": true
+  },
+  {
+    "query": "draw it up - the bracket STEP passed its checks",
+    "should_trigger": true
+  },
+  {
+    "query": "make part drawings for the printed covers and the printed-parts list",
+    "should_trigger": true
+  },
+  {
+    "query": "the shop wants a dimensioned print of the spacer, can you make the PDF",
+    "should_trigger": true
+  },
+  {
+    "query": "redline the old drawing so the owner can see what changed in rev E",
+    "should_trigger": true
+  },
+  {
+    "query": "add a hole table and ordinate dimensions to the plate drawing",
+    "should_trigger": true
+  },
+  {
+    "query": "show the build order for the carriage assembly on drawing sheets",
+    "should_trigger": true
+  },
+  {
+    "query": "is the adapter plate model ready for the shop? check it",
+    "should_trigger": false
+  },
+  {
+    "query": "export a DXF of the flat pattern for laser cutting",
+    "should_trigger": false
+  },
+  {
+    "query": "run FEA on the adapter plate",
+    "should_trigger": false
+  },
+  {
+    "query": "file the drawings and STEP into the models folder",
+    "should_trigger": false
+  },
+  {
+    "query": "draw me a flowchart of our release process",
+    "should_trigger": false
+  },
+  {
+    "query": "make a wiring diagram for the sensor harness",
+    "should_trigger": false
+  },
+  {
+    "query": "render a nice picture of the assembly for the website",
+    "should_trigger": false
+  },
+  {
+    "query": "what thread callout should an M6 blind tapped hole have per ISO?",
+    "should_trigger": false
+  },
+  {
+    "query": "sketch the profile for the new rib in Fusion",
+    "should_trigger": false
+  }
+]

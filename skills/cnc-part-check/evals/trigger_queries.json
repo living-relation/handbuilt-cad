@@ -1,0 +1,74 @@
+[
+  {
+    "query": "is this bracket ready to send to the machine shop?",
+    "should_trigger": true
+  },
+  {
+    "query": "check the CNC part model before I ask for approval",
+    "should_trigger": true
+  },
+  {
+    "query": "run the part checks on rev C of the pump housing STEP",
+    "should_trigger": true
+  },
+  {
+    "query": "I think the adapter plate is done, can you verify it before we call it finished",
+    "should_trigger": true
+  },
+  {
+    "query": "before we run FEA on the mount, make sure the model is valid",
+    "should_trigger": true
+  },
+  {
+    "query": "check wall thickness and inside corner radii on this machined block",
+    "should_trigger": true
+  },
+  {
+    "query": "does the assembly have overlaps, and do the bolt holes fit the saved limits?",
+    "should_trigger": true
+  },
+  {
+    "query": "hand off the gearbox cover model to the reviewer - make sure it's good first",
+    "should_trigger": true
+  },
+  {
+    "query": "verify the STEP round-trip and mass for the new carriage plate",
+    "should_trigger": true
+  },
+  {
+    "query": "make the 11x17 drawing for the adapter plate",
+    "should_trigger": false
+  },
+  {
+    "query": "run a stress analysis on the bracket with 500 N on the tab",
+    "should_trigger": false
+  },
+  {
+    "query": "file the finished bracket into the models folder",
+    "should_trigger": false
+  },
+  {
+    "query": "turn this scan of the old pedal into a CAD model",
+    "should_trigger": false
+  },
+  {
+    "query": "what's the McMaster part number for an M5x12 socket head screw?",
+    "should_trigger": false
+  },
+  {
+    "query": "render a trimetric view of the gearbox for the slide deck",
+    "should_trigger": false
+  },
+  {
+    "query": "the kernel fillet keeps failing where the arm meets the plate",
+    "should_trigger": false
+  },
+  {
+    "query": "check my python code for bugs",
+    "should_trigger": false
+  },
+  {
+    "query": "clean up old CAD run folders",
+    "should_trigger": false
+  }
+]

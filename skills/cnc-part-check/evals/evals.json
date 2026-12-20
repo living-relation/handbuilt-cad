@@ -1,0 +1,26 @@
+{
+  "skill_name": "cnc-part-check",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "The aluminum sensor bracket in ~/cad-parts/sensor-bracket is done. Check it before I ask the shop for a quote.",
+      "expected_output": "Runs the model checks (valid solid, STEP round-trip, size and walls vs CNC-MACHINING-RULES, weight, machinability, review views) on the user's machine with the toolkit's cnc_check.py, and reports numbers, views and open questions with images.",
+      "assertions": [
+        "Runs checks with $CAD_PY and $CAD_HOME/tools/cnc_check.py, not a bare tools/ path",
+        "Uses the 0.030 in / 0.762 mm metal wall floor and does not ask for a looser one",
+        "Does a STEP round-trip and reports volume within 0.1 %",
+        "Does not auto-apply edge breaks or chamfers",
+        "Lists open problems as questions, each with an image"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Check the 3D-printed cover in this assembly too. No minimum wall is saved for it.",
+      "expected_output": "Asks once for the structural minimum wall for the printed body instead of assuming one; checks only critical or structural features against it and flags the rest.",
+      "assertions": [
+        "Asks the user for the printed minimum wall",
+        "Does not assume 2 mm or any default wall"
+      ]
+    }
+  ]
+}

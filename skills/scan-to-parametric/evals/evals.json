@@ -1,0 +1,26 @@
+{
+  "skill_name": "scan-to-parametric",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Here's a scan of an old pedal adapter (~/scans/pedal.ply). Make a machinable CAD model from it.",
+      "expected_output": "States method and tool first (feature-based from hard points, build123d or Fusion), fits the hard points and snaps them to cited nominals, builds with sketched features, checks deviation and walls, runs cnc-part-check, and never solidifies the mesh.",
+      "assertions": [
+        "The first report line names the method and the tool",
+        "Does not wrap the mesh into a solid as the deliverable",
+        "Writes fits/fits.csv with residuals and sources (TBD where no source)",
+        "Reports deviation from the scan vs the allowance",
+        "Asks once for missing job inputs such as minimum wall instead of assuming"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Fairsolid could not build the knuckle and left an 80_part_faceted_NOT_EDITABLE.step. Can I just use that?",
+      "expected_output": "Explains it is a mesh in a STEP, not editable, and that the choice is per part: build it by hand from the fits, or hand over the fallback labelled as what it is.",
+      "assertions": [
+        "Says the fallback is not editable",
+        "Does not present the fallback as a parametric model"
+      ]
+    }
+  ]
+}

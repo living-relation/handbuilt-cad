@@ -1,0 +1,74 @@
+[
+  {
+    "query": "turn this 3D scan of the pedal adapter into a CAD model I can machine",
+    "should_trigger": true
+  },
+  {
+    "query": "I have an STL from the scanner, make an editable parametric part from it",
+    "should_trigger": true
+  },
+  {
+    "query": "reverse engineer this bracket from the PLY scan",
+    "should_trigger": true
+  },
+  {
+    "query": "make a CAD model from this scan",
+    "should_trigger": true
+  },
+  {
+    "query": "rebuild the casting as a clean solid from the mesh, with real hole sizes",
+    "should_trigger": true
+  },
+  {
+    "query": "the Fairsolid run failed on the knuckle scan, build it by hand from the fits",
+    "should_trigger": true
+  },
+  {
+    "query": "measure the bores on this scan and snap them to standard sizes for the model",
+    "should_trigger": true
+  },
+  {
+    "query": "convert the OBJ scan of the clamp into a STEP we can send to the shop",
+    "should_trigger": true
+  },
+  {
+    "query": "can you model this part from the photos and the scan I uploaded",
+    "should_trigger": true
+  },
+  {
+    "query": "convert this STEP to STL for printing",
+    "should_trigger": false
+  },
+  {
+    "query": "check the machined bracket model before approval",
+    "should_trigger": false
+  },
+  {
+    "query": "make the drawing for the scanned-and-modelled adapter",
+    "should_trigger": false
+  },
+  {
+    "query": "scan my documents folder for duplicate files",
+    "should_trigger": false
+  },
+  {
+    "query": "decimate this mesh so it loads faster in the viewer",
+    "should_trigger": false
+  },
+  {
+    "query": "run FEA on the rebuilt pedal adapter",
+    "should_trigger": false
+  },
+  {
+    "query": "clean up the old Fairsolid run folders",
+    "should_trigger": false
+  },
+  {
+    "query": "what's the official thread pitch for an M8 fine screw?",
+    "should_trigger": false
+  },
+  {
+    "query": "3D print this STL at 0.2 mm layers",
+    "should_trigger": false
+  }
+]

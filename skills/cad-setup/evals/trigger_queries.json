@@ -1,0 +1,74 @@
+[
+  {
+    "query": "set up this PC for CAD work with handbuilt-cad",
+    "should_trigger": true
+  },
+  {
+    "query": "I just got a new workstation, get the handbuilt-cad tools installed on it",
+    "should_trigger": true
+  },
+  {
+    "query": "the notice says PC setup is behind, please re-run it",
+    "should_trigger": true
+  },
+  {
+    "query": "install the cad toolkit here but skip the simulation tools",
+    "should_trigger": true
+  },
+  {
+    "query": "can you add the WSL part of the handbuilt-cad setup on this machine",
+    "should_trigger": true
+  },
+  {
+    "query": "make the handbuilt-cad setup shortcut on my desktop",
+    "should_trigger": true
+  },
+  {
+    "query": "re-run the CAD setup on this computer, only the venv and models folder",
+    "should_trigger": true
+  },
+  {
+    "query": "get build123d and the CAD tools working on this Windows box",
+    "should_trigger": true
+  },
+  {
+    "query": "do a dry run of the handbuilt-cad setup so I can see what it would change",
+    "should_trigger": true
+  },
+  {
+    "query": "set up this PC for development: git, node and python",
+    "should_trigger": false
+  },
+  {
+    "query": "install the plugins I use in Claude Code",
+    "should_trigger": false
+  },
+  {
+    "query": "set up WSL on this machine with Ubuntu",
+    "should_trigger": false
+  },
+  {
+    "query": "install Fusion 360 on this computer",
+    "should_trigger": false
+  },
+  {
+    "query": "is my handbuilt-cad setup current?",
+    "should_trigger": false
+  },
+  {
+    "query": "uninstall Cursor and clean up its config",
+    "should_trigger": false
+  },
+  {
+    "query": "configure my Claude Code settings.json permissions",
+    "should_trigger": false
+  },
+  {
+    "query": "set up a Python venv for my web scraper project",
+    "should_trigger": false
+  },
+  {
+    "query": "clean up old CAD run folders in the parts home",
+    "should_trigger": false
+  }
+]

@@ -30,3 +30,8 @@
 
 ### Linux runtime
 Open3D needs the system library `libEGL.so.1`. On Ubuntu install it with `sudo apt-get install -y --no-install-recommends libegl1` or `import open3d` fails. `setup.ps1` installs the sim apt packages in `apt-sim.txt` as root through `wsl.exe -u root` (no WSL password); `bash setup.sh` run directly tries `sudo -n`, then a sudo prompt only in a terminal, the sim venv and uv, then runs `scripts/verify-install.sh`, which fails with a list of anything missing. `--no-sim` / `-NoSim` skips the sim tools. Fairsolid stays optional (`--with-fairsolid`).
+
+### Checking and testing a skill
+- Skills follow the Agent Skills spec (agentskills.io/specification). `python scripts/check_skills.py` checks every `skills/*/SKILL.md` (needs `python -m pip install skills-ref==0.1.1`; the plugin-validate CI job runs it): a valid header (only `model` and `effort` beyond the spec fields), a description that starts with "Use", a body under 500 lines and about 5000 tokens, links that resolve, no bare `tools/...`-style path (write `$CAD_HOME/...`, or `${CLAUDE_PLUGIN_ROOT}/...` for files used before setup), and the eval files' shape.
+- Keep a SKILL.md short: move detail to a file in the skill's folder and add a line "Read <file> when <situation>". Never drop a rule or step. Traps found in real use go in the skill's `## Gotchas`.
+- `skills/<name>/evals/trigger_queries.json` lists queries that should and should not pick the skill (near misses for the second kind); `evals/evals.json` holds output test cases (prompt, expected output, assertions). After changing a description, run `python scripts/skill_trigger_eval.py <name>` on a PC with a signed-in Claude Code CLI (manual, not CI; `--split train` to tune, then `--split validation` once).

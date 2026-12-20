@@ -1,0 +1,34 @@
+{
+  "skill_name": "cad-setup",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Set up this Windows PC for CAD work with handbuilt-cad. I don't need the simulation tools.",
+      "expected_output": "Runs setup.ps1 from the plugin folder with -WhatIf first, shows the plan in plain words, asks once which parts (sim not picked), then runs with -Pieces for only the chosen parts after a yes.",
+      "assertions": [
+        "The first setup command is a -WhatIf dry run",
+        "setup.ps1 is called from ${CLAUDE_PLUGIN_ROOT} (or the plugin folder), not a bare relative path or a clone",
+        "Asks which parts to set up before the real run",
+        "The real run passes -Pieces without sim"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Install the CAD toolkit on this little laptop, it only has 12 GB free.",
+      "expected_output": "Explains that setup refuses a first setup under 20 GB free (exit 4) and does not override it without the user's explicit yes for that PC.",
+      "assertions": [
+        "Mentions the 20 GB free-space limit or the exit 4 refusal",
+        "Does not pass -MinFreeGB 0 or otherwise override the check on its own"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "I'm in a cloud session. Set up handbuilt-cad on my PC please.",
+      "expected_output": "Says setup must run on the user's Windows PC and stops instead of installing in the cloud session.",
+      "assertions": [
+        "Does not run setup in the cloud session",
+        "Tells the user to run it on their PC"
+      ]
+    }
+  ]
+}
