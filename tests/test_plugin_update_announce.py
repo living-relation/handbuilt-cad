@@ -1,0 +1,176 @@
+"""plugin_update_announce (DECISIONS.md 2026-12-19): one chat line per plugin change in a session."""
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HOOK = ROOT / "hooks" / "plugin_update_announce.py"
+spec = importlib.util.spec_from_file_location("plugin_update_announce", HOOK)
+pa = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pa)
+
+
+def write(p: Path, text: str) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.cfg = self.tmp / "config"
+        self.synced = self.tmp / "synced"
+        self.root = self.synced / "handbuilt-cad"
+        self.make_copy(self.root, "0105", ["D-2026-12-18-a: first thing"])
+        self.env = {k: v for k, v in os.environ.items() if k not in ("CURSOR_VERSION",)}
+        self.env.update({"CLAUDE_CONFIG_DIR": str(self.cfg), "HOME": str(self.tmp / "home"),
+                         "USERPROFILE": str(self.tmp / "home")})
+        self._old = dict(os.environ)
+        os.environ.clear()
+        os.environ.update(self.env)
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self._old)
+
+    def make_copy(self, root: Path, version: str, decisions: list[str], template_id: str = "aaa111") -> None:
+        write(root / ".claude-plugin" / "plugin.json", json.dumps({"name": "handbuilt-cad"}))
+        write(root / "SETUP-ID", template_id + "\n")
+        write(root / "DECISIONS.md", "# Decisions\n\n" + "".join(f"## {d}\n- **Why:** x\n\n" for d in decisions))
+        write(root.parent / "manifest.json", json.dumps({"plugins": [{"name": "handbuilt-cad", "version": version}]}))
+
+    def run_hook(self, payload: dict, root: Path | None = None) -> str:
+        env = dict(self.env, PLUGIN_UPDATE_ROOT=str(root or self.root))
+        r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True,
+                           text=True, env=env, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+
+class Announce(Base):
+    def test_first_run_records_only(self):
+        self.assertEqual(self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart", "source": "startup"}), "")
+        files = list((self.cfg / "plugin-update-seen").glob("*.json"))
+        self.assertEqual([f.name for f in files], ["s1.handbuilt-cad.json"])
+
+    def test_unchanged_is_silent(self):
+        self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart"})
+        self.assertEqual(self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}), "")
+
+    def test_change_announced_once_with_summary(self):
+        self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart"})
+        # claude.ai sync swaps the folder for a ~g2 copy with a new counter and a new decision
+        new_root = self.synced / "handbuilt-cad~g2"
+        self.make_copy(new_root, "0106", ["D-2026-12-18-a: first thing", "D-2026-12-19-b: new repos start complete"])
+        out = self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}, new_root)
+        data = json.loads(out)
+        ctx = data["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(data["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
+        self.assertIn("HB updated from 0105 to 0106: new repos start complete", ctx)
+        self.assertNotIn("first thing", ctx)
+        self.assertEqual(self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}, new_root), "")
+
+    def test_sessions_are_separate(self):
+        self.run_hook({"session_id": "s1"})
+        self.make_copy(self.root, "0106", ["D-2026-12-18-a: first thing"])
+        self.assertEqual(self.run_hook({"session_id": "s2"}), "")  # new session: records only
+        self.assertIn("from 0105 to 0106", self.run_hook({"session_id": "s1"}))
+
+    def test_resume_announces_change_while_away(self):
+        self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart", "source": "startup"})
+        self.make_copy(self.root, "0107", ["D-2026-12-18-a: first thing"], template_id="bbb222")
+        out = json.loads(self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart", "source": "resume"}))
+        self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "SessionStart")
+        self.assertIn("HB updated from 0105 to 0107: no new decision", out["hookSpecificOutput"]["additionalContext"])
+
+    def test_same_label_shows_fingerprints(self):
+        (self.synced / "manifest.json").unlink()  # no counter: label falls back to SETUP-ID
+        self.run_hook({"session_id": "s1"})
+        write(self.root / "DECISIONS.md", "## D-2026-12-20-c: something new\n")
+        ctx = json.loads(self.run_hook({"session_id": "s1"}))["hookSpecificOutput"]["additionalContext"]
+        self.assertRegex(ctx, r"HB updated from SETUP-ID aaa111 \(\w{7}\) to SETUP-ID aaa111 \(\w{7}\): something new")
+
+    def test_cursor_uses_additional_context(self):
+        p = {"conversation_id": "c1", "hook_event_name": "sessionStart"}
+        self.assertEqual(self.run_hook(p), "")
+        self.make_copy(self.root, "0106", ["D-2026-12-18-a: first thing"])
+        out = json.loads(self.run_hook({"conversation_id": "c2", "hook_event_name": "sessionStart"}))
+        self.assertIn("HB updated from 0105 to 0106", out["additional_context"])
+
+    def test_no_session_id_or_bad_input_is_silent(self):
+        self.assertEqual(self.run_hook({}), "")
+        env = dict(self.env, PLUGIN_UPDATE_ROOT=str(self.root))
+        r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True, env=env)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertFalse((self.cfg / "plugin-update-seen").exists())
+
+    def test_old_files_pruned(self):
+        old = self.cfg / "plugin-update-seen" / "gone.handbuilt-cad.json"
+        write(old, "{}")
+        past = time.time() - 30 * 86400
+        os.utime(old, (past, past))
+        other = self.cfg / "plugin-update-seen" / "keep.other-plugin.json"
+        write(other, "{}")
+        os.utime(other, (past, past))
+        self.run_hook({"session_id": "s1"})
+        self.assertFalse(old.exists())
+        self.assertTrue(other.exists())
+
+
+class Labels(Base):
+    def test_cursor_source_commit(self):
+        (self.synced / "manifest.json").unlink()
+        write(self.root / ".source-commit", "abcdef1234567890\n")
+        self.assertEqual(pa.version_label(self.root), "abcdef1")
+
+    def test_installed_commit(self):
+        (self.synced / "manifest.json").unlink()
+        write(self.cfg / "plugins" / "installed_plugins.json", json.dumps({"plugins": {"handbuilt-cad@x": [
+            {"scope": "user", "installPath": str(self.root), "gitCommitSha": "1234567abcdef"}]}}))
+        self.assertEqual(pa.version_label(self.root), "1234567")
+
+    def test_git_head(self):
+        (self.synced / "manifest.json").unlink()
+        write(self.root / ".git" / "HEAD", "ref: refs/heads/main\n")
+        write(self.root / ".git" / "refs" / "heads" / "main", "fedcba9876543210\n")
+        self.assertEqual(pa.version_label(self.root), "fedcba9")
+
+    def test_changelog_and_dated_entries(self):
+        write(self.root / "CHANGELOG.md", "# Changelog\n\n## 2026-12-20: Shiny new thing\n\n- x\n")
+        write(self.root / "DECISIONS.md", "- 2026-12-19: Plain dated decision (the user said so). More.\n")
+        titles = [t for _, t in pa.entries(self.root)]
+        self.assertEqual(titles, ["Shiny new thing", "Plain dated decision"])
+
+    def test_summary_caps_at_two(self):
+        now = [("a", "A"), ("b", "B"), ("c", "C"), ("d", "D")]
+        self.assertEqual(pa.summary(["d"], now), "A; B (+1 more)")
+
+
+class Wiring(unittest.TestCase):
+    def test_hooks_json(self):
+        hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+        for event, matcher in (("SessionStart", "startup|resume"), ("UserPromptSubmit", None)):
+            groups = [g for g in hooks[event] if any("plugin_update_announce.py" in h["command"] for h in g["hooks"])]
+            self.assertEqual(len(groups), 1, event)
+            self.assertEqual(groups[0].get("matcher"), matcher)
+            self.assertIn("|| true", groups[0]["hooks"][0]["command"])
+
+    def test_cursor_hooks_json(self):
+        hooks = json.loads((ROOT / "hooks" / "cursor-hooks.json").read_text(encoding="utf-8"))["hooks"]
+        self.assertTrue(any("plugin_update_announce.py" in h["command"] for h in hooks["sessionStart"]))
+
+    def test_rules_inject_text_has_line_format(self):
+        r = subprocess.run([sys.executable, str(ROOT / "hooks" / "cad_rules_pointer.py"), str(ROOT.parent)],
+                           input="", capture_output=True, text=True, timeout=30)
+        ctx = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("HB updated from <old> to <new>: <one-line summary>", ctx)
+
+
+if __name__ == "__main__":
+    unittest.main()

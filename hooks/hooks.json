@@ -13,6 +13,27 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/plugin_update_announce.py\" 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/hooks/plugin_update_announce.py\" 2>/dev/null || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/plugin_update_announce.py\" 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/hooks/plugin_update_announce.py\" 2>/dev/null || true",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }

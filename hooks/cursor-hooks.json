@@ -5,6 +5,10 @@
       {
         "command": "python \"${CURSOR_PLUGIN_ROOT}/hooks/cursor_copy_refresh.py\"",
         "timeout": 10
+      },
+      {
+        "command": "python \"${CURSOR_PLUGIN_ROOT}/hooks/plugin_update_announce.py\"",
+        "timeout": 10
       }
     ]
   }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-19: Plugin updates are announced in the chat
+
+- When the plugin updates while a chat is open, the agent ends its next reply with one plain line: `HB updated from <old> to <new>: <what changed>`. Once per change; nothing on an unchanged version. Works in Claude Code (desktop and cloud) and at the next chat start in Cursor.
+- cnc-part-check no longer asks you to fill in a setting file; the agent finds the value or asks you for it.
+
 ## 2026-12-18: PC setup with no clone, every part optional
 
 - Windows PC setup runs straight from the plugin copy (ask Claude to set up this PC for CAD, skill `cad-setup`) or from a one-line download (INSTALL.md). No clone needed. It moves itself into `%LOCALAPPDATA%\handbuilt-cad\package` and can add a **handbuilt-cad setup** Desktop shortcut.
