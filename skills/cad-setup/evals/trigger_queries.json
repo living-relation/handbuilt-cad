@@ -8,7 +8,7 @@
     "should_trigger": true
   },
   {
-    "query": "the notice says PC setup is behind, please re-run it",
+    "query": "the notice says handbuilt-cad PC setup is behind, please re-run it",
     "should_trigger": true
   },
   {
