@@ -74,9 +74,9 @@ def run_once(claude: str, query: str, skill: str, timeout: int, model: str | Non
            "--plugin-dir", str(ROOT), "--no-session-persistence", "--disallowedTools", *BLOCKED_TOOLS]
     if model:
         cmd += ["--model", model]
-    out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=Path.home(), check=False)
+    out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, cwd=Path.home(), check=False)
     events = []
-    for line in out.stdout.splitlines():
+    for line in (out.stdout or "").splitlines():
         try:
             events.append(json.loads(line))
         except ValueError:

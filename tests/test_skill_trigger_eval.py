@@ -28,3 +28,19 @@ def test_split_is_fixed_disjoint_and_keeps_both_kinds():
     assert len(train) + len(val) == len(queries)
     for part in (train, val):
         assert {q["should_trigger"] for q in part} == {True, False}
+
+
+def test_run_once_survives_bytes_the_locale_cannot_decode(tmp_path):
+    # On Windows the child's output held a byte cp1252 can't decode; the run must still be read.
+    import json
+    import sys
+    line = json.dumps(_call("Skill", skill="handbuilt-cad:cad-doctor")).encode() + b"\n"
+    fake = tmp_path / "fake_claude.py"
+    fake.write_text("import sys\nsys.stdout.buffer.write(b'\\x90\\xff noise\\n' + %r)\n" % line, encoding="utf-8")
+    runner = tmp_path / ("claude.cmd" if sys.platform == "win32" else "claude")
+    if sys.platform == "win32":
+        runner.write_text('@"%s" "%s" %%*\n' % (sys.executable, fake), encoding="utf-8")
+    else:
+        runner.write_text('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, fake), encoding="utf-8")
+        runner.chmod(0o755)
+    assert ev.run_once(str(runner), "is my CAD setup current?", "cad-doctor", 30, None)
