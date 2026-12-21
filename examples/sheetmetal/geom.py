@@ -9,11 +9,11 @@ from build123d import *
 IN = 25.4
 # ---- SM-101: 16 GA CR steel bracket ----
 T = 0.0598 * IN          # 16 GA MSG
-R = 0.076 * IN           # 16 GA standard inside radius (gauge table: 0.16 x the 12 mm V-die)
+R = 0.071 * IN           # 16 GA hot rolled standard inside radius (gauge table: 0.15 x the 12 mm V-die)
 K = 0.40                 # K-factor default, mild steel air bend
 W, D, H = 4.0 * IN, 3.0 * IN, 1.5 * IN      # outside width, depth, flange height
 TX0, TX1, HT = 1.0 * IN, 3.0 * IN, 1.0 * IN  # back tab x range, outside height
-RW = 0.140 * IN          # relief width (>= t + R = .136)
+RW = 0.140 * IN          # relief width (>= t + R = .131)
 REX = 0.030 * IN         # relief runs this far past the bend start
 TR = T + R
 BA = math.pi / 2 * (R + K * T)               # 90 deg bend allowance

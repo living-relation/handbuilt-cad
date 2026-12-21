@@ -17,7 +17,14 @@ Sources (owner-approved template, 2026-12-21; values marked TBD still need a pri
       over .13 thick +/-.015 / +/-.025 / +/-.040); SendCutSend (+/-2 deg for bends longer than 24 in)
   limits: relief width >= t + R, depth >= t + R + .020 (SendCutSend, The Fabricator); hole >= 2t from the bend radius
       (The Fabricator); hole dia >= t, hole to edge >= .062 (t <= .036) else .125 (Protolabs); flange >= 4t (Protolabs)
-  K-factor defaults .40 steel, .42 5052 (SendCutSend measured .32-.48); BA = pi/180 A (R + K t), BD = 2 tan(A/2)(R + t) - BA
+  owner review 2026-12-21: hot rolled mild steel is the default; gauge and material come from the model (ask only when
+      ambiguous, nonstandard or unset); the cut process picks the cut tolerance
+  galvanized and stainless gauge thickness: engineersedge.com gauge table (secondary; tolerances TBD, steel rows used)
+  inside radius share of die (The Fabricator, "Air-formed bend radii..." and "Formable aluminum..."): CR 15-17 %,
+      HRPO 14-16 %, 304 20-22 %, 5052-H32 11-13 %; 6061-T6 "larger radii", .20 is TBD
+  cut tolerance: laser +/-.005 (Protocase, SendCutSend under 12 in), waterjet +/-.010 (Xometry; SendCutSend +/-.009),
+      punch +/-.005 (TBD, shop), plasma +/-.030 (TBD, no primary source yet; ISO 9013 to check)
+  K-factor defaults .40 steel, .42 aluminum, .45 stainless (SendCutSend measured .32-.48); BA = pi/180 A (R + K t), BD = 2 tan(A/2)(R + t) - BA
   weld symbols ISO 2553:2019 system B; process numbers ISO 4063; quality ISO 5817 (steel) / ISO 10042 (aluminum);
       weldment general tolerances ISO 13920:2023 classes B and F (class B first row, 2-30 mm +/-1, is from the 1996 edition: TBD)
 """
@@ -34,32 +41,68 @@ IN = MM_PER_IN
 STEEL_GAUGES = [('24 GA', .0239, .003), ('22 GA', .0299, .003), ('20 GA', .0359, .003), ('18 GA', .0478, .004),
                 ('16 GA', .0598, .005), ('14 GA', .0747, .005), ('12 GA', .1046, .006), ('11 GA', .1196, .006),
                 ('10 GA', .1345, .006), ('7 GA', .1793, .009)]
+GALV_GAUGES = [('24 GA', .0276, .003), ('22 GA', .0336, .003), ('20 GA', .0396, .003), ('18 GA', .0516, .004),
+               ('16 GA', .0635, .005), ('14 GA', .0785, .005), ('12 GA', .1084, .006), ('11 GA', .1233, .006),
+               ('10 GA', .1382, .006)]
+STAINLESS_GAUGES = [('24 GA', .025, .002), ('22 GA', .031, .002), ('20 GA', .038, .003), ('18 GA', .050, .003),
+                    ('16 GA', .0625, .004), ('14 GA', .078, .004), ('12 GA', .109, .005), ('11 GA', .125, .005),
+                    ('10 GA', .141, .006), ('7 GA', .1875, .008)]
 ALUMINUM_SIZES = [('.025', .025, .0025), ('.032', .032, .0025), ('.040', .040, .003), ('.050', .050, .004),
                   ('.063', .063, .004), ('.080', .080, .004), ('.090', .090, .004), ('.100', .100, .005),
                   ('.125', .125, .005), ('.160', .160, .008), ('.190', .190, .010)]
 V_DIES_MM = (4, 6, 8, 10, 12, 16, 20, 25, 32, 40)          # standard air-bend die openings
+# ri_v = air-bend inside radius as a share of the die opening (The Fabricator: CR 15-17 %, HRPO 14-16 %, 304 20-22 %,
+# 5052-H32 11-13 %; 6061-T6 is not listed: "larger radii", so .20 is a TBD placeholder and every 6061 bend is flagged).
+# K is a starting value; the formed sizes govern and the shop may use its own bend deduction (note 3).
 MATERIALS = {
-    'steel': dict(name='STEEL', spec='CR, ASTM A1008 CS TYPE B', k=0.40, ri_v=0.16, table=STEEL_GAUGES,
-                  process='135', quality='ISO 5817-C'),
+    'steel_hr': dict(name='STEEL', spec='HR, ASTM A1011 CS TYPE B', k=0.40, ri_v=0.15, table=STEEL_GAUGES,
+                     process='135', quality='ISO 5817-C', label='mild steel, hot rolled (default)', min_hr_t=.0598),
+    'steel_cr': dict(name='STEEL', spec='CR, ASTM A1008 CS TYPE B', k=0.40, ri_v=0.16, table=STEEL_GAUGES,
+                     process='135', quality='ISO 5817-C', label='mild steel, cold rolled (smoother, costs more)'),
+    'galv': dict(name='GALV STEEL', spec='ASTM A653 CS TYPE B, G90', k=0.40, ri_v=0.16, table=GALV_GAUGES,
+                 process='135', quality='ISO 5817-C', label='galvanized steel, G90'),
+    'ss304': dict(name='SS 304', spec='ASTM A240 TYPE 304, 2B', k=0.45, ri_v=0.21, table=STAINLESS_GAUGES,
+                  process='141', quality='ISO 5817-C', label='stainless steel 304'),
     'aluminum': dict(name='AL 5052-H32', spec='ASTM B209', k=0.42, ri_v=0.12, table=ALUMINUM_SIZES,
-                     process='141', quality='ISO 10042-C'),
+                     process='141', quality='ISO 10042-C', label='aluminum 5052-H32 (bends well)'),
+    'al6061': dict(name='AL 6061-T6', spec='ASTM B209', k=0.42, ri_v=0.20, table=ALUMINUM_SIZES,
+                   process='141', quality='ISO 10042-C', label='aluminum 6061-T6 (flat parts; bends may crack)',
+                   bend_warning='6061-T6 cracks on tight bends: confirm the inside radius with the supplier or use 5052-H32'),
 }
-ALIASES = {'mild steel': 'steel', 'crs': 'steel', 'cr steel': 'steel', 'al': 'aluminum', 'aluminium': 'aluminum',
-           '5052': 'aluminum', '5052-h32': 'aluminum'}
+ALIASES = {'steel': 'steel_hr', 'mild steel': 'steel_hr', 'hr': 'steel_hr', 'hrs': 'steel_hr', 'hot rolled': 'steel_hr',
+           'hrpo': 'steel_hr', 'a1011': 'steel_hr', 'cr': 'steel_cr', 'crs': 'steel_cr', 'cr steel': 'steel_cr',
+           'cold rolled': 'steel_cr', 'a1008': 'steel_cr', 'galvanized': 'galv', 'g90': 'galv', 'a653': 'galv',
+           'stainless': 'ss304', 'ss': 'ss304', '304': 'ss304', 'al': 'aluminum', 'aluminium': 'aluminum',
+           '5052': 'aluminum', '5052-h32': 'aluminum', '6061': 'al6061', '6061-t6': 'al6061'}
+MATERIAL_CHOICES = tuple(MATERIALS)                        # the list the user picks from (rule 75)
+CUT_PROCESSES = {'laser': .005, 'punch': .005, 'waterjet': .010, 'plasma': .030}   # cut-feature tolerance, in (rule 77)
 STOCK_SHEETS_IN = ((48, 96), (48, 120), (60, 120))        # US standard sheets; 60 x 120 only when needed
 STOCK_SHEETS_MM = ((1000, 2000), (1250, 2500), (1500, 3000))
 THIN_LIMIT_IN = 0.13                                       # sheet tolerance rows change above this thickness
+MODEL_SLOP_IN = .0005                                      # rounding allowed on a thickness measured from a model
 
 
 class GaugeError(ValueError):
     """a thickness or material that is not standard stock (DRAWING-RULES 75)."""
 
 
+class SheetMetalQuestion(GaugeError):
+    """the drawing cannot go on until the user answers (rules 74, 75, 77): ask on a decision card with these choices,
+    the agent's best guess first, then re-run with the answer in the spec. .key = the spec key the answer goes in."""
+    def __init__(self, msg, key, choices):
+        super().__init__(msg + ' Ask the user (decision card), then set sheet_metal[' + repr(key) + ']: '
+                         + ', '.join(map(str, choices)))
+        self.key = key; self.choices = list(choices)
+
+
 def material_key(m):
-    k = str(m or 'steel').strip().lower()
+    if m is None or not str(m).strip():
+        raise SheetMetalQuestion('The model sets no sheet metal material.', 'material',
+                                 [f"{k} ({MATERIALS[k]['label']})" for k in MATERIAL_CHOICES])
+    k = str(m).strip().lower()
     k = ALIASES.get(k, k)
     if k not in MATERIALS:
-        raise GaugeError(f"sheet metal material {m!r}: use steel (mild steel, default) or aluminum (5052-H32)")
+        raise GaugeError(f"sheet metal material {m!r} has no bend table; use one of: " + ', '.join(MATERIAL_CHOICES))
     return k
 
 
@@ -75,7 +118,7 @@ def _norm_gauge(g):
 def gauge(material='steel', g=None):
     """dict for one standard gauge: name, t / tol (in), t_mm, die V, inside radius and minimum flange (in and mm)."""
     mk = material_key(material); m = MATERIALS[mk]
-    want = _norm_gauge(g if g is not None else ('16 GA' if mk == 'steel' else '.063'))
+    want = _norm_gauge(g if g is not None else ('.063' if m['table'] is ALUMINUM_SIZES else '16 GA'))
     for name, t, tol in m['table']:
         if name == want:
             return _row(mk, name, t, tol)
@@ -97,13 +140,52 @@ def gauges(material='steel'):
     return [_row(mk, *r) for r in MATERIALS[mk]['table']]
 
 
+def match_gauge(material, t_mm):
+    """standard sizes whose thickness band (nominal +/- tolerance, plus model rounding) holds a thickness measured from
+    the model (rule 74): one row = that gauge; two or more = ask the user; none = not standard stock (rule 75)."""
+    t = t_mm / IN
+    return [r for r in gauges(material) if abs(t - r['t']) <= r['tol'] + MODEL_SLOP_IN]
+
+
+def gauge_from_model(material, t_mm, named=None):
+    """the gauge row for a model's measured thickness. named: the gauge the spec or the model's sheet metal rule gives;
+    it must agree with the model. Raises SheetMetalQuestion when the user must choose or confirm."""
+    mk = material_key(material); m = MATERIALS[mk]; t = t_mm / IN
+    if named is not None:
+        r = gauge(mk, named)
+        if abs(t - r['t']) > r['tol'] + MODEL_SLOP_IN:
+            raise SheetMetalQuestion(f"The model is {t:.4f} in thick, outside {r['name']} ({r['t']:.4f} ±{r['tol']}).",
+                                     'gauge', [f"redo the model at {r['name']}"] + [x['name'] for x in match_gauge(mk, t_mm)])
+        return r
+    hits = match_gauge(mk, t_mm)
+    if len(hits) == 1:
+        return hits[0]
+    if hits:
+        raise SheetMetalQuestion(f"The model is {t:.4f} in thick, which fits more than one {m['name']} size.",
+                                 'gauge', [h['name'] for h in sorted(hits, key=lambda h: abs(h['t'] - t))])
+    near = sorted(gauges(mk), key=lambda h: abs(h['t'] - t))[:2]
+    raise SheetMetalQuestion(f"The model is {t:.4f} in thick: not a standard {m['name']} size. The user must confirm the "
+                             f"odd thickness or redo the model.", 'gauge',
+                             [f"redo the model at {h['name']}" for h in near] + ['confirm the odd thickness (nonstandard)'])
+
+
 def pick_gauge(material='steel', min_t_mm=None):
-    """the thinnest standard gauge at least min_t_mm thick (the agent's pick when the owner says 'you pick', rule 74)."""
+    """the thinnest standard gauge at least min_t_mm thick (the agent's pick when it makes the model, rule 74)."""
     rows = gauges(material)
     for r in rows:
         if min_t_mm is None or r['t_mm'] >= min_t_mm - 1e-9:
             return r
     raise GaugeError(f"nothing in the {material} table is {min_t_mm} mm or thicker; that is plate, not sheet")
+
+
+def stock_warnings(g):
+    """warnings for a gauge row: hot rolled thinner than 16 GA is seldom stocked; 6061-T6 bends crack."""
+    m = MATERIALS[g['material']]; w = []
+    if m.get('min_hr_t') and g['t'] < m['min_hr_t'] - 1e-9:
+        w.append(f"hot rolled sheet thinner than 16 GA is seldom stocked: ask the user about {g['name']} cold rolled (steel_cr)")
+    if m.get('bend_warning'):
+        w.append(m['bend_warning'])
+    return w
 
 
 def _tol_txt(v, units):
@@ -116,20 +198,38 @@ def _tol_txt(v, units):
 
 def material_line(material='steel', g=None, units='in'):
     """title-block MATERIAL, two lines (rule 76): gauge, nominal thickness +/- tolerance and metal, then the spec.
-    Steel '16 GA (.060 ±.005) STEEL' / 'CR, ASTM A1008 CS TYPE B'; aluminum by its decimal size 'AL 5052-H32 .063 ±.004'."""
-    r = gauge(material, g); m = MATERIALS[r['material']]
-    if r['material'] == 'aluminum':
+    Steel '16 GA (.060 ±.005) STEEL' / 'HR, ASTM A1011 CS TYPE B'; aluminum by its decimal size 'AL 5052-H32 .063 ±.004'.
+    g may be a gauge row (a dict), e.g. the owner-confirmed nonstandard row from nonstandard_row()."""
+    r = g if isinstance(g, dict) else gauge(material, g); m = MATERIALS[r['material']]
+    if r.get('nonstandard'):
+        t = f"{r['t_mm']:.2f}" if units_key(units) == 'mm' else _tol_txt(round(r['t'], 4), 'in')
+        return f"({t} ±{_tol_txt(r['tol'], units)}) {m['name']}, NONSTANDARD\n{m['spec']}"
+    if m['table'] is ALUMINUM_SIZES:
         t = f"{r['t_mm']:.2f}" if units_key(units) == 'mm' else r['name']
         return f"{m['name']} {t} ±{_tol_txt(r['tol'], units)}\n{m['spec']}"
-    t = f"{r['t_mm']:.2f}" if units_key(units) == 'mm' else _tol_txt(round(r['t'], 3), 'in')
+    from decimal import Decimal, ROUND_HALF_UP
+    t3 = float(Decimal(str(r['t'])).quantize(Decimal('.001'), ROUND_HALF_UP))   # .0625 -> .063, not .062
+    t = f"{r['t_mm']:.2f}" if units_key(units) == 'mm' else _tol_txt(t3, 'in')
     return f"{r['name']} ({t} ±{_tol_txt(r['tol'], units)}) {m['name']}\n{m['spec']}"
 
 
+def nonstandard_row(material, t_mm, tol_in):
+    """a gauge row for a thickness the user confirmed as nonstandard (rule 75); tol_in is the thickness tolerance."""
+    mk = material_key(material); t = t_mm / IN
+    near = min(gauges(mk), key=lambda h: abs(h['t'] - t))
+    r = _row(mk, 'NONSTD', t, float(tol_in)); r['nonstandard'] = True; r['v_die_mm'] = near['v_die_mm']
+    return r
+
+
 # ---------------------------------------------------------------- tolerance blocks
-def sheet_tol_block(units='in', t_mm=None, long_bends=False):
-    """sheet-metal tolerance block (rule 77): replaces the .X/.XX/.XXX machining rows."""
+def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser'):
+    """sheet-metal tolerance block (rule 77): replaces the .X/.XX/.XXX machining rows. The cut-feature row follows the
+    cutting process (laser, punch, waterjet, plasma) and the thickness."""
+    if cut not in CUT_PROCESSES:
+        raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
     thick = t_mm is not None and t_mm > THIN_LIMIT_IN * IN + 1e-9
-    cut, bend, multi = (.015, .025, .040) if thick else (.005, .015, .030)
+    cut_t, bend, multi = (.015, .025, .040) if thick else (.005, .015, .030)
+    cut_t = max(cut_t, CUT_PROCESSES[cut])
     ang = '±2°' if long_bends else '±1°'
     if units_key(units) == 'mm':
         f = lambda v: f"±{v * IN:.1f}" if v * IN >= 0.15 else f"±{v * IN:.2f}"
@@ -138,7 +238,7 @@ def sheet_tol_block(units='in', t_mm=None, long_bends=False):
         f = lambda v: '±' + _tol_txt(v, 'in')
         head, lim = "DIMENSIONS ARE IN INCHES", f"T ≤ .13" if not thick else "T > .13"
     return '\n'.join([head, f"SHEET METAL TOLERANCES ({lim}):",
-                      f"  CUT (FLAT) FEATURES        {f(cut)}",
+                      f"  CUT FEATURES ({cut.upper()})".ljust(29) + f(cut_t),
                       f"  BEND TO EDGE, HOLE, BEND   {f(bend)}",
                       f"  ACROSS 3 OR MORE BENDS     {f(multi)}",
                       f"  BEND ANGLES {ang}",
@@ -378,18 +478,33 @@ def _dedupe(vals, tol=0.05):
 
 
 def part_setup(spec):
-    """fill a part spec's sheet_metal defaults (rules 74-77): gauge row, inside radius, MATERIAL line and tolerance
-    block (unless the spec sets its own). Returns the gauge row."""
+    """fill a part spec's sheet_metal settings (rules 74-77) from the model: material (sheet_metal['material'], else the
+    user picks from MATERIAL_CHOICES), gauge from the flat model's thickness (a named gauge must agree with it), cut
+    process (else the user picks), inside radius, MATERIAL line, tolerance block and notes (unless the spec sets its
+    own). Raises SheetMetalQuestion when the user must answer first. Returns the gauge row."""
     sm = spec['sheet_metal']
-    g = gauge(sm.get('material', 'steel'), sm.get('gauge'))
+    mk = material_key(sm.get('material'))
+    if sm.get('cut') not in CUT_PROCESSES:
+        raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
+    t_mm = sm.get('thickness_mm')
+    if t_mm is None and sm.get('flat') is not None:
+        bb = load_flat(sm).bounding_box(); t_mm = min(bb.size.X, bb.size.Y, bb.size.Z)
+    ns = sm.get('nonstandard')
+    if ns:
+        g = nonstandard_row(mk, t_mm if t_mm is not None else ns['t_in'] * IN, ns['tol_in'])
+    elif t_mm is not None:
+        g = gauge_from_model(mk, t_mm, sm.get('gauge'))
+    else:
+        g = gauge(mk, sm.get('gauge'))
     if sm.get('k') is not None:
         g['k'] = float(sm['k'])
     sm['_g'] = g
     sm['_r'] = sm['radius'] if sm.get('radius') is not None else g['ri_mm']
+    sm['_warnings'] = stock_warnings(g)
     if not spec.get('material'):
-        spec['material'] = material_line(g['material'], g['name'], spec.get('units'))
+        spec['material'] = material_line(mk, g, spec.get('units'))
     if not spec.get('tol'):
-        spec['tol'] = sheet_tol_block(spec.get('units'), g['t_mm'], sm.get('long_bends', False))
+        spec['tol'] = sheet_tol_block(spec.get('units'), g['t_mm'], sm.get('long_bends', False), sm['cut'])
     if not spec.get('notes'):
         spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'))
     return g
@@ -398,7 +513,7 @@ def part_setup(spec):
 def default_part_notes(g, r_mm, units=None):
     m = MATERIALS[g['material']]
     stock = '1250 x 2500' if units_key(units) == 'mm' else '48 x 96 OR 48 x 120'
-    return [f"MATERIAL: {material_line(g['material'], g['name'], units).replace(chr(10), ', ')}. CUT FROM STANDARD {stock} SHEET.",
+    return [f"MATERIAL: {material_line(g['material'], g, units).replace(chr(10), ', ')}. CUT FROM STANDARD {stock} SHEET.",
             f"ALL BENDS 90°, R{dlen(r_mm)} INSIDE UNLESS NOTED. FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.",
             f"FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = {g['k']:.2f}; SHOP MAY USE ITS OWN BEND DEDUCTION.".replace('K = 0.', 'K = .'),
             'BEND LINES ACROSS THE ROLLING DIRECTION WHERE POSSIBLE (GRAIN ARROW ON THE FLAT PATTERN).']
@@ -536,7 +651,7 @@ def _balloon(sh, n, c, tip):
 def make_weldment(spec, out_pdf, png_prefix=None):
     """Weldment drawing (rules 87-97, CAD-RULES 31): front, top, right and a trimetric of the welded pieces, weld symbols
     (ISO 2553 system B), balloons, cut list, weld symbol key, weld notes and the ISO 13920-BF tolerance block.
-    spec: pn, title, file (source model name), units, material ('steel' | 'aluminum', for process and quality),
+    spec: pn, title, file (source model name), units, material (from the model; a MATERIALS key or alias, for process and quality),
     items [{item, qty, desc, stock, length (mm), angles (a1, a2), shapes [solids], balloon (x, y, z), balloon_off (dx, dy)}],
     welds [{view, at (x, y, z), ref (dx, dy) page offset of the reference line start from the tip, kind, side, size (('z', mm)),
     other_size, length, all_around, field, places, process, contour}], dims [(orient, view, p1, p2, offset_mm, text?)], notes."""
@@ -544,7 +659,7 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     units = set_units(spec.get('units'))
     check_tol(spec.get('tol'), spec.get('units'))
     src = source_name(spec.get('source') or spec.get('file', ''))
-    mk = material_key(spec.get('material', 'steel')); m = MATERIALS[mk]
+    mk = material_key(spec.get('material')); m = MATERIALS[mk]
     revrows, rev, revsrc = resolve_revlog(spec, spec.get('file'))
     shapes = [s for it in spec['items'] for s in (it.get('shapes') or [])]
     asm = Compound(children=shapes)

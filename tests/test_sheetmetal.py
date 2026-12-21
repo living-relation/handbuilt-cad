@@ -20,7 +20,9 @@ IN = 25.4
 def test_gauge_table_standard_stock_only():
     g = SM.gauge('steel', 16)
     assert g['name'] == '16 GA' and g['t'] == pytest.approx(.0598) and g['tol'] == .005
-    assert g['v_die_mm'] == 12 and g['ri'] == pytest.approx(.076, abs=.001)
+    assert g['material'] == 'steel_hr'                        # mild steel defaults to hot rolled (owner, 2026-12-21)
+    assert g['v_die_mm'] == 12 and g['ri'] == pytest.approx(.071, abs=.001)
+    assert SM.gauge('cold rolled', 16)['ri'] == pytest.approx(.076, abs=.001)
     assert g['min_flange'] == pytest.approx(max(4 * .0598, .72 * 12 / IN), abs=.001)
     assert SM.gauge('mild steel', '10 GA')['t'] == pytest.approx(.1345)
     assert SM.gauge('aluminum', '.063')['tol'] == .004
@@ -28,26 +30,57 @@ def test_gauge_table_standard_stock_only():
     with pytest.raises(SM.GaugeError):
         SM.gauge('steel', '13 GA')
     with pytest.raises(SM.GaugeError):
-        SM.gauge('6061-T6', '.063')
+        SM.gauge('titanium', '.063')
+    assert SM.gauge('galvanized', 16)['t'] == pytest.approx(.0635)
+    assert SM.gauge('304', 16)['t'] == pytest.approx(.0625) and SM.gauge('304', 16)['k'] == .45
+    assert any('6061-T6' in w for w in SM.stock_warnings(SM.gauge('6061-T6', '.063')))
+    assert any('seldom stocked' in w for w in SM.stock_warnings(SM.gauge('steel', 20)))
+    assert SM.stock_warnings(SM.gauge('steel', 16)) == []
     assert SM.pick_gauge('steel', 1.5)['name'] == '16 GA'
     assert SM.pick_gauge('aluminum', 2.0)['name'] == '.080'
 
 
 def test_material_line_two_lines_with_stock_tolerance():
-    assert SM.material_line('steel', '16 GA') == '16 GA (.060 ±.005) STEEL\nCR, ASTM A1008 CS TYPE B'
+    assert SM.material_line('steel', '16 GA') == '16 GA (.060 ±.005) STEEL\nHR, ASTM A1011 CS TYPE B'
+    assert SM.material_line('crs', '16 GA') == '16 GA (.060 ±.005) STEEL\nCR, ASTM A1008 CS TYPE B'
+    assert SM.material_line('stainless', '16 GA').startswith('16 GA (.063 ±.004) SS 304\nASTM A240')
     assert SM.material_line('aluminum', '.063') == 'AL 5052-H32 .063 ±.004\nASTM B209'
     assert SM.material_line('steel', '16 GA', 'mm').startswith('16 GA (1.52 ±0.13) STEEL')
 
 
 def test_sheet_tolerance_block_follows_thickness_and_units():
     t = SM.sheet_tol_block('in', SM.gauge('steel', 16)['t_mm'])
-    assert 'CUT (FLAT) FEATURES        ±.005' in t and '±.015' in t and '±.030' in t and 'BEND ANGLES ±1°' in t
+    assert 'CUT FEATURES (LASER)' in t and '±.005' in t and '±.015' in t and '±.030' in t and 'BEND ANGLES ±1°' in t
     assert '.X ' not in t and t.endswith('INTERPRET PER ASME Y14.5-2018')
     thick = SM.sheet_tol_block('in', SM.gauge('steel', 7)['t_mm'], long_bends=True)
     assert '±.040' in thick and 'BEND ANGLES ±2°' in thick and 'T > .13' in thick
     mm = SM.sheet_tol_block('mm', 1.5)
     assert mm.startswith('DIMENSIONS ARE IN MILLIMETERS') and '±0.13' in mm and '±0.8' in mm
     dwg.check_tol(t, 'in'); dwg.check_tol(mm, 'mm')        # neither names the other sheet's units
+    assert 'CUT FEATURES (PLASMA)' in SM.sheet_tol_block('in', 1.5, cut='plasma') and '±.030' in SM.sheet_tol_block('in', 1.5, cut='plasma')
+    with pytest.raises(SM.SheetMetalQuestion) as q:
+        SM.sheet_tol_block('in', 1.5, cut=None)
+    assert q.value.key == 'cut' and 'laser' in q.value.choices
+
+
+def test_gauge_and_material_come_from_the_model():
+    assert SM.gauge_from_model('steel', .0598 * IN)['name'] == '16 GA'
+    assert SM.gauge_from_model('steel', .062 * IN)['name'] == '16 GA'          # inside 16 GA's ±.005 band
+    with pytest.raises(SM.SheetMetalQuestion) as q:                            # an odd thickness: confirm or redo
+        SM.gauge_from_model('steel', .090 * IN)
+    assert q.value.key == 'gauge' and 'confirm the odd thickness (nonstandard)' in q.value.choices
+    with pytest.raises(SM.SheetMetalQuestion):                                 # named gauge disagrees with the model
+        SM.gauge_from_model('steel', .0747 * IN, '16 GA')
+    two = SM.match_gauge('steel', .0269 * IN)                                  # on the line between 24 and 22 GA
+    assert [h['name'] for h in two] == ['24 GA', '22 GA']
+    with pytest.raises(SM.SheetMetalQuestion) as q:
+        SM.gauge_from_model('steel', .0269 * IN)
+    assert set(q.value.choices) == {'24 GA', '22 GA'}
+    with pytest.raises(SM.SheetMetalQuestion) as q:                            # no material in the model: user picks
+        SM.material_key(None)
+    assert q.value.key == 'material' and q.value.choices[0].startswith('steel_hr')
+    ns = SM.nonstandard_row('steel', .090 * IN, .005)
+    assert SM.material_line('steel', ns) == '(.090 ±.005) STEEL, NONSTANDARD\nHR, ASTM A1011 CS TYPE B'
 
 
 def test_weldment_tolerance_block_iso13920_bf():
@@ -108,6 +141,7 @@ def test_sample_part_and_weldment(tmp_path):
     assert ck['ok'] and ck['sheets'] == 2
     sm = ck['sheet_metal']
     assert sm['gauge'] == '16 GA' and sm['stock_sheet'] == '48 x 96' and sm['limit_problems'] == []
+    assert sm['material'] == 'steel_hr' and sm['cut'] == 'laser' and sm['stock_warnings'] == []
     assert sm['bends'] == ['B1', 'B2', 'B3'] and sm['bend_line_style'] == 'phantom'
     assert 'SHEET METAL TOLERANCES (T ≤ .13):' in ck['tol_block']
     wk = json.load(open(tmp_path / 'WM-201.checks.json'))

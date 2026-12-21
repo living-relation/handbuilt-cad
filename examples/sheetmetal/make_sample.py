@@ -37,7 +37,7 @@ def sm101_spec(out):
     return dict(file=step, pn='SM-101', title='MOUNT BRACKET, 16 GA', process='sheet metal', units='in',
                 revs=_revs(),
                 hole_callouts=False, ordinates=False, radii=False, auto_align=False,
-                sheet_metal=dict(material='steel', gauge='16 GA', flat=flat, bends=bends, grain='x', order='B3, B1, B2',
+                sheet_metal=dict(material='steel_hr', gauge='16 GA', cut='laser', flat=flat, bends=bends, grain='x', order='B3, B1, B2',
                                  bend_table_at=(262, 106),
                                  details=[dict(label='A', center=(G.fx(G.TX1) + G.RW / 2, G.D - 2, G.T), radius=7, scale=4,
                                                at=(318, 205),

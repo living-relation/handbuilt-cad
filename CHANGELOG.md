@@ -5,6 +5,9 @@
 - Sheet metal parts: ask for the gauge (or let the agent pick it), standard stock only. Mild steel is the default; 5052-H32 aluminum is the other choice. The title block MATERIAL reads like `16 GA (.060 ±.005) STEEL` / `CR, ASTM A1008 CS TYPE B`.
 - Bent parts get a sheet metal tolerance block (cut ±.005, bend to feature ±.015, 3+ bends ±.030, angles ±1°), one standard inside radius per gauge, and a FLAT PATTERN sheet. The flat pattern has ordinates from 0,0, B1/B2 bend lines (phantom on inch sheets, thin solid on metric sheets), a bend table, a grain arrow and relief details. The drawing check report flags holes too near a bend or edge, short flanges, and blanks too big for a standard sheet.
 - Weldments get ISO 2553 system B weld symbols (fillet sizes as leg z on inch sheets), a weld symbol key, a cut list and ISO 13920-BF tolerances.
+- Gauge and material are read from the model when you draw an existing part. You are only asked when the thickness could be two gauges, is not a standard size (confirm it or fix the model), or no material or cutting method is set; the choices come as a pick list.
+- Hot rolled mild steel is the default. Bend tables also cover cold rolled, galvanized, 304 stainless, 5052-H32 and 6061-T6 (flagged on bends).
+- The tolerance block follows the cutting method: laser or punch ±.005, waterjet ±.010, plasma ±.030 (to confirm).
 - Sample: `examples/sheetmetal/make_sample.py`. Rules: DRAWING-RULES 74-97.
 
 ## 2026-12-19: Plugin updates are announced in the chat

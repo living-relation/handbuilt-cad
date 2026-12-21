@@ -275,11 +275,13 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         res=_SM.flat_pattern_sheet(fsh,flat,bends,g,sm['_r'],dict(info,scale=scale_str(s1),revlog=None,_s1=s1),no,n,sm,info['units'])
         sheets.append(fsh); res.pop('view',None)
         bb=flat.bounding_box()
-        sm_ck=dict(res,gauge=g['name'],material=g['material'],thickness_in=round(g['t'],4),tol_in=g['tol'],
+        sm_ck=dict(res,gauge=g['name'],material=g['material'],nonstandard=bool(g.get('nonstandard')),cut=sm['cut'],
+                   stock_warnings=sm.get('_warnings',[]),thickness_in=round(g['t'],4),tol_in=g['tol'],
                    inside_radius_in=round(sm['_r']/25.4,3),k=g['k'],v_die_mm=g['v_die_mm'],
                    stock_sheet=_SM.stock_fit(bb.size.X,bb.size.Y,info['units']),
                    limit_problems=_SM.flat_problems(flat,bends,g,sm['_r']))
         if sm_ck['stock_sheet'] is None: print(f"WARNING: {spec['pn']}: the flat blank fits no standard sheet (DRAWING-RULES 75)")
+        for w in sm_ck['stock_warnings']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 75)")
         for pr in sm_ck['limit_problems']: print(f"WARNING: {spec['pn']}: {pr['what']} at {pr['where']}: {pr['value']} < {pr['min']} (DRAWING-RULES 86)")
     log=None
     if groups:
