@@ -450,14 +450,15 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
     for stages in stage_chunks(groups):
         sh=Sheet()
         n=len(stages); cols=2 if n>1 else 1; rows=math.ceil(n/cols)
-        gx0,gy0,gx1,gy1=14,66,PW-14,PH-14
+        no_=len(sheets)+1
+        gx0,gy0,gx1,gy1=14,view_floor(no_),PW-14,PH-14   # sheets 2+: only the thin strip below (DRAWING-RULES 98)
         cw=(gx1-gx0)/cols; ch=(gy1-gy0)/rows
         _done=set()
         for k,st in enumerate(stages):
             r_=k//cols; c_=k%cols
             # bottom row reserved for title block area on right: shrink cells in lowest row
             cx0=gx0+c_*cw; cy1=gy1-r_*ch; cx1=cx0+cw; cy0=cy1-ch
-            if r_==rows-1 and c_==cols-1 and cols>1: cy0=max(cy0,66)
+            if r_==rows-1 and c_==cols-1 and cols>1: cy0=max(cy0,view_floor(no_))
             shs,moving,pairs=exploded_shapes(items,st,ctx)
             if not shs: continue
             v=View(Compound(shs),st.get('view',iso),1.0)
@@ -481,7 +482,7 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
             sh.txt((cx0+cx1)/2,cy1-2,'\n'.join(tl),h=3.2,bold=True,va='top')
             sh.txt((cx0+cx1)/2,cy1-(7.5 if len(tl)==1 else sub_y),'\n'.join(sl),h=2.4,va='top')
             if st.get('note'): sh.txt(cx0+4,cy0+4,st['note'],h=2.4,ha='left',va='bottom')
-        frame(sh,dict(info,scale='AS SHOWN'),len(sheets)+1,nsheets)
+        frame(sh,dict(info,scale='AS SHOWN'),no_,nsheets)
         sheets.append(sh)
 
 def make_assembly(spec,out_pdf,png_prefix=None):
@@ -621,7 +622,8 @@ def make_assembly(spec,out_pdf,png_prefix=None):
         hide=set(lv.get('hide',[]))
         lsh=[s for it in items if it['item'] not in hide and not it.get('hide_in_asm') for s in (it.get('shapes') or [])]+list(ctx)
         v=View(Compound(lsh),lv.get('view','top'),1.0)
-        colw=lv.get('col_w',112); area=(14+colw,66,PW-14-colw,PH-24)
+        fl=view_floor(len(sheets)+1)
+        colw=lv.get('col_w',112); area=(14+colw,fl,PW-14-colw,PH-24)
         sc=min((area[2]-area[0]-28)/(v.umax-v.umin),(area[3]-area[1]-16)/(v.vmax-v.vmin))
         sc=lv.get('scale') or pick_scale(sc)
         v.scale=sc; v.w=(v.umax-v.umin)*sc; v.h=(v.vmax-v.vmin)*sc
@@ -629,7 +631,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
         v.draw(sh)
         log.view(f"LABELS {li+1}")
         ents=_label_entries(v,items,lv,lsh,log)
-        column_labels(sh,v,ents,(14,66,PW-14,PH-16),log=log,th=lv.get('text_h',2.2),col_w=colw)
+        column_labels(sh,v,ents,(14,fl,PW-14,PH-16),log=log,th=lv.get('text_h',2.2),col_w=colw)
         sh.txt(PW/2,PH-14,lv.get('title','FUSE, RELAY AND WIRE LABELS'),h=3.6,bold=True,va='top')
         sh.txt(PW/2,PH-20,f"{lv.get('view','top').upper()} VIEW  SCALE {scale_str(sc)}",h=2.6,va='top')
         frame(sh,dict(info,scale=scale_str(sc)),len(sheets)+1,nsheets)

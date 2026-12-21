@@ -331,13 +331,14 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     slot_right='right'
     Wf=V['front'].w; Hf=V['front'].h; Ht=V['top'].h; Wr=V[slot_right].w
     gx=spec.get('gx',42); gy=spec.get('gy',36)
-    areaW=spec.get('areaW',280); areaH=spec.get('areaH',178)   # 280: keeps views left of the rev log
+    lo=0 if sheet_no==1 else view_floor(1)-view_floor(sheet_no)   # sheets 2+: the thin strip frees 42 mm (DRAWING-RULES 98)
+    areaW=spec.get('areaW',280); areaH=spec.get('areaH',178+lo)   # 280: keeps views left of the rev log
     smax=min((areaW-gx-30)/(Wf+Wr),(areaH-gy-22)/(Hf+Ht))
     s=spec.get('scale') or pick_scale(smax)
     for v in V.values(): v.scale=s; v.w=(v.umax-v.umin)*s; v.h=(v.vmax-v.vmin)*s
     # placement
     totW=Wf*s+gx+Wr*s; totH=Hf*s+gy+Ht*s
-    x0=22+(areaW-totW)/2+8; y0=spec.get('area_y0',86)+(areaH-totH)/2
+    x0=22+(areaW-totW)/2+8; y0=spec.get('area_y0',86-lo)+(areaH-totH)/2
     fx=x0+Wf*s/2; fy=y0+Hf*s/2
     V['front'].place(fx,fy)
     V['top'].place(fx,y0+Hf*s+gy+Ht*s/2)
@@ -529,7 +530,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         nn=len(inst); t=(ovt or f"R{dlen(rr,2)}")+(f" ({nn}X)" if nn>1 else '')
         right=tip[0]>v.cx
         pending.append((v,tip,t,right,None))
-    place_leaders(sh,occ,pending)
+    place_leaders(sh,occ,pending,ymin=view_floor(sheet_no))
     # section caption: under every dimension below the view, named ordinates included (DRAWING-RULES 67)
     if sec and secslot in V:
         v=V[secslot]

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-21: More room for views on sheets 2 and later
+
+- Sheet 1 is unchanged. Every later sheet now has one thin 10 mm strip at the bottom right in place of the full title block and tolerance block: drawing number, rev, project, size, scale, units, sheet, and "tolerances + notes: see sheet 1". That is the minimum ASME Y14.1 asks for on continuation sheets.
+- Views, labels, install steps and BOM rows on later sheets use the freed room (about 42 mm more height). Rule: DRAWING-RULES 98.
+
 ## 2026-12-21: Sheet metal and weldment drawings
 
 - Sheet metal parts: ask for the gauge (or let the agent pick it), standard stock only. Mild steel is the default; 5052-H32 aluminum is the other choice. The title block MATERIAL reads like `16 GA (.060 ±.0045) STEEL` / `HR, ASTM A1011 CS TYPE B`.
