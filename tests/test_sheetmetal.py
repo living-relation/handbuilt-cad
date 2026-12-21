@@ -23,7 +23,7 @@ def test_gauge_table_standard_stock_only():
     assert g['material'] == 'steel_hr'                        # mild steel defaults to hot rolled (owner, 2026-12-21)
     assert g['v_die_mm'] == 12 and g['ri'] == pytest.approx(.071, abs=.001)
     assert SM.gauge('cold rolled', 16)['ri'] == pytest.approx(.076, abs=.001)
-    assert g['min_flange'] == pytest.approx(max(4 * .0598, .72 * 12 / IN), abs=.001)
+    assert g['min_flange'] == pytest.approx(4 * .0598, abs=.001)                 # universal 4t, no die-based limit
     assert SM.gauge('mild steel', '10 GA')['t'] == pytest.approx(.1345)
     assert SM.gauge('aluminum', '.063')['tol'] == .0035
     assert SM.gauge('5052', 0.063)['name'] == '.063'
@@ -85,9 +85,9 @@ def test_gauge_and_material_come_from_the_model():
         SM.material_key(None)
     assert q.value.key == 'material' and q.value.choices[0].startswith('steel_hr')
     spec = dict(units='in', sheet_metal=dict(material='steel', cut='laser', thickness_mm=.0598 * IN, radius=.120 * IN))
-    with pytest.raises(SM.SheetMetalQuestion) as q:                            # a user's odd radius: fix, draft or override
-        SM.part_setup(spec)
-    assert q.value.key == 'mode' and 'NOT THE STANDARD R.071' in str(q.value) and q.value.choices == SM.MODE_CHOICES
+    SM.part_setup(spec)                                                        # the model's radius is drawn as modeled,
+    assert 'R.120 INSIDE' in spec['notes'][1] and spec['sheet_metal']['_problems'] == []   # never flagged (no tooling checks)
+    assert SM.gauge('steel', 16)['min_flange'] == round(4 * .0598, 3)          # universal 4t, no die-based limit
     ns = SM.nonstandard_row('steel', .090 * IN, .005)
     assert SM.material_line('steel', ns) == '(.090 ±.005) STEEL, NONSTANDARD\nHR, ASTM A1011 CS TYPE B'
 
@@ -207,3 +207,15 @@ def test_model_that_fails_checks_asks_then_draws_draft_or_override(tmp_path):
     assert SM.override_material_line(g, 'in') == '16 GA (.060) STEEL'
     with pytest.raises(ValueError):                                             # only draft or override
         part.make_part(spec('as-is'), str(tmp_path / 'x.pdf'))
+
+
+def test_user_typing_edits_and_adds_to_generated_notes():
+    """the owner: users may add notes and references, and edit or drop generated ones, by typing."""
+    gen = ['A.', 'B.', 'C.']
+    assert SM.edit_notes(gen, {2: 'B EDITED.', '3': ''}, ['SEE SPEC 12.']) == ['A.', 'B EDITED.', 'SEE SPEC 12.']
+    with pytest.raises(ValueError):
+        SM.edit_notes(gen, {7: 'X'})
+    spec = dict(units='in', notes_add=['REF: CUSTOMER PRINT 4411.'], notes_edit={4: ''},
+                sheet_metal=dict(material='steel', cut='laser', thickness_mm=.0598 * IN))
+    SM.part_setup(spec)
+    assert spec['notes'][-1] == 'REF: CUSTOMER PRINT 4411.' and len(spec['notes']) == 4

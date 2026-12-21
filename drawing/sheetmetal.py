@@ -133,7 +133,7 @@ def _row(mk, name, t, tol):
     v_mm = min(V_DIES_MM, key=lambda v: abs(v - 8 * t * IN))
     v = v_mm / IN
     ri = round(m['ri_v'] * v, 3)
-    fl = round(max(4 * t, 0.72 * v), 3)
+    fl = round(4 * t, 3)                      # universal 4t minimum flange; no die-based limits (the owner, 2026-12-21)
     return dict(material=mk, name=name, t=t, tol=tol, t_mm=t * IN, v_die=round(v, 3), v_die_mm=v_mm, ri=ri, ri_mm=ri * IN,
                 min_flange=fl, min_flange_mm=fl * IN, k=m['k'])
 
@@ -489,10 +489,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         _P.draw_detail(sh, V, dt)
     notes = sm.get('flat_notes') or [
         'FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON SHEET 1 GOVERN.',
-        f"BEND LINES ARE BEND CENTER LINES ({'THIN PHANTOM' if sty == 'phantom' else 'THIN CONTINUOUS, ISO 128'}).",
-        f"LIMITS CHECKED FOR {g['name']} ON A {dlen(g['v_die_mm'])} ({g['v_die_mm']} MM) V-DIE."]
-    if sm.get('_mode') == 'override':
-        notes = [n for n in notes if not n.startswith('LIMITS CHECKED')]
+        f"BEND LINES ARE BEND CENTER LINES ({'THIN PHANTOM' if sty == 'phantom' else 'THIN CONTINUOUS, ISO 128'})."]
+    notes = edit_notes(notes, sm.get('flat_notes_edit'), sm.get('flat_notes_add'))
     yb = notes_block(sh, 14, 64, notes, h=2.3, width=128)
     if sm.get('_mode') == 'draft':
         probs = sm.get('_problems') or []
@@ -556,6 +554,8 @@ def part_setup(spec):
         spec['tol'] = sheet_tol_block(spec.get('units'), g['t_mm'], sm.get('long_bends', False), sm['cut'])
     if not spec.get('notes'):
         spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'), sm.get('bends'), override=over)
+    spec['notes'] = edit_notes(spec['notes'], spec.get('notes_edit'), spec.get('notes_add'))
+    spec.pop('notes_edit', None); spec.pop('notes_add', None)     # applied once
     if over:
         spec['notes'] = [n for n in spec['notes'] if 'TOLERANC' not in n.upper()] + [OVERRIDE_NOTE]
     elif sm['_mode'] == 'draft':
@@ -572,18 +572,14 @@ OVERRIDE_NOTE = ('DRAWN AS MODELED ON REQUEST: NOT CHECKED TO SHEET METAL STANDA
 
 
 def model_problems(sm, g, units=None):
-    """everything about a user's model that fails the sheet metal checks (rules 75, 78, 86): flat-pattern limits
-    (holes, flanges, reliefs), bend angles outside 0-180°, a bend radius other than the gauge's standard one, and a
-    blank that fits no standard sheet. [{'what', 'where' (flat XY mm or None), 'value', 'min'}], inches."""
+    """everything about a user's model that fails the sheet metal checks (rules 75, 86): flat-pattern limits
+    (holes, flanges, reliefs), bend angles outside 0-180°, and a blank that fits no standard sheet. Nothing tied to
+    one shop's tooling (die-based limits, the model's bend radius) is checked (the owner, 2026-12-21). [{'what', 'where' (flat XY mm or None), 'value', 'min'}], inches."""
     out = []
     for b in sm.get('bends') or []:
         a = float(b['angle'])
         if not 0 < a <= 180:
             out.append(dict(what=f"bend {b.get('id', '?')} angle {a:g}° is not 0 to 180°", where=None, value=a, min=None))
-    if sm.get('radius') is not None and abs(sm['radius'] - g['ri_mm']) > 0.05:
-        out.append(dict(what=f"bend radius is not the standard R{_tol_txt(g['ri'], 'in')} for {g['name']} "
-                             f"{MATERIALS[g['material']]['name']}", where=None, value=round(sm['radius'] / IN, 3),
-                        min=round(g['ri'], 3)))
     if sm.get('flat') is not None:
         flat = load_flat(sm)
         if out and any(p['what'].startswith('bend ') and 'angle' in p['what'] for p in out):
@@ -649,6 +645,9 @@ def default_part_notes(g, r_mm, units=None, bends=None, override=False):
             bend_note(r_mm, bends) + " FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.",
             f"FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = {g['k']:.2f}; SHOP MAY USE ITS OWN BEND DEDUCTION.".replace('K = 0.', 'K = .'),
             'BEND LINES ACROSS THE ROLLING DIRECTION WHERE POSSIBLE (GRAIN ARROW ON THE FLAT PATTERN).']
+
+
+edit_notes = dwg.edit_notes
 
 
 def load_flat(sm):
@@ -838,7 +837,7 @@ def make_weldment(spec, out_pdf, png_prefix=None):
         if it.get('balloon') is not None:
             tip = V['iso'].P(it['balloon']); _balloon(sh, it['item'], tip + np.asarray(it.get('balloon_off', (20, 10)), float), tip); nb += 1
     cut_list(sh, 196, cut_top, items, units)
-    notes = list(spec.get('notes') or weld_notes(mk))
+    notes = edit_notes(list(spec.get('notes') or weld_notes(mk)), spec.get('notes_edit'), spec.get('notes_add'))
     notes_block(sh, 14, 98, notes, h=2.3, width=128)
     weld_key(sh, 15, 45, units, m['process'])
     lay = layout_problems(sh, 1)

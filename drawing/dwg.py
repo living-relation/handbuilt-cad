@@ -884,6 +884,17 @@ def layout_problems(sh,sheet_no=None,tol=0.05):
                                  bbox=[round(float(v),1) for v in bb],hits=hits))
     return out
 
+def edit_notes(notes, edit=None, add=None):
+    """the user's own typing on the generated notes (the owner, 2026-12-21; DRAWING-RULES 100): edit = {note number (1-based): new text,
+    or '' to drop it}, add = notes typed by the user, appended in order. Generated notes stay the starting point."""
+    out = list(notes)
+    for k, v in sorted((edit or {}).items(), key=lambda kv: int(kv[0])):
+        i = int(k) - 1
+        if not 0 <= i < len(out):
+            raise ValueError(f"notes_edit: there is no generated note {k} (there are {len(notes)})")
+        out[i] = v
+    return [n for n in out if n] + [str(n) for n in (add or []) if str(n).strip()]
+
 def notes_block(sh,x,y,notes,h=2.6,title='NOTES:',width=136):
     import textwrap
     sh.txt(x,y,title,h=3.0,ha='left',va='top',bold=True)
