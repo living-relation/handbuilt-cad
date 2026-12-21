@@ -122,10 +122,10 @@ agent making the drawing follows it. Engine spec keys are in `drawing/part.py` (
 
 
 ## Sheet metal and weldments (the owner's template, 2026-12-21)
-Rules 74-97 come from the sheet metal and weldment drawing template the owner approved on 2026-12-21 (picks S1 a: ISO 2553
+Rules 74-98 come from the sheet metal and weldment drawing template the owner approved on 2026-12-21 (picks S1 a: ISO 2553
 system B; S2 a: phantom bend lines on inch sheets, thin solid on metric). Data, formulas and sources are in
 `drawing/sheetmetal.py`; the sample is `examples/sheetmetal/make_sample.py` (SM-101 bracket, WM-201 weldment). Spec keys:
-part `sheet_metal: {material, gauge, flat, bends, grain, order, radius, k, details, bend_table_at, flat_at}`; weldment
+part `sheet_metal: {material, gauge, cut, flat, bends, grain, order, radius, k, mode, details, bend_table_at, flat_at, problems_at}`; weldment
 `sheetmetal.make_weldment(spec, ...)` with `items`, `welds`, `dims`.
 
 ### Sheet metal parts
@@ -141,7 +141,7 @@ part `sheet_metal: {material, gauge, flat, bends, grain, order, radius, k, detai
 83. **Bend table on the flat pattern sheet:** `BEND | DIRECTION | ANGLE | INSIDE R | K | BEND ALLOW. | BEND DEDUCT.`, then `UP = TOWARD VIEWER.` and the bend order. K defaults .40 steel, .42 5052. **(engine)** `sheetmetal.bend_table`.
 84. **Reliefs, tabs and notches get a detail** (4:1 or as needed) with the relief width and depth (spec `sheet_metal.details`, as rule 68).
 85. **Grain arrow** on the flat pattern; bends run across the rolling direction where possible. **(engine)** `grain: 'x' | 'y' | None`.
-86. **Design limits, checked on the flat pattern:** hole diameter at least t; hole edge at least .062 (t up to .036) or .125 from the blank edge; hole edge at least 2t from the bend zone; formed flange at least the gauge's minimum (the larger of 4t and 0.72 x the V-die). Relief width at least t + R and depth at least t + R + .020 past the bend are the agent's to check (and in the sample). **(engine)** `sheetmetal.flat_problems`: each one is a WARNING and a line in `sheet_metal.limit_problems`.
+86. **Design limits, checked on the flat pattern:** hole diameter at least t; hole edge at least .062 (t up to .036) or .125 from the blank edge; hole edge at least 2t from the bend zone; formed flange at least the gauge's minimum (the larger of 4t and 0.72 x the V-die). Where a bend line ends with flat material beside it, a bend relief at least t + R wide that runs .020 past the bend zone. **(engine)** `sheetmetal.flat_problems`: each one is a WARNING and a line in `sheet_metal.limit_problems`; a user's model that fails any of them goes to rule 98.
 
 ### Weldments
 87. **Weld symbols per ISO 2553:2019, system B** (one reference line; symbol below the line = arrow side, above = other side), one system per drawing, named in note 1. **(engine)** `sheetmetal.weld_symbol`.
@@ -155,3 +155,6 @@ part `sheet_metal: {material, gauge, flat, bends, grain, order, radius, k, detai
 95. **Weld symbols go only on the weldment drawing;** piece drawings show the cut or bent piece (CAD-RULES 31).
 96. **Parts bolted on after welding** are on the parent assembly drawing, not the weldment's (CAD-RULES 31). **(engine)** default note.
 97. **Every weldment item is ballooned on the trimetric.** **(engine)** `make_weldment` lists items with no `balloon` under `not_ballooned_items` in `<pdf>.checks.json`, and anything touching the title block, tolerance block, rev log or border fails the build (`LayoutOverlap`).
+
+### Models that fail the checks (the owner, 2026-12-21)
+98. **A user's model that fails the sheet metal checks is flagged, never fixed by the drawing.** The checks: the design limits of rule 86 (holes, flanges, bend reliefs), a bend angle outside 0-180°, a bend radius other than the gauge's standard one (rule 78), and a blank that fits no standard sheet (rule 75). Tell the user what to change in the model, then let them pick one: **fix the model first** (no drawing; re-run after), **draft**, or **override**. A **draft** is the full drawing with `DRAFT - NOT FOR FABRICATION` on every sheet, a note on sheet 1, and the problems numbered on the flat pattern (a flag at each one) under `MODEL PROBLEMS TO FIX BEFORE RELEASE`, so the user can go back and fix the model. An **override** is drawn as modeled: no tolerance block (the box says `NO TOLERANCES OR STANDARDS APPLY. DRAWN AS MODELED (OVERRIDE).`), no standard named anywhere (MATERIAL `16 GA (.060) STEEL`, no thickness tolerance or ASTM spec), no "limits checked" note, and a note that it was drawn as modeled on request. Neither is a release drawing. Once the model passes, the drawing is a normal one whatever `mode` says. **(engine)** `sheetmetal.part_setup` raises `SheetMetalQuestion` with key `mode` (choices `sheetmetal.MODE_CHOICES`) listing the problems; re-run with `sheet_metal.mode` `'draft'` or `'override'`. `<pdf>.checks.json` `sheet_metal`: `mode` (`standard`, `draft`, `override`), `model_problems`, `draft`, `release_ok`.

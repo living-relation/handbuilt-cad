@@ -102,6 +102,8 @@ def tol_units(text):
     """the units a tolerance block names: {'mm'}, {'in'}, both, or none (ISO 2768 counts as mm)."""
     t=str(text or ''); return ({'mm'} if _TOL_MM.search(t) else set())|({'in'} if _TOL_IN.search(t) else set())
 
+NO_TOL_TEXT='NO TOLERANCES OR STANDARDS APPLY.\nDRAWN AS MODELED (OVERRIDE).'   # sheet metal override drawings (DRAWING-RULES 98)
+
 def check_tol(tol,u=None):
     """raise TolUnitsMismatch when a spec 'tol' names other units than the sheet's (u); returns tol."""
     want=units_key(u or UNITS); named=tol_units(tol)
@@ -679,9 +681,12 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     # tolerance block left of title block
     tx0,_,tx1,ty1=tol_block_rect()
     sh.pl([(tx0,y0),(tx1,y0),(tx1,ty1),(tx0,ty1)],'tb',closed=True)
-    sh.txt(tx0+2,y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
     tol=check_tol(info.get('tol'),info.get('units')) or tol_block(info.get('units'),info.get('process'))
-    sh.txt(tx0+2,y0+33.5,tol,h=2.2,ha='left',va='top')
+    if tol==NO_TOL_TEXT:   # override drawing: no tolerance block, no standards (DRAWING-RULES 98)
+        sh.txt(tx0+2,y0+38,tol,h=2.6,ha='left',va='top',bold=True)
+    else:
+        sh.txt(tx0+2,y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
+        sh.txt(tx0+2,y0+33.5,tol,h=2.2,ha='left',va='top')
     if sheet_no==1 and info.get('revlog') is not None:
         revlog_table(sh,info['revlog'])
     sh.frame_span=(i0,len(sh.items)); sh.sheet_no=sheet_no

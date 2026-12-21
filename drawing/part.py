@@ -279,10 +279,12 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                    stock_warnings=sm.get('_warnings',[]),thickness_in=round(g['t'],4),tol_in=g['tol'],
                    inside_radius_in=round(sm['_r']/25.4,3),k=g['k'],v_die_mm=g['v_die_mm'],
                    stock_sheet=_SM.stock_fit(bb.size.X,bb.size.Y,info['units']),
-                   limit_problems=_SM.flat_problems(flat,bends,g,sm['_r']))
-        if sm_ck['stock_sheet'] is None: print(f"WARNING: {spec['pn']}: the flat blank fits no standard sheet (DRAWING-RULES 75)")
+                   limit_problems=_SM.flat_problems(flat,bends,g,sm['_r']),
+                   model_problems=[dict(p,text=_SM.problem_text(p,info['units'])) for p in sm.get('_problems') or []],
+                   mode=sm.get('_mode') or 'standard',draft=sm.get('_mode')=='draft',
+                   release_ok=not sm.get('_problems'))   # a draft or override drawing is never a release drawing (DRAWING-RULES 98)
         for w in sm_ck['stock_warnings']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 75)")
-        for pr in sm_ck['limit_problems']: print(f"WARNING: {spec['pn']}: {pr['what']} at {pr['where']}: {pr['value']} < {pr['min']} (DRAWING-RULES 86)")
+        for p in sm_ck['model_problems']: print(f"WARNING: {spec['pn']}: model problem ({sm_ck['mode']}): {p['text']} (DRAWING-RULES 98)")
     log=None
     if groups:
         import asm as _A
@@ -290,6 +292,8 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         info_s=dict(info,scale=scale_str(s1))
         _A.add_stage_sheets(sheets,spec['stage_items'],groups,spec.get('stage_context',[]),info_s,n,log,
                             iso=spec.get('iso','iso'),notes=spec.get('stage_notes'))
+    if sm and sm.get('_mode')=='draft':
+        for sh in sheets: _SM.draft_stamp(sh)   # every sheet (DRAWING-RULES 98)
     import revmarks as _RM
     rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None)
     rm.update(_RM.check(spec,rev,rm,revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
