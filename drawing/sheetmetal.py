@@ -6,27 +6,23 @@ What is here:
   - bend allowance / deduction, the flat-pattern sheet (bend lines, bend table, ordinates, grain arrow) and its checks
   - ISO 2553:2019 system B weld symbols, the weld symbol key, the cut list, and make_weldment()
 
-Sources (owner-approved template, 2026-12-21; values marked TBD still need a primary check):
-  steel gauge thickness: Manufacturers' Standard Gauge (engineersedge.com/gauge.htm, en.wikipedia.org/wiki/Sheetmetal)
-  steel thickness tolerance: ASTM A568/A568M-17 table 4 (hot rolled, split evenly over/under) and common charts;
-      the cold-rolled table (A568 table 15) is not public: TBD. 7 GA: A568 HR gives +/-.006, charts +/-.009 (the looser is used)
-  aluminum thickness and tolerance (48 in wide): engineersedge.com sheet metal gauge tolerances chart (secondary; ANSI H35.2 TBD)
-  air-bend die (V about 8t) and minimum flange (0.72 V): Amada-style air bend chart; Ri = 0.16 V mild steel, 0.12 V 5052-H32
-      (The Fabricator, "How an air bend turns sharp" and "Formable aluminum ... the 20% rule")
-  tolerances: Protolabs sheet metal design guidelines (cut +/-.005, bend to edge/hole/bend +/-.015, 3+ bends +/-.030, +/-1 deg;
-      over .13 thick +/-.015 / +/-.025 / +/-.040); SendCutSend (+/-2 deg for bends longer than 24 in)
-  limits: relief width >= t + R, depth >= t + R + .020 (SendCutSend, The Fabricator); hole >= 2t from the bend radius
-      (The Fabricator); hole dia >= t, hole to edge >= .062 (t <= .036) else .125 (Protolabs); flange >= 4t (Protolabs)
-  owner review 2026-12-21: hot rolled mild steel is the default; gauge and material come from the model (ask only when
-      ambiguous, nonstandard or unset); the cut process picks the cut tolerance
-  galvanized and stainless gauge thickness: engineersedge.com gauge table (secondary; tolerances TBD, steel rows used)
-  inside radius share of die (The Fabricator, "Air-formed bend radii..." and "Formable aluminum..."): CR 15-17 %,
-      HRPO 14-16 %, 304 20-22 %, 5052-H32 11-13 %; 6061-T6 "larger radii", .20 is TBD
-  cut tolerance: laser +/-.005 (Protocase, SendCutSend under 12 in), waterjet +/-.010 (Xometry; SendCutSend +/-.009),
-      punch +/-.005 (TBD, shop), plasma +/-.030 (TBD, no primary source yet; ISO 9013 to check)
-  K-factor defaults .40 steel, .42 aluminum, .45 stainless (SendCutSend measured .32-.48); BA = pi/180 A (R + K t), BD = 2 tan(A/2)(R + t) - BA
-  weld symbols ISO 2553:2019 system B; process numbers ISO 4063; quality ISO 5817 (steel) / ISO 10042 (aluminum);
-      weldment general tolerances ISO 13920:2023 classes B and F (class B first row, 2-30 mm +/-1, is from the 1996 edition: TBD)
+Sources (owner-approved template, 2026-12-21; every number printed next to a named standard was checked against that
+standard's own table text on 2026-12-21 by a research pass; the editions seen are named, later editions not seen):
+  thickness tolerances (default tables, 1 in from the edge, total split evenly over/under the nominal, 48 in wide):
+      hot rolled ASTM A568-09/-15 table 4; cold rolled A568-09 table 18 (A568-15 table 15); galvanized ASTM A924-10
+      table 3; stainless ASTM A480-22a table A2.5 (+/- as printed); aluminum ANSI H35.2 (Aluminum Association
+      Standards & Data 2009 reproduction; H35.2-2024 table 7.7a lists only thick-plate changes)
+  gauge thickness: Manufacturers' Standard Gauge (AISI convention, not a standard), galvanized gauge, stainless
+      U.S. Standard Gauge fractions; A480 4.1.7.1 discourages gauge, so the decimal thickness is always printed
+  weldment general tolerances: ISO 13920:2023 tables 1-3, classes B and F (official sample; same values as 1996)
+  weld symbols ISO 2553:2019 system B; process numbers ISO 4063; quality ISO 5817 (steel) / ISO 10042 (aluminum)
+  NOT standards (printed with no standard named): the sheet metal tolerance block rows (shop values: Protolabs,
+      SendCutSend, Protocase, Xometry; plasma +/-.030 sits inside ISO 9013:2002 class 2 for 1-3 mm sheet but is not
+      cited); air-bend inside radius as a share of the die (The Fabricator, S. Benson: CR 15-17 %, HRPO 14-16 %,
+      304 20-22 %, 5052-H32 11-13 %; 6061-T6 has no published share, .20 is a placeholder and every 6061 bend is
+      flagged); die V about 8t and minimum flange .72 V (Amada-style air bend chart); flat-pattern limits
+      (Protolabs, SendCutSend, The Fabricator); K-factor starting values (SendCutSend measured .32-.48)
+  BA = pi/180 A (R + K t), BD = 2 tan(A/2)(R + t) - BA
 """
 import math, os, numpy as np
 from dwg import (Sheet, View, frame, render, dim_lin, leader, dlen, set_units, units_key, units_label, scale_str,
@@ -37,27 +33,33 @@ import dwg
 IN = MM_PER_IN
 
 # ---------------------------------------------------------------- gauge table (standard stock only)
-# (name, nominal thickness in, +/- tolerance in)
-STEEL_GAUGES = [('24 GA', .0239, .003), ('22 GA', .0299, .003), ('20 GA', .0359, .003), ('18 GA', .0478, .004),
-                ('16 GA', .0598, .005), ('14 GA', .0747, .005), ('12 GA', .1046, .006), ('11 GA', .1196, .006),
-                ('10 GA', .1345, .006), ('7 GA', .1793, .009)]
-GALV_GAUGES = [('24 GA', .0276, .003), ('22 GA', .0336, .003), ('20 GA', .0396, .003), ('18 GA', .0516, .004),
-               ('16 GA', .0635, .005), ('14 GA', .0785, .005), ('12 GA', .1084, .006), ('11 GA', .1233, .006),
-               ('10 GA', .1382, .006)]
-STAINLESS_GAUGES = [('24 GA', .025, .002), ('22 GA', .031, .002), ('20 GA', .038, .003), ('18 GA', .050, .003),
-                    ('16 GA', .0625, .004), ('14 GA', .078, .004), ('12 GA', .109, .005), ('11 GA', .125, .005),
-                    ('10 GA', .141, .006), ('7 GA', .1875, .008)]
-ALUMINUM_SIZES = [('.025', .025, .0025), ('.032', .032, .0025), ('.040', .040, .003), ('.050', .050, .004),
-                  ('.063', .063, .004), ('.080', .080, .004), ('.090', .090, .004), ('.100', .100, .005),
-                  ('.125', .125, .005), ('.160', .160, .008), ('.190', .190, .010)]
+# (name, nominal thickness in, +/- tolerance in). Thickness tolerance = the standard's default table (measured 1 in
+# from the edge; the table's total "over" tolerance split evenly over and under the nominal), 48 in wide sheet.
+# Verified 2026-12-21 against the tables' own text (current editions not seen: see the module docstring).
+HR_GAUGES = [('16 GA', .0598, .0045), ('14 GA', .0747, .005), ('12 GA', .1046, .006), ('11 GA', .1196, .006),
+             ('10 GA', .1345, .006), ('7 GA', .1793, .006)]                     # ASTM A568 table 4 (hot rolled)
+CR_GAUGES = [('24 GA', .0239, .0015), ('22 GA', .0299, .0015), ('20 GA', .0359, .0015), ('18 GA', .0478, .002),
+             ('16 GA', .0598, .0025), ('14 GA', .0747, .0025), ('12 GA', .1046, .003), ('11 GA', .1196, .003),
+             ('10 GA', .1345, .003)]                                            # ASTM A568 cold-rolled 1 in table
+GALV_GAUGES = [('24 GA', .0276, .002), ('22 GA', .0336, .002), ('20 GA', .0396, .002), ('18 GA', .0516, .0025),
+               ('16 GA', .0635, .003), ('14 GA', .0785, .006), ('12 GA', .1084, .007), ('11 GA', .1233, .007),
+               ('10 GA', .1382, .007)]                                          # ASTM A924 table 3
+STAINLESS_GAUGES = [('24 GA', .025, .002), ('22 GA', .031, .002), ('20 GA', .0375, .0025), ('18 GA', .050, .003),
+                    ('16 GA', .0625, .004), ('14 GA', .078, .004), ('12 GA', .109, .005), ('11 GA', .125, .007),
+                    ('10 GA', .141, .007)]                                      # ASTM A480 table A2.5 (+/- as printed)
+ALUMINUM_SIZES = [('.025', .025, .002), ('.032', .032, .0025), ('.040', .040, .0035), ('.050', .050, .0035),
+                  ('.063', .063, .0035), ('.080', .080, .0045), ('.090', .090, .0045), ('.100', .100, .006),
+                  ('.125', .125, .006), ('.160', .160, .009), ('.190', .190, .009)]   # ANSI H35.2 sheet, 39.37-59.06 in wide
+STEEL_GAUGES = HR_GAUGES                                   # the default mild steel table
 V_DIES_MM = (4, 6, 8, 10, 12, 16, 20, 25, 32, 40)          # standard air-bend die openings
 # ri_v = air-bend inside radius as a share of the die opening (The Fabricator: CR 15-17 %, HRPO 14-16 %, 304 20-22 %,
 # 5052-H32 11-13 %; 6061-T6 is not listed: "larger radii", so .20 is a TBD placeholder and every 6061 bend is flagged).
 # K is a starting value; the formed sizes govern and the shop may use its own bend deduction (note 3).
 MATERIALS = {
-    'steel_hr': dict(name='STEEL', spec='HR, ASTM A1011 CS TYPE B', k=0.40, ri_v=0.15, table=STEEL_GAUGES,
-                     process='135', quality='ISO 5817-C', label='mild steel, hot rolled (default)', min_hr_t=.0598),
-    'steel_cr': dict(name='STEEL', spec='CR, ASTM A1008 CS TYPE B', k=0.40, ri_v=0.16, table=STEEL_GAUGES,
+    'steel_hr': dict(name='STEEL', spec='HR, ASTM A1011 CS TYPE B', k=0.40, ri_v=0.15, table=HR_GAUGES,
+                     process='135', quality='ISO 5817-C', label='mild steel, hot rolled (default; 16 GA and thicker)',
+                     thinner='hot rolled sheet thinner than 16 GA is seldom stocked: use cold rolled (steel_cr)'),
+    'steel_cr': dict(name='STEEL', spec='CR, ASTM A1008 CS TYPE B', k=0.40, ri_v=0.16, table=CR_GAUGES,
                      process='135', quality='ISO 5817-C', label='mild steel, cold rolled (smoother, costs more)'),
     'galv': dict(name='GALV STEEL', spec='ASTM A653 CS TYPE B, G90', k=0.40, ri_v=0.16, table=GALV_GAUGES,
                  process='135', quality='ISO 5817-C', label='galvanized steel, G90'),
@@ -122,7 +124,8 @@ def gauge(material='steel', g=None):
     for name, t, tol in m['table']:
         if name == want:
             return _row(mk, name, t, tol)
-    raise GaugeError(f"{want} is not a standard {m['name']} size; use one of: " + ', '.join(n for n, _, _ in m['table']))
+    raise GaugeError(f"{want} is not a standard {m['name']} size here; use one of: " + ', '.join(n for n, _, _ in m['table'])
+                     + (f" ({m['thinner']})" if m.get('thinner') else ''))
 
 
 def _row(mk, name, t, tol):
@@ -179,10 +182,8 @@ def pick_gauge(material='steel', min_t_mm=None):
 
 
 def stock_warnings(g):
-    """warnings for a gauge row: hot rolled thinner than 16 GA is seldom stocked; 6061-T6 bends crack."""
+    """warnings for a gauge row: 6061-T6 bends crack."""
     m = MATERIALS[g['material']]; w = []
-    if m.get('min_hr_t') and g['t'] < m['min_hr_t'] - 1e-9:
-        w.append(f"hot rolled sheet thinner than 16 GA is seldom stocked: ask the user about {g['name']} cold rolled (steel_cr)")
     if m.get('bend_warning'):
         w.append(m['bend_warning'])
     return w
@@ -501,6 +502,9 @@ def part_setup(spec):
     sm['_g'] = g
     sm['_r'] = sm['radius'] if sm.get('radius') is not None else g['ri_mm']
     sm['_warnings'] = stock_warnings(g)
+    if sm.get('radius') is not None and abs(sm['radius'] - g['ri_mm']) > 0.05:   # rule 78: a user's model off the standard radius
+        sm['_warnings'].append(f"the model's bend radius R{_tol_txt(sm['radius'] / IN, 'in')} is not the standard R{_tol_txt(g['ri'], 'in')} for "
+                               f"{g['name']} {MATERIALS[g['material']]['name']}: flag it to the user (keep it, or fix the model)")
     if not spec.get('material'):
         spec['material'] = material_line(mk, g, spec.get('units'))
     if not spec.get('tol'):
