@@ -240,6 +240,10 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     views, hide_views, view_at, section, details, dims, scale, rotate ...), then any install-step sheets (DRAWING-RULES 31),
     in one PDF with one <pdf>.checks.json. Returns sheet 1's scale."""
     set_units(spec.get('units'))   # inches unless the spec says units='mm'; values are converted only when printed
+    sm=spec.get('sheet_metal')     # sheet metal part: gauge MATERIAL line, sheet tolerance block, flat pattern sheet (DRAWING-RULES 74-86)
+    if sm:
+        import sheetmetal as _SM
+        _SM.part_setup(spec)
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
     src=source_name(spec.get('source') or spec['file'])   # SOURCE box: model file name and extension only
     proc=spec['process']
@@ -248,7 +252,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     groups=spec.get('stage_sheets') or []      # step sheets (install steps) after the part sheets: DRAWING-RULES 31
     import asm as _A0
     nst=_A0.stage_sheet_count(groups)
-    n=1+len(extra)+nst
+    n=1+len(extra)+nst+(1 if sm else 0)
     info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],units=spec.get('units') or 'in',source=src,rev=rev or '-',
               revlog=revrows,project=spec.get('project'),drawn=spec['_drawn'],approved=spec.get('approved'),process=proc)
     info['tol']=spec.get('tol') or tol_block(info['units'],proc)   # metric: ISO 2768-m machined, -c printed (DRAWING-RULES 43)
@@ -264,6 +268,21 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         if 'iso' in V: iso_tan+=len(V['iso'].tan)
     spec['_revlog_src']=revsrc
     if extra: spec['_hole_flags']=flags
+    sm_ck=None
+    if sm:   # the FLAT PATTERN sheet right after the part sheets (DRAWING-RULES 80-86)
+        g=sm['_g']; flat=_SM.load_flat(sm); bends=list(sm.get('bends') or [])
+        fsh=Sheet(); no=1+len(extra)+1
+        res=_SM.flat_pattern_sheet(fsh,flat,bends,g,sm['_r'],dict(info,scale=scale_str(s1),revlog=None,_s1=s1),no,n,sm,info['units'])
+        sheets.append(fsh); res.pop('view',None)
+        bb=flat.bounding_box()
+        sm_ck=dict(res,gauge=g['name'],material=g['material'],nonstandard=bool(g.get('nonstandard')),cut=sm['cut'],
+                   stock_warnings=sm.get('_warnings',[]),thickness_in=round(g['t'],4),tol_in=g['tol'],
+                   inside_radius_in=round(sm['_r']/25.4,3),k=g['k'],v_die_mm=g['v_die_mm'],
+                   stock_sheet=_SM.stock_fit(bb.size.X,bb.size.Y,info['units']),
+                   limit_problems=_SM.flat_problems(flat,bends,g,sm['_r']))
+        if sm_ck['stock_sheet'] is None: print(f"WARNING: {spec['pn']}: the flat blank fits no standard sheet (DRAWING-RULES 75)")
+        for w in sm_ck['stock_warnings']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 75)")
+        for pr in sm_ck['limit_problems']: print(f"WARNING: {spec['pn']}: {pr['what']} at {pr['where']}: {pr['value']} < {pr['min']} (DRAWING-RULES 86)")
     log=None
     if groups:
         import asm as _A
@@ -277,6 +296,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra_ck=dict(tangent_lines_trimetric=iso_tan,**rm)
     extra_ck['sheets']=len(sheets)
+    if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
     rep={k:v for k,v in shown.items() if len(v)>1}
     if rep:
         extra_ck['repeated_views']=rep    # allowed only for room or to carry a section / detail (DRAWING-RULES 45)

@@ -1,0 +1,721 @@
+"""Sheet metal parts and weldments for the drawing engine (DRAWING-RULES 74-97).
+
+What is here:
+  - the gauge table (standard stock only) and the die, inside radius and minimum flange that follow from it
+  - the title-block MATERIAL line and the sheet-metal and weldment tolerance blocks
+  - bend allowance / deduction, the flat-pattern sheet (bend lines, bend table, ordinates, grain arrow) and its checks
+  - ISO 2553:2019 system B weld symbols, the weld symbol key, the cut list, and make_weldment()
+
+Sources (owner-approved template, 2026-12-21; every number printed next to a named standard was checked against that
+standard's own table text on 2026-12-21 by a research pass; the editions seen are named, later editions not seen):
+  thickness tolerances (default tables, 1 in from the edge, total split evenly over/under the nominal, 48 in wide):
+      hot rolled ASTM A568-09/-15 table 4; cold rolled A568-09 table 18 (A568-15 table 15); galvanized ASTM A924-10
+      table 3; stainless ASTM A480-22a table A2.5 (+/- as printed); aluminum ANSI H35.2 (Aluminum Association
+      Standards & Data 2009 reproduction; H35.2-2024 table 7.7a lists only thick-plate changes)
+  gauge thickness: Manufacturers' Standard Gauge (AISI convention, not a standard), galvanized gauge, stainless
+      U.S. Standard Gauge fractions; A480 4.1.7.1 discourages gauge, so the decimal thickness is always printed
+  weldment general tolerances: ISO 13920:2023 tables 1-3, classes B and F (official sample; same values as 1996)
+  weld symbols ISO 2553:2019 system B; process numbers ISO 4063; quality ISO 5817 (steel) / ISO 10042 (aluminum)
+  NOT standards (printed with no standard named): the sheet metal tolerance block rows (shop values: Protolabs,
+      SendCutSend, Protocase, Xometry; plasma +/-.030 sits inside ISO 9013:2002 class 2 for 1-3 mm sheet but is not
+      cited); air-bend inside radius as a share of the die (The Fabricator, S. Benson: CR 15-17 %, HRPO 14-16 %,
+      304 20-22 %, 5052-H32 11-13 %; 6061-T6 has no published share, .20 is a placeholder and every 6061 bend is
+      flagged); die V about 8t and minimum flange .72 V (Amada-style air bend chart); flat-pattern limits
+      (Protolabs, SendCutSend, The Fabricator); K-factor starting values (SendCutSend measured .32-.48)
+  BA = pi/180 A (R + K t), BD = 2 tan(A/2)(R + t) - BA
+"""
+import math, os, numpy as np
+from dwg import (Sheet, View, frame, render, dim_lin, leader, dlen, set_units, units_key, units_label, scale_str,
+                 pick_scale, STD_SCALES, write_checks, layout_problems, notes_block, ordinate, centermark, circle_marks,
+                 resolve_revlog, check_tol, source_name, LayoutOverlap, MM_PER_IN, PW, PH, _tw)
+import dwg
+
+IN = MM_PER_IN
+
+# ---------------------------------------------------------------- gauge table (standard stock only)
+# (name, nominal thickness in, +/- tolerance in). Thickness tolerance = the standard's default table (measured 1 in
+# from the edge; the table's total "over" tolerance split evenly over and under the nominal), 48 in wide sheet.
+# Verified 2026-12-21 against the tables' own text (current editions not seen: see the module docstring).
+HR_GAUGES = [('16 GA', .0598, .0045), ('14 GA', .0747, .005), ('12 GA', .1046, .006), ('11 GA', .1196, .006),
+             ('10 GA', .1345, .006), ('7 GA', .1793, .006)]                     # ASTM A568 table 4 (hot rolled)
+CR_GAUGES = [('24 GA', .0239, .0015), ('22 GA', .0299, .0015), ('20 GA', .0359, .0015), ('18 GA', .0478, .002),
+             ('16 GA', .0598, .0025), ('14 GA', .0747, .0025), ('12 GA', .1046, .003), ('11 GA', .1196, .003),
+             ('10 GA', .1345, .003)]                                            # ASTM A568 cold-rolled 1 in table
+GALV_GAUGES = [('24 GA', .0276, .002), ('22 GA', .0336, .002), ('20 GA', .0396, .002), ('18 GA', .0516, .0025),
+               ('16 GA', .0635, .003), ('14 GA', .0785, .006), ('12 GA', .1084, .007), ('11 GA', .1233, .007),
+               ('10 GA', .1382, .007)]                                          # ASTM A924 table 3
+STAINLESS_GAUGES = [('24 GA', .025, .002), ('22 GA', .031, .002), ('20 GA', .0375, .0025), ('18 GA', .050, .003),
+                    ('16 GA', .0625, .004), ('14 GA', .078, .004), ('12 GA', .109, .005), ('11 GA', .125, .007),
+                    ('10 GA', .141, .007)]                                      # ASTM A480 table A2.5 (+/- as printed)
+ALUMINUM_SIZES = [('.025', .025, .002), ('.032', .032, .0025), ('.040', .040, .0035), ('.050', .050, .0035),
+                  ('.063', .063, .0035), ('.080', .080, .0045), ('.090', .090, .0045), ('.100', .100, .006),
+                  ('.125', .125, .006), ('.160', .160, .009), ('.190', .190, .009)]   # ANSI H35.2 sheet, 39.37-59.06 in wide
+STEEL_GAUGES = HR_GAUGES                                   # the default mild steel table
+V_DIES_MM = (4, 6, 8, 10, 12, 16, 20, 25, 32, 40)          # standard air-bend die openings
+# ri_v = air-bend inside radius as a share of the die opening (The Fabricator: CR 15-17 %, HRPO 14-16 %, 304 20-22 %,
+# 5052-H32 11-13 %; 6061-T6 is not listed: "larger radii", so .20 is a TBD placeholder and every 6061 bend is flagged).
+# K is a starting value; the formed sizes govern and the shop may use its own bend deduction (note 3).
+MATERIALS = {
+    'steel_hr': dict(name='STEEL', spec='HR, ASTM A1011 CS TYPE B', k=0.40, ri_v=0.15, table=HR_GAUGES,
+                     process='135', quality='ISO 5817-C', label='mild steel, hot rolled (default; 16 GA and thicker)',
+                     thinner='hot rolled sheet thinner than 16 GA is seldom stocked: use cold rolled (steel_cr)'),
+    'steel_cr': dict(name='STEEL', spec='CR, ASTM A1008 CS TYPE B', k=0.40, ri_v=0.16, table=CR_GAUGES,
+                     process='135', quality='ISO 5817-C', label='mild steel, cold rolled (smoother, costs more)'),
+    'galv': dict(name='GALV STEEL', spec='ASTM A653 CS TYPE B, G90', k=0.40, ri_v=0.16, table=GALV_GAUGES,
+                 process='135', quality='ISO 5817-C', label='galvanized steel, G90'),
+    'ss304': dict(name='SS 304', spec='ASTM A240 TYPE 304, 2B', k=0.45, ri_v=0.21, table=STAINLESS_GAUGES,
+                  process='141', quality='ISO 5817-C', label='stainless steel 304'),
+    'aluminum': dict(name='AL 5052-H32', spec='ASTM B209', k=0.42, ri_v=0.12, table=ALUMINUM_SIZES,
+                     process='141', quality='ISO 10042-C', label='aluminum 5052-H32 (bends well)'),
+    'al6061': dict(name='AL 6061-T6', spec='ASTM B209', k=0.42, ri_v=0.20, table=ALUMINUM_SIZES,
+                   process='141', quality='ISO 10042-C', label='aluminum 6061-T6 (flat parts; bends may crack)',
+                   bend_warning='6061-T6 cracks on tight bends: confirm the inside radius with the supplier or use 5052-H32'),
+}
+ALIASES = {'steel': 'steel_hr', 'mild steel': 'steel_hr', 'hr': 'steel_hr', 'hrs': 'steel_hr', 'hot rolled': 'steel_hr',
+           'hrpo': 'steel_hr', 'a1011': 'steel_hr', 'cr': 'steel_cr', 'crs': 'steel_cr', 'cr steel': 'steel_cr',
+           'cold rolled': 'steel_cr', 'a1008': 'steel_cr', 'galvanized': 'galv', 'g90': 'galv', 'a653': 'galv',
+           'stainless': 'ss304', 'ss': 'ss304', '304': 'ss304', 'al': 'aluminum', 'aluminium': 'aluminum',
+           '5052': 'aluminum', '5052-h32': 'aluminum', '6061': 'al6061', '6061-t6': 'al6061'}
+MATERIAL_CHOICES = tuple(MATERIALS)                        # the list the user picks from (rule 75)
+CUT_PROCESSES = {'laser': .005, 'punch': .005, 'waterjet': .010, 'plasma': .030}   # cut-feature tolerance, in (rule 77)
+STOCK_SHEETS_IN = ((48, 96), (48, 120), (60, 120))        # US standard sheets; 60 x 120 only when needed
+STOCK_SHEETS_MM = ((1000, 2000), (1250, 2500), (1500, 3000))
+THIN_LIMIT_IN = 0.13                                       # sheet tolerance rows change above this thickness
+MODEL_SLOP_IN = .0005                                      # rounding allowed on a thickness measured from a model
+
+
+class GaugeError(ValueError):
+    """a thickness or material that is not standard stock (DRAWING-RULES 75)."""
+
+
+class SheetMetalQuestion(GaugeError):
+    """the drawing cannot go on until the user answers (rules 74, 75, 77): ask on a decision card with these choices,
+    the agent's best guess first, then re-run with the answer in the spec. .key = the spec key the answer goes in."""
+    def __init__(self, msg, key, choices):
+        super().__init__(msg + ' Ask the user (decision card), then set sheet_metal[' + repr(key) + ']: '
+                         + ', '.join(map(str, choices)))
+        self.key = key; self.choices = list(choices)
+
+
+def material_key(m):
+    if m is None or not str(m).strip():
+        raise SheetMetalQuestion('The model sets no sheet metal material.', 'material',
+                                 [f"{k} ({MATERIALS[k]['label']})" for k in MATERIAL_CHOICES])
+    k = str(m).strip().lower()
+    k = ALIASES.get(k, k)
+    if k not in MATERIALS:
+        raise GaugeError(f"sheet metal material {m!r} has no bend table; use one of: " + ', '.join(MATERIAL_CHOICES))
+    return k
+
+
+def _norm_gauge(g):
+    s = str(g).strip().upper().replace('GAUGE', 'GA')
+    if s.replace('.', '', 1).isdigit() and '.' not in s:
+        s += ' GA'
+    if s.startswith('0.'):
+        s = s[1:]
+    return ' '.join(s.split())
+
+
+def gauge(material='steel', g=None):
+    """dict for one standard gauge: name, t / tol (in), t_mm, die V, inside radius and minimum flange (in and mm)."""
+    mk = material_key(material); m = MATERIALS[mk]
+    want = _norm_gauge(g if g is not None else ('.063' if m['table'] is ALUMINUM_SIZES else '16 GA'))
+    for name, t, tol in m['table']:
+        if name == want:
+            return _row(mk, name, t, tol)
+    raise GaugeError(f"{want} is not a standard {m['name']} size here; use one of: " + ', '.join(n for n, _, _ in m['table'])
+                     + (f" ({m['thinner']})" if m.get('thinner') else ''))
+
+
+def _row(mk, name, t, tol):
+    m = MATERIALS[mk]
+    v_mm = min(V_DIES_MM, key=lambda v: abs(v - 8 * t * IN))
+    v = v_mm / IN
+    ri = round(m['ri_v'] * v, 3)
+    fl = round(max(4 * t, 0.72 * v), 3)
+    return dict(material=mk, name=name, t=t, tol=tol, t_mm=t * IN, v_die=round(v, 3), v_die_mm=v_mm, ri=ri, ri_mm=ri * IN,
+                min_flange=fl, min_flange_mm=fl * IN, k=m['k'])
+
+
+def gauges(material='steel'):
+    mk = material_key(material)
+    return [_row(mk, *r) for r in MATERIALS[mk]['table']]
+
+
+def match_gauge(material, t_mm):
+    """standard sizes whose thickness band (nominal +/- tolerance, plus model rounding) holds a thickness measured from
+    the model (rule 74): one row = that gauge; two or more = ask the user; none = not standard stock (rule 75)."""
+    t = t_mm / IN
+    return [r for r in gauges(material) if abs(t - r['t']) <= r['tol'] + MODEL_SLOP_IN]
+
+
+def gauge_from_model(material, t_mm, named=None):
+    """the gauge row for a model's measured thickness. named: the gauge the spec or the model's sheet metal rule gives;
+    it must agree with the model. Raises SheetMetalQuestion when the user must choose or confirm."""
+    mk = material_key(material); m = MATERIALS[mk]; t = t_mm / IN
+    if named is not None:
+        r = gauge(mk, named)
+        if abs(t - r['t']) > r['tol'] + MODEL_SLOP_IN:
+            raise SheetMetalQuestion(f"The model is {t:.4f} in thick, outside {r['name']} ({r['t']:.4f} ±{r['tol']}).",
+                                     'gauge', [f"redo the model at {r['name']}"] + [x['name'] for x in match_gauge(mk, t_mm)])
+        return r
+    hits = match_gauge(mk, t_mm)
+    if len(hits) == 1:
+        return hits[0]
+    if hits:
+        raise SheetMetalQuestion(f"The model is {t:.4f} in thick, which fits more than one {m['name']} size.",
+                                 'gauge', [h['name'] for h in sorted(hits, key=lambda h: abs(h['t'] - t))])
+    near = sorted(gauges(mk), key=lambda h: abs(h['t'] - t))[:2]
+    raise SheetMetalQuestion(f"The model is {t:.4f} in thick: not a standard {m['name']} size. The user must confirm the "
+                             f"odd thickness or redo the model.", 'gauge',
+                             [f"redo the model at {h['name']}" for h in near] + ['confirm the odd thickness (nonstandard)'])
+
+
+def pick_gauge(material='steel', min_t_mm=None):
+    """the thinnest standard gauge at least min_t_mm thick (the agent's pick when it makes the model, rule 74)."""
+    rows = gauges(material)
+    for r in rows:
+        if min_t_mm is None or r['t_mm'] >= min_t_mm - 1e-9:
+            return r
+    raise GaugeError(f"nothing in the {material} table is {min_t_mm} mm or thicker; that is plate, not sheet")
+
+
+def stock_warnings(g):
+    """warnings for a gauge row: 6061-T6 bends crack."""
+    m = MATERIALS[g['material']]; w = []
+    if m.get('bend_warning'):
+        w.append(m['bend_warning'])
+    return w
+
+
+def _tol_txt(v, units):
+    if units_key(units) == 'mm':
+        return f"{v * IN:.2f}"
+    s = f"{v:.4f}".rstrip('0')
+    s = s if len(s.split('.')[1]) >= 3 else f"{v:.3f}"
+    return s[1:] if s.startswith('0.') else s
+
+
+def material_line(material='steel', g=None, units='in'):
+    """title-block MATERIAL, two lines (rule 76): gauge, nominal thickness +/- tolerance and metal, then the spec.
+    Steel '16 GA (.060 ±.005) STEEL' / 'HR, ASTM A1011 CS TYPE B'; aluminum by its decimal size 'AL 5052-H32 .063 ±.004'.
+    g may be a gauge row (a dict), e.g. the owner-confirmed nonstandard row from nonstandard_row()."""
+    r = g if isinstance(g, dict) else gauge(material, g); m = MATERIALS[r['material']]
+    if r.get('nonstandard'):
+        t = f"{r['t_mm']:.2f}" if units_key(units) == 'mm' else _tol_txt(round(r['t'], 4), 'in')
+        return f"({t} ±{_tol_txt(r['tol'], units)}) {m['name']}, NONSTANDARD\n{m['spec']}"
+    if m['table'] is ALUMINUM_SIZES:
+        t = f"{r['t_mm']:.2f}" if units_key(units) == 'mm' else r['name']
+        return f"{m['name']} {t} ±{_tol_txt(r['tol'], units)}\n{m['spec']}"
+    from decimal import Decimal, ROUND_HALF_UP
+    t3 = float(Decimal(str(r['t'])).quantize(Decimal('.001'), ROUND_HALF_UP))   # .0625 -> .063, not .062
+    t = f"{r['t_mm']:.2f}" if units_key(units) == 'mm' else _tol_txt(t3, 'in')
+    return f"{r['name']} ({t} ±{_tol_txt(r['tol'], units)}) {m['name']}\n{m['spec']}"
+
+
+def nonstandard_row(material, t_mm, tol_in):
+    """a gauge row for a thickness the user confirmed as nonstandard (rule 75); tol_in is the thickness tolerance."""
+    mk = material_key(material); t = t_mm / IN
+    near = min(gauges(mk), key=lambda h: abs(h['t'] - t))
+    r = _row(mk, 'NONSTD', t, float(tol_in)); r['nonstandard'] = True; r['v_die_mm'] = near['v_die_mm']
+    return r
+
+
+# ---------------------------------------------------------------- tolerance blocks
+def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser'):
+    """sheet-metal tolerance block (rule 77): replaces the .X/.XX/.XXX machining rows. The cut-feature row follows the
+    cutting process (laser, punch, waterjet, plasma) and the thickness."""
+    if cut not in CUT_PROCESSES:
+        raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
+    thick = t_mm is not None and t_mm > THIN_LIMIT_IN * IN + 1e-9
+    cut_t, bend, multi = (.015, .025, .040) if thick else (.005, .015, .030)
+    cut_t = max(cut_t, CUT_PROCESSES[cut])
+    ang = '±2°' if long_bends else '±1°'
+    if units_key(units) == 'mm':
+        f = lambda v: f"±{v * IN:.1f}" if v * IN >= 0.15 else f"±{v * IN:.2f}"
+        head, lim = "DIMENSIONS ARE IN MILLIMETERS", f"T ≤ {THIN_LIMIT_IN * IN:.1f}" if not thick else f"T > {THIN_LIMIT_IN * IN:.1f}"
+    else:
+        f = lambda v: '±' + _tol_txt(v, 'in')
+        head, lim = "DIMENSIONS ARE IN INCHES", f"T ≤ .13" if not thick else "T > .13"
+    return '\n'.join([head, f"SHEET METAL TOLERANCES ({lim}):",
+                      f"  CUT FEATURES ({cut.upper()})".ljust(29) + f(cut_t),
+                      f"  BEND TO EDGE, HOLE, BEND   {f(bend)}",
+                      f"  ACROSS 3 OR MORE BENDS     {f(multi)}",
+                      f"  BEND ANGLES {ang}",
+                      "INTERPRET PER ASME Y14.5-2018"])
+
+
+# ISO 13920:2023 class B (lengths, angles) and F (straightness, flatness), values in mm (rule 92)
+ISO13920_B = ((2, 30, 1), (30, 120, 2), (120, 400, 2), (400, 1000, 3), (1000, 2000, 4), (2000, 4000, 6))
+ISO13920_B_ANG = ((400, "±45'"), (1000, "±30'"), (None, "±20'"))
+ISO13920_F = ((30, 120, 1.0), (120, 400, 1.5), (400, 1000, 3.0))
+
+
+def weldment_tol_block(units='in'):
+    """weldment general tolerances ISO 13920-BF with the rows printed (inch equivalents on inch sheets)."""
+    if units_key(units) == 'mm':
+        lin = [f"{a}-{b} ±{v}" for a, b, v in ISO13920_B[:5]]
+        return '\n'.join(["DIMENSIONS ARE IN MILLIMETERS", "WELDED ASSEMBLY: ISO 13920-BF",
+                          '  ' + '  '.join(lin[:3]), '  ' + '  '.join(lin[3:]),
+                          "  ANGLES: TO 400 ±45'  TO 1000 ±30'",
+                          "  FLATNESS (F): TO 120 1.0  TO 400 1.5",
+                          "INTERPRET PER ASME Y14.5-2018"])
+    i = lambda v: f"{v / IN:.2f}".lstrip('0')
+    lin = [f"{i(a)}-{i(b)} ±{i(v)}" for a, b, v in ISO13920_B[:5]]
+    return '\n'.join(["DIMENSIONS ARE IN INCHES", "WELDED ASSEMBLY: ISO 13920-BF",
+                      '  ' + '  '.join(lin[:2]), '  ' + '  '.join(lin[2:4]) + '  ' + lin[4][:0],
+                      f"  ANGLES: TO {i(400)} ±45'  TO {i(1000)} ±30'",
+                      f"  FLATNESS (F): TO {i(120)} {i(1.0)}  TO {i(400)} {i(1.5)}",
+                      "INTERPRET PER ASME Y14.5-2018"])
+
+
+# ---------------------------------------------------------------- bend math
+def bend_allowance(angle_deg, r, t, k):
+    return math.pi / 180.0 * angle_deg * (r + k * t)
+
+
+def bend_deduction(angle_deg, r, t, k):
+    return 2 * math.tan(math.radians(angle_deg) / 2) * (r + t) - bend_allowance(angle_deg, r, t, k)
+
+
+def stock_fit(blank_w_mm, blank_h_mm, units='in'):
+    """the smallest standard sheet the blank fits on (rule 75), or None when it fits none."""
+    a, b = sorted((blank_w_mm, blank_h_mm))
+    if units_key(units) == 'mm':
+        sheets = [(w, h, f"{w} x {h}") for w, h in STOCK_SHEETS_MM]
+    else:
+        sheets = [(w * IN, h * IN, f"{w} x {h}") for w, h in STOCK_SHEETS_IN]
+    for w, h, name in sheets:
+        if a <= w and b <= h:
+            return name
+    return None
+
+
+# ---------------------------------------------------------------- flat pattern checks (rule 86)
+def flat_problems(flat, bends, g, r_mm=None):
+    """design limits on the flat pattern: hole diameter, hole to edge, hole to bend, flange length. flat: build123d
+    solid of the blank (XY, thickness along Z); bends: [{'id', 'p0', 'p1'}] centre lines in the flat's XY (mm).
+    Returns [{'what', 'where', 'value', 'min'}] in inches (mm on metric sheets is the caller's to print)."""
+    from shapely.geometry import Polygon as SPoly, LineString as SLine, Point as SPoint
+    t = g['t_mm']; r = r_mm if r_mm is not None else g['ri_mm']; k = g['k']
+    ba = bend_allowance(90, r, t, k)
+    face = max(flat.faces(), key=lambda f: f.center().Z)
+    outer = [(v.X, v.Y) for v in face.outer_wire().positions([i / 200 for i in range(201)])]
+    blank = SPoly(outer).buffer(0)
+    holes = []
+    for w in face.inner_wires():
+        pts = [(v.X, v.Y) for v in w.positions([i / 120 for i in range(121)])]
+        poly = SPoly(pts)
+        c = poly.centroid; d = 2 * math.sqrt(poly.area / math.pi)
+        circ = abs(poly.length - math.pi * d) < 0.02 * poly.length
+        holes.append(dict(c=(c.x, c.y), d=d, round=circ, poly=poly))
+    out = []
+    edge_min = (.062 if g['t'] <= .036 else .125) * IN
+    for h in holes:
+        if not h['round']:
+            continue
+        if h['d'] < t - 1e-6:
+            out.append(dict(what='hole diameter under t', where=_xy(h['c']), value=round(h['d'] / IN, 3), min=round(g['t'], 3)))
+        e = blank.exterior.distance(SPoint(h['c'])) - h['d'] / 2
+        if e < edge_min - 1e-6:
+            out.append(dict(what='hole too close to edge', where=_xy(h['c']), value=round(e / IN, 3), min=round(edge_min / IN, 3)))
+    for b in bends:
+        line = SLine([tuple(b['p0']), tuple(b['p1'])])
+        for h in holes:
+            dist = line.distance(SPoint(h['c'])) - h['d'] / 2 - ba / 2
+            if dist < 2 * t - 1e-6 and line.distance(SPoint(h['c'])) < 50 * t:
+                out.append(dict(what=f"hole too close to bend {b['id']}", where=_xy(h['c']), value=round(dist / IN, 3), min=round(2 * t / IN, 3)))
+        # flange: march from the bend centre along each normal until leaving the blank; the shorter side is the flange
+        p0, p1 = np.array(b['p0'], float), np.array(b['p1'], float)
+        d = (p1 - p0) / max(np.linalg.norm(p1 - p0), 1e-9); n = np.array([-d[1], d[0]]); mid = (p0 + p1) / 2
+        lens = []
+        for sg in (1, -1):
+            ray = SLine([tuple(mid), tuple(mid + sg * n * 5000)])
+            seg = ray.intersection(blank)
+            seg = seg if seg.geom_type == 'LineString' else min(getattr(seg, 'geoms', []), key=lambda s: s.distance(SPoint(mid)), default=None)
+            lens.append(0.0 if seg is None or seg.is_empty else seg.length)
+        flange = min(lens) - ba / 2 + r + t           # formed outside flange height
+        if flange < g['min_flange_mm'] - 1e-6:
+            out.append(dict(what=f"flange at {b['id']} under the minimum", where=_xy(mid), value=round(flange / IN, 3), min=g['min_flange']))
+    return out
+
+
+def _xy(p):
+    return [round(float(p[0]), 2), round(float(p[1]), 2)]
+
+
+# ---------------------------------------------------------------- flat-pattern sheet
+def bend_style(units=None):
+    """bend lines: thin phantom on inch (ASME) sheets, thin continuous on metric (ISO 128) sheets (owner S2 a)."""
+    return 'thin' if units_key(units or dwg.UNITS) == 'mm' else 'phantom'
+
+
+def table(sh, x0, ytop, cols, header, rows, title=None, h=2.2, rh=4.6):
+    """grid table with an optional title row; cols are widths (mm). Returns the bottom y."""
+    W = sum(cols); y = ytop
+    if title:
+        sh.pl([(x0, y), (x0 + W, y), (x0 + W, y - rh), (x0, y - rh)], 'tb', closed=True)
+        sh.txt(x0 + W / 2, y - rh / 2, title, h=2.4, bold=True); y -= rh
+    xs = np.cumsum([x0] + list(cols))
+    for i, r in enumerate([header] + list(rows)):
+        sh.pl([(x0, y), (x0 + W, y), (x0 + W, y - rh), (x0, y - rh)], 'thin', closed=True)
+        for k, c in enumerate(r):
+            hh = h if i else 1.9
+            hh = min(hh, hh * (cols[k] - 1.5) / max(1e-9, _tw(str(c), hh)))
+            sh.txt((xs[k] + xs[k + 1]) / 2, y - rh / 2, c, h=hh, bold=(i == 0 or k == 0))
+        y -= rh
+    for a in xs[1:-1]:
+        sh.line((a, ytop - (rh if title else 0)), (a, y), 'thin')
+    sh.pl([(x0, ytop), (x0 + W, ytop), (x0 + W, y), (x0, y)], 'tb', closed=True)
+    sh.rects.append((x0, y, x0 + W, ytop))
+    return y
+
+
+BEND_COLS = (12, 19, 13, 17, 9, 22, 23)
+
+
+def bend_table(sh, x0, ytop, bends, g, r_mm, order=None):
+    """BEND | DIRECTION | ANGLE | INSIDE R | K | BEND ALLOW. | BEND DEDUCT. (rule 82), then the UP / order line."""
+    rows = []
+    for b in bends:
+        a = float(b.get('angle', 90)); r = b.get('r', r_mm)
+        rows.append([b['id'], b.get('dir', 'UP'), f"{a:g}°", 'R' + dlen(r), f"{g['k']:.2f}".lstrip('0'),
+                     dlen(bend_allowance(a, r, g['t_mm'], g['k'])), dlen(bend_deduction(a, r, g['t_mm'], g['k']))])
+    y = table(sh, x0, ytop, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
+              rows, title='BEND TABLE')
+    line = 'UP = TOWARD VIEWER.' + (f" BEND ORDER: {order}." if order else '')
+    sh.txt(x0, y - 3, line, h=2.2, ha='left', va='top')
+    return y - 6
+
+
+def grain_arrow(sh, x, y, axis='x'):
+    L = 30
+    a, b = ((x, y), (x + L, y)) if axis == 'x' else ((x, y), (x, y + L))
+    sh.line(a, b, 'thin'); sh.arrow(b, a); sh.arrow(a, b)
+    tx = (b[0] + 3, y) if axis == 'x' else (x + 3, y + L / 2)
+    sh.txt(*tx, 'GRAIN (ROLLING DIRECTION)', h=2.3, ha='left')
+
+
+def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, units=None):
+    """the FLAT PATTERN sheet (rules 80-85): blank view with ordinates from its bottom-left 0,0, bend lines tagged
+    B1..., hole callouts by size, bend table, grain arrow, notes; sm = the spec's sheet_metal dict.
+    Returns a dict for the check report."""
+    frame(sh, info, sheet_no, n_sheets)
+    bb = flat.bounding_box()
+    W, H = bb.size.X, bb.size.Y
+    s = sm.get('flat_scale') or pick_scale(min(200 / max(W, 1), 120 / max(H, 1)))
+    V = View(flat, 'top', s)
+    cx, cy = sm.get('flat_at', (30 + 100, 160))
+    V.place(cx, cy); V.draw(sh)
+    x0, y0, x1, y1 = V.bbox()
+    P = lambda X, Y: V.P((X, Y, bb.max.Z))
+    org = P(bb.min.X, bb.min.Y)
+    sh.txt((x0 + x1) / 2, y1 + 33, 'FLAT PATTERN', h=3.8, bold=True)
+    sub = f"BLANK {dlen(W)} x {dlen(H)}  (SAME SIDE AS TOP VIEW, SHEET 1)"
+    if s != info.get('_s1', s):
+        sub += f"  SCALE {scale_str(s)}"
+    sh.txt((x0 + x1) / 2, y1 + 28, sub, h=2.4)
+    sty = bend_style(units)
+    for b in bends:
+        p, q = P(*b['p0']), P(*b['p1'])
+        d = (q - p) / max(np.linalg.norm(q - p), 1e-9)
+        sh.line(p - d * 4, q + d * 4, sty)
+        horiz = abs(d[0]) > abs(d[1])        # tag at the line's left end (horizontal) or bottom end (vertical)
+        lab = p - d * 6 if horiz else p - d * 7
+        sh.txt(lab[0], lab[1], b['id'], h=2.6, bold=True, ha='right' if horiz else 'center')
+    # holes: centre marks, one callout per size
+    marks = circle_marks(flat, V)
+    for pc, rp, kind in marks:
+        centermark(sh, pc, rp, arc=(kind != 'hole'))
+    groups = {}
+    for pc, rp, kind in marks:
+        if kind == 'hole':
+            groups.setdefault(round(rp * 2 / s, 3), []).append(pc)
+    for i, (dia, pts) in enumerate(sorted(groups.items())):
+        pts = sorted(pts, key=lambda p: (p[1], p[0]))
+        tip = pts[0]; r = dia * s / 2
+        n = len(pts); txt = (f"{n}X " if n > 1 else '') + f"⌀{dlen(dia)} THRU"
+        off = sm.get('callout_off', {}).get(str(dlen(dia)), (12 + 6 * i, 10 + 5 * i))
+        leader(sh, tip + np.array([0.7, 0.7]) * r, tip + np.asarray(off, float), txt, h=2.5)
+    # ordinates from the bottom-left corner: X below, Y left (cut features), bend lines above / right
+    face = max(flat.faces(), key=lambda f: f.center().Z)
+    vx = sorted({round(v.X - bb.min.X, 2) for v in face.outer_wire().vertices()} |
+                {round(float((p[0] - org[0]) / s), 2) for pts in groups.values() for p in pts})
+    vy = sorted({round(v.Y - bb.min.Y, 2) for v in face.outer_wire().vertices()} |
+                {round(float((p[1] - org[1]) / s), 2) for pts in groups.values() for p in pts})
+    vx = _dedupe(vx); vy = _dedupe(vy)
+    bx = sorted({round(b['p0'][0] - bb.min.X, 2) for b in bends if abs(b['p0'][0] - b['p1'][0]) < 1e-6})
+    by = sorted({round(b['p0'][1] - bb.min.Y, 2) for b in bends if abs(b['p0'][1] - b['p1'][1]) < 1e-6})
+    ordinate(sh, [org + [v * s, 0] for v in vx], 'x', org, y0 - 12, vx, h=2.4)
+    ordinate(sh, [org + [0, v * s] for v in vy], 'y', org, x0 - 12, vy, h=2.4)
+    if bx:
+        ordinate(sh, [np.array([org[0] + v * s, y1]) for v in bx], 'x', org, y1 + 10, bx, h=2.4)
+    if by:
+        ordinate(sh, [np.array([x1, org[1] + v * s]) for v in by], 'y', org, x1 + 12, by, h=2.4)
+    sh.txt(x0 - 3, y0 - 3, '0,0', h=2.2, ha='right', va='top')
+    if sm.get('grain', 'x'):
+        grain_arrow(sh, x0 + 10, y0 - 36, sm.get('grain', 'x'))
+    tx, ty = sm.get('bend_table_at', (262, 228))
+    bend_table(sh, tx, ty, bends, g, r_mm, sm.get('order'))
+    import part as _P
+    for dt in sm.get('details', []):
+        _P.draw_detail(sh, V, dt)
+    notes = sm.get('flat_notes') or [
+        'FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON SHEET 1 GOVERN.',
+        f"BEND LINES ARE BEND CENTER LINES ({'THIN PHANTOM' if sty == 'phantom' else 'THIN CONTINUOUS, ISO 128'}).",
+        f"LIMITS CHECKED FOR {g['name']} ON A {dlen(g['v_die_mm'])} ({g['v_die_mm']} MM) V-DIE."]
+    notes_block(sh, 14, 64, notes, h=2.3, width=128)
+    return dict(blank=[round(W / IN, 3), round(H / IN, 3)], flat_scale=scale_str(s), bends=[b['id'] for b in bends],
+                bend_line_style=sty, view=V)
+
+
+def _dedupe(vals, tol=0.05):
+    out = []
+    for v in vals:
+        if not out or abs(v - out[-1]) > tol:
+            out.append(v)
+    return out
+
+
+def part_setup(spec):
+    """fill a part spec's sheet_metal settings (rules 74-77) from the model: material (sheet_metal['material'], else the
+    user picks from MATERIAL_CHOICES), gauge from the flat model's thickness (a named gauge must agree with it), cut
+    process (else the user picks), inside radius, MATERIAL line, tolerance block and notes (unless the spec sets its
+    own). Raises SheetMetalQuestion when the user must answer first. Returns the gauge row."""
+    sm = spec['sheet_metal']
+    mk = material_key(sm.get('material'))
+    if sm.get('cut') not in CUT_PROCESSES:
+        raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
+    t_mm = sm.get('thickness_mm')
+    if t_mm is None and sm.get('flat') is not None:
+        bb = load_flat(sm).bounding_box(); t_mm = min(bb.size.X, bb.size.Y, bb.size.Z)
+    ns = sm.get('nonstandard')
+    if ns:
+        g = nonstandard_row(mk, t_mm if t_mm is not None else ns['t_in'] * IN, ns['tol_in'])
+    elif t_mm is not None:
+        g = gauge_from_model(mk, t_mm, sm.get('gauge'))
+    else:
+        g = gauge(mk, sm.get('gauge'))
+    if sm.get('k') is not None:
+        g['k'] = float(sm['k'])
+    sm['_g'] = g
+    sm['_r'] = sm['radius'] if sm.get('radius') is not None else g['ri_mm']
+    sm['_warnings'] = stock_warnings(g)
+    if sm.get('radius') is not None and abs(sm['radius'] - g['ri_mm']) > 0.05:   # rule 78: a user's model off the standard radius
+        sm['_warnings'].append(f"the model's bend radius R{_tol_txt(sm['radius'] / IN, 'in')} is not the standard R{_tol_txt(g['ri'], 'in')} for "
+                               f"{g['name']} {MATERIALS[g['material']]['name']}: flag it to the user (keep it, or fix the model)")
+    if not spec.get('material'):
+        spec['material'] = material_line(mk, g, spec.get('units'))
+    if not spec.get('tol'):
+        spec['tol'] = sheet_tol_block(spec.get('units'), g['t_mm'], sm.get('long_bends', False), sm['cut'])
+    if not spec.get('notes'):
+        spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'))
+    return g
+
+
+def default_part_notes(g, r_mm, units=None):
+    m = MATERIALS[g['material']]
+    stock = '1250 x 2500' if units_key(units) == 'mm' else '48 x 96 OR 48 x 120'
+    return [f"MATERIAL: {material_line(g['material'], g, units).replace(chr(10), ', ')}. CUT FROM STANDARD {stock} SHEET.",
+            f"ALL BENDS 90°, R{dlen(r_mm)} INSIDE UNLESS NOTED. FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.",
+            f"FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = {g['k']:.2f}; SHOP MAY USE ITS OWN BEND DEDUCTION.".replace('K = 0.', 'K = .'),
+            'BEND LINES ACROSS THE ROLLING DIRECTION WHERE POSSIBLE (GRAIN ARROW ON THE FLAT PATTERN).']
+
+
+def load_flat(sm):
+    f = sm['flat']
+    if isinstance(f, str):
+        from build123d import import_step
+        f = import_step(f)
+    sols = f.solids() if hasattr(f, 'solids') else [f]
+    return sols[0] if sols else f
+
+
+# ---------------------------------------------------------------- weld symbols (ISO 2553:2019 system B)
+WELD_LETTERS = ('a', 'z', 's')
+
+
+class WeldSymbolError(ValueError):
+    """a weld symbol that breaks rules 87-90 (size letter, system)."""
+
+
+def weld_size(size, units=None):
+    """'z' + size: size is ('z', mm) / ('a', mm) / 'z.12' text. Inch sheets take z (leg) only (rule 88)."""
+    if size in (None, ''):
+        return ''
+    if isinstance(size, str):
+        letter, rest = size[:1], size[1:]
+        txt = size
+    else:
+        letter, val = size
+        rest = dlen(val); txt = letter + rest
+    if letter not in WELD_LETTERS:
+        raise WeldSymbolError(f"weld size {size!r}: ISO 2553 sizes start with their letter (z leg, a throat)")
+    if units_key(units or dwg.UNITS) == 'in' and letter != 'z':
+        raise WeldSymbolError(f"weld size {size!r}: inch drawings give fillet sizes as leg length z (DRAWING-RULES 88)")
+    return txt
+
+
+def weld_symbol(sh, tip, start, kind='fillet', side='arrow', size=None, length='', all_around=False, field=False,
+                tail='', contour=None, ref_len=28.0, direction=1, other_size=None, units=None):
+    """ISO 2553 system B: one reference line; symbol below = arrow side, above = other side, both = both sides.
+    kind: fillet | square | V | bevel. Returns the bounding box (page mm)."""
+    tip = np.asarray(tip, float); s = np.asarray(start, float)
+    h = 3.4
+    sz = weld_size(size, units); osz = weld_size(other_size, units) if other_size else sz
+    room = 2.6 + max(_tw(sz, 2.3), _tw(osz, 2.3)) + h / 2 + 1.0     # size text clears the all-around circle and arrow line
+    xm = s[0] + direction * max(ref_len * 0.5, room)
+    ref_len = max(ref_len, abs(xm - s[0]) + h / 2 + 4 + (_tw(length, 2.3) + 1 if length else 0))
+    e = s + [direction * ref_len, 0]
+    sh.line(s, tip, 'dim'); sh.arrow(tip, s, L=3.0, W=1.1)
+    sh.line(s, e, 'vis')
+    for sg in {'arrow': [-1], 'other': [1], 'both': [-1, 1]}[side]:
+        y = s[1]
+        if kind == 'fillet':      # vertical leg always on the left
+            sh.pl([(xm - h / 2, y), (xm - h / 2, y + sg * h), (xm + h / 2, y)], 'vis')
+        elif kind == 'square':
+            sh.line((xm - 0.8, y), (xm - 0.8, y + sg * h), 'vis'); sh.line((xm + 0.8, y), (xm + 0.8, y + sg * h), 'vis')
+        elif kind == 'V':
+            sh.pl([(xm - h * 0.55, y + sg * h), (xm, y), (xm + h * 0.55, y + sg * h)], 'vis')
+        elif kind == 'bevel':
+            sh.pl([(xm - h / 2, y + sg * h), (xm - h / 2, y), (xm + h / 2, y + sg * h)], 'vis')
+        else:
+            raise WeldSymbolError(f"weld kind {kind!r}: use fillet, square, V or bevel")
+        if contour == 'flat':
+            sh.line((xm - h * 0.7, y + sg * (h + 1.0)), (xm + h * 0.7, y + sg * (h + 1.0)), 'vis')
+        t = sz if sg == -1 else osz
+        if t:
+            sh.txt(xm - h / 2 - 1.0, y + sg * h / 2, t, h=2.3, ha='right')
+        if length:
+            sh.txt(xm + h / 2 + 1.0, y + sg * h / 2, length, h=2.3, ha='left')
+    if all_around:
+        sh.circle(s, 1.4, 'vis')
+    if field:
+        sh.line(s, s + [0, 5], 'vis'); sh.tri([s + [0, 5], s + [direction * 3.2, 4.0], s + [0, 3.0]])
+    if tail:
+        sh.line(e, e + [direction * 2.2, 2.2], 'vis'); sh.line(e, e + [direction * 2.2, -2.2], 'vis')
+        sh.txt(e[0] + direction * 3.2, e[1], tail, h=2.2, ha='left' if direction > 0 else 'right')
+    xs = [s[0], e[0] + direction * (3.2 + _tw(tail, 2.2) if tail else 0), tip[0]]
+    return (min(xs), min(s[1], tip[1]) - 5, max(xs), max(s[1], tip[1]) + 5)
+
+
+def weld_key(sh, x, y, units=None, process='135'):
+    """the small weld symbol key (rule 94): arrow side, other side, intermittent."""
+    mm = units_key(units or dwg.UNITS) == 'mm'
+    z = 'z' + dlen(3.0 if mm else .125 * IN, u=units)
+    il = '3 x ' + dlen(25.0 if mm else IN, u=units) + ' (' + dlen(50.0 if mm else 2 * IN, u=units) + ')'
+    sh.txt(x, y + 9, 'WELD SYMBOL KEY (ISO 2553 SYSTEM B)', h=2.3, ha='left', bold=True)
+    kx = x + 25
+    weld_symbol(sh, (kx - 8, y - 6), (kx, y), 'fillet', 'arrow', z, tail=process, ref_len=26, units=units)
+    sh.txt(kx + 8, y - 9, 'ARROW SIDE', h=2.0, ha='left')
+    weld_symbol(sh, (kx + 56, y - 6), (kx + 64, y), 'fillet', 'other', z, tail=process, ref_len=26, units=units)
+    sh.txt(kx + 72, y - 9, 'OTHER SIDE', h=2.0, ha='left')
+    weld_symbol(sh, (kx - 8, y - 24), (kx, y - 18), 'fillet', 'arrow', z, length=il, ref_len=40, units=units)
+    sh.txt(kx + 6, y - 27, 'INTERMITTENT: n x l (e), e = GAP', h=2.0, ha='left')
+
+
+# ---------------------------------------------------------------- cut list and weldment drawing
+CUT_COLS = (10, 9, 42, 70, 16, 14, 14)
+
+
+def cut_rows(items, units=None):
+    rows = []
+    for it in items:
+        L = it.get('length')
+        a = it.get('angles')
+        rows.append([str(it['item']), str(it.get('qty', 1)), it.get('desc', ''), it.get('stock', ''),
+                     dlen(L, u=units) if L else '-', f"{a[0]:g}°" if a else '-', f"{a[1]:g}°" if a else '-'])
+    return rows
+
+
+def cut_list(sh, x0, ytop, items, units=None):
+    """ITEM | QTY | DESCRIPTION | MATERIAL / STOCK | LENGTH | ANGLE 1 | ANGLE 2 (rule 93)."""
+    y = table(sh, x0, ytop, CUT_COLS, ['ITEM', 'QTY', 'DESCRIPTION', 'MATERIAL / STOCK', 'LENGTH', 'ANGLE 1', 'ANGLE 2'],
+              cut_rows(items, units), title='CUT LIST', h=2.0)
+    sh.txt(x0, y - 2.5, 'LENGTH = LONG POINT TO LONG POINT. ANGLE = CUT ANGLE FROM SQUARE (0° = SQUARE).', h=2.0, ha='left', va='top')
+    return y - 5
+
+
+def weld_notes(material='steel'):
+    m = MATERIALS[material_key(material)]
+    return ['WELD SYMBOLS PER ISO 2553:2019, SYSTEM B: SYMBOL BELOW THE REFERENCE LINE = ARROW SIDE, ABOVE = OTHER SIDE.',
+            f"FILLET SIZES ARE LEG LENGTH (z). PROCESS NUMBERS PER ISO 4063 ({m['process']} = {'MAG' if m['process'] == '135' else 'TIG'}). WELD QUALITY {m['quality']}.",
+            'GENERAL TOLERANCES FOR THE WELDED ASSEMBLY ISO 13920-BF (TOLERANCE BLOCK). EACH ITEM HAS ITS OWN PIECE DRAWING.',
+            'PARTS BOLTED ON AFTER WELDING ARE SHOWN ON THE PARENT ASSEMBLY DRAWING, NOT HERE.']
+
+
+def _balloon(sh, n, c, tip):
+    c = np.asarray(c, float); tip = np.asarray(tip, float); r = 3.6
+    d = tip - c; d /= max(np.linalg.norm(d), 1e-9)
+    sh.circle(c, r, 'vis'); sh.line(c + d * r, tip, 'dim'); sh.circle(tip, 0.5, 'vis')
+    sh.txt(c[0], c[1], str(n), h=3.0, bold=True)
+
+
+def make_weldment(spec, out_pdf, png_prefix=None):
+    """Weldment drawing (rules 87-97, CAD-RULES 31): front, top, right and a trimetric of the welded pieces, weld symbols
+    (ISO 2553 system B), balloons, cut list, weld symbol key, weld notes and the ISO 13920-BF tolerance block.
+    spec: pn, title, file (source model name), units, material (from the model; a MATERIALS key or alias, for process and quality),
+    items [{item, qty, desc, stock, length (mm), angles (a1, a2), shapes [solids], balloon (x, y, z), balloon_off (dx, dy)}],
+    welds [{view, at (x, y, z), ref (dx, dy) page offset of the reference line start from the tip, kind, side, size (('z', mm)),
+    other_size, length, all_around, field, places, process, contour}], dims [(orient, view, p1, p2, offset_mm, text?)], notes."""
+    from build123d import Compound
+    units = set_units(spec.get('units'))
+    check_tol(spec.get('tol'), spec.get('units'))
+    src = source_name(spec.get('source') or spec.get('file', ''))
+    mk = material_key(spec.get('material')); m = MATERIALS[mk]
+    revrows, rev, revsrc = resolve_revlog(spec, spec.get('file'))
+    shapes = [s for it in spec['items'] for s in (it.get('shapes') or [])]
+    asm = Compound(children=shapes)
+    bb = asm.bounding_box(); W, D, H = bb.size.X, bb.size.Y, bb.size.Z
+    items = sorted(spec['items'], key=lambda it: int(it['item']))
+    ntab = len(items) + 2
+    cut_top = 62 + 3 + 5 + ntab * 4.6 + 4
+    s = spec.get('scale') or pick_scale(min(170 / max(W + D, 1), (262 - 122 - 38) / max(H + D, 1)))
+    info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=rev or '-',
+                revlog=revrows, project=spec.get('project'), drawn=spec['_drawn'], approved=spec.get('approved'),
+                scale=scale_str(s), tol=spec.get('tol') or weldment_tol_block(units))
+    sh = Sheet(); frame(sh, info, 1, 1)
+    fx = 40 + W * s / 2; fy = 122 + H * s / 2
+    V = {'front': View(asm, 'front', s).place(fx, fy)}
+    V['top'] = View(asm, 'top', s).place(fx, fy + H * s / 2 + 30 + D * s / 2)
+    V['right'] = View(asm, 'right', s).place(fx + W * s / 2 + 70 + D * s / 2, fy)
+    iso = View(asm, 'iso', 1.0)
+    box_w, box_h = 150, (PH - 10 - 30) - (cut_top + 8)
+    isc = max([q for q in STD_SCALES if q <= min(box_w / iso.w, box_h / iso.h) + 1e-9] or [STD_SCALES[-1]])
+    V['iso'] = View(asm, 'iso', isc).place(345, cut_top + 8 + box_h / 2)
+    for v in V.values():
+        v.draw(sh)
+    if isc != s:
+        x0, y0, x1, y1 = V['iso'].bbox(); sh.txt((x0 + x1) / 2, y0 - 4, f"SCALE {scale_str(isc)}", h=2.6, va='top')
+    for d in spec.get('dims', []):
+        orient, vn, p1, p2, off = d[:5]
+        a, b = V[vn].P(p1), V[vn].P(p2)
+        at = (min(a[1], b[1]) + off if off < 0 else max(a[1], b[1]) + off) if orient == 'h' else \
+             (min(a[0], b[0]) + off if off < 0 else max(a[0], b[0]) + off)
+        L = abs(b[0] - a[0]) if orient == 'h' else abs(b[1] - a[1])
+        dim_lin(sh, a, b, orient, at, d[5] if len(d) > 5 else dlen(L / V[vn].scale))
+    boxes = []
+    for w in spec.get('welds', []):
+        tip = V[w.get('view', 'front')].P(w['at']); st = tip + np.asarray(w['ref'], float)
+        tail = ' '.join(x for x in (w.get('process', m['process']), f"{w['places']} PL" if w.get('places') else '') if x)
+        boxes.append(weld_symbol(sh, tip, st, w.get('kind', 'fillet'), w.get('side', 'arrow'), w.get('size'),
+                                 w.get('length', ''), w.get('all_around', False), w.get('field', False), tail,
+                                 w.get('contour'), w.get('ref_len', 28.0), w.get('direction', 1), w.get('other_size'), units))
+    nb = 0
+    for it in items:
+        if it.get('balloon') is not None:
+            tip = V['iso'].P(it['balloon']); _balloon(sh, it['item'], tip + np.asarray(it.get('balloon_off', (20, 10)), float), tip); nb += 1
+    cut_list(sh, 196, cut_top, items, units)
+    notes = list(spec.get('notes') or weld_notes(mk))
+    notes_block(sh, 14, 98, notes, h=2.3, width=128)
+    weld_key(sh, 15, 45, units, m['process'])
+    lay = layout_problems(sh, 1)
+    render([sh], out_pdf, None, png_prefix)
+    extra = dict(sheets=1, weld_system='ISO 2553:2019 system B', welds=len(spec.get('welds', [])),
+                 cut_list=cut_rows(items, units), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
+                 layout_overlaps=lay, revlog_date_problems=spec.get('_revlog_date_problems', []))
+    spec['_checks'] = write_checks(out_pdf, spec['pn'], None, notes, info['tol'], extra)
+    if lay:
+        raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border: {lay[:3]}")
+    return s
