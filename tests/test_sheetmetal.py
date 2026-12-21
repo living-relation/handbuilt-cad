@@ -126,6 +126,16 @@ def test_weld_size_letters():
     dwg.set_units('in')
 
 
+def test_bend_note_takes_angles_from_the_model():
+    r = .071 * IN
+    assert SM.bend_note(r, [dict(angle=90), dict(angle=90)]) == 'ALL BENDS 90°, R.071 INSIDE UNLESS NOTED.'
+    assert SM.bend_note(r, [dict(angle=45)]) == 'ALL BENDS 45°, R.071 INSIDE UNLESS NOTED.'
+    assert SM.bend_note(r, [dict(angle=90), dict(angle=135)]).startswith('BEND ANGLES PER BEND TABLE. ALL BENDS R.071')
+    spec = dict(units='in', sheet_metal=dict(material='steel', cut='laser', thickness_mm=.0598 * IN, bends=[dict(id='B1')]))
+    with pytest.raises(SM.GaugeError, match='no angle'):
+        SM.part_setup(spec)
+
+
 def test_bend_style_by_units():
     assert SM.bend_style('in') == 'phantom' and SM.bend_style('mm') == 'thin'
 

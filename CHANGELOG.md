@@ -9,6 +9,7 @@
 - Hot rolled mild steel is the default. Bend tables also cover cold rolled, galvanized, 304 stainless, 5052-H32 and 6061-T6 (flagged on bends).
 - The tolerance block follows the cutting method: laser or punch ±.005, waterjet ±.010, plasma ±.030 (shop values; no standard is named for them).
 - Every thickness tolerance in the gauge tables was checked against the material standard's own table (ASTM A568, A924, A480, ANSI H35.2) and several were corrected. Weldment ISO 13920 values were confirmed.
+- Bend angles come from the model. The bend note says `ALL BENDS 90°` only when every bend really is 90°; mixed angles point to the bend table.
 - Sample: `examples/sheetmetal/make_sample.py`. Rules: DRAWING-RULES 74-97.
 
 ## 2026-12-19: Plugin updates are announced in the chat

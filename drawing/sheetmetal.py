@@ -379,7 +379,7 @@ def bend_table(sh, x0, ytop, bends, g, r_mm, order=None):
     """BEND | DIRECTION | ANGLE | INSIDE R | K | BEND ALLOW. | BEND DEDUCT. (rule 82), then the UP / order line."""
     rows = []
     for b in bends:
-        a = float(b.get('angle', 90)); r = b.get('r', r_mm)
+        a = float(b['angle']); r = b.get('r', r_mm)          # the model's angle; never assumed (rule 78)
         rows.append([b['id'], b.get('dir', 'UP'), f"{a:g}°", 'R' + dlen(r), f"{g['k']:.2f}".lstrip('0'),
                      dlen(bend_allowance(a, r, g['t_mm'], g['k'])), dlen(bend_deduction(a, r, g['t_mm'], g['k']))])
     y = table(sh, x0, ytop, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
@@ -499,6 +499,9 @@ def part_setup(spec):
         g = gauge(mk, sm.get('gauge'))
     if sm.get('k') is not None:
         g['k'] = float(sm['k'])
+    for b in sm.get('bends') or []:
+        if b.get('angle') is None:
+            raise GaugeError(f"bend {b.get('id', '?')} has no angle: take each bend's angle from the model (rule 78)")
     sm['_g'] = g
     sm['_r'] = sm['radius'] if sm.get('radius') is not None else g['ri_mm']
     sm['_warnings'] = stock_warnings(g)
@@ -510,15 +513,25 @@ def part_setup(spec):
     if not spec.get('tol'):
         spec['tol'] = sheet_tol_block(spec.get('units'), g['t_mm'], sm.get('long_bends', False), sm['cut'])
     if not spec.get('notes'):
-        spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'))
+        spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'), sm.get('bends'))
     return g
 
 
-def default_part_notes(g, r_mm, units=None):
+def bend_note(r_mm, bends=None):
+    """the bend note (rule 78): angles come from the model, never assumed. One angle on every bend:
+    'ALL BENDS 90°, R.071 INSIDE UNLESS NOTED.'; mixed angles: 'BEND ANGLES PER BEND TABLE. ALL BENDS R.071 INSIDE ...'."""
+    angs = sorted({round(float(b['angle']), 1) for b in (bends or [])})
+    if len(angs) == 1:
+        return f"ALL BENDS {angs[0]:g}°, R{dlen(r_mm)} INSIDE UNLESS NOTED."
+    head = 'BEND ANGLES PER BEND TABLE. ' if angs else ''
+    return f"{head}ALL BENDS R{dlen(r_mm)} INSIDE UNLESS NOTED."
+
+
+def default_part_notes(g, r_mm, units=None, bends=None):
     m = MATERIALS[g['material']]
     stock = '1250 x 2500' if units_key(units) == 'mm' else '48 x 96 OR 48 x 120'
     return [f"MATERIAL: {material_line(g['material'], g, units).replace(chr(10), ', ')}. CUT FROM STANDARD {stock} SHEET.",
-            f"ALL BENDS 90°, R{dlen(r_mm)} INSIDE UNLESS NOTED. FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.",
+            bend_note(r_mm, bends) + " FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.",
             f"FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = {g['k']:.2f}; SHOP MAY USE ITS OWN BEND DEDUCTION.".replace('K = 0.', 'K = .'),
             'BEND LINES ACROSS THE ROLLING DIRECTION WHERE POSSIBLE (GRAIN ARROW ON THE FLAT PATTERN).']
 
