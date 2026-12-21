@@ -55,7 +55,7 @@ Hole and thread callouts go on the part drawing, and in capped assembly sections
 4. If the assembly has printed parts, make the one-page printed parts list (PDF) with a thumbnail of each printed part from its STEP, plus pn/title/qty/material.
 5. Open every exported PNG sheet yourself and check at intended print scale:
    - build order, installation locations, dimensions and access are clear and uncrowded;
-   - hidden lines only where a view's display mode shows them (drawing rule 14), tangent edges dashed, no seams or mesh lines; center marks and center lines present on holes and bosses;
+   - hidden lines only where a view's display mode shows them (drawing rule 14), tangent edges dashed, no seams or mesh lines; small center-mark crosses inside every hole and boss (drawing rule 15);
    - each key dimension appears once, in the ASME/ISO-correct view, repeats as one dimension with (xN); no overlapping text, dims or balloons;
    - section views are capped (solid cut faces); the engine refuses an open cut, never work around it;
    - groove and hole details have verified dimensions, tolerances and callouts (THRU with no depth for through holes; actual thread and hole depths for blind holes, both when the hole is deeper than the thread);

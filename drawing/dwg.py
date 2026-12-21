@@ -451,9 +451,9 @@ def mode_for(spec,name):
     """the display mode of view `name` from a spec: 'view_modes' {view: mode}, else 'view_mode' (all views), else hlr."""
     return view_mode(((spec or {}).get('view_modes') or {}).get(name,(spec or {}).get('view_mode')))
 
-def _soft_split(lines,tree,buf,kind,tangent):
+def _soft_split(lines,tree,buf,kind):
     """split projected lines into (kept hard lines, tangent lines, n dropped): a line covered by seam or facet edges is
-    never drawn; a line covered only by tangent edges is a tangent line (dropped when tangent is False)."""
+    never drawn; a line covered only by tangent edges is a tangent line (always kept, DRAWING-RULES 14)."""
     from shapely.geometry import LineString as _L
     from shapely.ops import unary_union
     keep=[]; tan=[]; dropped=0
@@ -462,24 +462,24 @@ def _soft_split(lines,tree,buf,kind,tangent):
         ln=_L(p); ks=list(tree.query(ln))
         if ks and unary_union([buf[k] for k in ks]).covers(ln):
             hard=[buf[k] for k in ks if kind[k]!='tangent']   # seams and facets: never drawn
-            if tangent and not (hard and unary_union(hard).covers(ln)): tan.append(p)
+            if not (hard and unary_union(hard).covers(ln)): tan.append(p)
             else: dropped+=1
             continue
         keep.append(p)
     return keep,tan,dropped
 
-def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,tangent=None,return_tangent=False,mode=None):
+def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,return_tangent=False,mode=None):
     """Exact B-rep hidden-line removal (OCCT HLR) - never a mesh. The view's display mode (view_mode) decides the
     hidden lines: only 'hlv' and 'wire' return them; the `hidden` argument is ignored (hidden lines never come on
     their own). Seam and facet edges (see soft_edges) are filtered out unless they are silhouettes, in every mode.
-    Tangent edges (where a blend meets its neighbours) are kept apart in every view, orthographic and pictorial
-    (tangent=None or True; False drops them) and drawn dashed (DRAWING-RULES 14). Hidden tangent edges join the
+    Tangent edges (where a blend meets its neighbours) are kept apart in every view, orthographic and pictorial,
+    and drawn dashed (DRAWING-RULES 14); there is no switch to drop them (only the Shaded mode hides every line,
+    when the view is drawn). Hidden tangent edges join the
     tangent lines when the mode shows hidden lines.
     return_tangent=True returns (vis, hid, basis, tangent_lines); otherwise tangent lines are appended to vis."""
     mode=view_mode(mode)
     cam,up=VIEWDIR[view] if isinstance(view,str) else view
     c,r,u=basis(cam,up)
-    if tangent is None: tangent=True
     v,h=shape.project_to_viewport(tuple(c*5000),tuple(u),(0,0,0))
     vis=[edge_pts(e,defl) for e in v]
     hid=[edge_pts(e,defl) for e in h] if mode in ('hlv','wire') else []
@@ -500,8 +500,8 @@ def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,tangent=Non
             tol=1e-4 if BRepAdaptor_Curve(e).GetType()==GeomAbs_Line else 1.5*defl
             buf.append(_L(q).buffer(tol)); kind.append(k)
         tree=STRtree(buf) if buf else None
-        vis,tan,d1=_soft_split(vis,tree,buf,kind,tangent)
-        hid,htan,d2=_soft_split(hid,tree,buf,kind,tangent)
+        vis,tan,d1=_soft_split(vis,tree,buf,kind)
+        hid,htan,d2=_soft_split(hid,tree,buf,kind)
         tan+=htan; dropped=d1+d2
     vis,out_v=lines_in_box(vis,shape,r,u); tan,out_t=lines_in_box(tan,shape,r,u); hid,out_h=lines_in_box(hid,shape,r,u)
     if out_v+out_t+out_h: print(f"WARNING: {out_v+out_t+out_h} projected line(s) outside the part's own box dropped in view {view} (HLR artifact)")
@@ -569,7 +569,7 @@ def on_visible(view_obj,pg,tol=0.4):
 def circle_marks(shape,view_obj,min_sweep_deg=150.0,min_r=0.5):
     """Center marks for holes (full circles) and arcs (sweep >= min_sweep_deg) whose axis is along the
     view direction and which actually show as visible lines in that view. Exact B-rep circles only.
-    Returns [(page_xy, page_radius, 'hole'|'arc')], concentric circles merged (largest kept)."""
+    Returns [(page_xy, page_radius, 'hole'|'arc')], concentric circles merged (smallest radius kept, for the mark)."""
     from OCP.GeomAbs import GeomAbs_Circle
     v=view_obj; c=v.c; found={}
     vis_lines=[np.array([v.uv2pg(q) for q in p]) for p in v.vis if len(p)>1]
@@ -599,20 +599,20 @@ def circle_marks(shape,view_obj,min_sweep_deg=150.0,min_r=0.5):
         if on<0.6*len(pts): continue
         key=(round(pc[0],1),round(pc[1],1))
         kind='hole' if full else 'arc'
-        old=found.get(key)
-        if old is None or rp>old[1] or (kind=='hole' and old[2]=='arc'): found[key]=(pc,rp if old is None else max(rp,old[1]),kind if old is None or old[2]=='arc' else old[2])
+        old=found.get(key)   # concentric circles: one mark, sized to the smallest so it stays inside every one of them
+        found[key]=(pc,rp,kind) if old is None else (old[0],min(rp,old[1]),'hole' if 'hole' in (kind,old[2]) else 'arc')
     return list(found.values())
 
 class View:
     """A placed view. world->uv via basis; uv->page via center & scale."""
-    def __init__(s,shape,view,scale,hidden=False,name='',defl=None,section=None,polys=None,soft_deg=None,tangent=None,mode=None):
+    def __init__(s,shape,view,scale,hidden=False,name='',defl=None,section=None,polys=None,soft_deg=None,mode=None):
         s.view=view; s.scale=scale; s.name=name; s.hatches=[]; s.tan=[]; s.mode=view_mode(mode); s.shade=None
         if polys is not None:  # precomputed
             s.vis,s.hid,(s.c,s.r,s.u)=polys[:3]
             if len(polys)>3: s.tan=list(polys[3])
         else:
             s.vis,s.hid,(s.c,s.r,s.u),s.tan=project(shape,view,hidden,defl or 0.01/max(scale,0.2),SOFT_EDGE_DEG if soft_deg is None else soft_deg,
-                                                   tangent=tangent,return_tangent=True,mode=s.mode)
+                                                   return_tangent=True,mode=s.mode)
             s.stats=dict(LAST_PROJECT_STATS)
             if s.mode in ('shaded','shaded_edges'): s.shade=shade_faces(shape,s.c,s.r,s.u)
         allp=np.vstack(s.vis+s.hid+s.tan) if (s.vis or s.hid or s.tan) else np.zeros((1,2))
@@ -736,10 +736,20 @@ def leader(sh,tip,txtpos,text,h=TH,dot=False,arrow=True):
     nl=text.count('\n')
     sh.txt(tp[0]+(1 if right else -1),tp[1],text,h=h,ha='left' if right else 'right',va='center')
 
-def centermark(sh,c,r,ext=2.0,arc=False):
-    c=np.asarray(c,float); L=r+ext
-    if r<1.2 or arc: L=min(r+ext,2.5) if arc else 2.5
-    sh.line(c-[L,0],c+[L,0],'ctr'); sh.line(c-[0,L],c+[0,L],'ctr')
+CMARK_FRAC,CMARK_MAX=0.6,2.5   # center mark arm: 0.6 x the circle's page radius, 2.5 mm at most (DRAWING-RULES 15)
+
+def centermark_arm(r):
+    """half-length of a center mark's arms for a circle of page radius r: always inside the circle."""
+    return max(0.0,min(CMARK_FRAC*float(r),CMARK_MAX))
+
+def centermark(sh,c,r,arc=False):
+    """a small plain cross in the middle of a hole, a full circle or an arc of 150 deg or more (DRAWING-RULES 15):
+    thin solid lines, each arm 0.6 x the page radius r and 2.5 mm at most, so it never reaches the circle and
+    nothing is drawn outside it. Same cross for arcs and for marks that come with a hole callout. Bolt circle
+    centerlines and center lines drawn on purpose are not center marks and keep the 'ctr' style."""
+    c=np.asarray(c,float); L=centermark_arm(r)
+    if L<=0: return
+    sh.line(c-[L,0],c+[L,0],'thin'); sh.line(c-[0,L],c+[0,L],'thin')
 
 def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8):
     """ordinate dims: pts page points, axis 'x' (vertical ext lines to y=at) or 'y'"""

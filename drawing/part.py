@@ -466,7 +466,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         if vn not in V: continue
         v=V[vn]
         for i in inst:
-            centermark(sh,v.P(i['c']),i['rmax']*v.scale); marked[vn].append(v.P(i['c']))
+            centermark(sh,v.P(i['c']),i['r']*v.scale); marked[vn].append(v.P(i['c']))   # inside the bore, not the counterbore
             ordpts[vn].append(i['c'])
         # choose instance farthest from view center toward right/up
         cpg=np.array([v.cx,v.cy])

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-21: Smaller center marks, plus three template gaps closed
+
+- Center marks are now a small plain cross inside each hole or arc (thin solid lines, arms 0.6 x the radius and 2.5 mm at most). They never reach the circle and no longer stretch past it, so views are less cluttered. Bolt circle centerlines are unchanged.
+- Tangent edges can no longer be turned off for one view; they show in every mode except Shaded.
+- Weldment drawings can be first angle too.
+- The inch weldment tolerance block prints all five rows (the 39.37-78.74 in, ±.16 row was missing).
+- Rules: DRAWING-RULES 15, 16a, 46, 92.
+
 ## 2026-12-21: One drawing template (HB is the master)
 
 - Units come from the model now, never assumed: the STEP file's length unit, or `model_units` (the unit the model was designed in, e.g. Fusion's design unit or an inch part built with build123d). A model whose unit can't be read gets a blank UNITS box and a warning. A spec `units` that disagrees with the model only warns.
