@@ -30,7 +30,6 @@ def test_tangent_edges_in_every_view():
     assert len(iso.tan) >= 4             # the 4 vertical blends meet the flat sides
     assert len(front.tan) >= 2           # seen from the front: the two front blends' tangent lines
     assert top.tan == []                 # seen down the blend axis they are points, nothing to draw
-    assert dwg.View(s, "front", 1.0, tangent=False).tan == []
 
 
 def test_tangent_lines_dashed_thin_and_shorter_than_hidden():

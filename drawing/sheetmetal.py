@@ -264,7 +264,7 @@ def weldment_tol_block(units='in'):
     i = lambda v: f"{v / IN:.2f}".lstrip('0')
     lin = [f"{i(a)}-{i(b)} ±{i(v)}" for a, b, v in ISO13920_B[:5]]
     return '\n'.join(["DIMENSIONS ARE IN INCHES", "WELDED ASSEMBLY: ISO 13920-BF",
-                      '  ' + '  '.join(lin[:2]), '  ' + '  '.join(lin[2:4]) + '  ' + lin[4][:0],
+                      '  ' + '  '.join(lin[:2]), '  ' + '  '.join(lin[2:4]), '  ' + lin[4],
                       f"  ANGLES: TO {i(400)} ±45'  TO {i(1000)} ±30'",
                       f"  FLATNESS (F): TO {i(120)} {i(1.0)}  TO {i(400)} {i(1.5)}",
                       "INTERPRET PER ASME Y14.5-2018"])
@@ -795,8 +795,7 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     if units is None:
         raise dwg.UnitsUnknown(f"{spec.get('pn')}: weldment drawing needs the model's units (weld sizes, cut lengths); "
                                "set the model's units or spec 'units' after checking the model (DRAWING-RULES 43)")
-    if dwg.projection_key(spec.get('projection')) != 'third':
-        raise dwg.BadProjection("weldment drawings are third angle only for now (DRAWING-RULES 46; first angle: BACKLOG)")
+    proj = dwg.projection_key(spec.get('projection'))   # third (default) or first (DRAWING-RULES 46); raises BadProjection
     check_tol(spec.get('tol'), spec.get('units'))
     src = source_name(spec.get('source') or spec.get('file', ''))
     mk = material_key(spec.get('material')); m = MATERIALS[mk]
@@ -810,12 +809,20 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     s = spec.get('scale') or pick_scale(min(170 / max(W + D, 1), (262 - 122 - 38) / max(H + D, 1)))
     info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=rev or '-',
                 revlog=revrows, company=spec.get('company'), logo=spec.get('logo'), drawn=spec['_drawn'], approved=spec.get('approved'),
-                scale=scale_str(s), tol=spec.get('tol') or weldment_tol_block(units))
+                scale=scale_str(s), tol=spec.get('tol') or weldment_tol_block(units), projection=proj)
     sh = Sheet(); frame(sh, info, 1, 1)
-    fx = 40 + W * s / 2; fy = 122 + H * s / 2
-    V = {'front': View(asm, 'front', s).place(fx, fy)}
-    V['top'] = View(asm, 'top', s).place(fx, fy + H * s / 2 + 30 + D * s / 2)
-    V['right'] = View(asm, 'right', s).place(fx + W * s / 2 + 70 + D * s / 2, fy)
+    # same box either way: third angle puts the top view above the front and the right view to its right; first angle
+    # puts the top view below the front and the right view to its left (DRAWING-RULES 46)
+    if proj == 'first':
+        fx = 40 + D * s + 70 + W * s / 2; fy = 122 + D * s + 30 + H * s / 2
+        V = {'front': View(asm, 'front', s).place(fx, fy)}
+        V['top'] = View(asm, 'top', s).place(fx, 122 + D * s / 2)
+        V['right'] = View(asm, 'right', s).place(40 + D * s / 2, fy)
+    else:
+        fx = 40 + W * s / 2; fy = 122 + H * s / 2
+        V = {'front': View(asm, 'front', s).place(fx, fy)}
+        V['top'] = View(asm, 'top', s).place(fx, fy + H * s / 2 + 30 + D * s / 2)
+        V['right'] = View(asm, 'right', s).place(fx + W * s / 2 + 70 + D * s / 2, fy)
     iso = View(asm, 'iso', 1.0)
     box_w, box_h = 150, (PH - 10 - 30) - (cut_top + 8)
     isc = max([q for q in STD_SCALES if q <= min(box_w / iso.w, box_h / iso.h) + 1e-9] or [STD_SCALES[-1]])
@@ -848,7 +855,7 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     weld_key(sh, 15, 45, units, m['process'])
     lay = layout_problems(sh, 1)
     render([sh], out_pdf, None, png_prefix)
-    extra = dict(sheets=1, weld_system='ISO 2553:2019 system B', welds=len(spec.get('welds', [])),
+    extra = dict(sheets=1, projection=proj, weld_system='ISO 2553:2019 system B', welds=len(spec.get('welds', [])),
                  cut_list=cut_rows(items, units), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
                  layout_overlaps=lay, revlog_date_problems=spec.get('_revlog_date_problems', []))
     spec['_checks'] = write_checks(out_pdf, spec['pn'], None, notes, info['tol'], extra)
