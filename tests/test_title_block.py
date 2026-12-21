@@ -53,7 +53,7 @@ def test_metric_block_is_iso_2768_by_process():
         assert row in c
     for gone in ('X.X', '±0.05', '±0.005', 'SURFACE', 'Ra'):  # no decimal-place rows, no finish line
         assert gone not in m
-    assert dwg.tol_block('in', 'printed') == dwg.tol_block('in')   # inch block does not depend on process
+    assert dwg.tol_block('in', 'machined') == dwg.tol_block('in')   # inch machined block; printed: ISO 2768-c in inches
 
 
 def test_metric_block_fits_its_box():
@@ -268,3 +268,26 @@ def test_projection_symbol_third_default_first_on_request():
     assert circle_x(_frame()) > a + 10 and circle_x(first_sh) < a + 8
     with pytest.raises(dwg.BadProjection):
         _frame(projection='second')
+
+
+def test_inch_printed_parts_get_iso2768_c_in_inches():
+    """DRAWING-RULES 43 (the owner, 2026-12-21): tolerance blocks are universal per part type and reference a real
+    standard; inch printed parts get ISO 2768-c, its own rows converted to inches, not the machined block."""
+    t = dwg.tol_block('in', 'printed')
+    assert t.startswith('DIMENSIONS ARE IN INCHES') and 'ISO 2768-c (IN INCHES)' in t
+    assert '.X ' not in t and t != dwg.tol_block('in', 'machined')
+    c = dwg.ISO2768['c']
+    # every row is the standard's own value, converted: 0.5-3 mm ±0.2 -> .02-.12 ±.008, >400-1000 ±2.0 -> >15.75-39.37 ±.079
+    assert '.02-.12 ±.008' in t and '>15.75-39.37 ±.079' in t and '>.24 ±.079' in t
+    assert len(dwg.iso2768_inch('c')['lin']) == len(c['lin']) and "≤.39 ±1°30'" in t
+    assert dwg.check_tol(t, 'in') == t                   # an inch block, not a mm one
+    with pytest.raises(dwg.TolUnitsMismatch):
+        dwg.check_tol(t, 'mm')
+    with pytest.raises(dwg.TolUnitsMismatch):
+        dwg.check_tol('DIMENSIONS ARE IN INCHES\nGENERAL TOLERANCES ISO 2768-m (IN INCHES)\n 0.5-3 ±0.1 MM', 'in')
+    sh = _frame(units='in', process='printed')
+    tol = [it for it in sh.items if it[0] == 'tx' and str(it[3]).startswith('DIMENSIONS ARE IN')][0]
+    assert tol[3] == t
+    x0, y0, x1, y1 = dwg._text_box(tol)
+    bx0, by0, bx1, by1 = dwg.tol_block_rect()
+    assert bx0 <= x0 and x1 <= bx1 and by0 <= y0 and y1 <= by1
