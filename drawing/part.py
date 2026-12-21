@@ -244,6 +244,8 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     if sm:
         import sheetmetal as _SM
         _SM.part_setup(spec)
+    if spec.get('notes_edit') or spec.get('notes_add'):   # the user's typing on the generated notes (DRAWING-RULES 100)
+        spec['notes']=edit_notes(list(spec.get('notes') or []),spec.pop('notes_edit',None),spec.pop('notes_add',None))
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
     src=source_name(spec.get('source') or spec['file'])   # SOURCE box: model file name and extension only
     proc=spec['process']

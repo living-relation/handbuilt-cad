@@ -17,7 +17,9 @@
 - Bend angles come from the model. The bend note says `ALL BENDS 90°` only when every bend really is 90°; mixed angles point to the bend table.
 - A model you made that fails the sheet metal checks (missing or narrow bend reliefs, holes or flanges past the limits, a bend angle outside 0-180°, a nonstandard bend radius, a blank too big for a standard sheet) is never fixed by the drawing. You get the list of what to change and a choice: fix the model first, a **draft** drawing (stamped DRAFT - NOT FOR FABRICATION, problems numbered on the flat pattern), or an **override** drawn as modeled with no tolerance block and no standards named.
 - The engine now checks bend reliefs itself.
-- Sample: `examples/sheetmetal/make_sample.py`. Rules: DRAWING-RULES 74-97 and 99.
+- No checks tied to one shop's press-brake tooling: the minimum flange is a plain 4t, a model's own bend radius is drawn as modeled (not flagged), and the "limits checked on a V-die" note is gone.
+- You can type your own notes and references into any generated notes block, and reword or drop a generated note; the engine keeps your typing on every redraw.
+- Sample: `examples/sheetmetal/make_sample.py`. Rules: DRAWING-RULES 74-97, 99 and 100.
 
 ## 2026-12-19: Plugin updates are announced in the chat
 
