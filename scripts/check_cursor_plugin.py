@@ -25,6 +25,7 @@ CLAUDE_PLUGIN = {
     "name": "handbuilt-cad",
     "description": DESCRIPTION,
     "repository": "https://github.com/living-relation/handbuilt-cad",
+    "license": "MIT",
     # Claude Code lets a same-named commands/ wrapper replace the skill, so it skips
     # commands/ (DECISIONS 2026-12-14). Cursor keeps them.
     "commands": [],

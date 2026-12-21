@@ -34,7 +34,7 @@ Drawings dropped into a job folder are legitimate. Do not add scripts, runs, sca
 
 ## Gotchas
 - Cloud-synced Desktops: a copied file can land as an online-only placeholder or stay locked by the sync client, and the sync can lag behind WSL. That is why step 5 confirms each file and re-checks hashes from Windows.
-- The release check fails a job with more than two model versions. Right after a third version is filed that is the prune in step 7 still to come, not a broken version.
+- Right after a third version is filed, the release check only warns "3 model versions: prune still to come" (the step 7 prune runs after it passes). Four or more versions fail.
 
 ## Steps
 1. Job folder: reuse the existing one for this subject, whatever its name. A new job folder is the plain subject. `$CAD_HOME/tools/rev.py <job>` makes the next version folder `rev<LETTER>/` with its `SUMMARY.md`, and fails if it already exists; then re-read the folder and recompute, never reuse a letter.
@@ -58,7 +58,7 @@ Drawings dropped into a job folder are legitimate. Do not add scripts, runs, sca
 6. Copy vs move. From a live project folder always copy. Move only when the user asks; then remove only sources whose hash matched. A source in a git repo is removed with a normal commit on a branch, following that repo's own rules.
 7. Retention: keep the 2 latest versions of each assembly (the user, 2026-11-20). After the new version is filed, hash-checked and passes step 9, run `$CAD_HOME/tools/rev.py <job> --prune` to list older version folders, then `--prune --apply` to delete them with the parts inside them. Clerical decimals go with their letter. A folder holding a 3D scan is never deleted. Real changes always go in a new version, never into an existing one.
 8. Folder notes: run `$CAD_PY $CAD_HOME/tools/folder_notes.py` so a new job folder, and its parts-home `<job>/`, `src/` and `runs/`, each get a README.md from `$CAD_HOME/templates/notes/` when one is missing. Never edit an existing README.
-9. Release check: `$CAD_PY $CAD_HOME/tools/checks/release_structure.py <job-folder>`. It fails more than two model versions, a non-AP242 STEP, a non-STEP model, a duplicate STEP, a bought part with no maker file, an assembly that embeds parts or references a missing one, a part in `Parts/` no assembly uses, or a script, run, scan or working note. A multi-solid made part is only flagged (WARN, exit 0): fix it for your own parts, and note it in SUMMARY.md when a third-party or reference part stays multi-body. Fix failures and re-file; do not edit the previous version.
+9. Release check: `$CAD_PY $CAD_HOME/tools/checks/release_structure.py <job-folder>`. It warns on three model versions (prune still to come) and fails four or more, a non-AP242 STEP, a non-STEP model, a duplicate STEP, a bought part with no maker file, an assembly that embeds parts or references a missing one, a part in `Parts/` no assembly uses, or a script, run, scan or working note. A multi-solid made part is only flagged (WARN, exit 0): fix it for your own parts, and note it in SUMMARY.md when a third-party or reference part stays multi-body. Fix failures and re-file; do not edit the previous version.
 10. Report the version path, the files and the check result, and offer the complete finished assembly (all part and subassembly STEPs) for filing.
 
 ## Fusion checklist

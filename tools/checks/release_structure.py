@@ -10,7 +10,8 @@ and bought maker STEPs), `drawings/`, `SUMMARY.md` and `REVLOG.md`. Scripts, run
 notes stay in the parts home (`tools/paths.py`). Exit 1 on any failure; warnings alone exit 0.
 
 Automated:
-- More than two model versions in a job fails (keep the two newest; `tools/rev.py <job> --prune`).
+- Three model versions in a job is a warning: the newest was just filed and the prune is still to come
+  (the owner, 2026-12-21, B1 b). More than three fails (keep the two newest; `tools/rev.py <job> --prune`).
 - Model files are AP242 STEP only. Any other model format, a STEP header that is not AP242, or two
   STEP files with the same name in one version fails.
 - A made part STEP holds valid solids. More than one solid is a warning, not a failure (the user,
@@ -203,8 +204,11 @@ def check_release(folder: Path, warnings: list[str] | None = None) -> list[str]:
     if not vers:
         return check_version(folder, warns)
     fails = []
-    if len(model) > 2:
-        fails.append(f"{len(model)} model versions; keep the two newest (tools/rev.py {folder.name} --prune)")
+    prune = f"keep the two newest (tools/rev.py {folder.name} --prune)"
+    if len(model) == 3:
+        warns.append(f"3 model versions: prune still to come; {prune}")
+    elif len(model) > 3:
+        fails.append(f"{len(model)} model versions; {prune}")
     for v in sorted(vers):
         vw: list[str] = []
         fails += [f"{v.name}/{f}" for f in check_version(v, vw)]
