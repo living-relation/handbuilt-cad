@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-21: Sheet metal and weldment drawings
+
+- Sheet metal parts: ask for the gauge (or let the agent pick it), standard stock only. Mild steel is the default; 5052-H32 aluminum is the other choice. The title block MATERIAL reads like `16 GA (.060 ±.005) STEEL` / `CR, ASTM A1008 CS TYPE B`.
+- Bent parts get a sheet metal tolerance block (cut ±.005, bend to feature ±.015, 3+ bends ±.030, angles ±1°), one standard inside radius per gauge, and a FLAT PATTERN sheet. The flat pattern has ordinates from 0,0, B1/B2 bend lines (phantom on inch sheets, thin solid on metric sheets), a bend table, a grain arrow and relief details. The drawing check report flags holes too near a bend or edge, short flanges, and blanks too big for a standard sheet.
+- Weldments get ISO 2553 system B weld symbols (fillet sizes as leg z on inch sheets), a weld symbol key, a cut list and ISO 13920-BF tolerances.
+- Sample: `examples/sheetmetal/make_sample.py`. Rules: DRAWING-RULES 74-97.
+
 ## 2026-12-19: Plugin updates are announced in the chat
 
 - When the plugin updates while a chat is open, the agent ends its next reply with one plain line: `HB updated from <old> to <new>: <what changed>`. Once per change; nothing on an unchanged version. Works in Claude Code (desktop and cloud) and at the next chat start in Cursor.

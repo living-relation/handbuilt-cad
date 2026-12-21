@@ -642,17 +642,19 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     # title block 178 x 52 at bottom right
     x0,y0,x1,y1=title_block_rect()
     sh.pl([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],'tb',closed=True)
-    def box(a,b,c,d,label,val,vh=3.2,bold=False):
+    def box(a,b,c,d,label,val,vh=3.2,bold=False,dy=-1.2):
         sh.pl([(a,b),(c,b),(c,d),(a,d)],'thin',closed=True)
         sh.txt(a+1,d-1,label,h=1.8,ha='left',va='top')
-        sh.txt((a+c)/2,(b+d)/2-1.2,val,h=vh,bold=bold)
+        sh.txt((a+c)/2,(b+d)/2+dy,val,h=vh,bold=bold)
     # rows
     fit=lambda v,w,h=VALUE_H:min(h,h*(w-2)/max(1e-9,_tw(str(v),h)))   # standard size, shrunk only when it would not fit
     box(x0,y1-10,x1,y1,'COMPANY / PROJECT',info['project'],fit(info['project'],TB_W),True)
     box(x0,y1-24,x1,y1-10,'TITLE',info['title'],TITLE_H if len(info['title'])<38 else 3.6,True)
     box(x0,y1-34,x0+90,y1-24,'PART / DWG NO.',info['pn'],fit(info['pn'],90),True)   # part number: always bold
     box(x0+90,y1-34,x0+110,y1-24,'REV',info.get('rev','1'),fit(info.get('rev','1'),20),True)
-    box(x0+110,y1-34,x1,y1-24,'MATERIAL',info.get('material','-'),fit(info.get('material','-'),TB_W-110))
+    mat=str(info.get('material','-'))
+    # a two-line MATERIAL (sheet metal: gauge, thickness and tolerance, then the spec; DRAWING-RULES 76) sits a size smaller
+    box(x0+110,y1-34,x1,y1-24,'MATERIAL',mat,min(fit(mat,TB_W-110),2.2) if '\n' in mat else fit(mat,TB_W-110),dy=-1.0 if '\n' in mat else -1.2)
     # one standard value size (VALUE_H) in every box; the title larger, the source file name smaller; part number bold
     box(x0,y0+8,x0+30,y1-34,'SCALE',info.get('scale','-'),fit(info.get('scale','-'),30))
     box(x0+30,y0+8,x0+50,y1-34,'UNITS',units_label(info.get('units')),fit(units_label(info.get('units')),20))
@@ -854,7 +856,7 @@ def notes_block(sh,x,y,notes,h=2.6,title='NOTES:',width=136):
 def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     """<pdf minus .pdf>.checks.json: what the engine's drawing rules found, plus the printed notes, for project gates."""
     sha=hashlib.sha256(open(out_pdf,'rb').read()).hexdigest()[:16]
-    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-12-18',tangent_edges_in_pictorial=True,dotted_explode_lines=True,
+    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-12-21',tangent_edges_in_pictorial=True,dotted_explode_lines=True,
            notes=list(notes or []),tol_block=tol or tol_block(),units=UNITS)
     if log is not None:
         d['balloon_views']=log.views
