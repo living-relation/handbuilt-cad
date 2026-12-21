@@ -125,15 +125,45 @@ def iso2768_class(process=None):
     """ISO 2768-1 class for a metric sheet: 'c' for printed parts, else 'm' (machined parts and assemblies)."""
     return ISO2768_CLASS.get(str(process or '').strip().lower(),'m')
 
+def _in_size(x_mm):
+    """a size-band edge in inches, 2 decimals, no leading zero (.39, 15.75)."""
+    return f"{x_mm/25.4:.2f}".lstrip('0')
+
+def _in_tol(x_mm):
+    """a tolerance in inches, 3 decimals, no leading zero (.008)."""
+    return f"{x_mm/25.4:.3f}".lstrip('0')
+
+_BAND=re.compile(r'^(>|≤)?([\d.]+)(?:-([\d.]+))?\s+±(.+)$')
+
+def iso2768_inch(cls):
+    """ISO 2768-1 rows of class cls with every length converted to inches (size bands 2 decimals, linear and
+    radius tolerances 3 decimals; angle tolerances are not lengths and stay as they are). The values are the
+    standard's own table, only converted, as the inch weldment block does with ISO 13920."""
+    def conv(row,tol_is_len=True):
+        pre,a,b,t=_BAND.match(row).groups(); pre=pre or ''
+        band=pre+_in_size(float(a))+('-'+_in_size(float(b)) if b else '')
+        return f"{band} ±{_in_tol(float(t)) if tol_is_len else t}"
+    t=ISO2768[cls]
+    return dict(lin=tuple(conv(r) for r in t['lin']),ang=tuple(conv(r,False) for r in t['ang']),rad=tuple(conv(r) for r in t['rad']))
+
 def tol_block(u=None,process=None):
-    """the default tolerance block text for units u ('in' or 'mm'); process picks the ISO 2768 class on mm sheets.
-    Units not known: no unit line and no linear rows, only angles and the ASME line (DRAWING-RULES 43)."""
+    """the default tolerance block for units u ('in' or 'mm') and the part type (process). Machined parts and
+    assemblies: the inch .X/.XX/.XXX rows, or ISO 2768-m on mm sheets. Printed parts: ISO 2768-c, its rows in mm or
+    converted to inches (DRAWING-RULES 43). Units not known: no unit line and no linear rows, only angles and the
+    ASME line."""
     k=units_key(u) or UNITS
     if k is None:
         return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",f"  ANGLES ±{_tol_num(ANGLE_TOL,False)}°","INTERPRET PER ASME Y14.5-2018"])
     if k=='mm':
         k=iso2768_class(process); t=ISO2768[k]
         return '\n'.join(["DIMENSIONS ARE IN MILLIMETERS",f"GENERAL TOLERANCES ISO 2768-{k}:",
+                          '  '+'  '.join(t['lin'][:3]),'  '+'  '.join(t['lin'][3:]),
+                          'ANGLES: '+'  '.join(t['ang'][:3]),'  '+'  '.join(t['ang'][3:]),
+                          'RADII, CHAMFERS: '+'  '.join(t['rad']),
+                          "INTERPRET PER ASME Y14.5-2018"])
+    if iso2768_class(process)!='m':   # printed parts: the looser ISO 2768 class, its own rows converted to inches
+        c=iso2768_class(process); t=iso2768_inch(c)
+        return '\n'.join(["DIMENSIONS ARE IN INCHES",f"GENERAL TOLERANCES ISO 2768-{c} (IN INCHES):",
                           '  '+'  '.join(t['lin'][:3]),'  '+'  '.join(t['lin'][3:]),
                           'ANGLES: '+'  '.join(t['ang'][:3]),'  '+'  '.join(t['ang'][3:]),
                           'RADII, CHAMFERS: '+'  '.join(t['rad']),
@@ -151,8 +181,11 @@ _TOL_MM=re.compile(r'MILLIMET|\bMM\b|ISO\s*2768',re.I)
 _TOL_IN=re.compile(r'\bINCH(ES)?\b|\d\s*"',re.I)
 
 def tol_units(text):
-    """the units a tolerance block names: {'mm'}, {'in'}, both, or none (ISO 2768 counts as mm)."""
-    t=str(text or ''); return ({'mm'} if _TOL_MM.search(t) else set())|({'in'} if _TOL_IN.search(t) else set())
+    """the units a tolerance block names: {'mm'}, {'in'}, both, or none (ISO 2768 counts as mm, unless the block
+    says its rows are in inches)."""
+    t=str(text or '')
+    if re.search(r'ISO\s*2768-\w\s*\(IN INCHES\)',t,re.I) and not re.search(r'MILLIMET|\bMM\b',t,re.I): return {'in'}
+    return ({'mm'} if _TOL_MM.search(t) else set())|({'in'} if _TOL_IN.search(t) else set())
 
 NO_TOL_TEXT='NO TOLERANCES OR STANDARDS APPLY.\nDRAWN AS MODELED (OVERRIDE).'   # sheet metal override drawings (DRAWING-RULES 99)
 DRAFT_STAMP='DRAFT - NOT FOR FABRICATION'   # info['draft']: sheet 1 stamp, sheets 2+ in the strip (DRAWING-RULES 99)
@@ -912,7 +945,9 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
         sh.txt(tx0+2,y0+38,tol,h=2.6,ha='left',va='top',bold=True)
     else:
         sh.txt(tx0+2,y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
-        sh.txt(tx0+2,y0+33.5,tol,h=2.2,ha='left',va='top')
+        lines=str(tol).split('\n')   # 2.2 mm text, smaller only when a long block would run past its box
+        th=min(2.2,(TOL_W-4)/(max(len(l) for l in lines)*0.82),33.0/(len(lines)*1.6))
+        sh.txt(tx0+2,y0+33.5,tol,h=round(th,2),ha='left',va='top')
     if sheet_no==1 and info.get('revlog') is not None:
         revlog_table(sh,info['revlog'])
     if info.get('draft'):   # boxed stamp just above the title block's right end (DRAWING-RULES 99)

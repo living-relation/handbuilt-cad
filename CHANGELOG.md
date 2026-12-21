@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21: Inch tolerance block for 3D printed parts
+
+- Inch drawings of 3D printed parts now get their own tolerance block: ISO 2768-c (the coarse general-tolerance class), its rows converted to inches. Before, they got the machined .X/.XX/.XXX block. Metric printed parts already used ISO 2768-c. Rules: DRAWING-RULES 43, 58.
+
 ## 2026-12-21: Smaller center marks, plus three template gaps closed
 
 - Center marks are now a small plain cross inside each hole or arc (thin solid lines, arms 0.6 x the radius and 2.5 mm at most). They never reach the circle and no longer stretch past it, so views are less cluttered. Bolt circle centerlines are unchanged.
