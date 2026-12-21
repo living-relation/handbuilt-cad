@@ -1,4 +1,4 @@
-"""Drawing rules added 2026-10-18 (DRAWING-RULES 16a, 24-29): tangent edges in trimetric views, dotted exploded-view
+"""Drawing rules added 2026-10-18 (DRAWING-RULES 14, 16, 24-29): view display modes and tangent edges, dotted exploded-view
 lines, balloons only on clearly visible parts with no overlap or crowding, note labels next to balloons, wire labels,
 and the <pdf>.checks.json report."""
 import json
@@ -20,26 +20,77 @@ def rounded_block():
     return fillet(b.edges().filter_by(Axis.Z), 4)
 
 
-def test_tangent_edges_only_in_pictorial_views():
+def test_tangent_edges_in_every_view():
+    """DRAWING-RULES 14 (the owner 2026-12-21): tangent edges show in every view, front/top/right included."""
     s = rounded_block()
     iso = dwg.View(s, "iso", 1.0)
-    top = dwg.View(s, "top", 1.0)
     front = dwg.View(s, "front", 1.0)
+    top = dwg.View(s, "top", 1.0)
     assert dwg.is_pictorial("iso") and not dwg.is_pictorial("top")
-    assert len(iso.tan) >= 4             # the 4 vertical blends meet the flat sides: drawn in the trimetric
-    assert top.tan == [] and front.tan == []
-    # front view of a round-cornered block: the blend lines are not drawn as edges there either
-    vis, _, _ = dwg.project(s, "front")
-    assert len(vis) == len(front.vis)
+    assert len(iso.tan) >= 4             # the 4 vertical blends meet the flat sides
+    assert len(front.tan) >= 2           # seen from the front: the two front blends' tangent lines
+    assert top.tan == []                 # seen down the blend axis they are points, nothing to draw
+    assert dwg.View(s, "front", 1.0, tangent=False).tan == []
 
 
-def test_tangent_lines_drawn_thin():
+def test_tangent_lines_dashed_thin_and_shorter_than_hidden():
     sh = dwg.Sheet()
     v = dwg.View(rounded_block(), "iso", 1.0).place(100, 100)
     v.draw(sh)
     stys = {it[2] for it in sh.items if it[0] == "pl"}
     assert {"vis", "tan"} <= stys
-    assert dwg.STY["tan"][0] < dwg.STY["vis"][0]
+    lw_t, da_t = dwg.STY["tan"]; lw_h, da_h = dwg.STY["hid"]
+    assert lw_t < dwg.STY["vis"][0] and lw_t < lw_h and da_t is not None and da_t[0] < da_h[0]
+
+
+def _holed_block():
+    from build123d import Hole, BuildPart, Locations
+    with BuildPart() as bp:
+        Box(40, 30, 10)
+        fillet(bp.edges().filter_by(Axis.Z), 4)
+        with Locations((0, 0, 5)):
+            Hole(4)
+    return bp.part
+
+
+def test_view_modes_like_solidworks():
+    """DRAWING-RULES 14: five display modes per view; hidden lines only from the mode; seams never drawn."""
+    s = _holed_block()
+    got = {}
+    for m in dwg.VIEW_MODES:
+        sh = dwg.Sheet()
+        v = dwg.View(s, "front", 1.0, mode=m).place(100, 100)
+        v.draw(sh)
+        got[m] = (v, sh, [it[2] for it in sh.items if it[0] == "pl"], [it for it in sh.items if it[0] == "sh"])
+    v, sh, st, fills = got["hlr"]
+    assert v.hid == [] and "hid" not in st and "tan" in st and not fills          # default: hidden removed
+    v, sh, st, fills = got["hlv"]
+    assert v.hid and "hid" in st and "tan" in st                                  # the hole's walls dashed
+    v, sh, st, fills = got["wire"]
+    assert v.hid and "hid" not in st and st.count("vis") > got["hlr"][2].count("vis")   # hidden drawn solid
+    v, sh, st, fills = got["shaded_edges"]
+    assert fills and "vis" in st and "hid" not in st and "tan" in st
+    v, sh, st, fills = got["shaded"]
+    assert fills and st == []                                                       # no lines at all
+    # hidden lines are real edges only: the hole's two walls (radius 4) and the back corners, nothing in between
+    xs = sorted({round(float(p[:, 0].mean()), 2) for p in got["hlv"][0].hid if np.ptp(p[:, 0]) < 1e-6})
+    assert xs == [-20.0, -4.0, 4.0, 20.0]
+    assert dwg.view_mode(None) == "hlr" and dwg.view_mode("Hidden Lines Visible") == "hlv"
+    assert dwg.mode_for({"view_modes": {"top": "wire"}, "view_mode": "shaded"}, "top") == "wire"
+    assert dwg.mode_for({"view_mode": "shaded"}, "front") == "shaded"
+    with pytest.raises(dwg.BadViewMode):
+        dwg.view_mode("sketchy")
+    # hidden lines never come on their own: the old 'hidden' argument does nothing
+    assert dwg.View(s, "front", 1.0, hidden=True).hid == []
+
+
+def test_shaded_view_renders_without_mesh_lines(tmp_path):
+    sh = dwg.Sheet()
+    dwg.View(_holed_block(), "iso", 2.0, mode="shaded").place(150, 150).draw(sh)
+    assert not [it for it in sh.items if it[0] == "pl"]
+    out = tmp_path / "s.pdf"
+    dwg.render([sh], str(out))
+    assert out.stat().st_size > 1000
 
 
 def test_explode_lines_are_dotted():
@@ -182,7 +233,7 @@ def test_project_keeps_every_line_of_a_normal_part():
 
 def test_tol_in_other_units_fails_before_the_build(tmp_path):
     import dwg
-    spec = dict(title="T", pn="T-100", items=_items(), tol="DIMENSIONS ARE IN MILLIMETERS")   # inch sheet by default
+    spec = dict(title="T", pn="T-100", items=_items(), units="in", tol="DIMENSIONS ARE IN MILLIMETERS")   # inch sheet
     with pytest.raises(dwg.TolUnitsMismatch):
         asm.make_assembly(spec, str(tmp_path / "t.pdf"))
     assert not os.path.exists(str(tmp_path / "t.pdf"))

@@ -515,6 +515,7 @@ def part_setup(spec):
     process (else the user picks), inside radius, MATERIAL line, tolerance block and notes (unless the spec sets its
     own). Raises SheetMetalQuestion when the user must answer first. Returns the gauge row."""
     sm = spec['sheet_metal']
+    set_units(spec.get('units'))           # printed sizes in the notes follow the drawing's units (make_part set them from the model)
     mk = material_key(sm.get('material'))
     if sm.get('cut') not in CUT_PROCESSES:
         raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
@@ -790,7 +791,12 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     welds [{view, at (x, y, z), ref (dx, dy) page offset of the reference line start from the tip, kind, side, size (('z', mm)),
     other_size, length, all_around, field, places, process, contour}], dims [(orient, view, p1, p2, offset_mm, text?)], notes."""
     from build123d import Compound
-    units = set_units(spec.get('units'))
+    units = dwg.apply_units(spec, spec.get('file'))   # follows the model's STEP file, else spec 'units' (DRAWING-RULES 43)
+    if units is None:
+        raise dwg.UnitsUnknown(f"{spec.get('pn')}: weldment drawing needs the model's units (weld sizes, cut lengths); "
+                               "set the model's units or spec 'units' after checking the model (DRAWING-RULES 43)")
+    if dwg.projection_key(spec.get('projection')) != 'third':
+        raise dwg.BadProjection("weldment drawings are third angle only for now (DRAWING-RULES 46; first angle: BACKLOG)")
     check_tol(spec.get('tol'), spec.get('units'))
     src = source_name(spec.get('source') or spec.get('file', ''))
     mk = material_key(spec.get('material')); m = MATERIALS[mk]
@@ -803,7 +809,7 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     cut_top = 62 + 3 + 5 + ntab * 4.6 + 4
     s = spec.get('scale') or pick_scale(min(170 / max(W + D, 1), (262 - 122 - 38) / max(H + D, 1)))
     info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=rev or '-',
-                revlog=revrows, project=spec.get('project'), drawn=spec['_drawn'], approved=spec.get('approved'),
+                revlog=revrows, company=spec.get('company'), logo=spec.get('logo'), drawn=spec['_drawn'], approved=spec.get('approved'),
                 scale=scale_str(s), tol=spec.get('tol') or weldment_tol_block(units))
     sh = Sheet(); frame(sh, info, 1, 1)
     fx = 40 + W * s / 2; fy = 122 + H * s / 2

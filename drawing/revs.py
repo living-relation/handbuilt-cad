@@ -150,6 +150,7 @@ class ReleaseDateError(ValueError):
 _REVDIR_RE = re.compile(r"^rev([A-Z]+)(?:\.\d{2})?$")
 _SUMMARY_DATE_RE = re.compile(r"^\s*-\s*(Released|Created):\s*(\S+)", re.I | re.M)
 RELEASES_NAME = "RELEASES.json"
+APPROVALS_NAME = "APPROVALS.json"   # sparkCAD approval dates, {"B": "2026-11-20"}: release and approval are one event
 
 def _summary_date(summary):
     """The release date in a version folder's SUMMARY.md: a '- Released:' line wins over the '- Created:' line
@@ -163,15 +164,23 @@ def _summary_date(summary):
             except ValueError: continue
     return None
 
-def release_records(revlog_path, pn=None):
+def release_records(revlog_path, pn=None, approvals=None):
     """{letter: (dd/mm/yy, source)}: each full letter's release date from its release record.
+    - A part in sparkCAD: release and approval are one event, so the sparkCAD approval date IS the release record
+      (DRAWING-RULES 12a; the owner 2026-12-21). It comes from `approvals` ({letter: date}, spec 'approval_dates', passed
+      on by SR Drawing or the agent from sparkCAD) or an approvals file beside the rev log, `<part no>.APPROVALS.json` /
+      `APPROVALS.json`. An approval date wins over every other record for its letter.
     - Version folders (publish-to-models layout): rev<LETTER>/SUMMARY.md in the job folder that holds the rev log's
       version folder (or in the rev log's own folder). Clerical rev<LETTER>.NN folders are not releases.
     - A release manifest beside the rev log, `<part no>.RELEASES.json` or `RELEASES.json`: {"B": "2026-11-20", ...},
       for projects whose release register lives elsewhere (a repo, a PDM). A version folder wins over the manifest.
     Letters with no record are left out (they cannot be checked)."""
     out = {}
-    if not revlog_path: return out
+    if not revlog_path:
+        for k, v in (approvals or {}).items():
+            l, c = parse_rev(k)
+            if not c: out[l] = (to_ddmmyy(v), "sparkCAD approval")
+        return out
     d = os.path.dirname(os.path.abspath(revlog_path))
     base = os.path.basename(revlog_path)
     if pn is None and base.endswith(f".{REVLOG_NAME}"): pn = base[:-len(REVLOG_NAME) - 1]
@@ -194,6 +203,17 @@ def release_records(revlog_path, pn=None):
             sm = os.path.join(root, k, "SUMMARY.md")
             dt = _summary_date(sm) if os.path.isfile(sm) else None
             if dt: out[m.group(1)] = (dt, sm)
+    for name in ([f"{pn}.{APPROVALS_NAME}"] if pn else []) + [APPROVALS_NAME]:      # sparkCAD approvals win
+        ap = os.path.join(d, name)
+        if os.path.isfile(ap):
+            import json
+            for k, v in (json.load(open(ap, encoding="utf-8")) or {}).items():
+                l, c = parse_rev(k)
+                if not c: out[l] = (to_ddmmyy(v), ap)
+            break
+    for k, v in (approvals or {}).items():
+        l, c = parse_rev(k)
+        if not c: out[l] = (to_ddmmyy(v), "sparkCAD approval")
     return out
 
 def date_problems(entries, records):

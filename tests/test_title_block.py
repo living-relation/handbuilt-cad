@@ -1,7 +1,8 @@
-"""Title block and tolerance block (DRAWING-RULES 43): inches by default, inch tolerance rows match their decimals,
-angles ±1°; metric sheets say ISO 2768-m (machined, assemblies) or -c (printed); no surface-finish line; a spec 'tol'
-in other units than the sheet's is an error; SOURCE is the model file name only; DRAWN BY, no PROJECTION word,
-part number bold, one value size."""
+"""Title block and tolerance block (DRAWING-RULES 43): units follow the model (blank and a warning when unreadable, never
+assumed), inch tolerance rows match their decimals, angles ±1°; metric sheets say ISO 2768-m (machined, assemblies) or
+-c (printed); no surface-finish line; a spec 'tol' in other units than the sheet's is an error; SOURCE is the model file
+name only; the top row is the company (logo picture or name), no project; DESCRIPTION without the part number; DRAWN BY,
+no PROJECTION word, third angle by default and first on request, part number bold, one value size."""
 import os
 import sys
 
@@ -19,13 +20,13 @@ def _texts(sh):
 def _frame(**kw):
     sh = dwg.Sheet()
     info = dict(dict(title='BRACKET', pn='HB-100', material='6061-T6', scale='1:1', source='bracket.step',
-                     rev='A', project='PROJ', drawn='DG'), **kw)
+                     rev='A', company='ACME', drawn='DG', units='in'), **kw)
     dwg.frame(sh, info, 1, 1)
     return sh
 
 
-def test_inch_block_is_the_default():
-    t = dwg.tol_block()
+def test_inch_block():
+    t = dwg.tol_block('in')
     assert dwg.DEFAULT_TOL == dwg.tol_block('in')
     assert t.startswith('DIMENSIONS ARE IN INCHES\nTOLERANCES:')
     for row in ('.X    ±.1', '.XX   ±.01', '.XXX  ±.005', 'ANGLES ±1°', 'INTERPRET PER ASME Y14.5-2018'):
@@ -79,6 +80,8 @@ def test_tol_in_other_units_is_an_error():
         dwg.check_tol('GENERAL TOLERANCES ISO 2768-f', 'in')
     with pytest.raises(dwg.TolUnitsMismatch):
         _frame(tol='DIMENSIONS ARE IN MILLIMETERS')          # inch sheet, mm block: never printed
+    dwg.set_units(None)
+    assert dwg.check_tol(dwg.tol_block('mm'), None) == dwg.tol_block('mm')   # units not known: nothing to compare
     assert dwg.check_tol(dwg.tol_block('in'), 'in') == dwg.tol_block('in')
     assert dwg.check_tol('ALL DIMS ±.010', 'mm') == 'ALL DIMS ±.010'     # names no units: allowed
     assert dwg.check_tol(None, 'mm') is None
@@ -105,7 +108,7 @@ def test_title_block_labels_units_and_bold():
     assert vals['bracket.step'][4] < dwg.VALUE_H              # source file name smaller
     tol = [t for t in txt if t[3].startswith('DIMENSIONS ARE IN')]
     assert tol and tol[0][3] == dwg.tol_block('in')
-    for v in ('1:1', 'DG', '6061-T6', 'PROJ', '1 OF 1'):      # one standard value size
+    for v in ('1:1', 'DG', '6061-T6', 'ACME', '1 OF 1'):      # one standard value size
         assert vals[v][4] == dwg.VALUE_H, v
 
 
@@ -123,7 +126,7 @@ def test_dlen_converts_mm_values():
     assert dwg.dlen(50, u='mm') == '50.0'                    # at least one decimal
     assert dwg.dlen(12.5, u='mm') == '12.5'
     assert dwg.dlen(3.3, 2, u='mm') == '3.3'
-    assert dwg.units_key(None) == 'in' and dwg.units_key('millimeters') == 'mm'
+    assert dwg.units_key(None) is None and dwg.units_key('millimeters') == 'mm' and dwg.units_key('inch') == 'in'
 
 
 # ---- sheets 2+: one continuation strip (DRAWING-RULES 98, the owner 2026-12-21 option B) ----
@@ -131,23 +134,24 @@ def test_dlen_converts_mm_values():
 def _later(**kw):
     sh = dwg.Sheet()
     info = dict(dict(title='BRACKET', pn='HB-100', material='6061-T6', scale='1:2', source='bracket.step',
-                     rev='B', project='PROJ', drawn='DG', approved='XY', date='2026-12-21'), **kw)
+                     rev='B', company='ACME', drawn='DG', approved='XY', date='2026-12-21', units='in'), **kw)
     dwg.frame(sh, info, 2, 3)
     return sh
 
 
 def test_later_sheet_strip_has_the_asme_minimum_plus_rev_and_units():
     vals = [it[3] for it in _texts(_later())]
-    for label in ('PART / DWG NO.', 'REV', 'SIZE', 'SCALE', 'UNITS', 'SHEET', 'COMPANY / PROJECT',
+    for label in ('PART / DWG NO.', 'REV', 'SIZE', 'SCALE', 'UNITS', 'SHEET', 'COMPANY',
                   'UNLESS OTHERWISE SPECIFIED'):
         assert label in vals
-    for v in ('HB-100', 'B', '1:2', 'PROJ', '2 OF 3', 'TOLERANCES + NOTES: SEE SHEET 1', dwg.units_label(None)):
+    assert 'COMPANY / PROJECT' not in vals and 'PROJECT' not in vals
+    for v in ('HB-100', 'B', '1:2', 'ACME', '2 OF 3', 'TOLERANCES + NOTES: SEE SHEET 1', 'inches'):
         assert v in vals
 
 
 def test_later_sheet_drops_sheet_one_only_boxes():
     vals = [it[3] for it in _texts(_later())]
-    for gone in ('TITLE', 'BRACKET', 'MATERIAL', '6061-T6', 'SOURCE', 'bracket.step', '3RD ANGLE', 'DATE',
+    for gone in ('DESCRIPTION', 'BRACKET', 'MATERIAL', '6061-T6', 'SOURCE', 'bracket.step', '3RD ANGLE', 'DATE',
                  '2026-12-21', 'DRAWN BY', 'APPROVED BY', 'UNLESS OTHERWISE SPECIFIED:'):
         assert gone not in vals
     assert not any(str(v).startswith('DIMENSIONS ARE IN') for v in vals)   # no tolerance rows
@@ -170,6 +174,97 @@ def test_later_sheet_strip_is_thin_and_spans_both_blocks():
 def test_sheet_one_keeps_the_full_block():
     sh = _frame()
     vals = [it[3] for it in _texts(sh)]
-    for label in ('TITLE', 'MATERIAL', 'SOURCE', '3RD ANGLE', 'DRAWN BY', 'APPROVED BY', 'UNLESS OTHERWISE SPECIFIED:'):
+    for label in ('DESCRIPTION', 'MATERIAL', 'SOURCE', '3RD ANGLE', 'DRAWN BY', 'APPROVED BY', 'UNLESS OTHERWISE SPECIFIED:'):
         assert label in vals
+    assert 'TITLE' not in vals
     assert [n for n, _ in sh.keepout] == ['title block', 'tolerance block']
+
+
+# ---- the owner's template, 2026-12-21: company row, DESCRIPTION, units from the model, projection ----
+
+def test_top_row_is_the_company_full_width_no_project():
+    sh = _frame()
+    vals = {t[3]: t for t in _texts(sh)}
+    assert 'COMPANY' in vals and 'ACME' in vals and vals['ACME'][8] is True
+    assert not any('PROJECT' in str(t[3]) for t in _texts(sh))
+    x0, _, x1, _ = dwg.title_block_rect()
+    assert abs(vals['ACME'][1] - (x0 + x1) / 2) < 1e-6          # centred across the whole block
+
+
+def test_logo_picture_replaces_the_name(tmp_path):
+    import numpy as np
+    import matplotlib.pyplot as plt
+    p = tmp_path / 'logo.png'
+    plt.imsave(p, np.zeros((20, 80, 3)))
+    sh = _frame(logo=str(p))
+    imgs = [it for it in sh.items if it[0] == 'img']
+    assert len(imgs) == 1 and imgs[0][1] == str(p)
+    assert 'ACME' not in [t[3] for t in _texts(sh)]
+    x0, y0, x1, y1 = dwg.title_block_rect()
+    assert x0 <= imgs[0][2] < imgs[0][4] <= x1 and y1 - 10 <= imgs[0][3] < imgs[0][5] <= y1
+    later = dwg.Sheet()
+    dwg.frame(later, dict(title='T', pn='P', material='-', scale='1:1', source='a.step', rev='A', drawn='DG', logo=str(p),
+                          units='in'), 2, 2)
+    assert [it for it in later.items if it[0] == 'img']                # the strip shows it too
+    out = tmp_path / 'logo.pdf'
+    dwg.render([sh], str(out))
+    assert out.stat().st_size > 1000
+    # a missing picture falls back to the name, never an empty row
+    assert 'ACME' in [t[3] for t in _texts(_frame(logo=str(tmp_path / 'nope.png')))]
+
+
+def test_description_never_repeats_the_part_number():
+    assert dwg.description_of('FH-200 Filament Holder Assembly', 'FH-200') == 'Filament Holder Assembly'
+    assert dwg.description_of('Bracket (HB-100)', 'HB-100') == 'Bracket'
+    assert dwg.description_of('HB-100 - Bracket', 'HB-100') == 'Bracket'
+    assert dwg.description_of('Mount for HB-1000', 'HB-100') == 'Mount for HB-1000'   # another number stays
+    assert dwg.description_of('Bracket', None) == 'Bracket'
+    vals = [t[3] for t in _texts(_frame(title='HB-100 BRACKET'))]
+    assert 'BRACKET' in vals and 'HB-100 BRACKET' not in vals
+
+
+def test_units_follow_the_model(tmp_path):
+    inch = tmp_path / 'a.step'
+    inch.write_text("#1=( CONVERSION_BASED_UNIT('INCH',#2) LENGTH_UNIT() NAMED_UNIT(#3) );\n"
+                    "#4=( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );")
+    mm = tmp_path / 'b.step'
+    mm.write_text("#14=( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n#15=( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) );")
+    none = tmp_path / 'c.step'
+    none.write_text("#15=( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) );")
+    assert dwg.step_units(str(inch)) == 'in' and dwg.step_units(str(mm)) == 'mm'
+    assert dwg.step_units(str(none)) is None and dwg.step_units(str(tmp_path / 'missing.step')) is None
+    assert dwg.resolve_units({}, str(inch))[:2] == ('in', 'step')
+    u, src, warn = dwg.resolve_units({'units': 'mm'}, str(inch))     # the model wins, with a warning
+    assert (u, src) == ('in', 'step') and warn
+    assert dwg.resolve_units({'model_units': 'mm'}, str(inch))[:2] == ('mm', 'model_units')   # Fusion's design unit
+    assert dwg.resolve_units({'units': 'mm'}, str(none))[:2] == ('mm', 'spec')
+    u, src, warn = dwg.resolve_units({}, str(none))                    # never assumed
+    assert u is None and src is None and 'could not be read' in warn[0]
+
+
+def test_unknown_units_leave_the_box_blank():
+    try:
+        dwg.set_units(None)
+        sh = _frame(units=None)
+        vals = [t[3] for t in _texts(sh)]
+        assert 'inches' not in vals and 'mm' not in vals
+        tol = dwg.tol_block(None)
+        assert 'DIMENSIONS ARE IN' not in tol and '.XXX' not in tol and '2768' not in tol and 'ANGLES ±1°' in tol
+        assert dwg.units_label(None) == '' and dwg.dlen(50) == '50.0'    # math falls back to mm
+    finally:
+        dwg.set_units('in')
+
+
+def test_projection_symbol_third_default_first_on_request():
+    third = [t[3] for t in _texts(_frame())]
+    assert '3RD ANGLE' in third and '1ST ANGLE' not in third
+    first_sh = _frame(projection='first')
+    first = [t[3] for t in _texts(first_sh)]
+    assert '1ST ANGLE' in first and '3RD ANGLE' not in first
+    def circle_x(sh):   # the end view (two circles) is right of the cone in third angle, left of it in first
+        cs = [it[1] for it in sh.items if it[0] == 'pl' and len(it[1]) > 40]
+        return min(c[:, 0].mean() for c in cs[-2:])
+    a = dwg.title_block_rect()[0] + 140
+    assert circle_x(_frame()) > a + 10 and circle_x(first_sh) < a + 8
+    with pytest.raises(dwg.BadProjection):
+        _frame(projection='second')

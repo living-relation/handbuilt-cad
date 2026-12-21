@@ -263,8 +263,10 @@ def _cross(p1,p2,p3,p4):
     def o(a,b,c): return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
     return o(p1,p2,p3)*o(p1,p2,p4)<0 and o(p3,p4,p1)*o(p3,p4,p2)<0
 
-BOM_COLS=(9,9,44,80,40)
-BOM_HEADS=['ITEM','QTY','PART NUMBER','DESCRIPTION','MATERIAL / SPEC']
+# BOM columns (DRAWING-RULES 102; the owner 2026-12-21): MFR P/N is the maker's part number of a bought item (item key
+# 'mfr'); blank for made parts, assemblies and SR Fasteners parts (their own part number says the size)
+BOM_COLS=(9,9,36,74,28,32)
+BOM_HEADS=['ITEM','QTY','PART NUMBER','DESCRIPTION','MFR P/N','MATERIAL / FINISH']
 BOM_NOTE_H=2.6               # "BOM CONTINUED ON SHEET N" text height
 BOM_COL_GAP=12.0             # between BOM columns on a continuation sheet: room for a revision triangle left of a row
 BOM_CONT_X0=24.0             # left edge of the first column on a continuation sheet (room for its triangles too)
@@ -275,8 +277,8 @@ def bom_rows(items,colw=BOM_COLS,h=2.0):
     for it in items:
         desc=it['desc']
         if not it.get('shapes'): desc=desc+' (NOT SHOWN)' if not it.get('shown') else desc
-        r=[str(it['item']),str(it['qty']),it.get('pn',''),desc,it.get('mat','')]
-        wrapped=[textwrap.wrap(str(c),max(3,int(colw[i]/(h*0.80))))or[''] for i,c in enumerate(r)]
+        r=[str(it['item']),str(it['qty']),it.get('pn',''),desc,it.get('mfr',''),it.get('mat','')]
+        wrapped=[textwrap.wrap(str(c),max(3,int((colw[i]-2)/(h*0.92))))or[''] for i,c in enumerate(r)]   # upper-case text is about 0.9 h wide a letter
         nl=max(len(w) for w in wrapped)
         rows.append((it,wrapped,rh*(1+0.75*(nl-1))))
     return rows,rh
@@ -486,7 +488,8 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
         sheets.append(sh)
 
 def make_assembly(spec,out_pdf,png_prefix=None):
-    set_units(spec.get('units'))   # inches unless the spec says units='mm'; values are converted only when printed
+    apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
+    projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
     src=source_name(spec.get('source') or spec.get('file',''))   # SOURCE box: model file name and extension only
     items=spec['items']
@@ -496,7 +499,8 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     bb=comp.bounding_box()
     sheets=[]; log=BalloonLog()
     lviews=spec.get('label_views',[])
-    info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units') or 'in',source=src,project=spec.get('project'),drawn=spec.get('drawn'),approved=spec.get('approved'))
+    info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units'),source=src,company=spec.get('company'),
+              logo=spec.get('logo'),projection=spec.get('projection'),drawn=spec.get('drawn'),approved=spec.get('approved'))
     info['tol']=spec.get('tol') or tol_block(info['units'],'assembly')   # metric: ISO 2768-m for assemblies (DRAWING-RULES 43)
     # ---- sheet 1
     revrows,rev,revsrc=resolve_revlog(spec,spec.get('file'))
@@ -524,8 +528,8 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     bom_x0=PW-FRAME_M-sum(bcol)
     # views region
     bx0=bom_x0-6
-    V={n:View(comp,n,1.0,name=n) for n in ['front','top','right']}
-    iso=View(comp,spec.get('iso','iso'),1.0)
+    V={n:View(comp,n,1.0,name=n,mode=mode_for(spec,n)) for n in ['front','top','right']}   # display modes: DRAWING-RULES 14
+    iso=View(comp,spec.get('iso','iso'),1.0,mode=mode_for(spec,'iso'))
     isos=[('TRIMETRIC VIEW',iso,'assembled',list(allsh+ctx),None)]
     if spec.get('open_hide'):
         hid=set(spec['open_hide'])
@@ -570,9 +574,13 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     for v in V.values(): v.scale=s; v.w=(v.umax-v.umin)*s; v.h=(v.vmax-v.vmin)*s
     tw=V['front'].w+gx+V['right'].w; th=V['front'].h+gy+V['top'].h
     ox=A[0]+14+(A[2]-A[0]-14-tw)/2; oy=A[1]+24+(A[3]-A[1]-24-th)/2
-    V['front'].place(ox+V['front'].w/2,oy+V['front'].h/2)
-    V['top'].place(ox+V['front'].w/2,oy+V['front'].h+gy+V['top'].h/2)
-    V['right'].place(ox+V['front'].w+gx+V['right'].w/2,oy+V['front'].h/2)
+    if projection_key(spec.get('projection'))=='first':   # top below the front, right view to its left (DRAWING-RULES 46)
+        fx=ox+V['right'].w+gx+V['front'].w/2; fy=oy+V['top'].h+gy+V['front'].h/2
+        V['front'].place(fx,fy); V['top'].place(fx,oy+V['top'].h/2); V['right'].place(ox+V['right'].w/2,fy)
+    else:
+        V['front'].place(ox+V['front'].w/2,oy+V['front'].h/2)
+        V['top'].place(ox+V['front'].w/2,oy+V['front'].h+gy+V['top'].h/2)
+        V['right'].place(ox+V['front'].w+gx+V['right'].w/2,oy+V['front'].h/2)
     for v in V.values(): v.draw(sh); occ.add(v.bbox())
     n=len(isos); am=spec.get('anchor_max',6)
     for k,(lbl,v,which,drawn,exd) in enumerate(isos):
@@ -598,7 +606,8 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     dim_lin(sh,(x0_,y0_),(x0_,y1_),'v',x0_-9,f"({dlen(bb.size.Z,1)})")
     rv=V['right']; x0_,y0_,x1_,y1_=rv.bbox()
     dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',y0_-9,f"({dlen(bb.size.Y,1)})")
-    sh.txt(fv.cx+ (V['right'].cx-fv.cx)/2,fv.bbox()[1]-17,f"FRONT / TOP / RIGHT VIEWS  SCALE {scale_str(s)}",h=3.0,bold=True,va='top')
+    cap_y=fv.bbox()[1]-17 if projection_key(spec.get('projection'))=='third' else V['top'].bbox()[1]-6   # under the lowest view
+    sh.txt(fv.cx+ (V['right'].cx-fv.cx)/2,cap_y,f"FRONT / TOP / RIGHT VIEWS  SCALE {scale_str(s)}",h=3.0,bold=True,va='top')
     if spec.get('notes'): notes_block(sh,14,ry0-2,spec['notes'],h=2.2,width=130)
     info1=dict(info,scale=scale_str(s))
     frame(sh,info1,1,nsheets)
@@ -638,6 +647,8 @@ def make_assembly(spec,out_pdf,png_prefix=None):
         sheets.append(sh)
     add_stage_sheets(sheets,items,spec.get('stage_sheets',[]),ctx,info,nsheets,log,iso=spec.get('iso','iso'),notes=spec.get('stage_notes'))
     assert len(sheets)==nsheets and [s.sheet_no for s in sheets]==[o[0] for o in order], "sheet order drifted from the plan"
+    import noteflags as _NF
+    nf=_NF.apply(spec,sheets,PW=PW,PH=PH)   # numbered note flags (DRAWING-RULES 101), before the triangles
     import revmarks as _RM
     rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None,PW=PW,PH=PH,anchors=ref.amap)
     rm.update(_RM.check(spec,rev,rm,revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
@@ -652,12 +663,15 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     sord=[dict(sheet=no_,kind=k,**{a:b for a,b in inf.items() if b is not None}) for no_,k,inf in order]
     ck=write_checks(out_pdf,spec['pn'],log,spec.get('notes'),info.get('tol'),
                     dict(not_ballooned=nb,sheets=len(sheets),sheet_order=sord,bom_sheets=bom_sheets,layout_overlaps=lay,
-                         sheet_refs=ref.refs,sheet_ref_problems=srp,**rm))
+                         sheet_refs=ref.refs,sheet_ref_problems=srp,units_source=spec.get('_units_src'),
+                         units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
+                         view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
                             f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")
     if srp:
         raise SR.SheetRefError(f"{spec['pn']}: sheet references (DRAWING-RULES 13b): {srp}")
+    _NF.raise_if_problems(spec['pn'],nf)
     _RM.raise_if_problems(spec['pn'],ck)
     return ck
 

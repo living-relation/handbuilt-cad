@@ -224,8 +224,8 @@ def _load_solid(spec):
 # Sheets 2+ repeat nothing from sheet 1 unless their overrides ask for it (DRAWING-RULES 45): no overall dims, hole
 # callouts, ordinates, notes, section or details. The trimetric is drawn once, on spec 'iso_sheet' (default 1).
 NO_REPEAT=dict(overall=False,max_hole_groups=0,hole_callouts=False,center_marks=True,notes=[],ordinates=False,dims=[],details=[])
-# the standard view a section lines up with (third-angle projection): a right or top section sits beside / above the
-# front view, a front section below the top view; the cutting line is drawn on that view (DRAWING-RULES 46)
+# the standard view a section lines up with: a right or top section sits beside / above (first angle: left of / below)
+# the front view, a front section in line with the top view; the cutting line is drawn on that view (DRAWING-RULES 46)
 SECTION_PARENT={'right':'front','top':'front','front':'top'}
 
 def _sheet_spec(spec,ov,no):
@@ -239,9 +239,14 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     """Part drawing: sheet 1 (the display sheet), then one sheet per spec['extra_sheets'] entry (overrides of the spec:
     views, hide_views, view_at, section, details, dims, scale, rotate ...), then any install-step sheets (DRAWING-RULES 31),
     in one PDF with one <pdf>.checks.json. Returns sheet 1's scale."""
-    set_units(spec.get('units'))   # inches unless the spec says units='mm'; values are converted only when printed
+    apply_units(spec,spec['file'])   # units follow the model's STEP file, never assumed (DRAWING-RULES 43); converted only when printed
+    projection_key(spec.get('projection'))   # third angle by default, first on request (DRAWING-RULES 46): fail early on a bad value
+    for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]: view_mode(k)   # DRAWING-RULES 14
     sm=spec.get('sheet_metal')     # sheet metal part: gauge MATERIAL line, sheet tolerance block, flat pattern sheet (DRAWING-RULES 74-86)
     if sm:
+        if spec.get('units') is None:
+            raise UnitsUnknown(f"{spec.get('pn')}: a sheet metal drawing needs the model's units (gauge, bend table); set the "
+                               "model's units or spec 'units' after checking the model (DRAWING-RULES 43)")
         import sheetmetal as _SM
         _SM.part_setup(spec)
     if spec.get('notes_edit') or spec.get('notes_add'):   # the user's typing on the generated notes (DRAWING-RULES 100)
@@ -255,8 +260,9 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     import asm as _A0
     nst=_A0.stage_sheet_count(groups)
     n=1+len(extra)+nst+(1 if sm else 0)
-    info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],units=spec.get('units') or 'in',source=src,rev=rev or '-',
-              revlog=revrows,project=spec.get('project'),drawn=spec['_drawn'],approved=spec.get('approved'),process=proc)
+    info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],units=spec.get('units'),source=src,rev=rev or '-',
+              revlog=revrows,company=spec.get('company'),logo=spec.get('logo'),projection=spec.get('projection'),
+              drawn=spec['_drawn'],approved=spec.get('approved'),process=proc)
     if sm and sm.get('_mode')=='draft': info['draft']=True   # stamp on sheet 1, DRAFT in the sheets 2+ strip (DRAWING-RULES 99)
     info['tol']=spec.get('tol') or tol_block(info['units'],proc)   # metric: ISO 2768-m machined, -c printed (DRAWING-RULES 43)
     sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
@@ -295,12 +301,15 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         info_s=dict(info,scale=scale_str(s1))
         _A.add_stage_sheets(sheets,spec['stage_items'],groups,spec.get('stage_context',[]),info_s,n,log,
                             iso=spec.get('iso','iso'),notes=spec.get('stage_notes'))
+    import noteflags as _NF
+    nf=_NF.apply(spec,sheets)          # numbered note flags, before the triangles so those keep clear (DRAWING-RULES 101)
     import revmarks as _RM
     rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None)
     rm.update(_RM.check(spec,rev,rm,revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
     render(sheets,out_pdf,out_dxf,png_prefix)
-    extra_ck=dict(tangent_lines_trimetric=iso_tan,**rm)
-    extra_ck['sheets']=len(sheets)
+    extra_ck=dict(tangent_lines_trimetric=iso_tan,**rm,**nf)
+    extra_ck.update(sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
+                    projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
     if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
     rep={k:v for k,v in shown.items() if len(v)>1}
     if rep:
@@ -312,6 +321,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]
     notes=list(spec.get('notes',[]))
     spec['_checks']=write_checks(out_pdf,spec['pn'],log,notes,info.get('tol'),extra_ck)
+    _NF.raise_if_problems(spec['pn'],nf)
     _RM.raise_if_problems(spec['pn'],spec['_checks'])
     return s1
 
@@ -319,7 +329,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     """one part sheet (not rendered): returns (sheet, views, scale, info)."""
     solid=_load_solid(spec)
     rlr=revlog_rect(revrows) if revrows is not None else (PW-10,PH-10,PW-10,PH-10)
-    hidden=False  # RULE 2026-10-17: never show hidden lines; spec 'hidden' ignored
+    hidden=False  # hidden lines come only from a view's display mode (DRAWING-RULES 14); spec 'hidden' is ignored
     bb=solid.bounding_box()
     W,D,H=bb.size.X,bb.size.Y,bb.size.Z
     names=spec.get('views',['front','top','right'])
@@ -327,12 +337,13 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     for nm in names:
         if nm=='section':
             continue
-        V[nm]=View(solid,nm,1.0,hidden=hidden and nm in spec.get('hidden_views',['front','top','right']),name=nm)
+        V[nm]=View(solid,nm,1.0,name=nm,mode=mode_for(spec,nm))
     sec=spec.get('section')
     if sec:
         V[sec['slot']]=section_view(solid,sec['slot'],sec['origin'],1.0,'section')
     iso_on=int(spec.get('iso_sheet',1))==sheet_no
-    if iso_on: V['iso']=View(solid,spec.get('iso','iso'),1.0)
+    if iso_on: V['iso']=View(solid,spec.get('iso','iso'),1.0,mode=mode_for(spec,'iso'))
+    spec.setdefault('_view_modes',{}).update({k:v.mode for k,v in V.items()})
     slot_right='right'
     Wf=V['front'].w; Hf=V['front'].h; Ht=V['top'].h; Wr=V[slot_right].w
     gx=spec.get('gx',42); gy=spec.get('gy',36)
@@ -345,9 +356,17 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     totW=Wf*s+gx+Wr*s; totH=Hf*s+gy+Ht*s
     x0=22+(areaW-totW)/2+8; y0=spec.get('area_y0',86-lo)+(areaH-totH)/2
     fx=x0+Wf*s/2; fy=y0+Hf*s/2
-    V['front'].place(fx,fy)
-    V['top'].place(fx,y0+Hf*s+gy+Ht*s/2)
-    V[slot_right].place(x0+Wf*s+gx+Wr*s/2,fy)
+    if projection_key(spec.get('projection'))=='first':
+        # first angle (DRAWING-RULES 46): the top view below the front, the right view to its left; sections move with
+        # their slot. The block is mirrored inside the same area, so the scale and room stay the same.
+        fx=x0+Wr*s+gx+Wf*s/2; fy=y0+Ht*s+gy+Hf*s/2
+        V['front'].place(fx,fy)
+        V['top'].place(fx,y0+Ht*s/2)
+        V[slot_right].place(x0+Wr*s/2,fy)
+    else:
+        V['front'].place(fx,fy)
+        V['top'].place(fx,y0+Hf*s+gy+Ht*s/2)
+        V[slot_right].place(x0+Wf*s+gx+Wr*s/2,fy)
     for k,at in (spec.get('view_at') or {}).items():      # a view's page centre (e.g. one large view on its own sheet)
         if k in V: V[k].place(*at)
     for k in spec.get('hide_views') or ():                  # standard views left off this sheet (DRAWING-RULES 45)
@@ -568,12 +587,15 @@ def _detail_body(sh,pv,dt,px,py):
         for g in polys:
             if g.is_empty: continue
             sh.hatch([[T(q) for q in g.exterior.coords]]+[[T(q) for q in i.coords] for i in g.interiors])
-    for p in pv.vis:
-        if len(p)<2: continue
-        ls=SLine(p).intersection(circ)
-        geoms=[ls] if ls.geom_type=='LineString' else list(getattr(ls,'geoms',[]))
-        for g in geoms:
-            if g.geom_type=='LineString' and len(g.coords)>1: sh.pl([T(q) for q in g.coords],'vis')
+    mode=getattr(pv,'mode','hlr')       # a detail shows its parent view's display mode (DRAWING-RULES 14)
+    groups=[] if mode=='shaded' else [(pv.hid,'vis' if mode=='wire' else 'hid'),(pv.vis,'vis'),(pv.tan,'tan')]
+    for lines,sty in groups:
+        for p in lines:
+            if len(p)<2: continue
+            ls=SLine(p).intersection(circ)
+            geoms=[ls] if ls.geom_type=='LineString' else list(getattr(ls,'geoms',[]))
+            for g in geoms:
+                if g.geom_type=='LineString' and len(g.coords)>1: sh.pl([T(q) for q in g.coords],sty)
     sh.circle((px,py),R*sc,'thin')
     UV=lambda q:pv.uv(np.asarray(q,float))
     P=lambda q:np.array(T(UV(q)))

@@ -20,7 +20,7 @@ def _items(n):
     items = [dict(item=1, qty=1, pn="P-1", desc="BASE", shapes=[base], primary=True),
              dict(item=2, qty=1, pn="P-2", desc="COVER", shapes=[cover], primary=True)]
     for i in range(3, n + 1):
-        items.append(dict(item=i, qty=2, pn=f"HW-{i:03d}", desc=f"HARDWARE ITEM {i} WITH A LONGER DESCRIPTION TO WRAP ONTO TWO LINES",
+        items.append(dict(item=i, qty=2, pn=f"HW-{i:03d}", desc=f"HARDWARE ITEM {i}, A LONGER TEXT TO WRAP TWO LINES",
                           mat="STEEL, ZINC PLATED"))
     return items
 

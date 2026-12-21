@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-21: One drawing template (HB is the master)
+
+- Units come from the model now, never assumed: the STEP file's length unit, or `model_units` (the unit the model was designed in, e.g. Fusion's design unit or an inch part built with build123d). A model whose unit can't be read gets a blank UNITS box and a warning. A spec `units` that disagrees with the model only warns.
+- Title block: the top row is the company across the whole block (logo picture or company name, no project name, on sheet 1 and the later-sheet strip). TITLE is now DESCRIPTION and never repeats the part number.
+- Every view has a display mode, as in SOLIDWORKS: hidden lines removed (default), hidden lines visible, wireframe, shaded with edges, shaded. Tangent edges show dashed in every view (thinner, shorter dashes than hidden lines); seams and mesh lines never.
+- BOM columns: ITEM, QTY, PART NUMBER, DESCRIPTION, MFR P/N, MATERIAL / FINISH.
+- Numbered note flags (flag pentagon with a leader to the feature, number from that sheet's notes).
+- First-angle projection on request (top view below the front, right view to its left, `1ST ANGLE` symbol); third angle stays the default.
+- A part in sparkCAD takes its sparkCAD approval date as the rev log date (release and approval are one event).
+- Rules: DRAWING-RULES 12a, 14, 16, 43, 46, 98, 101, 102; CAD-RULES 5.
+
 ## 2026-12-21: More room for views on sheets 2 and later
 
 - Sheet 1 is unchanged. Every later sheet now has one thin 10 mm strip at the bottom right in place of the full title block and tolerance block: drawing number, rev, project, size, scale, units, sheet, and "tolerances + notes: see sheet 1". That is the minimum ASME Y14.1 asks for on continuation sheets.

@@ -77,6 +77,6 @@ Check the primary file(s) named on the Files line of the version's SUMMARY.md (a
 
 ## Notes
 - New versions follow publish-to-models: a new `rev<LETTER>/` folder in the job (existing job names kept), AP242 STEP only. Never edit an existing version. The 2 latest versions of each assembly are kept. Run `$CAD_HOME/tools/checks/release_structure.py` on the job folder.
-- Drawings follow the drawing rules (cad-drawing): no hidden lines, no mesh lines, the model drives the drawing. Workflow: redline the drawing, then change the model, then regenerate the drawing.
+- Drawings follow the drawing rules (cad-drawing): each view in its display mode (hidden lines removed by default), no seams or mesh lines, the model drives the drawing. Workflow: redline the drawing, then change the model, then regenerate the drawing.
 - Designs with electronics need a plan document (wiring tables, schematic, electronics BOM) per `CAD-RULES.md` "Electrical and design plans". Wiring tables list every required wire; unplanned GPIO/PCB pins are TBA. Electrical designs use real gauges, connectors, routing and device specs.
 - The in-repo Xometry *Design Guide: CNC Machining* text is `$CAD_HOME/docs/references/xometry-design-guide-cnc-machining-2025-04-16.md`; `$CAD_HOME/docs/CNC-MACHINING-RULES.md` is the project rules pointer. The full PDF stays in the models folder (`references/`).
