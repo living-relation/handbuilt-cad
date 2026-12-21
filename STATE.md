@@ -2,10 +2,10 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 468a1b2
-Updated: 2026-12-20 -- Claude (skills follow the Agent Skills spec)
+Updated: 2026-12-21 -- Claude (release check allows one extra version; MIT license)
 
 ## Current Goal
-- Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/. The plugin says when a PC's setup is behind (SETUP-ID, cad-doctor). The Cursor copy refreshes itself from main (sessionStart hook). PC setup needs no clone: setup.ps1 runs from the plugin copy (cad-setup skill, handbuilt-cad setup shortcut, INSTALL.md one-liner) into %LOCALAPPDATA%\handbuilt-cad\package, every part optional; a clone PC keeps its clone; it refuses a PC with the do-not-install file or a first setup under 20 GB free. Part cleanup removes the extra command-line plugin copies in Windows and inside WSL. Every plugin update is announced in the chat (one line: HB updated from <old> to <new>); agents never ask the owner to edit a repo file. Every skill follows the Agent Skills spec (scripts/check_skills.py in plugin-validate CI): paths as $CAD_HOME/... or ${CLAUDE_PLUGIN_ROOT}/..., Gotchas sections, trigger and output evals for six skills (scripts/skill_trigger_eval.py, manual).
+- Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md (CAD), CONTRIBUTING.md (plugin dev); decisions: DECISIONS.md; history: archives/. The plugin says when a PC's setup is behind (SETUP-ID, cad-doctor). The Cursor copy refreshes itself from main (sessionStart hook). PC setup needs no clone: setup.ps1 runs from the plugin copy (cad-setup skill, handbuilt-cad setup shortcut, INSTALL.md one-liner) into %LOCALAPPDATA%\handbuilt-cad\package, every part optional; a clone PC keeps its clone; it refuses a PC with the do-not-install file or a first setup under 20 GB free. Part cleanup removes the extra command-line plugin copies in Windows and inside WSL. Every plugin update is announced in the chat (one line: HB updated from <old> to <new>); agents never ask the owner to edit a repo file. Every skill follows the Agent Skills spec (scripts/check_skills.py in plugin-validate CI): paths as $CAD_HOME/... or ${CLAUDE_PLUGIN_ROOT}/..., Gotchas sections, trigger and output evals for six skills (scripts/skill_trigger_eval.py, manual). The release check warns on a third model version until the prune and fails four or more; the plugin is MIT licensed.
 - Spec_Ref: none
 
 ## Active Blocker
@@ -18,6 +18,6 @@ Updated: 2026-12-20 -- Claude (skills follow the Agent Skills spec)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-20 Skills follow the Agent Skills spec (DECISIONS.md)
+- Latest_ADR: 2026-12-21 The plugin is MIT licensed (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-09 @ 100061b (deep clean, PR 118)
