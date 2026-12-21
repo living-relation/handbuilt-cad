@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: claude/project-thread-lyhv47
-Last_Verified_SHA: 3ba8e58
+Last_Verified_SHA: ee93ed5
 Updated: 2026-12-21 -- Claude (sheet metal and weldment drawing template)
 
 ## Current Goal
@@ -13,7 +13,7 @@ Updated: 2026-12-21 -- Claude (sheet metal and weldment drawing template)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Run examples/sheetmetal/make_sample.py on the work PC with this branch, open the PR, merge when CI is green, then roll both PCs
+- [NEXT] After PR 141 merges, roll the new drawing engine out to both PCs (both Claude configs, Cursor copies)
 
 ## Pointers
 - Branch_States: none
