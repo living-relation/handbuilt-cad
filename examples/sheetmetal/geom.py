@@ -1,4 +1,4 @@
-"""Sample sheet metal part and weldment for the drawing engine (DRAWING-RULES 74-98).
+"""Sample sheet metal part and weldment for the drawing engine (DRAWING-RULES 74-97, 99).
 
 SM-101: a 16 GA mild steel bracket (two side flanges, a back tab with bend reliefs) and its flat pattern.
 WM-201: a small base-frame weldment (plate, two mitred square-tube uprights, a top rail, two gussets).

@@ -76,7 +76,9 @@ def test_extra_sheets_one_pdf_one_trimetric(tmp_path, capture):
     assert len(capture) == 2
     t1, t2 = _texts(capture[0]), _texts(capture[1])
     assert '1 OF 2' in t1 and '2 OF 2' in t2
-    assert 'NOTES:' in t1 and 'NOTES:' not in t2 and not any('SEE SHEET' in x for x in t2)
+    a, b = capture[1].frame_span   # the continuation strip's own pointer to sheet 1 is title block, not a notes block
+    t2_body = [str(it[3]) for i, it in enumerate(capture[1].items) if it[0] == 'tx' and not a <= i < b]
+    assert 'NOTES:' in t1 and 'NOTES:' not in t2 and not any('SEE SHEET' in x for x in t2_body)
     assert 'iso' in capture[0].anch['view'] and 'iso' not in capture[1].anch['view']
     assert set(capture[1].anch['view']) == {'front'}
     assert os.path.exists(str(tmp_path / 'pv_sh2.png'))

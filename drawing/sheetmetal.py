@@ -1,4 +1,4 @@
-"""Sheet metal parts and weldments for the drawing engine (DRAWING-RULES 74-98).
+"""Sheet metal parts and weldments for the drawing engine (DRAWING-RULES 74-97, 99).
 
 What is here:
   - the gauge table (standard stock only) and the die, inside radius and minimum flange that follow from it
@@ -541,11 +541,11 @@ def part_setup(spec):
     sm['_problems'] = model_problems(sm, g, spec.get('units'))
     mode = sm.get('mode')
     if mode not in (None, 'draft', 'override'):
-        raise ValueError(f"sheet_metal['mode'] must be 'draft' or 'override', got {mode!r} (rule 98)")
+        raise ValueError(f"sheet_metal['mode'] must be 'draft' or 'override', got {mode!r} (rule 99)")
     if sm['_problems'] and mode is None:
         lines = '; '.join(f"{i}. {problem_text(p, spec.get('units'))}" for i, p in enumerate(sm['_problems'], 1))
         raise SheetMetalQuestion(f"The model fails {len(sm['_problems'])} sheet metal check(s): {lines}. Tell the user what "
-                                 "to change in the model; the drawing never fixes the model (rule 98).", 'mode', MODE_CHOICES)
+                                 "to change in the model; the drawing never fixes the model (rule 99).", 'mode', MODE_CHOICES)
     sm['_mode'] = mode if sm['_problems'] else None      # a fixed model draws normally, whatever mode was set before
     over = sm['_mode'] == 'override'
     if not spec.get('material'):
@@ -563,9 +563,9 @@ def part_setup(spec):
     return g
 
 
-# ---------------------------------------------------------------- model problems: draft or override (rule 98)
+# ---------------------------------------------------------------- model problems: draft or override (rule 99)
 MODE_CHOICES = ['fix the model first (no drawing)', 'draft', 'override']
-DRAFT_STAMP = 'DRAFT - NOT FOR FABRICATION'
+DRAFT_STAMP = dwg.DRAFT_STAMP
 DRAFT_NOTE = 'DRAFT: THE MODEL FAILS SHEET METAL CHECKS. FIX THE NUMBERED PROBLEMS ON THE FLAT PATTERN SHEET, THEN REDRAW.'
 OVERRIDE_NOTE = ('DRAWN AS MODELED ON REQUEST: NOT CHECKED TO SHEET METAL STANDARDS. '
                  'NO TOLERANCES OR STANDARDS APPLY.')
@@ -612,7 +612,7 @@ def problem_text(p, units=None):
 
 
 def override_material_line(g, units=None):
-    """MATERIAL for an override drawing: the size and metal as modeled, no tolerance and no standard (rule 98)."""
+    """MATERIAL for an override drawing: the size and metal as modeled, no tolerance and no standard (rule 99)."""
     m = MATERIALS[g['material']]
     t = f"{g['t_mm']:.2f}" if units_key(units) == 'mm' else _tol_txt(round(g['t'], 3), 'in')
     if g.get('nonstandard'):
@@ -622,17 +622,8 @@ def override_material_line(g, units=None):
     return f"{g['name']} ({t}) {m['name']}"
 
 
-def draft_stamp(sh):
-    """DRAFT - NOT FOR FABRICATION, boxed, just above the title block's right end (rule 98)."""
-    x0, y0, x1, y1 = dwg.title_block_rect()
-    h = 4.0; w = dwg._tw(DRAFT_STAMP, h) * 1.3 + 8          # bold text runs wider than _tw's estimate
-    a, b = x1 - w, y1 + 2.5
-    sh.pl([(a, b), (x1, b), (x1, b + h + 4), (a, b + h + 4)], 'tb', closed=True)
-    sh.txt(x1 - w / 2, b + h / 2 + 2, DRAFT_STAMP, h=h, bold=True)
-
-
 def problem_flags(sh, P, problems, s):
-    """numbered circles on the flat view at each located problem, matching the MODEL PROBLEMS list (rule 98)."""
+    """numbered circles on the flat view at each located problem, matching the MODEL PROBLEMS list (rule 99)."""
     for i, p in enumerate(problems, 1):
         if not p.get('where'):
             continue

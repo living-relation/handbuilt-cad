@@ -1,4 +1,4 @@
-"""Sheet metal and weldment drawings (DRAWING-RULES 74-98, the owner's template of 2026-12-21): gauge table, MATERIAL
+"""Sheet metal and weldment drawings (DRAWING-RULES 74-97, 99, the owner's template of 2026-12-21): gauge table, MATERIAL
 line, tolerance blocks, bend math, stock sheets, flat-pattern checks, ISO 2553 system B weld sizes, and the sample
 part (SM-101, formed sheet + FLAT PATTERN sheet) and weldment (WM-201) built end to end."""
 import json
@@ -183,7 +183,7 @@ def test_relief_check_on_the_flat_pattern():
 
 
 def test_model_that_fails_checks_asks_then_draws_draft_or_override(tmp_path):
-    """rule 98: a user's model that fails the checks is never fixed by the drawing; the user picks: fix the model
+    """rule 99: a user's model that fails the checks is never fixed by the drawing; the user picks: fix the model
     (no drawing), a DRAFT marking what to fix, or an OVERRIDE drawn as modeled with no tolerances or standards."""
     import geom as G, make_sample, part
     from build123d import export_step

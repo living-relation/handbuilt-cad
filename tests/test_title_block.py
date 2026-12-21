@@ -124,3 +124,52 @@ def test_dlen_converts_mm_values():
     assert dwg.dlen(12.5, u='mm') == '12.5'
     assert dwg.dlen(3.3, 2, u='mm') == '3.3'
     assert dwg.units_key(None) == 'in' and dwg.units_key('millimeters') == 'mm'
+
+
+# ---- sheets 2+: one continuation strip (DRAWING-RULES 98, the owner 2026-12-21 option B) ----
+
+def _later(**kw):
+    sh = dwg.Sheet()
+    info = dict(dict(title='BRACKET', pn='HB-100', material='6061-T6', scale='1:2', source='bracket.step',
+                     rev='B', project='PROJ', drawn='DG', approved='XY', date='2026-12-21'), **kw)
+    dwg.frame(sh, info, 2, 3)
+    return sh
+
+
+def test_later_sheet_strip_has_the_asme_minimum_plus_rev_and_units():
+    vals = [it[3] for it in _texts(_later())]
+    for label in ('PART / DWG NO.', 'REV', 'SIZE', 'SCALE', 'UNITS', 'SHEET', 'COMPANY / PROJECT',
+                  'UNLESS OTHERWISE SPECIFIED'):
+        assert label in vals
+    for v in ('HB-100', 'B', '1:2', 'PROJ', '2 OF 3', 'TOLERANCES + NOTES: SEE SHEET 1', dwg.units_label(None)):
+        assert v in vals
+
+
+def test_later_sheet_drops_sheet_one_only_boxes():
+    vals = [it[3] for it in _texts(_later())]
+    for gone in ('TITLE', 'BRACKET', 'MATERIAL', '6061-T6', 'SOURCE', 'bracket.step', '3RD ANGLE', 'DATE',
+                 '2026-12-21', 'DRAWN BY', 'APPROVED BY', 'UNLESS OTHERWISE SPECIFIED:'):
+        assert gone not in vals
+    assert not any(str(v).startswith('DIMENSIONS ARE IN') for v in vals)   # no tolerance rows
+
+
+def test_later_sheet_strip_is_thin_and_spans_both_blocks():
+    x0, y0, x1, y1 = dwg.cont_block_rect()
+    assert y1 - y0 == dwg.CONT_H == 10.0
+    assert x1 - x0 == dwg.TB_W + dwg.TOL_W == sum(w for _, w in dwg.CONT_COLS)
+    assert (x0, y0) == (dwg.tol_block_rect()[0], dwg.FRAME_M) and x1 == dwg.title_block_rect()[2]
+    sh = _later()
+    assert sh.keepout == [('title block', dwg.cont_block_rect())]
+    assert dwg.view_floor(2) == dwg.FRAME_M + 14 and dwg.view_floor(1) == dwg.FRAME_M + dwg.TB_H + 4
+    # every strip text stays inside the strip
+    for it in _texts(sh):
+        if dwg.FRAME_M <= it[2] < 30 and x0 < it[1] < x1:
+            assert y0 <= it[2] <= y1
+
+
+def test_sheet_one_keeps_the_full_block():
+    sh = _frame()
+    vals = [it[3] for it in _texts(sh)]
+    for label in ('TITLE', 'MATERIAL', 'SOURCE', '3RD ANGLE', 'DRAWN BY', 'APPROVED BY', 'UNLESS OTHERWISE SPECIFIED:'):
+        assert label in vals
+    assert [n for n, _ in sh.keepout] == ['title block', 'tolerance block']
