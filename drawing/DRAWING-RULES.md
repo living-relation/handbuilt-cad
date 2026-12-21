@@ -76,6 +76,7 @@ These rules are the model, not the sheet. The drawing engine does not enforce th
     - **Labels:** `DRAWN BY` (rule 32) with an `APPROVED BY` box beside it, always there, blank unless the spec sets `approved` (rule 57); the projection box shows the third-angle symbol and `3RD ANGLE`, with no PROJECTION word.
     - **Text:** one standard value size (`VALUE_H` 3.2 mm) in every box, shrunk only when a value would not fit; the title larger (`TITLE_H` 4.6, 3.6 when long); the source file name smaller (`SOURCE_H` 2.2). The part number is always bold.
     - Tests: `tests/test_title_block.py`, `tests/test_hole_callouts.py`.
+98. **Sheets 2 and later carry one thin continuation strip, not the full title block** (the owner, 2026-12-21, option B). Sheet 1 keeps the full title block, tolerance block and rev log. Every later sheet (part, BOM, label, install-step, flat pattern) gets one 10 mm strip across the bottom right, as wide as both sheet 1 blocks (270 mm): `UNLESS OTHERWISE SPECIFIED: TOLERANCES + NOTES: SEE SHEET 1` | COMPANY / PROJECT | PART / DWG NO. | REV | SIZE | SCALE | UNITS | SHEET. That is the ASME Y14.1-2012 para 6.3 continuation-sheet minimum (drawing number, scale, design activity, size, sheet number) plus REV and UNITS. Title, material, source, projection symbol, date, drawn by and approved by are on sheet 1 only. Views, leaders and BOM rows on later sheets may use the freed room down to 4 mm above the strip. Whatever tolerance block sheet 1 prints (by units, process, sheet metal or weldment), the strip only points to it. **(engine)** `dwg.frame` (`_cont_strip`, `CONT_H`, `CONT_COLS`), `dwg.keepouts`, `dwg.view_floor`. Tests: `tests/test_title_block.py`.
 
 ## Part drawings: the owner's drawing reviews (2026-12-17)
 Rules 44-73 come from the owner's reviews of three part drawings (FB-101, FB-102, FB-103). Every rule learned on a drawing
@@ -111,7 +112,7 @@ agent making the drawing follows it. Engine spec keys are in `drawing/part.py` (
 73. **A detail linear dimension with a negative offset goes below** (`'h'`) or left (`'v'`) of its two points. **(engine)** fixed 2026-12-18 (an `'h'` dimension with a negative offset used to land above the line).
 
 ### Sheet and template
-56. **A sheet with no notes has no NOTES block;** never `SEE SHEET 1`. **(engine)**
+56. **A sheet with no notes has no NOTES block;** never a `SEE SHEET 1` notes block. The continuation strip's `TOLERANCES + NOTES: SEE SHEET 1` box (rule 98) is part of the title block, not a notes block. **(engine)**
 57. **Title block: an APPROVED BY box beside DRAWN BY,** always there, blank on personal projects (spec `approved`). **(engine)**
 58. **The tolerance block follows the sheet's units:** metric `GENERAL TOLERANCES ISO 2768-<class>:` plus the class rows (class m machined, c printed PA12); inch the `.X / .XX / .XXX` tiers. See rule 43. **(engine)**
 59. **Title block SOURCE shows only the model file name and extension.** See rule 43. **(engine)**

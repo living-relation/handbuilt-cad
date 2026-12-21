@@ -604,6 +604,7 @@ TB_W,TB_H=178.0,52.0       # title block, bottom right inside the border
 TOL_W,TOL_H=92.0,40.0      # "unless otherwise specified" block, left of the title block
 VALUE_H,TITLE_H,SOURCE_H=3.2,4.6,2.2   # title-block value text: one standard size, the title larger, the source file smaller
 KEEP_GAP=3.0               # clear space a table or note keeps from the title block, tolerance block, rev log and border
+CONT_H=10.0                # sheets 2+: one continuation strip this tall replaces both blocks (ASME Y14.1 para 6.3; DRAWING-RULES 98)
 
 def title_block_rect():
     x1=PW-FRAME_M; return (x1-TB_W,FRAME_M,x1,FRAME_M+TB_H)
@@ -611,9 +612,18 @@ def title_block_rect():
 def tol_block_rect():
     x0=PW-FRAME_M-TB_W; return (x0-TOL_W,FRAME_M,x0,FRAME_M+TOL_H)
 
+def cont_block_rect():
+    """the continuation strip of sheets 2+: as wide as title block + tolerance block, CONT_H tall."""
+    x1=PW-FRAME_M; return (x1-TB_W-TOL_W,FRAME_M,x1,FRAME_M+CONT_H)
+
+def view_floor(sheet_no=1):
+    """lowest y a view cell may use: 4 mm above the blocks (sheet 1: title block, sheets 2+: the strip)."""
+    return FRAME_M+(TB_H if sheet_no==1 else CONT_H)+4
+
 def keepouts(sheet_no=1,revlog=None):
-    """[(name, rect)] of the frame's own blocks that nothing else may touch: title block, tolerance block and,
-    on sheet 1, the rev log."""
+    """[(name, rect)] of the frame's own blocks that nothing else may touch: sheet 1 has the title block, tolerance
+    block and the rev log; sheets 2+ only the continuation strip (DRAWING-RULES 98)."""
+    if sheet_no!=1: return [('title block',cont_block_rect())]
     k=[('title block',title_block_rect()),('tolerance block',tol_block_rect())]
     if sheet_no==1 and revlog is not None: k.append(('rev log',revlog_rect(revlog)))
     return k
@@ -639,15 +649,19 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
         y=m+j*(PH-2*m)/4; sh.line((5,y),(m,y),'thin'); sh.line((PW-5,y),(PW-m,y),'thin')
     for j in range(4):
         y=m+(j+.5)*(PH-2*m)/4; L='ABCD'[j]; sh.txt(7.5,y,L,h=2.5); sh.txt(PW-7.5,y,L,h=2.5)
-    # title block 178 x 52 at bottom right
-    x0,y0,x1,y1=title_block_rect()
-    sh.pl([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],'tb',closed=True)
     def box(a,b,c,d,label,val,vh=3.2,bold=False,dy=-1.2):
         sh.pl([(a,b),(c,b),(c,d),(a,d)],'thin',closed=True)
         sh.txt(a+1,d-1,label,h=1.8,ha='left',va='top')
         sh.txt((a+c)/2,(b+d)/2+dy,val,h=vh,bold=bold)
-    # rows
     fit=lambda v,w,h=VALUE_H:min(h,h*(w-2)/max(1e-9,_tw(str(v),h)))   # standard size, shrunk only when it would not fit
+    if sheet_no!=1:
+        _cont_strip(sh,info,sheet_no,n_sheets,box,fit)
+        sh.frame_span=(i0,len(sh.items)); sh.sheet_no=sheet_no; sh.keepout=keepouts(sheet_no)
+        return
+    # title block 178 x 52 at bottom right
+    x0,y0,x1,y1=title_block_rect()
+    sh.pl([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],'tb',closed=True)
+    # rows
     box(x0,y1-10,x1,y1,'COMPANY / PROJECT',info['project'],fit(info['project'],TB_W),True)
     box(x0,y1-24,x1,y1-10,'TITLE',info['title'],TITLE_H if len(info['title'])<38 else 3.6,True)
     box(x0,y1-34,x0+90,y1-24,'PART / DWG NO.',info['pn'],fit(info['pn'],90),True)   # part number: always bold
@@ -686,6 +700,24 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
         revlog_table(sh,info['revlog'])
     sh.frame_span=(i0,len(sh.items)); sh.sheet_no=sheet_no
     sh.keepout=keepouts(sheet_no,info.get('revlog') if sheet_no==1 else None)
+
+CONT_COLS=(('UNLESS OTHERWISE SPECIFIED',TOL_W),('COMPANY / PROJECT',46),('PART / DWG NO.',50),('REV',14),('SIZE',12),
+           ('SCALE',18),('UNITS',16),('SHEET',22))   # widths in mm, 270 in all = tolerance block + title block
+
+def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
+    """sheets 2+ (DRAWING-RULES 98; the owner 2026-12-21, option B): one CONT_H strip with the ASME Y14.1 para 6.3
+    minimum (drawing number, scale, company, size, sheet) plus REV and UNITS. Title, material, source, projection,
+    date, drawn / approved by and the tolerances stay on sheet 1; the strip points there."""
+    x0,y0,x1,y1=cont_block_rect()
+    sh.pl([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],'tb',closed=True)
+    vals={'UNLESS OTHERWISE SPECIFIED':('TOLERANCES + NOTES: SEE SHEET 1',False),
+          'COMPANY / PROJECT':(info['project'],True),'PART / DWG NO.':(info['pn'],True),
+          'REV':(info.get('rev','1'),True),'SIZE':('B',True),'SCALE':(info.get('scale','-'),False),
+          'UNITS':(units_label(info.get('units')),False),'SHEET':(f"{sheet_no} OF {n_sheets}",False)}
+    x=x0
+    for lab,w in CONT_COLS:
+        v,b=vals[lab]; v=str(v)
+        box(x,y0,x+w,y1,lab,v,fit(v,w),b); x+=w
 
 # ---------------- rev log (top right, sheet 1) ----------------
 REVLOG_COLS=(9,66,18,15)     # Rev | Description | By | Date  (108 mm wide)
