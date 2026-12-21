@@ -128,6 +128,7 @@ def test_weld_size_letters():
 
 
 def test_bend_note_takes_angles_from_the_model():
+    dwg.set_units('in')                   # an inch drawing (each test starts with units not set)
     r = .071 * IN
     assert SM.bend_note(r, [dict(angle=90), dict(angle=90)]) == 'ALL BENDS 90°, R.071 INSIDE UNLESS NOTED.'
     assert SM.bend_note(r, [dict(angle=45)]) == 'ALL BENDS 45°, R.071 INSIDE UNLESS NOTED.'

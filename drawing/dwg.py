@@ -25,15 +25,18 @@ PW,PH=431.8,279.4
 MM2PT=72/25.4
 STY={'vis':(0.50,None),'hid':(0.25,(3.0,1.5)),'ctr':(0.18,(8,1.5,1.5,1.5)),'thin':(0.18,None),
      'dim':(0.18,None),'border':(0.7,None),'tb':(0.35,None),'phantom':(0.25,(8,1.5,1.5,1.5,1.5,1.5)),
-     'expl':(0.30,(0.4,1.4)),'cut':(0.6,(10,2,2,2)),'detail':(0.5,(7,1.8)),'tan':(0.25,None)}
-# 'expl' = dotted assembly lines in exploded views; 'tan' = tangent edges, drawn in pictorial (trimetric) views only
+     'expl':(0.30,(0.4,1.4)),'cut':(0.6,(10,2,2,2)),'detail':(0.5,(7,1.8)),'tan':(0.18,(1.2,0.9))}
+# 'expl' = dotted assembly lines in exploded views; 'tan' = tangent edges, in every view and every line mode: thinner and
+# with shorter dashes than hidden lines ('hid') so the two read apart (DRAWING-RULES 14)
 DXF_LAYER={'vis':('VISIBLE','CONTINUOUS',7),'hid':('HIDDEN','HIDDEN',8),'ctr':('CENTER','CENTER',1),'thin':('THIN','CONTINUOUS',7),
      'dim':('DIM','CONTINUOUS',3),'border':('BORDER','CONTINUOUS',7),'tb':('TITLE','CONTINUOUS',7),'phantom':('PHANTOM','PHANTOM',6),
-     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'detail':('DETAIL','DASHED',5),'tan':('TANGENT','CONTINUOUS',7)}
+     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'detail':('DETAIL','DASHED',5),'tan':('TANGENT','DOT',7)}
 TH=3.0  # standard text height mm
 # ---------------- units and the "unless otherwise specified" block ----------------
-# Inches are the default; a metric drawing (spec units='mm') says mm everywhere. The engine works in mm inside:
-# only printed length values are converted (dlen).
+# Units follow the model (DRAWING-RULES 43; the owner 2026-12-21): the STEP file's length unit (or the Fusion design
+# unit the agent read, spec 'model_units'), never assumed. A model whose unit cannot be read leaves the UNITS box blank,
+# the tolerance block without its unit line and linear rows, and a warning; only the math falls back to mm.
+# The engine works in mm inside: only printed length values are converted (dlen).
 # Inch block: rows use the same decimals as their X type, angles ±1°. Metric block: ISO 2768-1 general tolerances,
 # class m (machined parts, assemblies) or c (printed parts), chosen by the spec's process, with the class's rows printed
 # (the owner, 2026-12-17: the reader needs no copy of the standard): linear sizes by range, angles by the shorter leg,
@@ -54,20 +57,65 @@ ISO2768={
              ang=("≤10 ±1°30'",">10-50 ±1°",">50-120 ±30'",">120-400 ±15'",">400 ±10'"),
              rad=('0.5-3 ±0.4','>3-6 ±1.0','>6 ±2.0')),
 }
-UNITS='in'                 # units of the drawing being built (set_units); module default is inches
+UNITS=None                 # units of the drawing being built (set_units): 'in', 'mm' or None (not readable from the model)
+_MM_NAMES=('mm','millimeter','millimeters','millimetre','millimetres','metric','cm','centimeter','centimetre','m','meter','metre')
 
 def units_key(u):
-    """'mm' for a metric name, else 'in' (inches are the default)."""
-    return 'mm' if str(u or 'in').strip().lower() in ('mm','millimeter','millimeters','millimetre','millimetres','metric') else 'in'
+    """'mm' for a metric name, 'in' for inches or feet, None when not set (never assumed, DRAWING-RULES 43)."""
+    if u is None or not str(u).strip(): return None
+    return 'mm' if str(u).strip().lower() in _MM_NAMES else 'in'
 
 def set_units(u):
-    """set the units of the drawing being built; returns 'in' or 'mm'."""
+    """set the units of the drawing being built; returns 'in', 'mm' or None."""
     global UNITS
     UNITS=units_key(u); return UNITS
 
 def units_label(u=None):
-    """value of the title block's UNITS box."""
-    return 'mm' if units_key(u or UNITS)=='mm' else 'inches'
+    """value of the title block's UNITS box: 'inches', 'mm', or '' when the model's unit is not known."""
+    k=units_key(u) or UNITS
+    return {'mm':'mm','in':'inches'}.get(k,'')
+
+class UnitsUnknown(ValueError):
+    """a drawing that cannot be made without the model's units (sheet metal gauges)."""
+
+_STEP_INCH=re.compile(r"CONVERSION_BASED_UNIT\s*\(\s*'(INCH|FOOT)'",re.I)
+_STEP_SI_LEN=re.compile(r"SI_UNIT\s*\(\s*(\.MILLI\.|\.CENTI\.|\$)\s*,\s*\.METRE\.\s*\)",re.I)
+
+def step_units(path):
+    """the length unit a STEP file was written in: 'in' (an INCH or FOOT conversion unit), 'mm' (an SI metre unit:
+    mm, cm or m), or None when the file is missing or names no length unit. Reads the text only, no CAD kernel."""
+    try:
+        with open(path,'r',errors='replace') as f: t=f.read()
+    except (OSError,TypeError): return None
+    if _STEP_INCH.search(t): return 'in'
+    if _STEP_SI_LEN.search(t): return 'mm'
+    return None
+
+def resolve_units(spec,model_file=None):
+    """the drawing's units, from the model (DRAWING-RULES 43): spec 'model_units' (the Fusion design unit, read by the
+    agent from Fusion), else the STEP file's length unit; a spec 'units' that names other units than the model is a
+    warning and the model wins; spec 'units' is used only when the model's unit cannot be read. Nothing found: None
+    (UNITS box blank, warning). Returns (units, source, warnings)."""
+    warn=[]; model=units_key(spec.get('model_units')); src='model_units' if model else None
+    if not model and model_file:
+        model=step_units(model_file); src='step' if model else None
+    want=units_key(spec.get('units'))
+    if model:
+        if want and want!=model:
+            warn.append(f"spec units {units_label(want)!r} differ from the model's {units_label(model)!r}: the drawing follows the model")
+        return model,src,warn
+    if want: return want,'spec',warn
+    warn.append("the model's units could not be read: UNITS box left blank, values printed in mm, no linear tolerance rows; "
+                "set the model's units (or spec 'units' after checking the model)")
+    return None,None,warn
+
+def apply_units(spec,model_file=None,pn=None):
+    """resolve the drawing's units from the model, set them for the build, write them back to spec['units'] and
+    remember where they came from (spec['_units_src'], spec['_units_warn']). Returns the units."""
+    u,src,warn=resolve_units(spec,model_file)
+    for w in warn: print(f"WARNING: {pn or spec.get('pn')}: {w} (DRAWING-RULES 43)")
+    spec['units']=u; spec['_units_src']=src; spec['_units_warn']=warn
+    return set_units(u)
 
 def _tol_num(v,inch):
     s=f"{v:.6f}".rstrip('0').rstrip('.')
@@ -78,8 +126,12 @@ def iso2768_class(process=None):
     return ISO2768_CLASS.get(str(process or '').strip().lower(),'m')
 
 def tol_block(u=None,process=None):
-    """the default tolerance block text for units u ('in' or 'mm'); process picks the ISO 2768 class on mm sheets."""
-    if units_key(u or UNITS)=='mm':
+    """the default tolerance block text for units u ('in' or 'mm'); process picks the ISO 2768 class on mm sheets.
+    Units not known: no unit line and no linear rows, only angles and the ASME line (DRAWING-RULES 43)."""
+    k=units_key(u) or UNITS
+    if k is None:
+        return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",f"  ANGLES ±{_tol_num(ANGLE_TOL,False)}°","INTERPRET PER ASME Y14.5-2018"])
+    if k=='mm':
         k=iso2768_class(process); t=ISO2768[k]
         return '\n'.join(["DIMENSIONS ARE IN MILLIMETERS",f"GENERAL TOLERANCES ISO 2768-{k}:",
                           '  '+'  '.join(t['lin'][:3]),'  '+'  '.join(t['lin'][3:]),
@@ -107,8 +159,8 @@ DRAFT_STAMP='DRAFT - NOT FOR FABRICATION'   # info['draft']: sheet 1 stamp, shee
 
 def check_tol(tol,u=None):
     """raise TolUnitsMismatch when a spec 'tol' names other units than the sheet's (u); returns tol."""
-    want=units_key(u or UNITS); named=tol_units(tol)
-    if named-{want}:
+    want=units_key(u) or UNITS; named=tol_units(tol)
+    if want and named-{want}:
         raise TolUnitsMismatch(f"spec 'tol' names {'/'.join(units_label(x) for x in sorted(named-{want}))} but the sheet is in {units_label(want)}; "
                                f"fix the spec 'tol' or 'units' (DRAWING-RULES 43)")
     return tol
@@ -131,7 +183,7 @@ def dlen(x_mm,dec=2,u=None):
     Inches: always 3 decimals (.XXX ±.005), no leading zero (ASME Y14.5), e.g. .250, 1.000.
     mm: up to `dec` decimals with trailing zeros dropped, but never fewer than one, so every value falls in a
     tolerance row (there is no whole-number row): 50 -> 50.0, 12.50 -> 12.5."""
-    if units_key(u or UNITS)=='in':
+    if (units_key(u) or UNITS)=='in':
         s=f"{x_mm/MM_PER_IN:.3f}"
         if s.startswith('0.'): s=s[1:]
         elif s.startswith('-0.'): s='-'+s[2:]
@@ -155,6 +207,8 @@ class Sheet:
     def tri(s,pts): s.items.append(('tri',np.asarray(pts,float)))
     def hatch(s,loops,angle=45): s.items.append(('ha',[np.asarray(l,float) for l in loops],angle))
     def wipe(s,x0,y0,x1,y1): s.items.append(('wipe',x0,y0,x1,y1))
+    def raster(s,img,x0,y0,x1,y1): s.items.append(('sh',img,x0,y0,x1,y1))   # shaded view faces: a picture, no edges
+    def image(s,path,x0,y0,x1,y1): s.items.append(('img',str(path),x0,y0,x1,y1))   # a picture (the company logo) fitted in the box
     def arrow(s,tip,frm,L=3.0,W=1.0):
         tip=np.asarray(tip,float); d=tip-np.asarray(frm,float); n=np.linalg.norm(d)
         if n<1e-9: return
@@ -183,6 +237,16 @@ def render(sheets,pdf_path,dxf_path=None,png_prefix=None):
                     ax.fill(it[1][:,0],it[1][:,1],color='k',lw=0,zorder=4)
                 elif k=='wipe':
                     _,x0,y0,x1,y1=it; ax.fill([x0,x1,x1,x0],[y0,y0,y1,y1],color='w',lw=0,zorder=3.5)
+                elif k=='sh':      # shaded faces: a depth-buffered picture, so no mesh line ever shows (DRAWING-RULES 16)
+                    _,im,x0,y0,x1,y1=it
+                    ax.imshow(im,extent=(x0,x1,y0,y1),zorder=1.5,interpolation='bilinear')
+                elif k=='img':
+                    _,ip,x0,y0,x1,y1=it
+                    try: im=plt.imread(ip)
+                    except Exception as e: print(f"WARNING: logo picture {ip} could not be read ({e}); box left empty"); continue
+                    ih,iw=im.shape[:2]; bw,bh=x1-x0,y1-y0; sc=min(bw/iw,bh/ih); w,h=iw*sc,ih*sc
+                    cx,cy=(x0+x1)/2,(y0+y1)/2
+                    ax.imshow(im,extent=(cx-w/2,cx+w/2,cy-h/2,cy+h/2),zorder=4,interpolation='antialiased')
                 elif k=='ha':
                     verts=[];codes=[]
                     for l in it[1]:
@@ -196,6 +260,7 @@ def render(sheets,pdf_path,dxf_path=None,png_prefix=None):
             for sty,ps in batch.items():
                 lw=STY[sty][0]; p=np.vstack(ps)[:-1]
                 ax.plot(p[:,0],p[:,1],color='k',lw=lw*MM2PT,solid_capstyle='round',solid_joinstyle='round',zorder=2 if sty=='vis' else 3)
+            ax.set_xlim(0,PW); ax.set_ylim(0,PH); ax.set_aspect('auto')   # a picture (imshow) must not move the sheet
             pdf.savefig(fig)
             if png_prefix: fig.savefig(f"{png_prefix}_sh{i+1}.png",dpi=110)
             plt.close(fig)
@@ -356,23 +421,72 @@ def lines_in_box(lines,shape,r,u,pad=1.0):
     kept=[p for p in lines if len(p)==0 or bool(((np.asarray(p)>=lo)&(np.asarray(p)<=hi)).all())]
     return kept,len(lines)-len(kept)
 
-def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,tangent=None,return_tangent=False):
-    """Exact B-rep hidden-line removal (OCCT HLR) - never a mesh. Visible edges only (hidden lines are never drawn).
-    Seam and facet edges (see soft_edges) are filtered out unless they are silhouettes. Tangent edges (where a blend
-    meets its neighbours) are filtered out of orthographic views and KEPT in pictorial views (tangent=None: on for
-    trimetric / isometric views) so the corners and shapes of a trimetric read (DRAWING-RULES 16a).
-    return_tangent=True returns (vis, hid, basis, tangent_lines) with the tangent lines kept apart (drawn thin);
-    otherwise they are appended to vis."""
+# View display modes, set per view as in SOLIDWORKS (DRAWING-RULES 14; the owner 2026-12-21). Every line mode draws
+# tangent edges dashed ('tan', thinner and shorter dashes than hidden lines); seams of closed surfaces and mesh facet
+# lines are never drawn in any mode. Hidden lines come only from a view's mode, never on their own.
+#   hlr           hidden lines removed (default): visible solid, hidden not shown
+#   hlv           hidden lines visible:           visible solid, hidden dashed
+#   wire          wireframe:                      visible solid, hidden solid
+#   shaded_edges  shaded with edges:              faces shaded, visible solid, hidden not shown
+#   shaded        shaded:                         faces shaded, no lines at all
+VIEW_MODES=('hlr','hlv','wire','shaded_edges','shaded')
+VIEW_MODE_NAMES={'hlr':'HIDDEN LINES REMOVED','hlv':'HIDDEN LINES VISIBLE','wire':'WIREFRAME',
+                 'shaded_edges':'SHADED WITH EDGES','shaded':'SHADED'}
+_MODE_ALIASES={'hidden lines removed':'hlr','hidden_lines_removed':'hlr','hlr':'hlr','default':'hlr',
+               'hidden lines visible':'hlv','hidden_lines_visible':'hlv','hlv':'hlv','hidden':'hlv',
+               'wireframe':'wire','wire':'wire','shaded with edges':'shaded_edges','shaded_with_edges':'shaded_edges',
+               'shaded_edges':'shaded_edges','shaded':'shaded'}
+
+class BadViewMode(ValueError):
+    """a view display mode that is not one of VIEW_MODES."""
+
+def view_mode(m):
+    """a view's display mode key from its name; None is the default, hidden lines removed."""
+    if m is None or m=='': return 'hlr'
+    k=_MODE_ALIASES.get(str(m).strip().lower())
+    if not k: raise BadViewMode(f"view mode {m!r}: use one of {', '.join(VIEW_MODES)} (DRAWING-RULES 14)")
+    return k
+
+def mode_for(spec,name):
+    """the display mode of view `name` from a spec: 'view_modes' {view: mode}, else 'view_mode' (all views), else hlr."""
+    return view_mode(((spec or {}).get('view_modes') or {}).get(name,(spec or {}).get('view_mode')))
+
+def _soft_split(lines,tree,buf,kind,tangent):
+    """split projected lines into (kept hard lines, tangent lines, n dropped): a line covered by seam or facet edges is
+    never drawn; a line covered only by tangent edges is a tangent line (dropped when tangent is False)."""
+    from shapely.geometry import LineString as _L
+    from shapely.ops import unary_union
+    keep=[]; tan=[]; dropped=0
+    for p in lines:
+        if len(p)<2 or tree is None: keep.append(p); continue
+        ln=_L(p); ks=list(tree.query(ln))
+        if ks and unary_union([buf[k] for k in ks]).covers(ln):
+            hard=[buf[k] for k in ks if kind[k]!='tangent']   # seams and facets: never drawn
+            if tangent and not (hard and unary_union(hard).covers(ln)): tan.append(p)
+            else: dropped+=1
+            continue
+        keep.append(p)
+    return keep,tan,dropped
+
+def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,tangent=None,return_tangent=False,mode=None):
+    """Exact B-rep hidden-line removal (OCCT HLR) - never a mesh. The view's display mode (view_mode) decides the
+    hidden lines: only 'hlv' and 'wire' return them; the `hidden` argument is ignored (hidden lines never come on
+    their own). Seam and facet edges (see soft_edges) are filtered out unless they are silhouettes, in every mode.
+    Tangent edges (where a blend meets its neighbours) are kept apart in every view, orthographic and pictorial
+    (tangent=None or True; False drops them) and drawn dashed (DRAWING-RULES 14). Hidden tangent edges join the
+    tangent lines when the mode shows hidden lines.
+    return_tangent=True returns (vis, hid, basis, tangent_lines); otherwise tangent lines are appended to vis."""
+    mode=view_mode(mode)
     cam,up=VIEWDIR[view] if isinstance(view,str) else view
     c,r,u=basis(cam,up)
-    if tangent is None: tangent=is_pictorial(view)
+    if tangent is None: tangent=True
     v,h=shape.project_to_viewport(tuple(c*5000),tuple(u),(0,0,0))
     vis=[edge_pts(e,defl) for e in v]
+    hid=[edge_pts(e,defl) for e in h] if mode in ('hlv','wire') else []
     nsoft=nfacet=0; dropped=0; tan=[]
-    if soft_deg and vis:
+    if soft_deg and (vis or hid):
         from shapely.geometry import LineString as _L
         from shapely.strtree import STRtree
-        from shapely.ops import unary_union
         se,nfacet=soft_edges(shape,c,soft_deg,kinds=True); nsoft=len(se)
         from OCP.GeomAbs import GeomAbs_Line
         buf=[]; kind=[]
@@ -385,25 +499,61 @@ def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,tangent=Non
             # curved soft edges are matched against our own polyline, so allow the sampling deflection
             tol=1e-4 if BRepAdaptor_Curve(e).GetType()==GeomAbs_Line else 1.5*defl
             buf.append(_L(q).buffer(tol)); kind.append(k)
-        if buf:
-            tree=STRtree(buf); keep=[]
-            for p in vis:
-                if len(p)<2: keep.append(p); continue
-                ln=_L(p); ks=list(tree.query(ln))
-                if ks and unary_union([buf[k] for k in ks]).covers(ln):
-                    hard=[buf[k] for k in ks if kind[k]!='tangent']   # seams and facets: never drawn
-                    if tangent and not (hard and unary_union(hard).covers(ln)): tan.append(p)
-                    else: dropped+=1
-                    continue
-                keep.append(p)
-            vis=keep
-    vis,out_v=lines_in_box(vis,shape,r,u); tan,out_t=lines_in_box(tan,shape,r,u)
-    if out_v+out_t: print(f"WARNING: {out_v+out_t} projected line(s) outside the part's own box dropped in view {view} (HLR artifact)")
-    LAST_PROJECT_STATS.update(view=view,visible=len(vis),soft_3d=nsoft,planar_facets=nfacet,dropped=dropped,tangent=len(tan),outside_box=out_v+out_t)
-    # RULE: never show hidden lines; 'hidden' arg ignored.
-    hid=[]
+        tree=STRtree(buf) if buf else None
+        vis,tan,d1=_soft_split(vis,tree,buf,kind,tangent)
+        hid,htan,d2=_soft_split(hid,tree,buf,kind,tangent)
+        tan+=htan; dropped=d1+d2
+    vis,out_v=lines_in_box(vis,shape,r,u); tan,out_t=lines_in_box(tan,shape,r,u); hid,out_h=lines_in_box(hid,shape,r,u)
+    if out_v+out_t+out_h: print(f"WARNING: {out_v+out_t+out_h} projected line(s) outside the part's own box dropped in view {view} (HLR artifact)")
+    LAST_PROJECT_STATS.clear()
+    LAST_PROJECT_STATS.update(view=view,mode=mode,visible=len(vis),hidden=len(hid),soft_3d=nsoft,planar_facets=nfacet,dropped=dropped,
+                              tangent=len(tan),outside_box=out_v+out_t+out_h)
     if return_tangent: return vis,hid,(c,r,u),tan
     return vis+tan,hid,(c,r,u)
+
+def shade_faces(shape,c,r,u,tol=None):
+    """the shaded faces of a view, from the B-rep's own triangulation: (uv triangles (n,3,2), depth (n,3) toward the
+    viewer, grey 0..1 per face) with a light just above and left of the viewer. Drawn as a picture with a depth buffer
+    (shade_raster), so near faces always hide far ones; no triangle or mesh edge is ever drawn (DRAWING-RULES 16)."""
+    bb=shape.bounding_box(); size=max(bb.size.X,bb.size.Y,bb.size.Z,1.0)
+    try: pts,tris=shape.tessellate(tol or size/400,0.3)
+    except Exception as e:
+        print(f"WARNING: shaded view: tessellation failed ({e}); faces left white"); return None
+    P=np.array([[p.X,p.Y,p.Z] for p in pts]); T=np.asarray(tris,int)
+    if not len(T): return None
+    A,B,C=P[T[:,0]],P[T[:,1]],P[T[:,2]]
+    n=np.cross(B-A,C-A); ln=np.linalg.norm(n,axis=1); ok=ln>1e-12; n[ok]/=ln[ok,None]
+    L=c*0.75+u*0.5-r*0.35; L/=np.linalg.norm(L)
+    grey=0.45+0.5*np.abs(n@L)                       # two-sided: STEP face orientation is not trusted
+    X=np.stack([A,B,C],axis=1)[ok]
+    return np.stack([X@r,X@u],axis=2),X@c,grey[ok]
+
+def shade_raster(data,uv0,uv1,px_per_unit):
+    """rasterise shaded faces into an RGBA picture covering uv0..uv1 (white background transparent) with a depth
+    buffer: the nearest face wins at every pixel."""
+    uvt,dep,grey=data
+    W=max(2,min(3000,int((uv1[0]-uv0[0])*px_per_unit)+1)); H=max(2,min(3000,int((uv1[1]-uv0[1])*px_per_unit)+1))
+    sx=(W-1)/max(uv1[0]-uv0[0],1e-9); sy=(H-1)/max(uv1[1]-uv0[1],1e-9)
+    zb=np.full((H,W),-np.inf); img=np.ones((H,W,4)); img[...,3]=0
+    xs=(uvt[:,:,0]-uv0[0])*sx; ys=(uvt[:,:,1]-uv0[1])*sy
+    for k in range(len(uvt)):
+        x=xs[k]; y=ys[k]; z=dep[k]
+        x0=max(int(np.floor(x.min())),0); x1=min(int(np.ceil(x.max())),W-1)
+        y0=max(int(np.floor(y.min())),0); y1=min(int(np.ceil(y.max())),H-1)
+        if x1<x0 or y1<y0: continue
+        gx,gy=np.meshgrid(np.arange(x0,x1+1),np.arange(y0,y1+1))
+        d=(y[1]-y[2])*(x[0]-x[2])+(x[2]-x[1])*(y[0]-y[2])
+        if abs(d)<1e-12: continue
+        w0=((y[1]-y[2])*(gx-x[2])+(x[2]-x[1])*(gy-y[2]))/d
+        w1=((y[2]-y[0])*(gx-x[2])+(x[0]-x[2])*(gy-y[2]))/d
+        w2=1-w0-w1
+        m=(w0>=-1e-3)&(w1>=-1e-3)&(w2>=-1e-3)
+        if not m.any(): continue
+        zz=w0*z[0]+w1*z[1]+w2*z[2]
+        sub=zb[y0:y1+1,x0:x1+1]; m&=zz>sub
+        sub[m]=zz[m]
+        im=img[y0:y1+1,x0:x1+1]; im[m,0]=im[m,1]=im[m,2]=grey[k]; im[m,3]=1.0
+    return img[::-1]
 
 def on_visible(view_obj,pg,tol=0.4):
     """True if page point pg lies on a visible line of the view (so a leader there points at something drawn)."""
@@ -455,16 +605,17 @@ def circle_marks(shape,view_obj,min_sweep_deg=150.0,min_r=0.5):
 
 class View:
     """A placed view. world->uv via basis; uv->page via center & scale."""
-    def __init__(s,shape,view,scale,hidden=False,name='',defl=None,section=None,polys=None,soft_deg=None,tangent=None):
-        s.view=view; s.scale=scale; s.name=name; s.hatches=[]; s.tan=[]
+    def __init__(s,shape,view,scale,hidden=False,name='',defl=None,section=None,polys=None,soft_deg=None,tangent=None,mode=None):
+        s.view=view; s.scale=scale; s.name=name; s.hatches=[]; s.tan=[]; s.mode=view_mode(mode); s.shade=None
         if polys is not None:  # precomputed
             s.vis,s.hid,(s.c,s.r,s.u)=polys[:3]
             if len(polys)>3: s.tan=list(polys[3])
         else:
             s.vis,s.hid,(s.c,s.r,s.u),s.tan=project(shape,view,hidden,defl or 0.01/max(scale,0.2),SOFT_EDGE_DEG if soft_deg is None else soft_deg,
-                                                   tangent=tangent,return_tangent=True)
+                                                   tangent=tangent,return_tangent=True,mode=s.mode)
             s.stats=dict(LAST_PROJECT_STATS)
-        allp=np.vstack(s.vis) if s.vis else np.zeros((1,2))
+            if s.mode in ('shaded','shaded_edges'): s.shade=shade_faces(shape,s.c,s.r,s.u)
+        allp=np.vstack(s.vis+s.hid+s.tan) if (s.vis or s.hid or s.tan) else np.zeros((1,2))
         s.umin,s.vmin=allp.min(0); s.umax,s.vmax=allp.max(0)
         s.w=(s.umax-s.umin)*scale; s.h=(s.vmax-s.vmin)*scale
         s.cx=s.cy=0
@@ -475,10 +626,17 @@ class View:
     def uv2pg(s,q): return np.array([s.cx+(q[0]-(s.umin+s.umax)/2)*s.scale, s.cy+(q[1]-(s.vmin+s.vmax)/2)*s.scale])
     def bbox(s): return (s.cx-s.w/2,s.cy-s.h/2,s.cx+s.w/2,s.cy+s.h/2)
     def draw(s,sh,label=None,label_scale=True):
-        # hidden lines are never drawn (rule 2026-10-17)
+        # the view's display mode decides what is drawn (DRAWING-RULES 14): hidden lines only in hlv (dashed) and wire
+        # (solid), tangent edges dashed in every line mode, shaded modes fill the faces, plain shaded has no lines at all
+        if s.shade is not None:   # shaded faces as a picture under the lines, about 12 px per page mm
+            pad=0.5/max(s.scale,1e-9); uv0=(s.umin-pad,s.vmin-pad); uv1=(s.umax+pad,s.vmax+pad)
+            img=shade_raster(s.shade,uv0,uv1,12*s.scale)
+            a=s.uv2pg(uv0); b=s.uv2pg(uv1); sh.raster(img,a[0],a[1],b[0],b[1])
         for loops in s.hatches: sh.hatch([[s.uv2pg(q) for q in l] for l in loops])
-        for p in s.vis: sh.pl([s.uv2pg(q) for q in p],'vis')
-        for p in s.tan: sh.pl([s.uv2pg(q) for q in p],'tan')   # tangent edges (pictorial views only)
+        if s.mode!='shaded':
+            for p in s.hid: sh.pl([s.uv2pg(q) for q in p],'vis' if s.mode=='wire' else 'hid')
+            for p in s.vis: sh.pl([s.uv2pg(q) for q in p],'vis')
+            for p in s.tan: sh.pl([s.uv2pg(q) for q in p],'tan')
         if label:
             x0,y0,x1,y1=s.bbox()
             sh.txt(s.cx,y0-s.lab_off if hasattr(s,'lab_off') else y0-9,label+(f"\nSCALE {scale_str(s.scale)}" if label_scale else ''),h=3.5,va='top',bold=True)
@@ -637,8 +795,47 @@ def floor_under(x0,x1,ytop,ko=None,gap=KEEP_GAP):
     ys=[r[3] for _,r in (ko if ko is not None else keepouts(2)) if r[0]<x1 and r[2]>x0 and r[3]<=ytop]
     return max(ys+[FRAME_M])+gap
 
+PROJECTIONS={'third':'3RD ANGLE','first':'1ST ANGLE'}
+
+class BadProjection(ValueError):
+    """a spec 'projection' that is not 'third' or 'first'."""
+
+def projection_key(p):
+    """'third' (the default, ASME) or 'first' (ISO first-angle), from a spec 'projection' (DRAWING-RULES 46)."""
+    if p is None or p=='': return 'third'
+    k={'third':'third','3rd':'third','third angle':'third','3':'third','first':'first','1st':'first','first angle':'first','1':'first'}.get(str(p).strip().lower())
+    if not k: raise BadProjection(f"projection {p!r}: use 'third' (default) or 'first' (DRAWING-RULES 46)")
+    return k
+
+def description_of(title,pn):
+    """the DESCRIPTION box text: the spec title without the part number in it (DRAWING-RULES 43; 'FH-200 Filament
+    Holder' with part number FH-200 prints 'Filament Holder'). With no part number the title stays whole; a title
+    that is only the part number prints blank."""
+    t=str(title or '').strip(); p=str(pn or '').strip()
+    if not p: return t
+    t2=re.sub(r'(?i)(^|[\s(\[])'+re.escape(p)+r'(?=$|[\s,:;)\]-])','\\1',t)
+    t2=re.sub(r'\(\s*\)|\[\s*\]','',t2)
+    t2=re.sub(r'^[\s\-:,;_]+|[\s\-:,;_]+$','',re.sub(r'\s{2,}',' ',t2)).strip()
+    return t2
+
+def logo_ok(path):
+    """True when the logo picture exists and is a PNG or JPG the engine can place."""
+    return bool(path) and os.path.isfile(str(path)) and str(path).lower().endswith(('.png','.jpg','.jpeg'))
+
+def company_box(sh,a,b,c,d,info,fit,label=True):
+    """the company cell: the logo picture when set and readable, else the company name in bold (DRAWING-RULES 43)."""
+    lg=info.get('logo')
+    if lg and not logo_ok(lg): print(f"WARNING: logo picture {lg!r} not found or not PNG/JPG: company name printed instead (DRAWING-RULES 43)")
+    if label: sh.txt(a+1,d-1,'COMPANY',h=1.8,ha='left',va='top')
+    if logo_ok(lg):
+        top=d-(2.6 if label else 0.6); sh.image(lg,a+14 if label else a+1,b+0.6,c-14 if label else c-1,top)
+        sh.rects.append((a,b,c,d))
+    else:
+        nm=str(info.get('company') or '')
+        sh.txt((a+c)/2,(b+d)/2-(1.2 if label else 0),nm,h=fit(nm,c-a),bold=True)
+
 def frame(sh,info,sheet_no,n_sheets,proj=True):
-    info=title_info(info)   # project / drawn-by: spec, then DRAWING_* env, then local.toml [drawing], then neutral defaults
+    info=title_info(info)   # company / logo: spec, then DRAWING_* env, then local.toml [drawing], then neutral defaults
     i0=len(sh.items)
     m=FRAME_M
     sh.pl([(m,m),(PW-m,m),(PW-m,PH-m),(m,PH-m)],'border',closed=True)
@@ -664,9 +861,11 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     # title block 178 x 52 at bottom right
     x0,y0,x1,y1=title_block_rect()
     sh.pl([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],'tb',closed=True)
-    # rows
-    box(x0,y1-10,x1,y1,'COMPANY / PROJECT',info['project'],fit(info['project'],TB_W),True)
-    box(x0,y1-24,x1,y1-10,'TITLE',info['title'],TITLE_H if len(info['title'])<38 else 3.6,True)
+    # rows: the company across the whole top (logo picture or name; no project name), then the description
+    sh.pl([(x0,y1-10),(x1,y1-10),(x1,y1),(x0,y1)],'thin',closed=True)
+    company_box(sh,x0,y1-10,x1,y1,info,fit)
+    desc=description_of(info.get('title'),info.get('pn'))
+    box(x0,y1-24,x1,y1-10,'DESCRIPTION',desc,min(TITLE_H if len(desc)<38 else 3.6,fit(desc,TB_W,TITLE_H)),True)
     box(x0,y1-34,x0+90,y1-24,'PART / DWG NO.',info['pn'],fit(info['pn'],90),True)   # part number: always bold
     box(x0+90,y1-34,x0+110,y1-24,'REV',info.get('rev','1'),fit(info.get('rev','1'),20),True)
     mat=str(info.get('material','-'))
@@ -685,14 +884,16 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     box(x0+150,y0+8,x1,y1-34,'APPROVED BY',appr,fit(appr,x1-x0-150) if appr else VALUE_H)
     src=source_name(info.get('source',''))
     box(x0,y0,x0+140,y0+8,'SOURCE',src,min(SOURCE_H,SOURCE_H*86/max(1,len(src))))
-    # projection symbol (third angle)
+    # projection symbol: third angle (default) has the cone's side view left of its end view; first angle the end view
+    # left of the side view (ISO 128 / ASME Y14.3; DRAWING-RULES 46)
     a,b=x0+140,y0
     sh.pl([(a,b),(x1,b),(x1,b+8),(a,b+8)],'thin',closed=True)
-    cx,cy=a+11,b+4
-    sh.pl([(cx-6,cy-2.2),(cx-1.5,cy-1.2),(cx-1.5,cy+1.2),(cx-6,cy+2.2)],'thin',closed=True)
-    sh.line((cx-7,cy),(cx-0.5,cy),'ctr')
-    sh.circle((cx+4,cy),2.2,'thin'); sh.circle((cx+4,cy),1.0,'thin')
-    sh.txt(a+27,cy,"3RD ANGLE",h=1.8)
+    pk=projection_key(info.get('projection')); cy=b+4
+    cone_x,circ_x=(a+5,a+15) if pk=='third' else (a+12,a+4.5)
+    sh.pl([(cone_x,cy-2.2),(cone_x+4.5,cy-1.2),(cone_x+4.5,cy+1.2),(cone_x,cy+2.2)],'thin',closed=True)
+    sh.line((cone_x-1,cy),(cone_x+5.5,cy),'ctr')
+    sh.circle((circ_x,cy),2.2,'thin'); sh.circle((circ_x,cy),1.0,'thin')
+    sh.txt(a+27,cy,PROJECTIONS[pk],h=1.8)
     # tolerance block left of title block
     tx0,_,tx1,ty1=tol_block_rect()
     sh.pl([(tx0,y0),(tx1,y0),(tx1,ty1),(tx0,ty1)],'tb',closed=True)
@@ -711,7 +912,7 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     sh.frame_span=(i0,len(sh.items)); sh.sheet_no=sheet_no
     sh.keepout=keepouts(sheet_no,info.get('revlog') if sheet_no==1 else None)
 
-CONT_COLS=(('UNLESS OTHERWISE SPECIFIED',TOL_W),('COMPANY / PROJECT',46),('PART / DWG NO.',50),('REV',14),('SIZE',12),
+CONT_COLS=(('UNLESS OTHERWISE SPECIFIED',TOL_W),('COMPANY',46),('PART / DWG NO.',50),('REV',14),('SIZE',12),
            ('SCALE',18),('UNITS',16),('SHEET',22))   # widths in mm, 270 in all = tolerance block + title block
 
 def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
@@ -724,12 +925,15 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
     if info.get('draft'): first,lab1=(DRAFT_STAMP,True),'STATUS: NOTES ON SHEET 1'          # DRAWING-RULES 99
     elif info.get('tol')==NO_TOL_TEXT: first,lab1=('NONE: DRAWN AS MODELED',False),'TOLERANCES: NOTES ON SHEET 1'
     vals={'UNLESS OTHERWISE SPECIFIED':first,
-          'COMPANY / PROJECT':(info['project'],True),'PART / DWG NO.':(info['pn'],True),
+          'COMPANY':(info.get('company') or '',True),'PART / DWG NO.':(info['pn'],True),
           'REV':(info.get('rev','1'),True),'SIZE':('B',True),'SCALE':(info.get('scale','-'),False),
           'UNITS':(units_label(info.get('units')),False),'SHEET':(f"{sheet_no} OF {n_sheets}",False)}
     x=x0
     for lab,w in CONT_COLS:
         v,b=vals[lab]; v=str(v)
+        if lab=='COMPANY':   # logo picture or name, as on sheet 1 (DRAWING-RULES 43, 98)
+            sh.pl([(x,y0),(x+w,y0),(x+w,y1),(x,y1)],'thin',closed=True); sh.txt(x+1,y1-1,lab,h=1.8,ha='left',va='top')
+            company_box(sh,x,y0,x+w,y1-2.2,info,lambda t,ww:fit(t,ww*0.8),label=False); x+=w; continue
         box(x,y0,x+w,y1,lab1 if lab=='UNLESS OTHERWISE SPECIFIED' else lab,v,fit(v,w*0.8 if b else w),b); x+=w
 
 # ---------------- rev log (top right, sheet 1) ----------------
@@ -818,8 +1022,10 @@ def resolve_revlog(spec,step_path=None):
     bad=_R.initials_problems(ent) if ent else []
     if bad: raise ValueError(f"{spec.get('pn')}: rev log initials ({src}): "+'; '.join(bad)+" - BY is the initials of the person who requested the change")
     spec['_drawn']=_R.drawn_by(ent) or (_S.check_initials(spec['drawn']) if spec.get('drawn') else _S.requester_initials())
-    # each letter's date comes from its release record (version folder SUMMARY.md or RELEASES.json), never a typed guess
-    spec['_revlog_date_problems']=_R.date_problems(ent,_R.release_records(p,spec.get('pn'))) if p else []
+    # each letter's date comes from its release record, never a typed guess: the sparkCAD approval date for a part in
+    # sparkCAD (spec 'approval_dates' or APPROVALS.json; release and approval are one event), else the version folder's
+    # SUMMARY.md or RELEASES.json (DRAWING-RULES 12a)
+    spec['_revlog_date_problems']=_R.date_problems(ent,_R.release_records(p,spec.get('pn'),spec.get('approval_dates'))) if p else []
     rows=_R.table_rows(ent,spec.get('revlog_max_rows',_R.REVLOG_MAX_ROWS))
     rev=spec.get('rev')
     if rev in (None,'','1') and rows: rev=rows[-1].rev
@@ -912,8 +1118,8 @@ def notes_block(sh,x,y,notes,h=2.6,title='NOTES:',width=136):
 def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     """<pdf minus .pdf>.checks.json: what the engine's drawing rules found, plus the printed notes, for project gates."""
     sha=hashlib.sha256(open(out_pdf,'rb').read()).hexdigest()[:16]
-    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-12-21',tangent_edges_in_pictorial=True,dotted_explode_lines=True,
-           notes=list(notes or []),tol_block=tol or tol_block(),units=UNITS)
+    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-12-21',tangent_edges_in_pictorial=True,tangent_edges_all_views=True,
+           dotted_explode_lines=True,notes=list(notes or []),tol_block=tol or tol_block(),units=UNITS)
     if log is not None:
         d['balloon_views']=log.views
         d['not_ballooned']=sorted(map(str,(extra or {}).get('not_ballooned',[])))
@@ -928,6 +1134,9 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
         d['ok']=False
         print(f"WARNING: {pn}: revision record (DRAWING-RULES 33, 12): no triangle for rev {d.get('rev_marks_missing')}; "
               f"rev log dates vs release records: {d.get('revlog_date_problems')}")
+    if d.get('note_flag_problems'):
+        d['ok']=False
+        print(f"WARNING: {pn}: note flags (DRAWING-RULES 101): {d['note_flag_problems'][:5]}")
     if d.get('layout_overlaps'):
         d['ok']=False
         print(f"WARNING: {pn}: {len(d['layout_overlaps'])} item(s) touch the title block, tolerance block, rev log or border: "

@@ -1,10 +1,13 @@
 """Title-block defaults and the drawing initials rule for the drawing engine.
 
-Project name, looked up per drawing, first match wins:
-  1. the spec itself: spec['project']
-  2. environment: DRAWING_PROJECT
-  3. <repo>/local.toml  [drawing] project = "..."   (see local.toml.example)
-  4. neutral default: "PROJECT"
+Company (the title block's full-width top row, DRAWING-RULES 43; the owner 2026-12-21: no project name), looked up per
+drawing, first match wins, for the company name (`company`) and the logo picture (`logo`, a PNG or JPG path):
+  1. the spec itself: spec['company'], spec['logo']
+  2. environment: DRAWING_COMPANY, DRAWING_LOGO
+  3. <repo>/local.toml  [drawing] company = "...", logo = "..."   (see local.toml.example; a relative logo path is
+     taken from the repo root)
+  4. neutral default: company "COMPANY", no logo
+The logo picture is shown when set and readable, else the company name as bold text.
 
 Initials (DRAWN in the title block, BY in the rev log). The rule:
   - DRAWN = the initials on Rev A of that drawing's rev log. It never changes after Rev A.
@@ -28,8 +31,8 @@ except ImportError:          # Python < 3.11
     tomllib = None
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-DEFAULTS = {'project': 'PROJECT'}
-ENV = {'project': 'DRAWING_PROJECT'}
+DEFAULTS = {'company': 'COMPANY', 'logo': ''}
+ENV = {'company': 'DRAWING_COMPANY', 'logo': 'DRAWING_LOGO'}
 
 INITIALS_ENV = 'DRAWING_INITIALS'
 INITIALS_FILENAME = '.drawing-initials'
@@ -127,18 +130,20 @@ def read_local(root=ROOT):
 
 
 def title_defaults(root=ROOT, environ=None):
-    """{'project': ...} from env, then local.toml [drawing], then the neutral default."""
+    """{'company': ..., 'logo': ...} from env, then local.toml [drawing], then the neutral defaults."""
     environ = os.environ if environ is None else environ
     sec = (read_local(root).get('drawing') or {})
     out = {}
     for k, d in DEFAULTS.items():
         out[k] = environ.get(ENV[k]) or sec.get(k) or d
+        if k == 'logo' and out[k] and not environ.get(ENV[k]) and not os.path.isabs(out[k]):
+            out[k] = os.path.join(root, out[k])
     return out
 
 
 def title_info(info, root=ROOT, environ=None):
-    """Fill a missing / empty 'project' in a title-block info dict (spec values win). 'drawn' is never defaulted here:
-    the caller sets it from Rev A of the rev log (dwg.resolve_drawn)."""
+    """Fill a missing / empty 'company' and 'logo' in a title-block info dict (spec values win). 'drawn' is never
+    defaulted here: the caller sets it from Rev A of the rev log (dwg.resolve_drawn)."""
     d = title_defaults(root, environ)
     out = dict(info)
     for k in DEFAULTS:
