@@ -1,4 +1,4 @@
-"""Sheet metal parts and weldments for the drawing engine (DRAWING-RULES 74-97).
+"""Sheet metal parts and weldments for the drawing engine (DRAWING-RULES 74-97, 99).
 
 What is here:
   - the gauge table (standard stock only) and the die, inside radius and minimum flange that follow from it
@@ -299,9 +299,10 @@ def flat_problems(flat, bends, g, r_mm=None):
     Returns [{'what', 'where', 'value', 'min'}] in inches (mm on metric sheets is the caller's to print)."""
     from shapely.geometry import Polygon as SPoly, LineString as SLine, Point as SPoint
     t = g['t_mm']; r = r_mm if r_mm is not None else g['ri_mm']; k = g['k']
-    ba = bend_allowance(90, r, t, k)
+    bas = {id(b): bend_allowance(float(b.get('angle', 90)), b.get('r', r), t, k) for b in bends}
     face = max(flat.faces(), key=lambda f: f.center().Z)
-    outer = [(v.X, v.Y) for v in face.outer_wire().positions([i / 200 for i in range(201)])]
+    ow = face.outer_wire(); n_pts = max(400, int(ow.length / 0.1))     # 0.1 mm steps: corners and small reliefs stay true
+    outer = [(v.X, v.Y) for v in ow.positions([i / n_pts for i in range(n_pts + 1)])]
     blank = SPoly(outer).buffer(0)
     holes = []
     for w in face.inner_wires():
@@ -321,6 +322,7 @@ def flat_problems(flat, bends, g, r_mm=None):
         if e < edge_min - 1e-6:
             out.append(dict(what='hole too close to edge', where=_xy(h['c']), value=round(e / IN, 3), min=round(edge_min / IN, 3)))
     for b in bends:
+        ba = bas[id(b)]
         line = SLine([tuple(b['p0']), tuple(b['p1'])])
         for h in holes:
             dist = line.distance(SPoint(h['c'])) - h['d'] / 2 - ba / 2
@@ -338,6 +340,30 @@ def flat_problems(flat, bends, g, r_mm=None):
         flange = min(lens) - ba / 2 + r + t           # formed outside flange height
         if flange < g['min_flange_mm'] - 1e-6:
             out.append(dict(what=f"flange at {b['id']} under the minimum", where=_xy(mid), value=round(flange / IN, 3), min=g['min_flange']))
+        out += _relief_problems(blank, b, p0, p1, d, n, ba, t, b.get('r', r))
+    return out
+
+
+RELIEF_PAST_IN = .020          # relief runs at least this far past the bend zone (rule 86)
+
+
+def _relief_problems(blank, b, p0, p1, d, n, ba, t, r):
+    """rule 86: where a bend line ends with flat material beside it, the blank needs a relief at least t + R wide that
+    clears the bend zone (BA wide) by RELIEF_PAST_IN on both sides. Samples points past each end of the bend line:
+    any point still inside the blank is metal that would tear or bulge."""
+    from shapely.geometry import Point as SPoint
+    out = []; w_min = t + r; half = ba / 2 + RELIEF_PAST_IN * IN
+    side = lambda u: ('RIGHT' if u[0] > 0 else 'LEFT') if abs(u[0]) >= abs(u[1]) else ('TOP' if u[1] > 0 else 'BOTTOM')
+    for E, u in ((p0, -d), (p1, d)):
+        end = side(u).lower() + ' end'
+        if blank.contains(SPoint(*(E + u * t / 2))):
+            out.append(dict(what=f"no bend relief at {b['id']} {end}", where=_xy(E), value=None, min=round(w_min / IN, 3),
+                            past=RELIEF_PAST_IN))
+            continue
+        pts = [E + u * a + n * sv for a in (t / 2, 0.98 * w_min) for sv in np.linspace(-half, half, 9)]
+        if any(blank.contains(SPoint(*q)) for q in pts):
+            out.append(dict(what=f"bend relief at {b['id']} {end} too narrow or too short",
+                            where=_xy(E), value=None, min=round(w_min / IN, 3), past=RELIEF_PAST_IN))
     return out
 
 
@@ -379,7 +405,7 @@ def bend_table(sh, x0, ytop, bends, g, r_mm, order=None):
     """BEND | DIRECTION | ANGLE | INSIDE R | K | BEND ALLOW. | BEND DEDUCT. (rule 82), then the UP / order line."""
     rows = []
     for b in bends:
-        a = float(b.get('angle', 90)); r = b.get('r', r_mm)
+        a = float(b['angle']); r = b.get('r', r_mm)          # the model's angle; never assumed (rule 78)
         rows.append([b['id'], b.get('dir', 'UP'), f"{a:g}°", 'R' + dlen(r), f"{g['k']:.2f}".lstrip('0'),
                      dlen(bend_allowance(a, r, g['t_mm'], g['k'])), dlen(bend_deduction(a, r, g['t_mm'], g['k']))])
     y = table(sh, x0, ytop, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
@@ -465,7 +491,14 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         'FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON SHEET 1 GOVERN.',
         f"BEND LINES ARE BEND CENTER LINES ({'THIN PHANTOM' if sty == 'phantom' else 'THIN CONTINUOUS, ISO 128'}).",
         f"LIMITS CHECKED FOR {g['name']} ON A {dlen(g['v_die_mm'])} ({g['v_die_mm']} MM) V-DIE."]
-    notes_block(sh, 14, 64, notes, h=2.3, width=128)
+    if sm.get('_mode') == 'override':
+        notes = [n for n in notes if not n.startswith('LIMITS CHECKED')]
+    yb = notes_block(sh, 14, 64, notes, h=2.3, width=128)
+    if sm.get('_mode') == 'draft':
+        probs = sm.get('_problems') or []
+        problem_flags(sh, P, probs, s)
+        px, py = sm.get('problems_at', (14, yb - 3))
+        notes_block(sh, px, py, [problem_text(p, units) for p in probs], h=2.3, title='MODEL PROBLEMS TO FIX BEFORE RELEASE:', width=128)
     return dict(blank=[round(W / IN, 3), round(H / IN, 3)], flat_scale=scale_str(s), bends=[b['id'] for b in bends],
                 bend_line_style=sty, view=V)
 
@@ -499,37 +532,135 @@ def part_setup(spec):
         g = gauge(mk, sm.get('gauge'))
     if sm.get('k') is not None:
         g['k'] = float(sm['k'])
+    for b in sm.get('bends') or []:
+        if b.get('angle') is None:
+            raise GaugeError(f"bend {b.get('id', '?')} has no angle: take each bend's angle from the model (rule 78)")
     sm['_g'] = g
     sm['_r'] = sm['radius'] if sm.get('radius') is not None else g['ri_mm']
     sm['_warnings'] = stock_warnings(g)
-    if sm.get('radius') is not None and abs(sm['radius'] - g['ri_mm']) > 0.05:   # rule 78: a user's model off the standard radius
-        sm['_warnings'].append(f"the model's bend radius R{_tol_txt(sm['radius'] / IN, 'in')} is not the standard R{_tol_txt(g['ri'], 'in')} for "
-                               f"{g['name']} {MATERIALS[g['material']]['name']}: flag it to the user (keep it, or fix the model)")
+    sm['_problems'] = model_problems(sm, g, spec.get('units'))
+    mode = sm.get('mode')
+    if mode not in (None, 'draft', 'override'):
+        raise ValueError(f"sheet_metal['mode'] must be 'draft' or 'override', got {mode!r} (rule 99)")
+    if sm['_problems'] and mode is None:
+        lines = '; '.join(f"{i}. {problem_text(p, spec.get('units'))}" for i, p in enumerate(sm['_problems'], 1))
+        raise SheetMetalQuestion(f"The model fails {len(sm['_problems'])} sheet metal check(s): {lines}. Tell the user what "
+                                 "to change in the model; the drawing never fixes the model (rule 99).", 'mode', MODE_CHOICES)
+    sm['_mode'] = mode if sm['_problems'] else None      # a fixed model draws normally, whatever mode was set before
+    over = sm['_mode'] == 'override'
     if not spec.get('material'):
-        spec['material'] = material_line(mk, g, spec.get('units'))
-    if not spec.get('tol'):
+        spec['material'] = override_material_line(g, spec.get('units')) if over else material_line(mk, g, spec.get('units'))
+    if over:
+        spec['tol'] = dwg.NO_TOL_TEXT
+    elif not spec.get('tol'):
         spec['tol'] = sheet_tol_block(spec.get('units'), g['t_mm'], sm.get('long_bends', False), sm['cut'])
     if not spec.get('notes'):
-        spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'))
+        spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'), sm.get('bends'), override=over)
+    if over:
+        spec['notes'] = [n for n in spec['notes'] if 'TOLERANC' not in n.upper()] + [OVERRIDE_NOTE]
+    elif sm['_mode'] == 'draft':
+        spec['notes'] = list(spec['notes']) + [DRAFT_NOTE]
     return g
 
 
-def default_part_notes(g, r_mm, units=None):
+# ---------------------------------------------------------------- model problems: draft or override (rule 99)
+MODE_CHOICES = ['fix the model first (no drawing)', 'draft', 'override']
+DRAFT_STAMP = dwg.DRAFT_STAMP
+DRAFT_NOTE = 'DRAFT: THE MODEL FAILS SHEET METAL CHECKS. FIX THE NUMBERED PROBLEMS ON THE FLAT PATTERN SHEET, THEN REDRAW.'
+OVERRIDE_NOTE = ('DRAWN AS MODELED ON REQUEST: NOT CHECKED TO SHEET METAL STANDARDS. '
+                 'NO TOLERANCES OR STANDARDS APPLY.')
+
+
+def model_problems(sm, g, units=None):
+    """everything about a user's model that fails the sheet metal checks (rules 75, 78, 86): flat-pattern limits
+    (holes, flanges, reliefs), bend angles outside 0-180°, a bend radius other than the gauge's standard one, and a
+    blank that fits no standard sheet. [{'what', 'where' (flat XY mm or None), 'value', 'min'}], inches."""
+    out = []
+    for b in sm.get('bends') or []:
+        a = float(b['angle'])
+        if not 0 < a <= 180:
+            out.append(dict(what=f"bend {b.get('id', '?')} angle {a:g}° is not 0 to 180°", where=None, value=a, min=None))
+    if sm.get('radius') is not None and abs(sm['radius'] - g['ri_mm']) > 0.05:
+        out.append(dict(what=f"bend radius is not the standard R{_tol_txt(g['ri'], 'in')} for {g['name']} "
+                             f"{MATERIALS[g['material']]['name']}", where=None, value=round(sm['radius'] / IN, 3),
+                        min=round(g['ri'], 3)))
+    if sm.get('flat') is not None:
+        flat = load_flat(sm)
+        if out and any(p['what'].startswith('bend ') and 'angle' in p['what'] for p in out):
+            return out                                   # a bad angle breaks the flat-pattern math below
+        bb = flat.bounding_box()
+        if stock_fit(bb.size.X, bb.size.Y, units) is None:
+            out.append(dict(what='flat blank fits no standard sheet', where=None, value=None, min=None))
+        out += flat_problems(flat, list(sm.get('bends') or []), g, sm['radius'] if sm.get('radius') is not None else g['ri_mm'])
+    return out
+
+
+def problem_text(p, units=None):
+    """one printed line for a model problem: what, then the model's value and the limit, in the sheet's units."""
+    u = units_key(units or dwg.UNITS)
+    v = lambda x: (f"{x * IN:.2f}" if u == 'mm' else _tol_txt(x, 'in'))
+    t = p['what'].upper()
+    if p.get('past') is not None:
+        verb = 'ADD ONE' if t.startswith('NO ') else 'MAKE IT'
+        return f"{t}: {verb} AT LEAST {v(p['min'])} WIDE, RUNNING {v(p['past'])} PAST THE BEND ZONE"
+    if 'angle' in p['what'] or p['min'] is None:
+        return t
+    if p['value'] is None:
+        return f"{t} (MIN {v(p['min'])})"
+    return f"{t}: {v(p['value'])} (MIN {v(p['min'])})" if 'radius' not in p['what'] else \
+        f"{t}: MODEL R{v(p['value'])}"
+
+
+def override_material_line(g, units=None):
+    """MATERIAL for an override drawing: the size and metal as modeled, no tolerance and no standard (rule 99)."""
     m = MATERIALS[g['material']]
+    t = f"{g['t_mm']:.2f}" if units_key(units) == 'mm' else _tol_txt(round(g['t'], 3), 'in')
+    if g.get('nonstandard'):
+        return f"({t}) {m['name']}, AS MODELED"
+    if m['table'] is ALUMINUM_SIZES:
+        return f"{m['name']} {t}"
+    return f"{g['name']} ({t}) {m['name']}"
+
+
+def problem_flags(sh, P, problems, s):
+    """numbered circles on the flat view at each located problem, matching the MODEL PROBLEMS list (rule 99)."""
+    for i, p in enumerate(problems, 1):
+        if not p.get('where'):
+            continue
+        tip = np.asarray(P(*p['where']), float); c = tip + np.array([7.0, 7.0]); rr = 2.8
+        sh.line(tip, c - np.array([1, 1]) / math.sqrt(2) * rr, 'thin')
+        sh.circle(tuple(c), rr, 'thin'); sh.txt(c[0], c[1], str(i), h=2.6, bold=True)
+
+
+def bend_note(r_mm, bends=None):
+    """the bend note (rule 78): angles come from the model, never assumed. One angle on every bend:
+    'ALL BENDS 90°, R.071 INSIDE UNLESS NOTED.'; mixed angles: 'BEND ANGLES PER BEND TABLE. ALL BENDS R.071 INSIDE ...'."""
+    angs = sorted({round(float(b['angle']), 1) for b in (bends or [])})
+    if len(angs) == 1:
+        return f"ALL BENDS {angs[0]:g}°, R{dlen(r_mm)} INSIDE UNLESS NOTED."
+    head = 'BEND ANGLES PER BEND TABLE. ' if angs else ''
+    return f"{head}ALL BENDS R{dlen(r_mm)} INSIDE UNLESS NOTED."
+
+
+def default_part_notes(g, r_mm, units=None, bends=None, override=False):
     stock = '1250 x 2500' if units_key(units) == 'mm' else '48 x 96 OR 48 x 120'
-    return [f"MATERIAL: {material_line(g['material'], g, units).replace(chr(10), ', ')}. CUT FROM STANDARD {stock} SHEET.",
-            f"ALL BENDS 90°, R{dlen(r_mm)} INSIDE UNLESS NOTED. FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.",
+    mat = override_material_line(g, units) if override else material_line(g['material'], g, units).replace(chr(10), ', ')
+    return [f"MATERIAL: {mat}. CUT FROM STANDARD {stock} SHEET." if not override else f"MATERIAL: {mat}.",
+            bend_note(r_mm, bends) + " FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.",
             f"FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = {g['k']:.2f}; SHOP MAY USE ITS OWN BEND DEDUCTION.".replace('K = 0.', 'K = .'),
             'BEND LINES ACROSS THE ROLLING DIRECTION WHERE POSSIBLE (GRAIN ARROW ON THE FLAT PATTERN).']
 
 
 def load_flat(sm):
+    if sm.get('_flat') is not None:
+        return sm['_flat']
     f = sm['flat']
     if isinstance(f, str):
         from build123d import import_step
         f = import_step(f)
     sols = f.solids() if hasattr(f, 'solids') else [f]
-    return sols[0] if sols else f
+    sm['_flat'] = sols[0] if sols else f
+    return sm['_flat']
 
 
 # ---------------------------------------------------------------- weld symbols (ISO 2553:2019 system B)

@@ -1,4 +1,4 @@
-"""Sample sheet metal part and weldment for the drawing engine (DRAWING-RULES 74-97).
+"""Sample sheet metal part and weldment for the drawing engine (DRAWING-RULES 74-97, 99).
 
 SM-101: a 16 GA mild steel bracket (two side flanges, a back tab with bend reliefs) and its flat pattern.
 WM-201: a small base-frame weldment (plate, two mitred square-tube uprights, a top rail, two gussets).
@@ -81,10 +81,11 @@ YT_BEND0 = D - TR            # tab bend starts (flat Y)
 YT_TOP = YT_BEND0 + BA + (HT - TR)
 
 
-def flat():
+def flat(reliefs=True):
+    """the blank; reliefs=False leaves out the tab's bend reliefs (a model that fails the checks, for the tests)."""
     f = Rectangle(XT, D, align=(Align.MIN, Align.MIN))
     f += Rectangle(fx(TX1) - fx(TX0), YT_TOP - D, align=(Align.MIN, Align.MIN)).translate((fx(TX0), D))
-    for x0 in (fx(TX0) - RW, fx(TX1)):
+    for x0 in ((fx(TX0) - RW, fx(TX1)) if reliefs else ()):
         f -= Rectangle(RW, TR + REX + 1, align=(Align.MIN, Align.MIN)).translate((x0, D - TR - REX))
     holes = []
     for x, y in BASE_HOLES:

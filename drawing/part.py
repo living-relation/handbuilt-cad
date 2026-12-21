@@ -255,6 +255,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     n=1+len(extra)+nst+(1 if sm else 0)
     info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],units=spec.get('units') or 'in',source=src,rev=rev or '-',
               revlog=revrows,project=spec.get('project'),drawn=spec['_drawn'],approved=spec.get('approved'),process=proc)
+    if sm and sm.get('_mode')=='draft': info['draft']=True   # stamp on sheet 1, DRAFT in the sheets 2+ strip (DRAWING-RULES 99)
     info['tol']=spec.get('tol') or tol_block(info['units'],proc)   # metric: ISO 2768-m machined, -c printed (DRAWING-RULES 43)
     sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
     for i,ov in enumerate([None]+extra):
@@ -279,10 +280,12 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                    stock_warnings=sm.get('_warnings',[]),thickness_in=round(g['t'],4),tol_in=g['tol'],
                    inside_radius_in=round(sm['_r']/25.4,3),k=g['k'],v_die_mm=g['v_die_mm'],
                    stock_sheet=_SM.stock_fit(bb.size.X,bb.size.Y,info['units']),
-                   limit_problems=_SM.flat_problems(flat,bends,g,sm['_r']))
-        if sm_ck['stock_sheet'] is None: print(f"WARNING: {spec['pn']}: the flat blank fits no standard sheet (DRAWING-RULES 75)")
+                   limit_problems=_SM.flat_problems(flat,bends,g,sm['_r']),
+                   model_problems=[dict(p,text=_SM.problem_text(p,info['units'])) for p in sm.get('_problems') or []],
+                   mode=sm.get('_mode') or 'standard',draft=sm.get('_mode')=='draft',
+                   release_ok=not sm.get('_problems'))   # a draft or override drawing is never a release drawing (DRAWING-RULES 99)
         for w in sm_ck['stock_warnings']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 75)")
-        for pr in sm_ck['limit_problems']: print(f"WARNING: {spec['pn']}: {pr['what']} at {pr['where']}: {pr['value']} < {pr['min']} (DRAWING-RULES 86)")
+        for p in sm_ck['model_problems']: print(f"WARNING: {spec['pn']}: model problem ({sm_ck['mode']}): {p['text']} (DRAWING-RULES 99)")
     log=None
     if groups:
         import asm as _A

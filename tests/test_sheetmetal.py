@@ -1,4 +1,4 @@
-"""Sheet metal and weldment drawings (DRAWING-RULES 74-97, the owner's template of 2026-12-21): gauge table, MATERIAL
+"""Sheet metal and weldment drawings (DRAWING-RULES 74-97, 99, the owner's template of 2026-12-21): gauge table, MATERIAL
 line, tolerance blocks, bend math, stock sheets, flat-pattern checks, ISO 2553 system B weld sizes, and the sample
 part (SM-101, formed sheet + FLAT PATTERN sheet) and weldment (WM-201) built end to end."""
 import json
@@ -85,8 +85,9 @@ def test_gauge_and_material_come_from_the_model():
         SM.material_key(None)
     assert q.value.key == 'material' and q.value.choices[0].startswith('steel_hr')
     spec = dict(units='in', sheet_metal=dict(material='steel', cut='laser', thickness_mm=.0598 * IN, radius=.120 * IN))
-    SM.part_setup(spec)
-    assert any('not the standard R.071' in w for w in spec['sheet_metal']['_warnings'])
+    with pytest.raises(SM.SheetMetalQuestion) as q:                            # a user's odd radius: fix, draft or override
+        SM.part_setup(spec)
+    assert q.value.key == 'mode' and 'NOT THE STANDARD R.071' in str(q.value) and q.value.choices == SM.MODE_CHOICES
     ns = SM.nonstandard_row('steel', .090 * IN, .005)
     assert SM.material_line('steel', ns) == '(.090 ±.005) STEEL, NONSTANDARD\nHR, ASTM A1011 CS TYPE B'
 
@@ -126,6 +127,16 @@ def test_weld_size_letters():
     dwg.set_units('in')
 
 
+def test_bend_note_takes_angles_from_the_model():
+    r = .071 * IN
+    assert SM.bend_note(r, [dict(angle=90), dict(angle=90)]) == 'ALL BENDS 90°, R.071 INSIDE UNLESS NOTED.'
+    assert SM.bend_note(r, [dict(angle=45)]) == 'ALL BENDS 45°, R.071 INSIDE UNLESS NOTED.'
+    assert SM.bend_note(r, [dict(angle=90), dict(angle=135)]).startswith('BEND ANGLES PER BEND TABLE. ALL BENDS R.071')
+    spec = dict(units='in', sheet_metal=dict(material='steel', cut='laser', thickness_mm=.0598 * IN, bends=[dict(id='B1')]))
+    with pytest.raises(SM.GaugeError, match='no angle'):
+        SM.part_setup(spec)
+
+
 def test_bend_style_by_units():
     assert SM.bend_style('in') == 'phantom' and SM.bend_style('mm') == 'thin'
 
@@ -149,6 +160,7 @@ def test_sample_part_and_weldment(tmp_path):
     assert ck['ok'] and ck['sheets'] == 2
     sm = ck['sheet_metal']
     assert sm['gauge'] == '16 GA' and sm['stock_sheet'] == '48 x 96' and sm['limit_problems'] == []
+    assert sm["mode"] == "standard" and sm["release_ok"] and sm["model_problems"] == []
     assert sm['material'] == 'steel_hr' and sm['cut'] == 'laser' and sm['stock_warnings'] == []
     assert sm['bends'] == ['B1', 'B2', 'B3'] and sm['bend_line_style'] == 'phantom'
     assert 'SHEET METAL TOLERANCES (T ≤ .13):' in ck['tol_block']
@@ -157,3 +169,41 @@ def test_sample_part_and_weldment(tmp_path):
     assert wk['not_ballooned_items'] == [] and wk['layout_overlaps'] == []
     assert [r[0] for r in wk['cut_list']] == ['1', '2', '3', '4'] and wk['cut_list'][2][5:] == ['45°', '45°']
     assert 'ISO 13920-BF' in wk['tol_block']
+
+
+def test_relief_check_on_the_flat_pattern():
+    """rule 86: a tab bend with flat material beside its ends needs a relief at least t + R wide past the bend zone."""
+    import geom as G
+    g = SM.gauge('steel', 16)
+    good, _, bends = G.flat()
+    assert [p for p in SM.flat_problems(good, bends, g) if 'relief' in p['what']] == []
+    bad, _, bends = G.flat(reliefs=False)
+    probs = [p['what'] for p in SM.flat_problems(bad, bends, g) if 'relief' in p['what']]
+    assert probs == ['no bend relief at B3 left end', 'no bend relief at B3 right end']
+
+
+def test_model_that_fails_checks_asks_then_draws_draft_or_override(tmp_path):
+    """rule 99: a user's model that fails the checks is never fixed by the drawing; the user picks: fix the model
+    (no drawing), a DRAFT marking what to fix, or an OVERRIDE drawn as modeled with no tolerances or standards."""
+    import geom as G, make_sample, part
+    from build123d import export_step
+    f, _, _ = G.flat(reliefs=False); fl = str(tmp_path / 'bad-flat.step'); export_step(f, fl)
+
+    def spec(mode):
+        s = make_sample.sm101_spec(str(tmp_path)); s['sheet_metal'].update(flat=fl, mode=mode); return s
+    with pytest.raises(SM.SheetMetalQuestion) as q:
+        part.make_part(spec(None), str(tmp_path / 'q.pdf'))
+    assert q.value.key == 'mode' and 'NO BEND RELIEF AT B3 LEFT END' in str(q.value)
+    part.make_part(spec('draft'), str(tmp_path / 'd.pdf'))
+    ck = json.load(open(tmp_path / 'd.checks.json')); sm = ck['sheet_metal']
+    assert sm['mode'] == 'draft' and sm['draft'] and not sm['release_ok'] and len(sm['model_problems']) == 2
+    assert ck['notes'][-1] == SM.DRAFT_NOTE and 'SHEET METAL TOLERANCES' in ck['tol_block']
+    part.make_part(spec('override'), str(tmp_path / 'o.pdf'))
+    ck = json.load(open(tmp_path / 'o.checks.json')); sm = ck['sheet_metal']
+    assert sm['mode'] == 'override' and not sm['draft'] and not sm['release_ok']
+    assert ck['tol_block'] == dwg.NO_TOL_TEXT and ck['notes'][-1] == SM.OVERRIDE_NOTE
+    assert not any('ASTM' in n or '±' in n for n in ck['notes'])
+    g = SM.gauge('steel', 16)
+    assert SM.override_material_line(g, 'in') == '16 GA (.060) STEEL'
+    with pytest.raises(ValueError):                                             # only draft or override
+        part.make_part(spec('as-is'), str(tmp_path / 'x.pdf'))
