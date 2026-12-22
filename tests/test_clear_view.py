@@ -88,3 +88,17 @@ def test_accepted_dim_and_switch_off(tmp_path):
     ok = hid[:6] + ({'origin_name': 'END', 'clear_ok': True},)
     assert _draw(tmp_path, step, [ok])['unclear_dims'] == []
     assert _draw(tmp_path, step, [hid], clear_view_check=False)['unclear_dims'] == []
+
+
+def test_stand_in_without_rec_still_checked(tmp_path, monkeypatch):
+    """a project that swaps in its own hole table or ordinates (no rec argument) still draws, and its dims are checked."""
+    import partdims
+    real = partdims.ords
+
+    def ords(sh, views, dims):
+        return real(sh, views, dims)
+    monkeypatch.setattr(partdims, "ords", ords)
+    step = _cover(tmp_path)
+    d = _draw(tmp_path, step, [
+        ('ord', 'front', 'u', 'below', (-50, -20, 0), [((-5, 20, 12), 'POCKET LEFT')], {'origin_name': 'END'})])
+    assert [(x['dim'], x['problem']) for x in d['unclear_dims']] == [('POCKET LEFT', 'hidden')]

@@ -342,6 +342,33 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     _RM.raise_if_problems(spec['pn'],spec['_checks'])
     return s1
 
+def _dim_records(dims,kind):
+    """records for the clear-view check straight from the spec's dims (points and names, no drawn lines): used when a
+    project swaps in its own ords / htable / angs that do not take rec (st185's part_sheets did, 2026-12-22)."""
+    out=[]
+    for d in dims:
+        if not d or d[0]!=kind: continue
+        if kind=='ord':
+            _,vn,axis,side,origin,items=d[:6]; o=d[6] if len(d)>6 else {}
+            out+=[dict(kind='ord',view=vn,name=n,value='',points=[p],axis=axis,origin=False,opts=o) for p,n in items]
+        elif kind=='htable':
+            o=d[4] if len(d)>4 else {}
+            out+=[dict(kind='htable',view=d[1],name=str(r[0]),value=str(r[0]),points=[r[1]],opts=o) for r in d[3]]
+        elif kind=='ang':
+            o=d[5] if len(d)>5 else {}
+            out.append(dict(kind='ang',view=d[1],name=o.get('text',''),value=o.get('text',''),points=[d[2]],opts=o))
+    return out
+
+def _with_rec(fn,sh,V,dims,recs):
+    """call partdims.ords / htable / angs with rec=recs; a stand-in that has no rec is called as before and its dims
+    are recorded from the spec."""
+    import inspect
+    try: takes='rec' in inspect.signature(fn).parameters
+    except (TypeError,ValueError): takes=False
+    if takes: return fn(sh,V,dims,rec=recs)
+    recs+=_dim_records(dims,{'ords':'ord','htable':'htable','htable_sized':'htable','angs':'ang'}.get(fn.__name__,fn.__name__))
+    return fn(sh,V,dims)
+
 def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     """one part sheet (not rendered): returns (sheet, views, scale, info)."""
     solid=_load_solid(spec)
@@ -467,9 +494,10 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             _,x,y,text=d[:4]; sh.txt(x,y,text,h=d[4] if len(d)>4 else TH,ha='left',va='top')
     # named ordinates, hole tables, angle dimensions (DRAWING-RULES 51, 52, 65)
     import partdims
-    partdims.ords(sh,V,spec.get('dims',[]),rec=recs)
-    for r_ in partdims.htable(sh,V,spec.get('dims',[]),rec=recs): occ.add(r_)
-    partdims.angs(sh,V,spec.get('dims',[]),rec=recs)
+    dl=spec.get('dims',[])
+    _with_rec(partdims.ords,sh,V,dl,recs)
+    for r_ in _with_rec(partdims.htable,sh,V,dl,recs): occ.add(r_)
+    _with_rec(partdims.angs,sh,V,dl,recs)
     import dimview      # sections and details are the owner's exceptions (DRAWING-RULES 49); a warning, never a fail
     sh.unclear_dims=dimview.check(sh,V,solid,recs,skip_views=(secslot,) if secslot else (),spec=spec)
     # holes
