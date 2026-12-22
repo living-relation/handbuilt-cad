@@ -13,7 +13,7 @@ Updated: 2026-12-22 -- Claude (features named by shape, DRAWING-RULES 105-107)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Open the PR, watch its checks, merge when green; then archive this file and rewrite STATE.md.
+- [NEXT] After merge, agents use DRAWING-RULES 105-107 on part drawings; st185 renames its FB-109 labels in its own repo.
 
 ## Pointers
 - Branch_States: none
