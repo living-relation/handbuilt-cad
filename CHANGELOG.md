@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22: No false countersinks, tighter "cut only" notes
+
+- A plain hole through a boss with an outside chamfer no longer gets a countersink callout. Only a cone that faces into the hole counts as a countersink.
+- Real countersinks print their true size and angle again. Before, a countersink whose cone opened the other way in the model printed as `⌵ ⌀0.0 X -90°` (seen on build123d's own countersink holes).
+- A process note that cuts and also machines, or cuts a tube, now gets the machined tolerance block, not the flat "cut only" block: `LASER CUT, CNC MACHINED`, `CNC MACHINED, LASER ENGRAVED`, `TUBE LASER CUT`. `PLASMA CUT, A36` and `CNC PLASMA CUT` still get the plasma row, and printing words still win. Rule: DRAWING-RULES 58.
+
 ## 2026-12-22: Long material names wrap
 
 - A long material name in the title block now wraps to two readable lines instead of shrinking to tiny print on one line. For example, `HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)` printed about 1.4 mm high; it now prints on two lines at 2.2 mm, the same size as the two-line sheet metal material. Short names are unchanged.
