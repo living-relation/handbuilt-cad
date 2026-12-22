@@ -4,8 +4,8 @@ description: >-
   Use when the user asks to set up this PC (or a new PC) for CAD work with
   handbuilt-cad, or to add or repair its pieces (CAD venv, models folder, WSL
   sim tools, desktop shortcut), or a "handbuilt-cad PC setup is behind" notice
-  says to re-run it: dry run,
-  ask which parts, then set up. No clone needed. CAD tools and CAD setup only,
+  says to re-run it: dry run, ask which parts, then set up (a behind notice
+  re-runs the same parts at once, no questions). No clone needed. CAD tools and CAD setup only,
   not general PC or plugin setup.
 ---
 # CAD setup
@@ -35,6 +35,7 @@ The checks (free disk space, the do-not-install marker) and the PC setup stamp a
 - PowerShell expands `$` and strips quotes in a command passed to WSL inline. Write a `.sh` file and run it: `wsl -e bash -c "tr -d '\r' < file.sh | bash"`.
 
 ## Steps
+0. **Behind notice: update at once, no questions** (the owner, 2026-12-22: out-of-date plugin pieces are updated automatically). Tell the user in one line that the CAD setup is re-running with the same parts as last time and takes a few minutes, run the command the notice gives (the last parts as `-Pieces`, no dry run), then step 6. Steps 3-5 are only for a first setup or when the user asks to change the parts.
 1. **Where:** a Windows PC only (plain Linux: `bash "${CLAUDE_PLUGIN_ROOT}/setup.sh"`). In a cloud session, say "run this on your PC" and stop.
 2. **Never on a small-disk PC.** Setup refuses by itself (exit 4) when `%LOCALAPPDATA%\handbuilt-cad-no-install` exists, or on a first setup when the drive has less than 20 GB free. Never override that (no `-MinFreeGB 0`) without the user's explicit yes for that PC.
 3. **Dry run first:** `powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/setup.ps1" -WhatIf`. Show the plan as a short list in plain words.
@@ -43,6 +44,6 @@ The checks (free disk space, the do-not-install marker) and the PC setup stamp a
 6. **Report:** what was set up, every WARN in plain words, then run `bash "$CAD_HOME/scripts/verify-install.sh"` (in WSL) when `wsl` was chosen. Exit 5 = clone PC (see above), exit 4 = refused (disk or marker).
 
 ## Hard rules
-- Nothing without the user's yes after the dry run. No backups, no `--no-verify`, no admin window.
+- Nothing without the user's yes after the dry run, except the automatic re-run of the same parts after a behind notice (step 0). No backups, no `--no-verify`, no admin window.
 - Never install, uninstall or change anything the user did not choose. Outside software setup installs (Python, uv, apt packages, CAD apps) is never removed by uninstall.
 - A person at the PC can do the same with no agent: double-click **handbuilt-cad setup** (or run `pc-setup.ps1`). It finds the newest copy on the PC, else downloads it, and shows a menu of the parts.

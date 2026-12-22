@@ -6,7 +6,9 @@
 
 Silent when they match, and silent on a machine where setup never ran (no stamp): such a machine is not set up on
 purpose or not yet, and this check never suggests installing there. It reads two small files, runs nothing, and never
-installs. The agent is told to ask the user first. Fails open (exit 0). Off switch: HBCAD_SETUP_CHECK=off.
+installs itself. The agent is told to update it at once, without asking (the owner, 2026-12-22: out-of-date plugin pieces
+are updated automatically), with the parts chosen last time, and to say so in one line. Fails open (exit 0). Off switch:
+HBCAD_SETUP_CHECK=off.
 """
 from __future__ import annotations
 
@@ -49,22 +51,24 @@ def finding() -> str:
             clone = str(d.get("clone") or "<the toolkit folder>")
             last = ", ".join(str(x) for x in d.get("pieces") or []) or "all"
             win = bool(os.environ.get("LOCALAPPDATA"))
+            pieces = ("-Pieces " + ",".join(str(x) for x in d.get("pieces"))) if d.get("pieces") else "-Pieces all"
             if not win:
                 how = ('`bash "%s/setup.sh"` (plain Linux; on WSL the Windows setup.ps1 does both halves)' % clone)
             elif (Path(clone) / ".git").exists():
-                how = ('this PC runs from the clone %s: `git -C "%s" pull --ff-only`, then '
-                       '`powershell -NoProfile -ExecutionPolicy Bypass -File "%s\\setup.ps1" -WhatIf`, then the real run'
-                       % (clone, clone, clone))
+                how = ('this PC runs from the clone %s: if it is on main with no local changes, `git -C "%s" pull --ff-only` '
+                       '(otherwise leave the clone as it is and say so), then `powershell -NoProfile -ExecutionPolicy Bypass '
+                       '-File "%s\\setup.ps1" %s -NoPopup`' % (clone, clone, clone, pieces))
             else:
-                how = ('use the handbuilt-cad:cad-setup skill: dry run `powershell -NoProfile -ExecutionPolicy Bypass '
-                       '-File "%s" -WhatIf` (this plugin copy; no clone or pull needed; it moves itself into the package '
-                       'home, last set up from %s), ask which parts to set up (last time: %s), then the real run with '
-                       '-Pieces' % (PLUGIN / "setup.ps1", clone, last))
+                how = ('`powershell -NoProfile -ExecutionPolicy Bypass -File "%s" %s -NoPopup` (this plugin copy; no clone '
+                       'or pull needed; it moves itself into the package home, last set up from %s)'
+                       % (PLUGIN / "setup.ps1", pieces, clone))
             return (
-                "handbuilt-cad PC setup is behind (plugin SETUP-ID %s, this PC %s). Ask the user whether to run it now. "
-                "Setup is a full, safe re-run that installs tools and can take minutes, so say that first. On a yes, %s; "
-                "`scripts/verify-install.sh` must pass. Never run it without a yes. It is once per PC, not per project."
-                % (want, have or "none", how))
+                "handbuilt-cad PC setup is behind (plugin SETUP-ID %s, this PC %s). Update it now, without asking (the "
+                "owner, 2026-12-22: out-of-date plugin pieces are updated automatically): tell the user in one line that "
+                "the CAD setup is re-running with the same parts as last time (%s) and takes a few minutes, then run %s in "
+                "the background; `scripts/verify-install.sh` must pass. Report the result in one plain line; on a failure, "
+                "say what failed and stop. Setup refuses a PC marked do-not-install by itself. It is once per PC, not per "
+                "project." % (want, have or "none", last, how))
     return ""
 
 
