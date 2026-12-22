@@ -78,16 +78,6 @@ def test_no_switch_turns_tangent_edges_off():
     assert dwg.View(s, 'front', 1.0).tan
 
 
-def test_inch_weldment_tolerance_block_has_all_five_rows():
-    t = SM.weldment_tol_block('in')
-    for row in ('.08-1.18 ±.04', '1.18-4.72 ±.08', '4.72-15.75 ±.08', '15.75-39.37 ±.12', '39.37-78.74 ±.16'):
-        assert row in t
-    dwg.check_tol(t, 'in')
-    m = SM.weldment_tol_block('mm')
-    for row in ('2-30 ±1', '30-120 ±2', '120-400 ±2', '400-1000 ±3', '1000-2000 ±4'):
-        assert row in m
-
-
 def test_weldment_first_angle(tmp_path, monkeypatch):
     import make_sample
     got = []

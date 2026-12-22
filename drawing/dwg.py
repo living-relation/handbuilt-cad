@@ -37,25 +37,13 @@ TH=3.0  # standard text height mm
 # unit the agent read, spec 'model_units'), never assumed. A model whose unit cannot be read leaves the UNITS box blank,
 # the tolerance block without its unit line and linear rows, and a warning; only the math falls back to mm.
 # The engine works in mm inside: only printed length values are converted (dlen).
-# Inch block: rows use the same decimals as their X type, angles ±1°. Metric block: ISO 2768-1 general tolerances,
-# class m (machined parts, assemblies) or c (printed parts), chosen by the spec's process, with the class's rows printed
-# (the owner, 2026-12-17: the reader needs no copy of the standard): linear sizes by range, angles by the shorter leg,
-# external radii and chamfer heights. No surface-finish line on either. A spec's 'tol' replaces the generated block, but
-# never in other units than the sheet's (check_tol raises TolUnitsMismatch).
+# The tolerance block is the owner's one simple block for every process (DRAWING-RULES 58, tol_block): .X / .XX /
+# .XXX (mm: X.X / X.XX), ANGLES ±1°, ASME Y14.5. A spec's 'tol' replaces the generated block, but never in other units
+# than the sheet's (check_tol raises TolUnitsMismatch).
 # Edge-break notes do not belong here (docs/CNC-MACHINING-RULES.md CNC-EDGE-BREAK, DRAWING-RULES 19):
 # never auto-applied, and only a leader note after the user approves one.
 MM_PER_IN=25.4
-TOL_TIERS={'in':((1,0.1),(2,0.01),(3,0.005))}
 ANGLE_TOL=1.0
-# ISO 2768-1:1989 tables 1-3, classes m and c (mm): linear sizes, angles (by the shorter leg), external radii and chamfer heights
-ISO2768={
-    'm':dict(lin=('0.5-3 ±0.1','>3-6 ±0.1','>6-30 ±0.2','>30-120 ±0.3','>120-400 ±0.5','>400-1000 ±0.8'),
-             ang=("≤10 ±1°",">10-50 ±30'",">50-120 ±20'",">120-400 ±10'",">400 ±5'"),
-             rad=('0.5-3 ±0.2','>3-6 ±0.5','>6 ±1.0')),
-    'c':dict(lin=('0.5-3 ±0.2','>3-6 ±0.3','>6-30 ±0.5','>30-120 ±0.8','>120-400 ±1.2','>400-1000 ±2.0'),
-             ang=("≤10 ±1°30'",">10-50 ±1°",">50-120 ±30'",">120-400 ±15'",">400 ±10'"),
-             rad=('0.5-3 ±0.4','>3-6 ±1.0','>6 ±2.0')),
-}
 UNITS=None                 # units of the drawing being built (set_units): 'in', 'mm' or None (not readable from the model)
 _MM_NAMES=('mm','millimeter','millimeters','millimetre','millimetres','metric','cm','centimeter','centimetre','m','meter','metre')
 
@@ -195,8 +183,7 @@ def printed_process(process=None):
         if PROCESSES[k][1]=='printed' and k!='printed': return k
     return 'printed' if 'printed' in process_keys(process) else None
 
-# material families where accepted practice differs (DRAWING-RULES 58): machined plastics and wood hold one ISO 2768
-# class coarser than metals (Protolabs Network standard: metals f, plastics m; here metals m, plastics and wood c)
+# material families where accepted practice differs (DRAWING-RULES 58): machined plastics and wood hold looser than metal
 _PLASTIC=re.compile(r'(?<![A-Za-z0-9])(PLASTIC|ABS|PLA|PETG|ASA|NYLON|PA[\s-]?\d{1,2}|POM|ACETAL|DELRIN|UHMW(?:PE)?|HDPE|LDPE|'
                     r'POLY\w*|PTFE|TEFLON|PEEK|PEI|ULTEM|PC|ACRYLIC|PMMA|PVC|G[\s-]?10|FR[\s-]?4|GAROLITE|PHENOLIC|TPU|NORYL)(?![A-Za-z0-9])',re.I)
 _WOOD=re.compile(r'(?<![A-Za-z0-9])(WOOD|PLYWOOD|MDF|HDF|HARDBOARD|BIRCH|OAK|MAPLE|PINE|BAMBOO)(?![A-Za-z0-9])',re.I)
@@ -208,13 +195,6 @@ def material_kind(material=None):
     if _WOOD.search(t): return 'wood'
     if _PLASTIC.search(t): return 'plastic'
     return 'metal'
-
-def iso2768_class(process=None,material=None):
-    """ISO 2768-1 class: 'c' for printed parts (process_kind) and for machined plastics and wood (material_kind),
-    else 'm' (machined metal parts, assemblies, anything else)."""
-    if process_kind(process)=='printed': return 'c'
-    if process_kind(process) in ('machined','') and material_kind(material) in ('plastic','wood'): return 'c'
-    return 'm'
 
 # the owner, 2026-12-22: before a part's first drawing the user is asked how it is made, so the right template and
 # tolerance block are used (DRAWING-RULES 58a). Each answer names one route; the label is the card choice.
@@ -302,32 +282,48 @@ def check_process(spec,template,rev=None):
         raise ProcessQuestion(f"{pn}: cut only, but the process note {p!r} names no cut method.",CUT_METHODS)
     return dict(process_route=route,process_confirmed=True)
 
-def _in_size(x_mm):
-    """a size-band edge in inches, 2 decimals, no leading zero (.39, 15.75)."""
-    return f"{x_mm/25.4:.2f}".lstrip('0')
+# One simple tolerance block for every process (DRAWING-RULES 58; the owner, 2026-12-22: "I liked it better when we
+# just used this" (.X / .XX / .XXX rows, ANGLES ±1°, ASME Y14.5), "a block like this for each process, including
+# shared processes, as well as general one for assemblies ... pick and choose, or combine them"). Angles in whole
+# degrees only. Shop values, so no standard is named. Inch rows (.X, .XX, .XXX) per process key; the mm block prints
+# the .XX and .XXX values as its X.X and X.XX rows (MM_ROW). A part naming several processes combines them: each row
+# takes the loosest value, so no step is held tighter than it can make.
+DEC_TOL={
+    'generic':(.1,.01,.005),      # assemblies and anything that names no process
+    'mill':(.1,.01,.005),'turn':(.1,.01,.005),
+    'router':(.1,.01,.005),'laser':(.1,.01,.005),'co2_laser':(.1,.01,.005),'punch':(.1,.01,.005),
+    'pcb':(.1,.01,.008),          # routed board outline ±.008 (board makers)
+    'waterjet':(.1,.02,.010),
+    'press_brake':(.1,.02,.015),  # bend to edge, hole or bend ±.015
+    'mjf':(.1,.02,.010),'sls':(.1,.02,.010),'sla':(.1,.02,.010),'printed':(.1,.02,.010),
+    'fdm':(.1,.02,.020),          # FDM never better than ±.020
+    'plasma':(.1,.03,.030),
+    'weldment':(.1,.06,.030),
+}
+SOFT_MACHINED=(.1,.02,.010)   # machined plastics and wood hold looser than metal
+THICK_CUT=.015                # metal cut over .13 thick: .XXX at least ±.015 (a router keeps its own at any thickness)
+THICK_CUT_KEYS=('laser','co2_laser','punch','waterjet','plasma')
+MM_ROW={.005:0.13,.008:0.2,.01:0.25,.015:0.4,.02:0.5,.03:0.8,.06:1.5}   # inch value -> mm value
+ANGLE_TOL_LONG=2.0            # sheet metal bends longer than 24 in (spec long_bends)
+_DEC_SKIP=('laser_engrave','harness')   # marks only / harness block of its own
 
-def _in_tol(x_mm):
-    """a tolerance in inches, 3 decimals, no leading zero (.008)."""
-    return f"{x_mm/25.4:.3f}".lstrip('0')
+def dec_rows(process=None,material=None,t_mm=None):
+    """the (.X, .XX, .XXX) inch values for a process note (DRAWING-RULES 58): each named process's row values, the
+    loosest of each row when several are named; none named: the generic (assembly) values. Machined plastic or wood
+    is looser; a metal cut over .13 thick holds .XXX ±.015 at best."""
+    keys=[k for k in process_keys(process) if k in DEC_TOL]
+    rows=[DEC_TOL[k] for k in keys] or [DEC_TOL['generic']]
+    if material_kind(material) in ('plastic','wood') and process_kind(process) in ('machined','generic',''):
+        rows.append(SOFT_MACHINED)
+    out=[max(r[i] for r in rows) for i in range(3)]
+    if t_mm is not None and t_mm>0.13*MM_PER_IN+1e-9 and any(k in THICK_CUT_KEYS for k in keys):
+        out[2]=max(out[2],THICK_CUT)
+    out[1]=max(out[1],math.ceil(round(out[2]*100,6))/100)   # a .XX row never tighter than the .XXX row
+    return tuple(out)
 
-_BAND=re.compile(r'^(>|≤)?([\d.]+)(?:-([\d.]+))?\s+±(.+)$')
+def _mm_row(v):
+    return MM_ROW.get(round(v,3),round(v*MM_PER_IN,2))
 
-def iso2768_inch(cls):
-    """ISO 2768-1 rows of class cls with every length converted to inches (size bands 2 decimals, linear and
-    radius tolerances 3 decimals; angle tolerances are not lengths and stay as they are). The values are the
-    standard's own table, only converted, as the inch weldment block does with ISO 13920."""
-    def conv(row,tol_is_len=True):
-        pre,a,b,t=_BAND.match(row).groups(); pre=pre or ''
-        band=pre+_in_size(float(a))+('-'+_in_size(float(b)) if b else '')
-        return f"{band} ±{_in_tol(float(t)) if tol_is_len else t}"
-    t=ISO2768[cls]
-    return dict(lin=tuple(conv(r) for r in t['lin']),ang=tuple(conv(r,False) for r in t['ang']),rad=tuple(conv(r) for r in t['rad']))
-
-# Shop tolerance blocks (DRAWING-RULES 58): accepted industry ranges from fabricators' published standards. No
-# standard publishes them, so the block names none (the owner, 2026-12-21: a standard is named only where its own
-# table is printed). Inch values first, then mm.
-FDM_TOL=dict(pct=0.5,floor_in=.020,floor_mm=0.5)          # FDM/FFF: ±0.5% of size, never under ±0.5 mm (±.020)
-PCB_TOL=dict(outline=(.008,0.2),vscore=(.020,0.5),hole=(.003,0.08),thin=(.004,0.1),thin_below=(.039,1.0))
 # harness wire / cable length: plus only (never short); bands: up to (in, mm), plus (in, mm); last band is a percent
 HARNESS_LEN=(((12,300),(1.0,25)),((60,1500),(2.0,50)),((120,3000),(4.0,100)),((300,7500),(6.0,150)),(None,(5,5)))
 # breakouts, labels, ties and other positions along a run: ± half the length band (same total spread)
@@ -342,33 +338,14 @@ def _shop_num(v,k,dec=3):
 def _rows(title,rows,head):
     return '\n'.join([head,title]+rows+["INTERPRET PER ASME Y14.5-2018"])
 
-def fdm_tol_block(k):
-    f=FDM_TOL
-    fl=_shop_num(f['floor_in'] if k=='in' else f['floor_mm'],k)
-    return _rows("FDM PRINT TOLERANCES:",[f"  ±{_tol_num(f['pct'],False)}% OF SIZE, NOT LESS THAN ±{fl}",
-                                           f"  ANGLES ±{_tol_num(ANGLE_TOL,False)}°"],_UNIT_HEAD[k])
-
-def pcb_tol_block(k):
-    i=0 if k=='in' else 1; n=lambda v:_shop_num(v[i],k)
-    return _rows("PCB TOLERANCES:",[f"  BOARD OUTLINE, ROUTED    ±{n(PCB_TOL['outline'])}",
-                                    f"  BOARD OUTLINE, V-SCORED  ±{n(PCB_TOL['vscore'])}",
-                                    f"  FINISHED HOLE SIZE       ±{n(PCB_TOL['hole'])}",
-                                    f"  BOARD THICKNESS ±10% (UNDER {n(PCB_TOL['thin_below'])}: ±{n(PCB_TOL['thin'])})",
-                                    "  COPPER, MASK, SILK: PER FABRICATION DATA"],_UNIT_HEAD[k])
-
 def harness_tol_block(k):
-    i=0 if k=='in' else 1; n=lambda v:f"{v:g}"; t=lambda v:_shop_num(v,k,2) if k=='in' else f"{v:g}"
-    def bands(tab,fmt):
-        out=[]; lo=0
-        for up,tol in tab:
-            band=(f"TO {n(up[i])}" if not lo else f"{n(lo)}-{n(up[i])}") if up else f"OVER {n(lo)}"
-            out.append(f"{band} {fmt(tol, up is None and tab is HARNESS_LEN)}"); lo=up[i] if up else lo
-        return out
-    ln=bands(HARNESS_LEN,lambda v,pct:f"+{v[i]:g}%/-0" if pct else f"+{t(v[i])}/-0")
-    ps=bands(HARNESS_POS,lambda v,pct:f"±{t(v[i])}")
-    return _rows("HARNESS TOLERANCES (LENGTH AND POSITION ONLY):",
-                 ["  WIRE / CABLE LENGTH (NEVER SHORT):",'    '+'  '.join(ln[:3]),'    '+'  '.join(ln[3:]),
-                  "  BREAKOUT, LABEL AND TIE POSITIONS:",'    '+'  '.join(ps)],_UNIT_HEAD[k])
+    """harness block (DRAWING-RULES 58): wire / cable length plus only (never short) by length band, positions along
+    a run ± half the length tolerance; short, like the other blocks."""
+    i=0 if k=='in' else 1; n=lambda v:f"{v:g}"
+    ln=[f"TO {n(up[i])} +{n(tol[i])}" if up else f"OVER {n(lo[i])} +{n(tol[i])}%" for (up,tol),lo in
+        zip(HARNESS_LEN,[None]+[u for u,_ in HARNESS_LEN[:-1]])]
+    return _rows("HARNESS TOLERANCES:",["  LENGTH (NEVER SHORT): "+'  '.join(ln[:2]),'    '+'  '.join(ln[2:]),
+                                        "  POSITIONS: ± HALF THE LENGTH TOLERANCE"],_UNIT_HEAD[k])
 
 def engrave_line(k):
     return f"ENGRAVED MARKS: POSITION ±{_shop_num(ENGRAVE_POS[0 if k=='in' else 1],k)}"
@@ -382,38 +359,24 @@ def with_engrave(block,process=None,u=None):
     lines=block.split('\n'); at=len(lines)-1 if lines[-1].startswith('INTERPRET') else len(lines)
     return '\n'.join(lines[:at]+[engrave_line(k)]+lines[at:])
 
-def tol_block(u=None,process=None,material=None):
-    """the default tolerance block for units u ('in' or 'mm'), the process note and the material (DRAWING-RULES 58).
-    Machined metal parts, assemblies and generic parts: the inch .X/.XX/.XXX rows, or ISO 2768-m on mm sheets.
-    Printed parts (MJF, SLS, SLA) and machined plastics or wood: ISO 2768-c, in mm or converted to inches. FDM, PCB
-    and harness: shop rows, no standard named. Laser engraving adds a mark-position line. Cut, bent and welded parts
-    get their blocks from sheetmetal (part.py, rules 77 and 92); here they fall back to the machined block. Units not
-    known: no unit line and no linear rows, only angles and the ASME line."""
+def tol_block(u=None,process=None,material=None,t_mm=None,angle=None):
+    """the tolerance block for units u ('in' or 'mm'), the process note, the material and the thickness of a cut
+    part (DRAWING-RULES 58): the owner's one simple block, .X / .XX / .XXX (mm: X.X / X.XX) with each process's values
+    (dec_rows), ANGLES ±1°, INTERPRET PER ASME Y14.5-2018. Harness: its own length block. Laser engraving adds a
+    mark-position line. Units not known: no unit line and no linear rows, only angles and the ASME line."""
     k=units_key(u) or UNITS
+    ang=f"  ANGLES ±{_tol_num(angle or ANGLE_TOL,False)}°"
     if k is None:
-        return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",f"  ANGLES ±{_tol_num(ANGLE_TOL,False)}°","INTERPRET PER ASME Y14.5-2018"])
-    kind=process_kind(process)
-    if kind=='pcb': return with_engrave(pcb_tol_block(k),process,k)
-    if kind=='harness': return harness_tol_block(k)
-    if kind=='printed' and printed_process(process)=='fdm': return with_engrave(fdm_tol_block(k),process,k)
-    c=iso2768_class(process,material)
+        return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",ang,"INTERPRET PER ASME Y14.5-2018"])
+    if process_kind(process)=='harness': return harness_tol_block(k)
+    x,xx,xxx=dec_rows(process,material,t_mm)
     if k=='mm':
-        t=ISO2768[c]
-        return with_engrave('\n'.join(["DIMENSIONS ARE IN MILLIMETERS",f"GENERAL TOLERANCES ISO 2768-{c}:",
-                          '  '+'  '.join(t['lin'][:3]),'  '+'  '.join(t['lin'][3:]),
-                          'ANGLES: '+'  '.join(t['ang'][:3]),'  '+'  '.join(t['ang'][3:]),
-                          'RADII, CHAMFERS: '+'  '.join(t['rad']),
-                          "INTERPRET PER ASME Y14.5-2018"]),process,k)
-    if c!='m':   # printed parts, machined plastics and wood: ISO 2768-c, its own rows converted to inches
-        t=iso2768_inch(c)
-        return with_engrave('\n'.join(["DIMENSIONS ARE IN INCHES",f"GENERAL TOLERANCES ISO 2768-{c} (IN INCHES):",
-                          '  '+'  '.join(t['lin'][:3]),'  '+'  '.join(t['lin'][3:]),
-                          'ANGLES: '+'  '.join(t['ang'][:3]),'  '+'  '.join(t['ang'][3:]),
-                          'RADII, CHAMFERS: '+'  '.join(t['rad']),
-                          "INTERPRET PER ASME Y14.5-2018"]),process,k)
-    rows=[('.'+'X'*d,_tol_num(v,True)) for d,v in TOL_TIERS['in']]
-    return with_engrave('\n'.join(["DIMENSIONS ARE IN INCHES","TOLERANCES:"]
-                     +[f"  {p:<6}±{v}" for p,v in rows]+[f"  ANGLES ±{_tol_num(ANGLE_TOL,False)}°","INTERPRET PER ASME Y14.5-2018"]),process,k)
+        rows=[f"  X.X   ±{_shop_num(_mm_row(xx),'mm')}",f"  X.XX  ±{_shop_num(_mm_row(xxx),'mm')}"]
+        head="DIMENSIONS ARE IN MILLIMETERS"
+    else:
+        rows=[f"  {p:<6}±{v:.{len(p)-1}f}".replace('±0.','±.') for p,v in (('.X',x),('.XX',xx),('.XXX',xxx))]
+        head="DIMENSIONS ARE IN INCHES"
+    return with_engrave('\n'.join([head,"TOLERANCES:"]+rows+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
 
 DEFAULT_TOL=tol_block('in')   # the default block (inches); a metric drawing uses tol_block('mm', process)
 

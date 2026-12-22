@@ -270,11 +270,12 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
               revlog=revrows,company=cr['company'],logo=cr['logo'],projection=spec.get('projection'),
               drawn=spec['_drawn'],approved=spec.get('approved'),process=proc)
     if sm and sm.get('_mode')=='draft': info['draft']=True   # stamp on sheet 1, DRAFT in the sheets 2+ strip (DRAWING-RULES 99)
-    info['tol']=spec.get('tol') or tol_block(info['units'],spec.get('process') if pkind not in ('cut','bent','welded') else proc,spec.get('material'))   # by process and material (DRAWING-RULES 58)
-    if pkind=='cut' and not sm and not spec.get('tol'):   # flat part, only cut: sheet metal block without bend rows (rule 58)
-        import sheetmetal as _SM
+    info['tol']=spec.get('tol')
+    if not info['tol'] and pkind=='cut' and not sm:   # flat part, only cut: its cut process, by thickness (rule 58)
         bb=_load_solid(dict(spec)).bounding_box(); t_mm=min(bb.size.X,bb.size.Y,bb.size.Z)
-        info['tol']=with_engrave(_SM.sheet_tol_block(info['units'],t_mm,cut=cut_process(spec.get('process')),bends=False),spec.get('process'),info['units'])
+        info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'),t_mm=t_mm)
+    elif not info['tol']:
+        info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'))   # by process and material (DRAWING-RULES 58)
     sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
     for i,ov in enumerate([None]+extra):
         no=i+1
