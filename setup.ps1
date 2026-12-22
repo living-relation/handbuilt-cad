@@ -3,18 +3,25 @@
 # clone. Run from anything that is not a git checkout, it copies the package into %LOCALAPPDATA%\handbuilt-cad\package
 # (the package home: one fixed folder, so the WSL link and CAD_HOME never point at a folder that changes) and runs
 # from there. A clone stays the toolkit folder (the way to change this repo).
-#   powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 [-WhatIf] [-Pieces a,b] [-Skip a,b] [-NoModels] [-NoVenv] [-NoSim] [-NoWsl] [-WslDistro Ubuntu] [-WslLink <wsl path>] [-FreeCADDir <dir>]
-#   Every part is optional: venv, models, wsl, sim, cursor, shortcut, cleanup (-Pieces/-Skip, or a menu on double-click;
-#   default: the last choice saved in the setup stamp, else all). -NoModels/-NoVenv/-NoSim/-NoWsl still work (they skip
-#   that part). -WhatIf prints the plan and changes nothing.
+#   powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 [-WhatIf] [-Pieces a,b] [-Skip a,b] [-NoModels] [-NoVenv] [-NoSim] [-NoWsl] [-WslDistro Ubuntu] [-WslLink <wsl path>] [-FreeCADDir <dir>] [-InstallFusion] [-OtherCad 'SolidWorks,...'|none]
+#   Every part is optional: venv, models, freecad, wsl, sim, cursor, cleanup (-Pieces/-Skip, or a menu on double-click;
+#   default: the last choice saved in the setup stamp plus any part added since, else all). -NoModels/-NoVenv/-NoSim/-NoWsl
+#   still work (they skip that part). -WhatIf prints the plan and changes nothing. The Desktop shortcut "handbuilt-cad
+#   setup" is always made (the owner, 2026-12-22); a saved or given part "shortcut" is accepted and means nothing more.
+#   CAD programs (DECISIONS 2026-12-22): part freecad finds FreeCAD or installs the pinned portable one for this user;
+#   part wsl installs WSL with Ubuntu when it is missing (one Windows permission prompt, maybe a restart: exit 6, re-run);
+#   Fusion is never installed unasked: a missing Fusion is offered (y/N) on an interactive run, or -InstallFusion; other
+#   CAD programs (SolidWorks and the like) are found or typed in (-OtherCad) and only recorded in local.toml [apps], so
+#   Claude knows they are there. -NoPopup: no window or prompt of any kind (the automatic re-run): a missing WSL stops.
 #   Refuses a first setup on a PC with too little free disk space (-MinFreeGB, default 20), and any run on a PC with a do-not-install marker file
 #   (%LOCALAPPDATA%\handbuilt-cad-no-install), so a small PC never gets the CAD toolkit by accident.
 #   Also links this clone into WSL (~/projects/handbuilt-cad) and runs the WSL half (setup.sh) there, so this one command
 #   does the whole toolkit install. -NoWsl skips it. Chat, Cowork, and Claude Code get skills when the handbuilt-cad
 #   plugin is on for the claude.ai account. This script does not add that plugin and does not copy skills onto this machine.
-#   -NoPopup / -Quiet are accepted and ignored (there is no popup any more).
+#   -Quiet is accepted and ignored.
 param([switch]$NoModels, [switch]$NoVenv, [switch]$NoSim, [switch]$NoWsl, [switch]$NoPopup, [switch]$Quiet, [string]$WslDistro = 'Ubuntu', [string]$WslLink = '', [string]$FreeCADDir = '',
-      [string[]]$Pieces, [string[]]$Skip, [switch]$WhatIf, [int]$MinFreeGB = 20, [switch]$NoRelocate, [switch]$UsePackageHome)
+      [string[]]$Pieces, [string[]]$Skip, [switch]$WhatIf, [int]$MinFreeGB = 20, [switch]$NoRelocate, [switch]$UsePackageHome,
+      [switch]$InstallFusion, [string[]]$OtherCad)
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
 $Local = $env:LOCALAPPDATA; if (-not $Local) { $Local = Join-Path $env:USERPROFILE 'AppData\Local' }
@@ -76,19 +83,28 @@ if (-not $inClone -and -not $atHome -and -not $NoRelocate) {
 $PartText = [ordered]@{
   venv     = 'Windows Python and the CAD libraries (.venv)'
   models   = 'the models folder (finished STEP files)'
-  wsl      = 'WSL: the link to this toolkit, the Linux Python and CAD libraries, the parts home, CAD_HOME'
+  freecad  = 'FreeCAD: use the one on this PC, or install FreeCAD for this user when there is none (about 2.5 GB)'
+  wsl      = 'WSL: install WSL with Ubuntu when missing, then the link to this toolkit, the Linux Python and CAD libraries, the parts home, CAD_HOME'
   sim      = 'simulation tools in WSL (meshing and solvers, sim venv)'
   cursor   = 'the Cursor copy of the plugin'
-  shortcut = 'a Desktop shortcut "handbuilt-cad setup" for later re-runs'
   cleanup  = 'remove the extra command-line plugin copy where the claude.ai copy is already there'
 }
-$norm = { param($x) @($x | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ }) }
+# Parts offered before the stamp recorded 'offered'. A part added since is switched on for a saved choice, so the
+# automatic re-run after an update installs it too (FreeCAD: the owner wants it installed by the plugin).
+$OldOffered = @('venv', 'models', 'wsl', 'sim', 'cursor', 'shortcut', 'cleanup')
+$norm = { param($x) @($x | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -and $_ -ne 'shortcut' }) }
 $fromSaved = $false
+$added = @()
 if ($Pieces) { $want = & $norm $Pieces }
 else {
-  $want = @(); if ($oldStamp -and $oldStamp.pieces) { $want = @($oldStamp.pieces | Where-Object { $_ }) }
-  $fromSaved = [bool]$want.Count
-  if (-not $want.Count) { $want = @('all') }
+  $want = @(); if ($oldStamp -and $oldStamp.pieces) { $want = @(& $norm $oldStamp.pieces) }
+  $fromSaved = [bool]($oldStamp -and $oldStamp.pieces)
+  if ($fromSaved) {
+    $offered = if ($oldStamp.offered) { @($oldStamp.offered) } else { $OldOffered }
+    $added = @($PartText.Keys | Where-Object { $offered -notcontains $_ })
+    $want += $added
+  }
+  if (-not $want.Count -and -not $fromSaved) { $want = @('all') }
 }
 if ($want -contains 'all') { $want = @($PartText.Keys) }
 $skipList = & $norm $Skip
@@ -117,12 +133,141 @@ if ($interactive) {
 $NoVenv = -not $Chosen.Contains('venv'); $NoModels = -not $Chosen.Contains('models')
 $NoWsl = -not $Chosen.Contains('wsl'); $NoSim = -not $Chosen.Contains('sim')
 if (-not $NoSim -and $NoWsl) { Write-Host 'Note: part sim runs inside WSL, so it is skipped when part wsl is not chosen.' -ForegroundColor Yellow; $NoSim = $true; [void]$Chosen.Remove('sim') }
+# 0d. CAD programs (DECISIONS 2026-12-22). Finding them only reads; nothing is installed before the dry-run exit.
+#     FreeCAD pin: keep in step with cad-tools.lock.yaml (tests/test_cad_apps_setup.py checks it).
+$FcVer = '1.1.4'
+$FcUrl = "https://github.com/FreeCAD/FreeCAD/releases/download/$FcVer/FreeCAD_$FcVer-Windows-x86_64-py311.7z"
+$FcSha = '4828741fc91ee37fafcdb97a1abacb18b04ba451ac4372d9ff7a7349b36f4d6d'
+$FcHome = Join-Path $Local "Programs\FreeCAD $FcVer"   # per user, no admin; outside the toolkit, so uninstall never touches it
+$FusionUrl = 'https://dl.appstreaming.autodesk.com/production/installers/Fusion%20Client%20Downloader.exe'
+function Get-LocalSetting($section, $key) {
+  $f = Join-Path $Root 'local.toml'
+  if (-not (Test-Path -LiteralPath $f)) { return '' }
+  $sec = ''
+  foreach ($line in Get-Content -LiteralPath $f) {
+    if ($line -match '^\s*\[([^\]]*)\]') { $sec = $Matches[1].Trim(); continue }
+    if ($sec -ne $section) { continue }
+    if ($line -match ("^\s*" + [regex]::Escape($key) + "\s*=\s*'([^']*)'")) { return $Matches[1] }
+    if ($line -match ("^\s*" + [regex]::Escape($key) + '\s*=\s*"((?:[^"\\]|\\.)*)"')) { return ($Matches[1] -replace '\\\\', '\') }
+  }
+  return ''
+}
+function ConvertTo-TomlString($v) {
+  if ($v -notmatch "'" -and $v -notmatch '[\r\n]') { return "'$v'" }
+  return '"' + (($v -replace '[\r\n]', ' ') -replace '\\', '\\' -replace '"', '\"') + '"'
+}
+# Set one key in local.toml in place: the value of an existing line is replaced (its comment kept), a missing key goes
+# under its section, a missing section is added at the end. Nothing else in the file changes.
+function Set-LocalSetting($section, $key, $value) {
+  $f = Join-Path $Root 'local.toml'
+  $lines = New-Object System.Collections.Generic.List[string]
+  if (Test-Path -LiteralPath $f) { foreach ($l in [IO.File]::ReadAllLines($f)) { $lines.Add($l) } }
+  $val = ConvertTo-TomlString $value
+  $sec = ''; $head = -1; $done = $false
+  $keyRx = "^(\s*" + [regex]::Escape($key) + "\s*=\s*)(""(?:[^""\\]|\\.)*""|'[^']*')(.*)$"
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    if ($lines[$i] -match '^\s*\[([^\]]*)\]') { $sec = $Matches[1].Trim(); if ($sec -eq $section) { $head = $i }; continue }
+    if ($sec -eq $section -and $lines[$i] -match $keyRx) { $lines[$i] = $Matches[1] + $val + $Matches[3]; $done = $true; break }
+  }
+  if (-not $done) {
+    if ($head -ge 0) { $lines.Insert($head + 1, "$key = $val") }
+    else { if ($lines.Count -and $lines[$lines.Count - 1].Trim()) { $lines.Add('') }; $lines.Add("[$section]"); $lines.Add("$key = $val") }
+  }
+  [IO.File]::WriteAllText($f, (($lines -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding $false))
+}
+function Get-UninstallRows {
+  $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+          'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+  @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.PSObject.Properties.Name -contains 'DisplayName' -and $_.DisplayName })
+}
+function Test-FreeCADDir($d) { [bool]($d -and (Test-Path -LiteralPath (Join-Path (Join-Path $d 'bin') 'freecad.exe'))) }
+# FreeCAD: FREECAD_DIR, local.toml freecad_dir, the folder this setup installs to, installed programs, then FreeCAD*
+# folders in the usual program folders and in a _tools or tools folder next to the toolkit's parent folders.
+function Find-FreeCAD {
+  $c = New-Object System.Collections.Generic.List[string]
+  foreach ($d in @($FreeCADDir, $env:FREECAD_DIR, (Get-LocalSetting 'paths' 'freecad_dir'), $FcHome)) { if ($d) { $c.Add($d) } }
+  foreach ($r in Get-UninstallRows | Where-Object { $_.DisplayName -match '^FreeCAD' }) {
+    if ($r.InstallLocation) { $c.Add($r.InstallLocation) }
+    if ($r.DisplayIcon) { $c.Add((Split-Path (Split-Path ($r.DisplayIcon -replace ',\d+$', '' -replace '"', '')) -Parent)) }
+  }
+  $roots = @($env:ProgramFiles, (Join-Path $Local 'Programs'))
+  if ($env:SystemDrive) { $roots += $env:SystemDrive + '\' }
+  $anc = @($Root); if ($oldStamp -and $oldStamp.clone) { $anc += [string]$oldStamp.clone }
+  foreach ($a in $anc) { $p = $a; for ($n = 0; $n -lt 3 -and $p; $n++) { $p = Split-Path $p -Parent; if ($p) { $roots += (Join-Path $p '_tools'), (Join-Path $p 'tools') } } }
+  foreach ($r in $roots) {
+    if ($r -and (Test-Path -LiteralPath $r)) {
+      Get-ChildItem -LiteralPath $r -Directory -Filter 'FreeCAD*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { $c.Add($_.FullName) }
+    }
+  }
+  foreach ($d in $c) { if (Test-FreeCADDir $d) { return [IO.Path]::GetFullPath($d).TrimEnd('\') } }
+  return ''
+}
+# Fusion: the per-user install (Fusion Client Downloader) or the all-users one; newest Fusion360.exe.
+function Find-Fusion {
+  $bases = @(Join-Path $Local 'Autodesk\webdeploy\production')
+  if ($env:ProgramFiles) { $bases += Join-Path $env:ProgramFiles 'Autodesk\webdeploy\production' }
+  foreach ($b in $bases) {
+    if (Test-Path -LiteralPath $b) {
+      $exe = Get-ChildItem -LiteralPath $b -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'Fusion360.exe' } |
+             Where-Object { Test-Path -LiteralPath $_ } | Sort-Object { (Get-Item -LiteralPath $_).LastWriteTime } -Descending | Select-Object -First 1
+      if ($exe) { return $exe }
+    }
+  }
+  return ''
+}
+# Other CAD programs Claude might be able to use: found from the installed-programs list (main programs only, not
+# their add-ins), shown as "name (folder)". Only recorded, never installed or changed.
+function Find-OtherCad {
+  $pat = '^(SOLIDWORKS \d{4}( SP\d+)?|Autodesk Inventor( Professional)? \d{4}|AutoCAD( \w+)? \d{4}|Autodesk Alias \w+ \d{4}|Solid Edge \d{4}|Siemens Solid Edge.*|Rhinoceros \d+.*|Blender|KiCad \d+(\.\d+)?|OpenSCAD.*|PTC Creo.*Parametric.*|Onshape)$'
+  $seen = @{}
+  foreach ($r in Get-UninstallRows | Where-Object { ($_.DisplayName -replace '\s*\(current user\)', '').Trim() -match $pat -and $_.DisplayName -notmatch 'Add-In|Plug-In|HotFix|Visualize' } | Sort-Object DisplayName) {
+    $name = ($r.DisplayName -replace '\s*\(current user\)', '').Trim()
+    if ($seen.ContainsKey($name)) { continue }
+    $seen[$name] = $true
+    if ($r.InstallLocation) { "$name ($($r.InstallLocation.TrimEnd('\')))" } else { $name }
+  }
+}
+function Test-WslDistro {
+  if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return $false }
+  try { $l = (& wsl.exe --list --quiet 2>$null) -replace "`0", '' | ForEach-Object { $_.Trim() } | Where-Object { $_ } } catch { $l = @() }
+  return (@($l) -contains $WslDistro)
+}
+$FcFound = if ($Chosen.Contains('freecad')) { Find-FreeCAD } else { '' }
+$FusionFound = Find-Fusion
+$OtherFound = @(Find-OtherCad)
+$WslFound = if ($Chosen.Contains('wsl')) { Test-WslDistro } else { $true }
+# Questions only on a run a person started by hand (the menu showed); an agent passes -InstallFusion / -OtherCad.
+$DoFusion = [bool]$InstallFusion
+$Typed = @(); $TypedGiven = $false
+if ($OtherCad) { $TypedGiven = $true; $Typed = @($OtherCad | ForEach-Object { $_ -split '[,;]' } | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -ine 'none' }) }
+if ($interactive -and -not $NoPopup) {
+  if (-not $FusionFound -and -not $DoFusion) {
+    $a = Read-Host 'Autodesk Fusion is not installed. Install it now (you sign in with your Autodesk account the first time you open it)? y/N'
+    $DoFusion = $a -match '^\s*y'
+  }
+  if (-not $TypedGiven) {
+    if ($OtherFound.Count) { Write-Host ('Other CAD programs found on this PC: ' + ($OtherFound -join '; ')) }
+    $a = Read-Host 'Any other CAD program on this PC that Claude might use (for example SolidWorks)? Names, separated by commas; Enter for none'
+    if ($a) { $TypedGiven = $true; $Typed = @($a -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+  }
+}
 Write-Host ("handbuilt-cad setup in $Root" + $(if ($WhatIf) { '  (DRY RUN: nothing will change)' } else { '' }))
 Write-Host ("Parts: " + $(if ($Chosen.Count) { $Chosen -join ', ' } else { 'none' }) + $(if ($fromSaved -and -not $interactive) { ' (as chosen last time)' } else { '' }))
+if ($added.Count) { Write-Host ("New since last time, switched on: " + ($added -join ', ')) }
 if ($WhatIf) {
   foreach ($k in $PartText.Keys) { Write-Host ("  {0} {1,-8} {2}" -f $(if ($Chosen.Contains($k)) { 'WOULD' } else { 'SKIP ' }), $k, $PartText[$k]) }
   if ($inClone) { Write-Host '  WOULD  hooks    pinned gitleaks and the repo hooks (a clone only)' }
-  if ($FreeCADDir) { Write-Host "  WOULD  freecad  launcher wrappers into $FreeCADDir (only missing ones)" }
+  Write-Host '  WOULD  shortcut Desktop shortcut "handbuilt-cad setup" (always made)'
+  if ($Chosen.Contains('freecad')) {
+    if ($FcFound) { Write-Host "  FOUND  freecad  $FcFound (WOULD record it as freecad_dir)" }
+    else { Write-Host "  WOULD  freecad  install FreeCAD $FcVer for this user into $FcHome (418 MB download, about 2.5 GB unpacked)" }
+  }
+  if ($FreeCADDir -or ($Chosen.Contains('freecad') -and $Chosen.Contains('sim'))) { Write-Host "  WOULD  freecad  WSL solver wrappers into the FreeCAD folder (only missing ones)" }
+  if ($Chosen.Contains('wsl') -and -not $WslFound) { Write-Host "  WOULD  wsl      install WSL with $WslDistro (one Windows permission prompt; Ubuntu asks for a Linux user name and password; a restart may be needed, then run setup again)" }
+  if ($FusionFound) { Write-Host "  FOUND  fusion   $FusionFound" }
+  elseif ($DoFusion) { Write-Host '  WOULD  fusion   install Autodesk Fusion for this user (-InstallFusion)' }
+  else { Write-Host '  ASK    fusion   not installed: a run by hand asks whether to install it; an agent asks you, then passes -InstallFusion' }
+  Write-Host ('  FOUND  other    ' + $(if ($OtherFound.Count) { $OtherFound -join '; ' } else { 'no other CAD program found' }) + ' (recorded in local.toml [apps]; add more with -OtherCad)')
   if ($Chosen.Contains('cleanup')) { & (Join-Path $Root 'scripts\retire-cli-copy.ps1') -WhatIf }
   Write-Host "  WOULD  stamp    $StampFile"
   Write-Host 'Dry run only. Nothing was changed.'
@@ -224,13 +369,100 @@ function Get-HandbuiltClaudeAiLine {
 }
 Write-Host (Get-HandbuiltClaudeAiLine)
 
-# 5. FreeCAD launcher wrappers (only into an existing FreeCAD folder you name; never overwrites)
-if ($FreeCADDir) {
+# 5. Desktop shortcut, always (the owner, 2026-12-22: when Claude is told to set the plugin up, the shortcut is put there
+#    too). "handbuilt-cad setup" runs pc-setup.ps1 in this toolkit folder, which finds the newest handbuilt-cad on this PC
+#    (else downloads it) and runs setup again, with the menu. Replaced each run. Made before the WSL step, so a restart
+#    that WSL needs can be followed by a double-click on it.
+try {
+  $desk = [Environment]::GetFolderPath('Desktop')
+  $lnk = Join-Path $desk 'handbuilt-cad setup.lnk'
+  $sh = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+  $sh.TargetPath = 'powershell.exe'
+  $sh.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Root 'pc-setup.ps1')`""
+  $sh.WorkingDirectory = $Root
+  $sh.Description = 'Set up or update handbuilt-cad on this PC (no clone needed)'
+  $sh.Save()
+  Write-Host "shortcut: $lnk"
+} catch { Write-Host "shortcut: could not be made ($($_.Exception.Message))" }
+
+# 5b. FreeCAD (part freecad): the FreeCAD already on this PC, else the pinned portable FreeCAD unpacked for this user
+#     (no admin; Windows' own tar reads .7z), with a Start menu entry. Its folder goes into local.toml as freecad_dir.
+#     Outside software: uninstall never removes it.
+$FcDir = $FcFound
+if ($Chosen.Contains('freecad')) {
+  if ($FcDir) { Write-Host "FreeCAD: found $FcDir" }
+  else {
+    Write-Host "FreeCAD: none found; installing FreeCAD $FcVer for this user into $FcHome (418 MB download, a few minutes)"
+    $oldPP = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'   # Windows PowerShell 5.1 downloads far slower with the progress bar
+    $fz = Join-Path $env:TEMP "handbuilt-cad-FreeCAD_$FcVer.7z"
+    $part = "$FcHome.part"
+    try {
+      Invoke-WebRequest -UseBasicParsing $FcUrl -OutFile $fz
+      $h = (Get-FileHash $fz -Algorithm SHA256).Hash.ToLower()
+      if ($h -ne $FcSha) { throw "the download's sha256 is $h, not the pinned $FcSha" }
+      if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Recurse -Force }
+      New-Item -ItemType Directory -Force $part | Out-Null
+      & tar.exe -xf $fz -C $part
+      if ($LASTEXITCODE -ne 0) { throw "tar could not unpack it (exit $LASTEXITCODE)" }
+      $inner = if (Test-FreeCADDir $part) { $part } else { Get-ChildItem -LiteralPath $part -Directory | Where-Object { Test-FreeCADDir $_.FullName } | Select-Object -First 1 -ExpandProperty FullName }
+      if (-not $inner) { throw 'no bin\freecad.exe in the unpacked files' }
+      if (Test-Path -LiteralPath $FcHome) { throw "$FcHome exists but holds no bin\freecad.exe; it was left as it is" }
+      Move-Item -LiteralPath $inner -Destination $FcHome
+      if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Recurse -Force }
+    } catch {
+      if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Recurse -Force -ErrorAction SilentlyContinue }
+      throw "FreeCAD: install failed ($($_.Exception.Message)). Nothing was left half-done; re-run setup, or skip part freecad."
+    } finally {
+      if (Test-Path -LiteralPath $fz) { Remove-Item -LiteralPath $fz -Force -ErrorAction SilentlyContinue }
+      $ProgressPreference = $oldPP
+    }
+    $FcDir = $FcHome
+    try {
+      $menu = Join-Path ([Environment]::GetFolderPath('Programs')) "FreeCAD $FcVer.lnk"
+      $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($menu)
+      $sc.TargetPath = Join-Path $FcDir 'bin\freecad.exe'; $sc.WorkingDirectory = Join-Path $FcDir 'bin'; $sc.Save()
+      Write-Host "FreeCAD: installed $FcDir (Start menu: FreeCAD $FcVer)"
+    } catch { Write-Host "FreeCAD: installed $FcDir (no Start menu entry: $($_.Exception.Message))" }
+  }
+  if ((Get-LocalSetting 'paths' 'freecad_dir') -ne $FcDir) { Set-LocalSetting 'paths' 'freecad_dir' $FcDir; Write-Host "FreeCAD: local.toml freecad_dir = $FcDir" }
+} else { Write-Host 'FreeCAD: skipped (part freecad not chosen)' }
+# 5c. FreeCAD launcher wrappers for the WSL solvers: into -FreeCADDir, or the FreeCAD folder when parts freecad and sim
+#     are both chosen. Only missing ones; never overwrites (uninstall removes only unchanged copies).
+$wrapDir = if ($FreeCADDir) { $FreeCADDir } elseif ($FcDir -and $Chosen.Contains('sim')) { $FcDir } else { '' }
+if ($wrapDir) {
   foreach ($b in Get-ChildItem "$Root\sim\freecad\*.bat" -ErrorAction SilentlyContinue) {
-    $dst = Join-Path $FreeCADDir $b.Name
+    $dst = Join-Path $wrapDir $b.Name
     if (Test-Path $dst) { Write-Host "skip $dst (exists)" } else { Copy-Item $b.FullName $dst; Write-Host "added $dst" }
   }
 }
+# 5d. Autodesk Fusion: never installed unasked. A missing Fusion was offered above (a run by hand) or asked for with
+#     -InstallFusion. The per-user Fusion Client Downloader (no admin; Autodesk's "How to deploy Autodesk Fusion":
+#     --quiet runs it silently), checked for a valid Autodesk signature before it runs. A failure is a warning: Fusion
+#     is optional, so it never stops the rest of setup.
+if (-not $FusionFound -and $DoFusion) {
+  $fx = Join-Path $env:TEMP 'handbuilt-cad-Fusion Client Downloader.exe'
+  $oldPP = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
+  try {
+    Write-Host 'Fusion: installing for this user (download and install take several minutes)'
+    Invoke-WebRequest -UseBasicParsing $FusionUrl -OutFile $fx
+    $sig = Get-AuthenticodeSignature -FilePath $fx
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Autodesk') { throw "the installer is not signed by Autodesk ($($sig.Status))" }
+    $pr = Start-Process -FilePath $fx -ArgumentList '--quiet' -Wait -PassThru
+    $FusionFound = Find-Fusion
+    if ($FusionFound) { Write-Host "Fusion: installed $FusionFound (sign in with your Autodesk account when you first open it)" }
+    else { Write-Host "WARN: Fusion: the installer ended (exit $($pr.ExitCode)) but Fusion was not found. Install it from autodesk.com, then re-run setup." -ForegroundColor Yellow }
+  } catch { Write-Host "WARN: Fusion: not installed ($($_.Exception.Message)). The rest of setup goes on." -ForegroundColor Yellow }
+  finally { if (Test-Path -LiteralPath $fx) { Remove-Item -LiteralPath $fx -Force -ErrorAction SilentlyContinue }; $ProgressPreference = $oldPP }
+} elseif ($FusionFound) { Write-Host "Fusion: found $FusionFound" }
+else { Write-Host 'Fusion: not installed (optional; re-run setup by hand to be asked, or with -InstallFusion)' }
+# 5e. What Claude can use here: local.toml [apps] (the hook reads it). fusion = the Fusion360.exe found; other_cad_found =
+#     other CAD programs found this run; other_cad = what the owner typed in (kept until typed again; "none" clears it).
+Set-LocalSetting 'apps' 'fusion' $FusionFound
+Set-LocalSetting 'apps' 'other_cad_found' ($OtherFound -join '; ')
+if ($TypedGiven) { Set-LocalSetting 'apps' 'other_cad' ($Typed -join '; ') }
+$typedNow = Get-LocalSetting 'apps' 'other_cad'
+Write-Host ('Other CAD programs recorded for Claude: ' + $(if ($OtherFound.Count -or $typedNow) { (@($OtherFound) + @($(if ($typedNow) { $typedNow }))) -join '; ' } else { 'none' }))
+
 # 6. WSL half: one clone only. Link this Windows clone into WSL (default ~/projects/handbuilt-cad, or -WslLink, or
 #    [paths] wsl_link in local.toml) and run setup.sh through the link. Never clones in WSL. Idempotent: a link that
 #    already points here is left as is. Never overwrites: if the path is a real folder/file (an old WSL clone?) or a
@@ -240,9 +472,27 @@ if ($FreeCADDir) {
 #    Skills are not copied onto this machine, in Windows or WSL.
 if ($NoWsl) { Write-Host "WSL setup: skipped (-NoWsl). Link this clone into WSL and run 'bash setup.sh' there yourself." }
 else {
-  if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { throw "WSL setup: wsl.exe not found. Install WSL ('wsl --install -d $WslDistro'), or re-run with -NoWsl." }
-  $distros = (& wsl.exe --list --quiet 2>$null) -replace "`0", '' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
-  if ($distros -notcontains $WslDistro) { throw "WSL setup: distro '$WslDistro' not found (have: $($distros -join ', ')). Install it ('wsl --install -d $WslDistro'), pass -WslDistro <name>, or re-run with -NoWsl." }
+  # Install WSL with the distro when missing (the owner, 2026-12-22). Microsoft's "Install WSL" page: wsl --install runs
+  # as administrator and may need a restart; the first start of the distro asks for a Linux user name and password.
+  # So: one Windows permission prompt (UAC), the install in its own window, and exit 6 when a restart (or the user
+  # name) is still needed. -NoPopup (the automatic re-run) never opens a window: it stops instead.
+  if (-not $WslFound) {
+    if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { throw "WSL setup: wsl.exe not found: this Windows is too old for WSL 2 (Windows 10 2004 or later needed). Re-run without part wsl." }
+    if ($NoPopup) { throw "WSL setup: WSL with $WslDistro is not set up here. Run handbuilt-cad setup by hand (Desktop shortcut) to install it, or re-run without part wsl." }
+    Write-Host "WSL setup: WSL with $WslDistro is not set up. Installing it now: Windows asks once for permission, then $WslDistro opens its own window and asks for a new Linux user name and password. When it shows a prompt, type exit and press Enter." -ForegroundColor Yellow
+    try { $pw = Start-Process -FilePath 'wsl.exe' -ArgumentList @('--install', '-d', $WslDistro) -Verb RunAs -Wait -PassThru }
+    catch { throw "WSL setup: the install did not start ($($_.Exception.Message)). If you said No at the Windows prompt, re-run setup to try again, or re-run without part wsl." }
+    if (-not (Test-WslDistro)) {
+      Write-Host "WSL setup: WSL is installed but Windows must restart before $WslDistro can finish (install exit $($pw.ExitCode)). Restart Windows, then double-click 'handbuilt-cad setup' on the Desktop to finish." -ForegroundColor Yellow
+      exit 6
+    }
+  }
+  $uid = ''
+  try { $uid = ((& wsl.exe -d $WslDistro -e id -u 2>$null) -replace "`0", '' | Select-Object -First 1) } catch { }
+  if ("$uid".Trim() -eq '0') {
+    Write-Host "WSL setup: $WslDistro has no Linux user of its own yet (it starts as root). Open $WslDistro from the Start menu once, choose a user name and password, type exit, then run handbuilt-cad setup again (Desktop shortcut)." -ForegroundColor Yellow
+    exit 6
+  }
   $shArgs = @()
   if (-not $inClone) { $shArgs += '--no-hooks' }
   if ($NoModels) { $shArgs += '--no-models' }
@@ -295,21 +545,6 @@ if ($Chosen.Contains('cursor')) {
 #     the synced copy is already there. Project-scope copies are only reported.
 if ($Chosen.Contains('cleanup')) { & (Join-Path $Root 'scripts\retire-cli-copy.ps1') }
 else { Write-Host 'command-line plugin copy: left as it is (part cleanup not chosen)' }
-# 7c. Desktop shortcut (part shortcut): "handbuilt-cad setup" runs pc-setup.ps1 in this toolkit folder, which finds the
-#     newest handbuilt-cad on this PC (else downloads it) and runs setup again, with the menu. Replaced each run.
-if ($Chosen.Contains('shortcut')) {
-  try {
-    $desk = [Environment]::GetFolderPath('Desktop')
-    $lnk = Join-Path $desk 'handbuilt-cad setup.lnk'
-    $sh = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-    $sh.TargetPath = 'powershell.exe'
-    $sh.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Root 'pc-setup.ps1')`""
-    $sh.WorkingDirectory = $Root
-    $sh.Description = 'Set up or update handbuilt-cad on this PC (no clone needed)'
-    $sh.Save()
-    Write-Host "shortcut: $lnk"
-  } catch { Write-Host "shortcut: could not be made ($($_.Exception.Message))" }
-} else { Write-Host 'shortcut: skipped (part shortcut not chosen)' }
 # 8. PC setup stamp: records which SETUP-ID this run came from, so the SessionStart check can tell when setup is behind
 #    the plugin. Reached only after every step above passed (any failure throws before this). Lives in the folder that
 #    uninstall.ps1 already removes (the app-lock folder); no timestamp, so the file is stable.
@@ -317,9 +552,9 @@ $idFile = Join-Path $Root 'SETUP-ID'
 if (Test-Path -LiteralPath $idFile) {
   New-Item -ItemType Directory -Force $StampDir | Out-Null
   # clone = the toolkit folder (the package home, or a clone); pieces = the parts chosen, the next run's default.
-  $stamp = [ordered]@{ owner = 'handbuilt-cad setup'; setup_id = ([IO.File]::ReadAllText($idFile).Trim()); clone = $Root; pieces = @($Chosen) }
+  $stamp = [ordered]@{ owner = 'handbuilt-cad setup'; setup_id = ([IO.File]::ReadAllText($idFile).Trim()); clone = $Root; pieces = @($Chosen); offered = @($PartText.Keys) }
   [IO.File]::WriteAllText($StampFile, ((ConvertTo-Json -InputObject ([pscustomobject]$stamp)) + "`r`n"), (New-Object Text.UTF8Encoding $false))
   Write-Host "setup stamp: $StampFile (setup_id $($stamp.setup_id))"
 }
-$null = $NoPopup, $Quiet
+$null = $Quiet
 Write-Host "Optional: setx MODELS_DIR `"$models`"  (setup does not change user env vars)"

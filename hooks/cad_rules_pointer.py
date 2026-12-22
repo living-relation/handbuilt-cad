@@ -10,7 +10,9 @@ pointer to every session's context:
 - the working folder is the handbuilt-cad repo itself: one line saying the CAD rules are for projects.
 Outside the plugin repo it also says: report plugin problems to the user as a handoff, never change the plugin.
 Rule titles and their count are read from CAD-RULES.md at run time, so a new rule never drifts out of the hook.
-It also names CAD_HOME, the handbuilt-cad clone that holds the tools (env CAD_HOME, else the setup env file).
+It also names CAD_HOME, the handbuilt-cad clone that holds the tools (env CAD_HOME, else the setup env file), and the CAD
+programs setup recorded for this PC in the toolkit's local.toml (FreeCAD, Fusion, other CAD the owner has; DECISIONS
+2026-12-22), so the agent knows what it may be able to use.
 
 Read-only, stdlib only, Linux / macOS / Windows. Prints one JSON object on stdout (Claude Code SessionStart
 hookSpecificOutput.additionalContext) and exits 0. Any error still exits 0 with the short line, so a session
@@ -99,6 +101,56 @@ def cad_home(env=None, env_file=None):
     return m.group(1) if m else ''
 
 
+def _toml(path):
+    """{section: {key: value}} for the simple one-line 'key = "value"' entries setup writes; {} when unreadable."""
+    out, sec = {}, ''
+    try:
+        lines = Path(path).read_text(encoding='utf-8-sig').splitlines()
+    except OSError:
+        return {}
+    for line in lines:
+        h = re.match(r'\s*\[([^\]]*)\]', line)
+        if h:
+            sec = h.group(1).strip()
+            continue
+        m = re.match(r"\s*([A-Za-z0-9_]+)\s*=\s*(?:'([^']*)'|\"((?:[^\"\\]|\\.)*)\")", line)
+        if m:
+            val = m.group(2) if m.group(2) is not None else m.group(3).replace('\\\\', '\\').replace('\\"', '"')
+            out.setdefault(sec, {})[m.group(1)] = val
+    return out
+
+
+def apps_note(home='', env=None):
+    """One line naming the CAD programs setup recorded (local.toml [paths] freecad_dir and [apps]); '' when none."""
+    env = os.environ if env is None else env
+    files = [Path(home) / 'local.toml'] if home else []
+    local = env.get('LOCALAPPDATA')
+    if local:
+        try:
+            clone = json.loads((Path(local) / 'handbuilt-cad' / 'setup-id.json').read_text(encoding='utf-8')).get('clone')
+            if clone:
+                files.append(Path(clone) / 'local.toml')
+        except (OSError, ValueError, AttributeError):
+            pass
+    for f in files:
+        t = _toml(f)
+        if not t:
+            continue
+        apps, have = t.get('apps', {}), []
+        if t.get('paths', {}).get('freecad_dir'):
+            have.append('FreeCAD (%s)' % t['paths']['freecad_dir'])
+        if apps.get('fusion'):
+            have.append('Autodesk Fusion')
+        have += [x.strip() for x in apps.get('other_cad_found', '').split(';') if x.strip()]
+        named = [x.strip() for x in apps.get('other_cad', '').split(';') if x.strip()]
+        if named:
+            have.append('named by the owner: ' + ', '.join(named))
+        if have:
+            return (' CAD PROGRAMS ON THIS PC (recorded by handbuilt-cad setup in %s): %s. Use one only when the task '
+                    'calls for it and the project\'s rules allow it.' % (f, '; '.join(have)))
+    return ''
+
+
 def is_plugin_folder(folder):
     try:
         f = Path(folder).resolve()
@@ -135,7 +187,7 @@ def update_note():
             'reply with its one plain line, once per change: "HB updated from <old> to <new>: <one-line summary>".')
 
 
-def message(signals, plugin_self=False, home=''):
+def message(signals, plugin_self=False, home='', apps=''):
     rules = PLUGIN / 'CAD-RULES.md'
     drawing = PLUGIN / 'drawing' / 'DRAWING-RULES.md'
     where = (' Tools and venv: CAD_HOME=%s (run tools as $CAD_HOME/tools/...).' % home) if home else (
@@ -150,11 +202,11 @@ def message(signals, plugin_self=False, home=''):
                 'BOMs, fasteners, Fusion or script builds), read the CAD rules in %s ("CAD and drawing rules", %d rules) '
                 'and %s, and load the matching handbuilt-cad skill (cad-drawing, cnc-part-check, '
                 'primary-source-spec-check, publish-to-models, sim-stack ...). Rule titles: %s. The project\'s own rules '
-                'still bind where they are stricter.%s%s%s%s' % (', '.join(signals), rules, len(titles), drawing, listed, where,
-                                                              problem_note(rules), lock_note(rules), update_note()))
+                'still bind where they are stricter.%s%s%s%s%s' % (', '.join(signals), rules, len(titles), drawing, listed, where,
+                                                                apps, problem_note(rules), lock_note(rules), update_note()))
     return ('HANDBUILT-CAD RULES: if this session turns to CAD work (models, drawings, STEP or Fusion files, '
-            'fasteners, BOMs), read the CAD rules in %s first.%s%s%s' % (rules, problem_note(rules), lock_note(rules),
-                                                                update_note()))
+            'fasteners, BOMs), read the CAD rules in %s first.%s%s%s%s' % (rules, apps, problem_note(rules), lock_note(rules),
+                                                                  update_note()))
 
 
 def main(argv):
@@ -170,7 +222,8 @@ def main(argv):
     try:
         own = is_plugin_folder(folder)
         sig = [] if own else cad_signals(folder)
-        text = message(sig, own, cad_home())
+        home = cad_home()
+        text = message(sig, own, home, '' if own else apps_note(home))
     except Exception:          # never block a session
         text = message([])
     out = {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': text}}

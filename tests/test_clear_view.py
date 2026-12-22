@@ -49,7 +49,7 @@ def _cover(tmp_path):
 
 def _draw(tmp_path, step, dims, **kw):
     import part
-    spec = dict(file=step, pn="T-49", title="T", material="PA12", process="machined", drawn="TT", overall=False,
+    spec = dict(file=step, pn="T-49", title="T", material="PA12", process="machined", process_confirmed=True, drawn="TT", overall=False,
                 dims=dims, **kw)
     out = str(tmp_path / "t.pdf")
     part.make_part(spec, out)

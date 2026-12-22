@@ -126,26 +126,112 @@ _PRINTED=re.compile(r'(?<![A-Za-z0-9])(MJF|MULTI[\s-]?JET|FFF|FDM|SLS|SLA|3D[\s-
 _CUT=re.compile(r'(?<![A-Za-z0-9])(LASER|PLASMA|WATER[\s-]?JET|PUNCH(?:ED)?)(?![A-Za-z0-9])',re.I)
 _CUT_NAME={'LASER':'laser','PLASMA':'plasma','PUNCH':'punch','PUNCHED':'punch'}
 _MACHINED=re.compile(r'(?<![A-Za-z0-9])(MACHINED|CNC|MILLED|TURNED)(?![A-Za-z0-9])',re.I)
+# a note that also names machining or a tube is not a flat part that is only cut (rule 58): it keeps the machined block
+# CNC right before a cutting word ('CNC PLASMA CUT', 'CNC laser') names a CNC cutting table, so it stays a cut
+_NOT_CUT_ONLY=re.compile(r'(?<![A-Za-z0-9])(MACHINED|CNC(?![\s-]+(?:LASER|PLASMA|WATER[\s-]?JET|PUNCH(?:ED)?)(?![A-Za-z0-9]))|MILLED|TURNED|TUBE|TUBING)(?![A-Za-z0-9])',re.I)
 
 def process_kind(process=None):
     """the part type a spec `process` (a word or the whole process note) names: 'printed' when it has any of the
     3D printing words (MJF, multi jet, FFF, FDM, SLS, SLA, 3D print / printed / printing, PA12 / PA 12 / PA-12,
     printed: whole words, any case), 'machined' for machined / CNC / milled / turned,
     'cut' for a cutting process (laser, plasma, waterjet / water jet, punch / punched: a flat part only cut, see
-    cut_process), else the text itself, lowered (e.g. 'purchased', 'assembly'), '' when not set (DRAWING-RULES 58)."""
+    cut_process; a note that also says machined, CNC, milled, turned, tube or tubing is 'machined', except CNC right
+    before a cutting word, as in CNC PLASMA CUT), else the text itself, lowered (e.g. 'purchased', 'assembly'), '' when not set (DRAWING-RULES 58)."""
     t=str(process or '').strip()
     if _PRINTED.search(t): return 'printed'
-    if _CUT.search(t): return 'cut'
-    if _MACHINED.search(t): return 'machined'
+    if _CUT.search(t) and not _NOT_CUT_ONLY.search(t): return 'cut'
+    if _CUT.search(t) or _MACHINED.search(t): return 'machined'
     return t.lower()
 
 def cut_process(process=None):
     """the cutting process a process note names ('laser', 'plasma', 'waterjet', 'punch'), or None. A flat part that is
-    only cut (no bends) gets the sheet metal block without its bend rows (DRAWING-RULES 58, the owner's S5 a)."""
+    only cut (no bends) gets the sheet metal block without its bend rows (DRAWING-RULES 58, the owner's S5 a). None too
+    when the note also names machining or a tube (machined, CNC, milled, turned, tube, tubing): not a flat part only cut."""
     m=_CUT.search(str(process or ''))
-    if not m: return None
+    if not m or _NOT_CUT_ONLY.search(str(process or '')): return None
     w=re.sub(r'[\s-]','',m.group(1).upper())
     return _CUT_NAME.get(w,'waterjet')
+
+# the owner, 2026-12-22: before a part's first drawing the user is asked how it is made, so the right template and
+# tolerance block are used (DRAWING-RULES 58a). Each answer names one route; the label is the card choice.
+PROCESS_ROUTES={
+    'machined':'machined (CNC milled or turned)',
+    'printed':'3D printed (MJF, FDM, SLS, SLA ...)',
+    'cut':'cut only, flat (laser, plasma, waterjet or punch)',
+    'bent':'cut and bent (sheet metal)',
+    'welded':'cut, bent and welded (weldment)',
+    'other':'other (generic tolerance block)',
+}
+_B=r'(?<![A-Za-z0-9])(%s)(?![A-Za-z0-9])'   # whole words; '_' counts as a gap, so spec keys like press_brake match
+_WELDED=re.compile(_B%r'WELD(?:ED|ING|MENT)?',re.I)
+_BENT=re.compile(_B%r'BENT|BENDS?|BENDING|FORMED|BRAKED?|PRESS[\s_-]?BRAKE|SHEET[\s_-]?METAL',re.I)
+_CUT_METHOD=re.compile(_B%r'LASER|PLASMA|WATER[\s_-]?JET|PUNCH(?:ED)?|ROUTER|ROUTED|CO2|ENGRAV(?:E|ED|ING)',re.I)
+_CUT_WORD=re.compile(_B%r'CUT',re.I)
+_MACHINED_WORD=re.compile(_B%r'MILL|MILLING|MILLED|TURN|TURNING|TURNED|LATHE|MACHINED|CNC',re.I)
+# the cut methods a cut-only part names (same keys as the per-process tolerance blocks)
+CUT_METHODS=('router','plasma','laser','co2_laser','laser_engrave','waterjet','punch')
+
+class ProcessQuestion(ValueError):
+    """the drawing cannot go on until the user says how the part is made (DRAWING-RULES 58a): ask on a decision card,
+    best guess first, then re-run with the answer in spec 'process' and spec 'process_confirmed': True.
+    .key = the spec key the answer goes in; .choices = the card's choices."""
+    def __init__(self,msg,choices,key='process'):
+        super().__init__(msg+' Ask the user (decision card, best guess first), then set spec '+repr(key)
+                         +" and spec 'process_confirmed': True. Choices: "+'; '.join(map(str,choices)))
+        self.key=key; self.choices=list(choices)
+
+class ProcessMismatch(ValueError):
+    """the confirmed process note names another template than the one being drawn (DRAWING-RULES 58a)."""
+
+def process_route(process=None):
+    """which template a process note (spec `process`) picks: 'welded' (cut, bent and welded: the weldment template),
+    'bent' (cut and bent: the sheet metal template), 'cut' (flat, only cut), 'printed', 'machined', 'other' (any other
+    words: the generic block), or None when the note is empty (DRAWING-RULES 58a)."""
+    t=str(process or '').strip()
+    if not t: return None
+    if _WELDED.search(t): return 'welded'
+    if _BENT.search(t): return 'bent'
+    if process_kind(t)=='printed': return 'printed'
+    if _CUT_METHOD.search(t) or _CUT_WORD.search(t): return 'cut'
+    if _MACHINED_WORD.search(t): return 'machined'
+    return 'other'
+
+# what each drawing call draws: 'part' (make_part, no sheet_metal), 'sheet_metal' (make_part with sheet_metal),
+# 'weldment' (sheetmetal.make_weldment); the routes each one accepts
+_ROUTES_FOR={'part':('machined','printed','cut','other'),'sheet_metal':('bent',),'weldment':('welded',)}
+_DRAW_WITH={'machined':"part.make_part",'printed':"part.make_part",'cut':"part.make_part",'other':"part.make_part",
+            'bent':"part.make_part with a 'sheet_metal' spec",'welded':"sheetmetal.make_weldment"}
+
+def first_drawing(rev=None):
+    """True when the part has no released letter past A yet, so this may be its first drawing (DRAWING-RULES 58a)."""
+    r=str(rev or '').strip().upper().split('.')[0]
+    return r in ('','-','A','1')
+
+def check_process(spec,template,rev=None):
+    """DRAWING-RULES 58a. Before a part's first drawing the user says how it is made (spec 'process', with
+    'process_confirmed': True once the user answered), so the right template and tolerance block are used.
+    A first drawing with no confirmed process raises ProcessQuestion. A confirmed process must fit the template being
+    drawn (ProcessMismatch otherwise); a cut-only part must name its cut method. A later drawing of a part never asked
+    goes on with a warning. Assemblies are never asked: they always get the generic block.
+    Returns dict(process_route, process_confirmed) for the check report."""
+    pn=spec.get('pn'); p=spec.get('process'); route=process_route(p)
+    ok=bool(spec.get('process_confirmed'))
+    choices=list(PROCESS_ROUTES.values())
+    if not ok:
+        if first_drawing(rev):
+            raise ProcessQuestion(f"{pn}: how is this part made? The answer picks its template and tolerance block "
+                                  f"(process note now: {p!r}).",choices)
+        print(f"WARNING: {pn}: process not confirmed by the user (process note {p!r}); later drawing, going on "
+              "(DRAWING-RULES 58a)")
+        return dict(process_route=route,process_confirmed=False)
+    if route is None:
+        raise ProcessQuestion(f"{pn}: 'process_confirmed' is set but the process note is empty.",choices)
+    if route not in _ROUTES_FOR[template]:
+        raise ProcessMismatch(f"{pn}: the process note {p!r} means {PROCESS_ROUTES[route]}; draw it with "
+                              f"{_DRAW_WITH[route]}, not this template (DRAWING-RULES 58a)")
+    if route=='cut' and template=='part' and not _CUT_METHOD.search(str(p)):
+        raise ProcessQuestion(f"{pn}: cut only, but the process note {p!r} names no cut method.",CUT_METHODS)
+    return dict(process_route=route,process_confirmed=True)
 
 def iso2768_class(process=None):
     """ISO 2768-1 class: 'c' for printed parts (process_kind), else 'm' (machined parts, assemblies, anything else)."""
@@ -992,6 +1078,29 @@ def logo_ok(path):
     """True when the logo picture exists and is a PNG or JPG the engine can place."""
     return bool(path) and os.path.isfile(str(path)) and str(path).lower().endswith(('.png','.jpg','.jpeg'))
 
+MAT2_H=2.2   # a two-line MATERIAL value prints this size (DRAWING-RULES 43, 76)
+
+def material_value(mat,w):
+    """the title-block MATERIAL text and its size for a box w mm wide (DRAWING-RULES 43). A value that fits on one line
+    at the standard size prints as is. A one-line value too long for that is wrapped at a space into two lines before
+    it is shrunk (the split that leaves the larger text; of equal ones the shortest first line, which keeps it clear
+    of the MATERIAL label), so 'HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D
+    Printer)' prints on two lines at 2.2 mm, not one line at 1.4 mm. A value the user broke into lines keeps their
+    breaks and prints at the two-line size (or smaller when a line is still too long). Returns (text, height)."""
+    fit=lambda v,h: min(h,h*(w-2)/max(1e-9,_tw(str(v),h)))
+    mat=str(mat)
+    if '\n' in mat: return mat,min(fit(mat,VALUE_H),MAT2_H)
+    one=fit(mat,VALUE_H)
+    if one>=VALUE_H: return mat,one
+    best,bh=mat,one
+    words=mat.split(' ')
+    for i in range(1,len(words)):
+        a=' '.join(words[:i]).strip(); b=' '.join(words[i:]).strip()
+        if not a or not b: continue
+        t=a+'\n'+b; h=min(fit(t,VALUE_H),MAT2_H)
+        if h>bh+1e-9: best,bh=t,h
+    return best,bh
+
 def company_box(sh,a,b,c,d,info,fit,label=True):
     """the company cell: the logo picture when set and readable, else the company name in bold (DRAWING-RULES 43)."""
     lg=info.get('logo')
@@ -1038,9 +1147,10 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     box(x0,y1-24,x1,y1-10,'DESCRIPTION',desc,min(TITLE_H if len(desc)<38 else 3.6,fit(desc,TB_W,TITLE_H)),True)
     box(x0,y1-34,x0+90,y1-24,'PART / DWG NO.',info['pn'],fit(info['pn'],90),True)   # part number: always bold
     box(x0+90,y1-34,x0+110,y1-24,'REV',info.get('rev','1'),fit(info.get('rev','1'),20),True)
-    mat=str(info.get('material','-'))
-    # a two-line MATERIAL (sheet metal: gauge, thickness and tolerance, then the spec; DRAWING-RULES 76) sits a size smaller
-    box(x0+110,y1-34,x1,y1-24,'MATERIAL',mat,min(fit(mat,TB_W-110),2.2) if '\n' in mat else fit(mat,TB_W-110),dy=-1.0 if '\n' in mat else -1.2)
+    # a two-line MATERIAL (sheet metal: gauge, thickness and tolerance, then the spec, DRAWING-RULES 76; or a long name
+    # wrapped at a space before it would shrink, rule 43) sits a size smaller
+    mat,mh=material_value(info.get('material','-'),TB_W-110)
+    box(x0+110,y1-34,x1,y1-24,'MATERIAL',mat,mh,dy=-1.0 if '\n' in mat else -1.2)
     # one standard value size (VALUE_H) in every box; the title larger, the source file name smaller; part number bold
     box(x0,y0+8,x0+30,y1-34,'SCALE',info.get('scale','-'),fit(info.get('scale','-'),30))
     box(x0+30,y0+8,x0+50,y1-34,'UNITS',units_label(info.get('units')),fit(units_label(info.get('units')),20))
