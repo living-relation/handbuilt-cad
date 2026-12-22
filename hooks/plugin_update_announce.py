@@ -15,7 +15,10 @@ of the copy it runs from and compares it with the last version this session saw:
     and records the new version.
 Version label, first found: the claude.ai synced copy's counter (manifest.json beside the copy, e.g. 0106), the
 Cursor copy's .source-commit, the command-line copy's install commit (installed_plugins.json), a clone's git HEAD,
-else the SETUP-ID. A change is any change of that label or of plugin.json, SETUP-ID, DECISIONS.md or CHANGELOG.md. The summary names the decision or changelog entries that are new since the old version.
+else the SETUP-ID. A change is any change of that label or of plugin.json, SETUP-ID, DECISIONS.md or CHANGELOG.md. The summary
+is one plain item plus "(+N more)": the newest changelog title when the update has changelog entries (written for the owner,
+no file or tool names), else the newest decision title; a title that repeats another is dropped. A change seen at session
+start and again at the first prompt is one line, from the oldest version to the newest (the owner's handoff, 2026-12-22).
 
 Storage: one small file per session under the Claude config folder (CLAUDE_CONFIG_DIR, else ~/.claude):
 plugin-update-seen/<session id>.handbuilt-cad.json. Never in a repo. Files older than 14 days are removed.
@@ -183,14 +186,28 @@ def entries(root: Path) -> list[tuple[str, str]]:
     return out
 
 
+def _norm(title: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", title.lower()).split())
+
+
 def summary(old_keys: list[str], now: list[tuple[str, str]]) -> str:
+    """One plain item plus "(+N more)" (the owner's handoff 2026-12-22, WS-7): the changelog title when the update has one,
+    else the decision title; a title that repeats another (same words, or the start of another) is dropped."""
     seen = set(old_keys)
-    new = [t for k, t in now if k not in seen]
+    new = [(k, t) for k, t in now if k not in seen]
     if not new:
         return "no new decision or changelog entry (small fixes; see the plugin repo's history)"
-    text = "; ".join(new[:2])
-    if len(new) > 2:
-        text += f" (+{len(new) - 2} more)"
+    logs = [t for k, t in new if k.startswith("log:")]
+    titles = logs or [t for _, t in new]
+    kept: list[str] = []
+    for t in titles:
+        n = _norm(t)
+        if not n or any(n == _norm(k) or _norm(k).startswith(n) or n.startswith(_norm(k)) for k in kept):
+            continue
+        kept.append(t)
+    text = kept[0]
+    if len(kept) > 1:
+        text += f" (+{len(kept) - 1} more)"
     return text
 
 
@@ -232,21 +249,32 @@ def check(payload: dict, root: Path) -> str | None:
         old = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         old = None
+    event = str(payload.get("hook_event_name") or "")
     record = {"label": label, "fingerprint": fp, "entries": [k for k, _ in now], "updated": int(time.time())}
+    # A line given at session start is answered in the reply to the first prompt, so a change seen again at that prompt
+    # would add a second line to the same reply: keep the start's base as "pending" and merge, oldest to newest.
+    pending = (old or {}).get("pending") if not cursor else None
     if old and old.get("fingerprint") == fp:
+        if pending and event == "UserPromptSubmit":
+            folder.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(record), encoding="utf-8")
         return None
+    base = pending or old
+    if base and not cursor and event.startswith("SessionStart"):
+        record["pending"] = {k: base.get(k) for k in ("label", "fingerprint", "entries")}
     folder.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record), encoding="utf-8")
     prune(folder)
     if not old:
         return None
-    before, after = str(old.get("label") or "unknown"), label
+    before, after = str(base.get("label") or "unknown"), label
     if before == after:
-        before, after = f"{before} ({str(old.get('fingerprint') or '')[:7]})", f"{after} ({fp[:7]})"
-    line = f"{SHORT} updated from {before} to {after}: {summary(old.get('entries') or [], now)}"
+        before, after = f"{before} ({str(base.get('fingerprint') or '')[:7]})", f"{after} ({fp[:7]})"
+    line = f"{SHORT} updated from {before} to {after}: {summary(base.get('entries') or [], now)}"
+    again = " This line replaces the earlier HB update line, which is not shown yet." if pending else ""
     return (f"Plugin update ({NAME}, DECISIONS.md 2026-12-19): this plugin changed since this "
             f"{'Cursor chat last started' if cursor else 'session last checked'}. End your next reply to the owner "
-            f"with this one plain line, once:\n{line}")
+            f"with this one plain line, once:{again}\n{line}")
 
 
 def main() -> int:

@@ -7,12 +7,16 @@ Spec dims (in a sheet's 'dims' list, beside 'lin', 'note' and 'text'):
         above it), 'v' up the view (lines run to a column left or right of it); origin is the model point printed as 0
         (the view's bottom-left datum faces, so no value is negative); each line starts at its point and carries the
         value and its feature name. Values closer than one text height are jogged apart.
-    ('htable', view, origin, [('A1', point[, (dx, dy)]), ...],
-        {'at': (x, y) top-left of the table, 'sizes': ['A1 - A24: SLOT 2.6 x 14.0 THRU'], 'datums': ['...'],
-         'blocks': 2, 'tag_off': (dx, dy), 'title': 'HOLE TABLE'})
+    ('htable', view, origin, [('A1', point[, (dx, dy) or None[, 'SIZE CALLOUT']]), ...],
+        {'at': (x, y) top-left of the table, 'size_of': {'A': '⌀4.0 THRU', 'B3': 'SLOT 2.6 x 14.0 THRU'},
+         'sizes': ['A1 - A24: SLOT 2.6 x 14.0 THRU'], 'datums': ['...'], 'blocks': 2, 'tag_off': (dx, dy), 'title': 'HOLE TABLE'})
         A hole table (ASME Y14.5-2018 4.6.3 tabulated dimensioning): each feature is tagged on the view, the X / Y origin
-        arrows sit at the view's 0,0 and the table lists TAG | X LOC | Y LOC; one size line per tag letter under it, then
-        any pattern datum lines. Slots go in by their centres.
+        arrows sit at the view's 0,0 and the table lists TAG | X LOC | Y LOC | SIZE (the owner, 2026-12-19: "they need more
+        than just location"). SIZE is the row's full callout (diameter or slot W x L, THRU or depth, thread): the row's 4th
+        item, else 'size_of' by tag, then by tag letter, else a 'sizes' line 'A1 - A24: <callout>' for that letter (such a
+        line then goes into the column, not under the table). Its width follows the longest callout. Lines under the table
+        carry only shared notes and the pattern datums. A row with no size prints a WARNING and is listed in
+        sh.htable_problems. Slots go in by their centres. A title wider than the table is shrunk to fit (and warned).
     ('ang', view, vertex, p1, p2, {'r': page mm, 'text': '60°'})
         An angle dimension: an arc about the vertex between the legs vertex -> p1 and vertex -> p2.
 
@@ -24,6 +28,7 @@ allows a leader across an extension line) while it still avoids their text. From
 cad/drawings/part_sheets.py (2026-12-17), moved into the engine 2026-12-18.
 """
 import math
+import re
 
 import numpy as np
 
@@ -132,6 +137,37 @@ def angs(sh, views, dims):
         ang(sh, c, [v.P(np.asarray(p, float)) - c for p in (p1, p2)], o)
 
 
+_SIZE_LINE = re.compile(r"^\s*([A-Z]+)\d+(?:\s*-\s*\1?\d+)?\s*:\s*(.+?)\s*$")
+
+
+def _tag_letter(tag):
+    m = re.match(r"^([A-Za-z]+)", str(tag))
+    return m.group(1).upper() if m else str(tag)
+
+
+def size_map(o):
+    """{tag or letter: callout} from 'size_of' and the 'A1 - A24: <callout>' size lines; returns (map, lines left over)."""
+    sz, rest = {}, []
+    for line in o.get('sizes', []):
+        m = _SIZE_LINE.match(str(line))
+        if m and m.group(1) not in sz:
+            sz[m.group(1)] = m.group(2)
+        else:
+            rest.append(line)
+    sz.update({str(k).upper(): v for k, v in (o.get('size_of') or {}).items()})
+    return sz, rest
+
+
+def row_size(row, sz):
+    """the SIZE cell of one hole table row: its 4th item, else size_of / size line by tag, then by tag letter."""
+    if len(row) > 3 and row[3]:
+        return str(row[3])
+    if len(row) == 3 and isinstance(row[2], str):
+        return row[2]
+    tag = str(row[0]).upper()
+    return sz.get(tag) or sz.get(_tag_letter(tag)) or ''
+
+
 def htable(sh, views, dims):
     """Draw the spec's ('htable', ...) hole tables; returns the tables' page boxes."""
     boxes = []
@@ -150,22 +186,39 @@ def htable(sh, views, dims):
                    ha='left' if vec[0] else 'center', va='center' if vec[0] else 'bottom')
         sh.txt(og[0] - 1.5, og[1] - 1.5, '0,0', h=2.2, ha='right', va='top')
         tdx, tdy = o.get('tag_off', (0.0, 2.6))
+        sz, under = size_map(o)
         cells = []
         for row in rows:
             tag, p = row[:2]
-            dx, dy = row[2] if len(row) > 2 else (tdx, tdy)
+            off = row[2] if len(row) > 2 and not isinstance(row[2], str) and row[2] is not None else (tdx, tdy)
+            dx, dy = off
             pg = v.P(np.asarray(p, float))
             sh.txt(pg[0] + dx, pg[1] + dy, tag, h=o.get('tag_h', 2.0), ha='center', va='center')
             uv = v.uv(np.asarray(p, float)) - v.uv(np.asarray(origin, float))
-            cells.append((tag, dwg.dlen(abs(float(uv[0])), 2), dwg.dlen(abs(float(uv[1])), 2)))
+            size = row_size(row, sz)
+            if not size:
+                if not hasattr(sh, 'htable_problems'):
+                    sh.htable_problems = []
+                sh.htable_problems.append(dict(tag=str(tag), problem='no size callout'))
+                print(f"WARNING: hole table row {tag} has no size: give it a 4th item or a 'size_of' entry (DRAWING-RULES 52)")
+            cells.append((tag, dwg.dlen(abs(float(uv[0])), 2), dwg.dlen(abs(float(uv[1])), 2), size))
         x0, y1 = o['at']
         h, rh = o.get('h', 2.2), o.get('row_h', 3.6)
-        cw = o.get('col_w', (10.0, 16.0, 16.0))
+        cw = tuple(o.get('col_w', (10.0, 16.0, 16.0)))[:3]
+        size_w = max([dwg._tw('SIZE', h)] + [dwg._tw(c[3], h) for c in cells]) + 4.0
+        cw = cw + (max(float(o.get('size_w', 0.0)), size_w),)
         nb = max(1, int(o.get('blocks', 1)))
         per = -(-len(cells) // nb)
         bw = sum(cw)
         x1 = x0 + nb * bw
-        sh.txt((x0 + x1) / 2, y1 - rh / 2, o.get('title', 'HOLE TABLE'), h=h + 0.4, bold=True)
+        title = o.get('title', 'HOLE TABLE')
+        th = h + 0.4
+        if dwg._tw(title, th) > (x1 - x0) - 2.0:      # a long title is shrunk to the table's width, never run past it
+            th = max(1.8, th * ((x1 - x0) - 2.0) / dwg._tw(title, th))
+            if dwg._tw(title, th) > (x1 - x0) - 2.0:
+                print(f"WARNING: hole table title {title!r} is wider than the table: keep the title short and put the origin "
+                      "text on a datums line (DRAWING-RULES 52)")
+        sh.txt((x0 + x1) / 2, y1 - rh / 2, title, h=th, bold=True)
         top = y1 - rh
         ybot = top - (per + 1) * rh
         sh.pl([(x0, y1), (x1, y1), (x1, ybot), (x0, ybot)], 'thin', closed=True)
@@ -176,15 +229,18 @@ def htable(sh, views, dims):
                 xs.append(xs[-1] + w)
             for a in xs[:-1]:
                 sh.line((a, top), (a, ybot), 'thin')
-            for k, head in enumerate(('TAG', 'X LOC', 'Y LOC')):
+            for k, head in enumerate(('TAG', 'X LOC', 'Y LOC', 'SIZE')):
                 sh.txt((xs[k] + xs[k + 1]) / 2, top - rh / 2, head, h=h, bold=True)
             for r, row in enumerate(cells[b * per:(b + 1) * per]):
                 yc = top - (r + 1.5) * rh
                 for k, val in enumerate(row):
-                    sh.txt((xs[k] + xs[k + 1]) / 2, yc, val, h=h)
+                    if k == 3:
+                        sh.txt(xs[k] + 1.5, yc, val, h=h, ha='left')
+                    else:
+                        sh.txt((xs[k] + xs[k + 1]) / 2, yc, val, h=h)
         sh.line((x0, top - rh), (x1, top - rh), 'thin')
         yy = ybot - 1.5
-        for line in list(o.get('sizes', [])) + list(o.get('datums', [])):
+        for line in list(under) + list(o.get('datums', [])):
             sh.txt(x0, yy, line, h=h, ha='left', va='top')
             yy -= h * 1.6
         boxes.append((x0, yy, x1, y1))

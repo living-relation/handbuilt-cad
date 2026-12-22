@@ -147,9 +147,34 @@ class Labels(Base):
         titles = [t for _, t in pa.entries(self.root)]
         self.assertEqual(titles, ["Shiny new thing", "Plain dated decision"])
 
-    def test_summary_caps_at_two(self):
+    def test_summary_one_item_plus_more(self):
         now = [("a", "A"), ("b", "B"), ("c", "C"), ("d", "D")]
-        self.assertEqual(pa.summary(["d"], now), "A; B (+1 more)")
+        self.assertEqual(pa.summary(["d"], now), "A (+2 more)")
+
+    def test_summary_prefers_changelog_and_drops_repeats(self):
+        """WS-7 (2026-12-22): 'One tolerance block per part type; One tolerance block per part type, in one table' was one
+        change shown twice; the changelog title wins and a repeat is dropped."""
+        now = [("log:2026-12-22:One tolerance block per part type", "One tolerance block per part type"),
+               ("D-2026-12-22-tol", "One tolerance block per part type, in one table"),
+               ("D-2026-12-21-x", "a SessionStart hook switches the git hook pack on")]
+        self.assertEqual(pa.summary([], now), "One tolerance block per part type")
+        dec = [("D-1", "Shiny thing"), ("D-2", "Shiny thing, in one table"), ("D-3", "Other")]
+        self.assertEqual(pa.summary([], dec), "Shiny thing (+1 more)")
+
+    def test_start_and_first_prompt_make_one_line(self):
+        """a change seen at session start and another at the first prompt: one merged line, oldest to newest."""
+        self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart", "source": "startup"})
+        self.make_copy(self.root, "0106", ["D-2026-12-18-a: first thing", "D-2026-12-19-b: second"])
+        self.assertIn("from 0105 to 0106", self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart", "source": "resume"}))
+        self.make_copy(self.root, "0107", ["D-2026-12-18-a: first thing", "D-2026-12-19-b: second", "D-2026-12-20-c: third"])
+        ctx = json.loads(self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}))
+        ctx = ctx["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("HB updated from 0105 to 0107: third (+1 more)", ctx)
+        self.assertIn("replaces the earlier HB update line", ctx)
+        # the next prompt starts fresh: a later change is announced from 0107
+        self.assertEqual(self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}), "")
+        self.make_copy(self.root, "0108", ["D-2026-12-18-a: first thing", "D-2026-12-19-b: second", "D-2026-12-20-c: third"])
+        self.assertIn("from 0107 to 0108", self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}))
 
 
 class Wiring(unittest.TestCase):

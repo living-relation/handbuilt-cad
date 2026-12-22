@@ -10,15 +10,16 @@
         "No DXF is produced",
         "Units come from the spec (inches), not from the STEP",
         "Writes output in the parts-home run folder, not the toolkit repo or the models folder",
-        "Reports an image of each sheet"
+        "Reports the complete PDF, not separate sheet images"
       ]
     },
     {
       "id": 2,
       "prompt": "The owner changed the bracket from rev D to E. Show them the drawing change.",
-      "expected_output": "Regenerates the drawing from the changed model and gives the old one as a redlined copy made with redline.py with the new letter and a note.",
+      "expected_output": "Compares the new STEP with rev D's (step_diff.py), regenerates the drawing from the changed model at rev E and gives the owner only the complete new PDF, with no redline and no separate sheet images.",
       "assertions": [
-        "Runs redline.py with --mark E and a --note",
+        "Runs step_diff.py before choosing the letter",
+        "Sends only the complete new PDF; no redline of the finished change",
         "Does not hand-edit the PDF"
       ]
     }

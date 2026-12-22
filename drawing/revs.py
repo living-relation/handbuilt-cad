@@ -55,8 +55,21 @@ _REV_RE = re.compile(r"^\s*([A-Za-z]+)(?:\.(\d{1,3}))?\s*$")
 def parse_rev(rev):
     """'C' -> ('C', 0); 'C.01' -> ('C', 1)."""
     m = _REV_RE.match(str(rev))
-    if not m or not is_valid_letter(m.group(1)): raise ValueError(f"bad rev {rev!r}")
+    if not m: raise ValueError(f"bad rev {rev!r}: a revision is letters, optionally with a clerical decimal (C, C.01)")
+    if not is_valid_letter(m.group(1)): raise ValueError(skipped_letter_message(m.group(1)))
     return m.group(1).upper(), int(m.group(2) or 0)
+
+_PREV_OF_SKIPPED = {'I': 'H', 'L': 'K', 'O': 'N', 'Q': 'P'}
+
+def skipped_letter_message(s):
+    """plain error for a letter that is never used: 'L is not a revision letter (I, L, O and Q are skipped); after K comes M'."""
+    s = str(s).strip().upper()
+    msg = f"{s} is not a revision letter (I, L, O and Q are skipped)"
+    bad = [i for i, c in enumerate(s) if c in _PREV_OF_SKIPPED]
+    if bad == [len(s) - 1] and is_valid_letter(s[:-1] or 'A'):
+        before = s[:-1] + _PREV_OF_SKIPPED[s[-1]]
+        msg += f"; after {before} comes {next_letter(before)}"
+    return msg
 
 def format_rev(letter, clerical=0):
     return letter.upper() if not clerical else f"{letter.upper()}.{clerical:02d}"

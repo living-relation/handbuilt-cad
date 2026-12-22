@@ -1189,7 +1189,7 @@ def notes_block(sh,x,y,notes,h=2.6,title='NOTES:',width=136):
 def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     """<pdf minus .pdf>.checks.json: what the engine's drawing rules found, plus the printed notes, for project gates."""
     sha=hashlib.sha256(open(out_pdf,'rb').read()).hexdigest()[:16]
-    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-12-21',tangent_edges_in_pictorial=True,tangent_edges_all_views=True,
+    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-12-22',tangent_edges_in_pictorial=True,tangent_edges_all_views=True,
            dotted_explode_lines=True,notes=list(notes or []),tol_block=tol or tol_block(),units=UNITS)
     if log is not None:
         d['balloon_views']=log.views

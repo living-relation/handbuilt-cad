@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-22: Drawing rules that were not followed
+
+- Redlines are only for proposed changes now. A redline is the old drawing with light red-pen marks on just the items that would change (struck text, a ring, a short note with an arrow), never round whole views and never on the title block. After a change is made you get only the complete new PDF: no redline and no separate sheet images.
+- A model change can no longer slip out without a new letter. Before a drawing is issued, its model is compared face by face with the last filed version; a moved notch, a deeper slot or a changed label shows up even when the weight is the same.
+- Hole tables have a SIZE column with each hole's full callout (diameter or slot, depth or THRU, thread), not just its location.
+- Part drawings are now checked for notes or text running off the sheet or onto the title block, like assembly drawings already were; the build stops on a hit.
+- A detail view that has to print at a smaller scale than asked now says so instead of shrinking quietly.
+- Questions about a model come with a picture of the real model, not a sketch.
+- Smaller fixes: a clear message for a skipped revision letter (after K comes M), long hole table titles shrink to fit, a typo in the section rule.
+- The plugin update line in chat now shows one plain item plus "(+N more)", with no repeats, and one line per update.
+
 ## 2026-12-22: Weld table
 
 - A weldment drawing can carry a weld table. Each weld gets a number (W1, W2 ...) boxed at the end of its symbol; identical welds share one number and one row, and the quantities add up. The table lists type, side, size, length, quantity, process, groove angle and root gap.
