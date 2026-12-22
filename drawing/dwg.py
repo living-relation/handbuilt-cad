@@ -127,14 +127,16 @@ _CUT=re.compile(r'(?<![A-Za-z0-9])(LASER|PLASMA|WATER[\s-]?JET|PUNCH(?:ED)?)(?![
 _CUT_NAME={'LASER':'laser','PLASMA':'plasma','PUNCH':'punch','PUNCHED':'punch'}
 _MACHINED=re.compile(r'(?<![A-Za-z0-9])(MACHINED|CNC|MILLED|TURNED)(?![A-Za-z0-9])',re.I)
 # a note that also names machining or a tube is not a flat part that is only cut (rule 58): it keeps the machined block
-_NOT_CUT_ONLY=re.compile(r'(?<![A-Za-z0-9])(MACHINED|CNC|MILLED|TURNED|TUBE|TUBING)(?![A-Za-z0-9])',re.I)
+# CNC right before a cutting word ('CNC PLASMA CUT', 'CNC laser') names a CNC cutting table, so it stays a cut
+_NOT_CUT_ONLY=re.compile(r'(?<![A-Za-z0-9])(MACHINED|CNC(?![\s-]+(?:LASER|PLASMA|WATER[\s-]?JET|PUNCH(?:ED)?)(?![A-Za-z0-9]))|MILLED|TURNED|TUBE|TUBING)(?![A-Za-z0-9])',re.I)
 
 def process_kind(process=None):
     """the part type a spec `process` (a word or the whole process note) names: 'printed' when it has any of the
     3D printing words (MJF, multi jet, FFF, FDM, SLS, SLA, 3D print / printed / printing, PA12 / PA 12 / PA-12,
     printed: whole words, any case), 'machined' for machined / CNC / milled / turned,
     'cut' for a cutting process (laser, plasma, waterjet / water jet, punch / punched: a flat part only cut, see
-    cut_process; a note that also says machined, CNC, milled, turned, tube or tubing is 'machined'), else the text itself, lowered (e.g. 'purchased', 'assembly'), '' when not set (DRAWING-RULES 58)."""
+    cut_process; a note that also says machined, CNC, milled, turned, tube or tubing is 'machined', except CNC right
+    before a cutting word, as in CNC PLASMA CUT), else the text itself, lowered (e.g. 'purchased', 'assembly'), '' when not set (DRAWING-RULES 58)."""
     t=str(process or '').strip()
     if _PRINTED.search(t): return 'printed'
     if _CUT.search(t) and not _NOT_CUT_ONLY.search(t): return 'cut'

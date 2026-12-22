@@ -31,8 +31,9 @@ $f = "$env:TEMP\hb-pc-setup.ps1"; Invoke-WebRequest https://raw.githubuserconten
 ```
 
 - Setup copies the package to one fixed folder, `%LOCALAPPDATA%\handbuilt-cad\package` (the package home), and runs from there. WSL links to that folder.
-- Every part is optional: `venv`, `models`, `wsl`, `sim`, `cursor`, `shortcut`, `cleanup` (`-Pieces a,b` or `-Skip a,b`; the last choice is the next default). `-WhatIf` changes nothing.
-- The `shortcut` part puts **handbuilt-cad setup** on the Desktop for later re-runs and updates.
+- Every part is optional: `venv`, `models`, `freecad`, `wsl`, `sim`, `cursor`, `cleanup` (`-Pieces a,b` or `-Skip a,b`; the last choice is the next default, and a part added in a later version is switched on). `-WhatIf` changes nothing.
+- Setup always puts **handbuilt-cad setup** on the Desktop for later re-runs and updates.
+- CAD programs: part `freecad` uses the FreeCAD already on the PC, or installs FreeCAD 1.1.4 for your user (no admin) into `%LOCALAPPDATA%\Programs\FreeCAD 1.1.4` with a Start menu entry. Part `wsl` installs WSL with Ubuntu when it is missing: Windows asks once for permission, Ubuntu asks for a Linux user name and password, and a restart may be needed (setup then stops with exit 6; double-click the shortcut after the restart). Autodesk Fusion is never installed unasked: a run by hand asks when it is missing (`-InstallFusion` for an agent run). Other CAD programs (SolidWorks and the like) are found or typed in (`-OtherCad 'SolidWorks'`) and only recorded in `local.toml` `[apps]`, so Claude knows they are there. Uninstall never removes any of these programs.
 - The `cleanup` part removes the extra command-line plugin copy older setups added, only where the claude.ai copy is already there (claude.ai sync is the only plugin channel).
 - Setup refuses (exit 4) on a PC with the file `%LOCALAPPDATA%\handbuilt-cad-no-install`, and a first setup on a drive with less than 20 GB free. Put that file on a PC that must never get the CAD toolkit.
 - A PC that already runs the toolkit from a git clone keeps that clone (setup says so, exit 5): pull it and run its `setup.ps1`, or add `-UsePackageHome` to move.

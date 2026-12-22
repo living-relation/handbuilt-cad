@@ -4,7 +4,15 @@
 
 - A plain hole through a boss with an outside chamfer no longer gets a countersink callout. Only a cone that faces into the hole counts as a countersink.
 - Real countersinks print their true size and angle again. Before, a countersink whose cone opened the other way in the model printed as `⌵ ⌀0.0 X -90°` (seen on build123d's own countersink holes).
-- A process note that cuts and also machines, or cuts a tube, now gets the machined tolerance block, not the flat "cut only" block: `LASER CUT, CNC MACHINED`, `CNC MACHINED, LASER ENGRAVED`, `TUBE LASER CUT`. `PLASMA CUT, A36` still gets the plasma row, and printing words still win. Rule: DRAWING-RULES 58.
+- A process note that cuts and also machines, or cuts a tube, now gets the machined tolerance block, not the flat "cut only" block: `LASER CUT, CNC MACHINED`, `CNC MACHINED, LASER ENGRAVED`, `TUBE LASER CUT`. `PLASMA CUT, A36` and `CNC PLASMA CUT` still get the plasma row, and printing words still win. Rule: DRAWING-RULES 58.
+
+## 2026-12-22: CAD setup installs FreeCAD and WSL, and offers Fusion
+
+- CAD setup now installs FreeCAD for you when the PC has none (no admin needed), or uses the one already there, and tells Claude where it is. PCs set up earlier get it on their next automatic setup update.
+- When WSL with Ubuntu is missing, setup installs it: Windows asks once for permission, Ubuntu asks for a Linux user name and password, and after a restart you double-click the setup shortcut to finish.
+- When Autodesk Fusion is missing, setup asks whether to install it. It is never installed without a yes.
+- Setup lists other CAD programs it finds (such as SolidWorks) and lets you type in more. Claude is told about them at the start of each session, so it knows what it might use.
+- The **handbuilt-cad setup** shortcut is now always put on the Desktop.
 
 ## 2026-12-22: Features named by their shape
 

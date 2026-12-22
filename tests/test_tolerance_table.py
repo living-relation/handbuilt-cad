@@ -142,3 +142,11 @@ def test_tube_laser_part_drawing_gets_the_machined_block(tmp_path):
     ck = json.load(open(tmp_path / 'tu.checks.json'))
     assert ck['ok'] and ck['process_kind'] == 'machined'
     assert '.XXX  ±.005' in ck['tol_block'] and 'CUT FEATURES' not in ck['tol_block']
+
+
+@pytest.mark.parametrize('p,cut', [('CNC PLASMA CUT, A36', 'plasma'), ('cnc laser cut', 'laser'), ('CNC-waterjet', 'waterjet'),
+                                   ('CNC punched', 'punch')])
+def test_cnc_right_before_a_cutting_word_is_still_a_cut(p, cut):
+    """a CNC cutting table is a cut process; only CNC used apart from a cutting word means machined."""
+    assert dwg.process_kind(p) == 'cut' and dwg.cut_process(p) == cut
+    assert dwg.cut_process('CNC PLASMA CUT, CNC MACHINED') is None
