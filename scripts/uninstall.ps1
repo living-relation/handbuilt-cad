@@ -10,6 +10,13 @@ $Root = Split-Path -Parent $PSScriptRoot
 if ($Apply) { 'handbuilt-cad uninstall (Windows)' } else { 'handbuilt-cad uninstall (Windows, PREVIEW: nothing will change; add -Apply to remove)' }
 'FreeCAD wrapper files added by setup:'
 if (-not $FreeCADDir) { $FreeCADDir = $env:FREECAD_DIR }
+if (-not $FreeCADDir -and (Test-Path -LiteralPath (Join-Path $Root 'local.toml'))) {   # the FreeCAD folder setup recorded
+  $sec = ''
+  foreach ($line in Get-Content -LiteralPath (Join-Path $Root 'local.toml')) {
+    if ($line -match '^\s*\[([^\]]*)\]') { $sec = $Matches[1].Trim(); continue }
+    if ($sec -eq 'paths' -and $line -match "^\s*freecad_dir\s*=\s*['`"]([^'`"]*)['`"]") { $FreeCADDir = $Matches[1]; break }
+  }
+}
 if (-not $FreeCADDir) { '  none checked (pass -FreeCADDir <the FreeCAD folder> if setup added wrappers there)' }
 else {
   foreach ($ref in Get-ChildItem (Join-Path $Root 'sim\freecad\*.bat')) {

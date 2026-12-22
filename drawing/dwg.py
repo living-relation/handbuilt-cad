@@ -147,6 +147,87 @@ def cut_process(process=None):
     w=re.sub(r'[\s-]','',m.group(1).upper())
     return _CUT_NAME.get(w,'waterjet')
 
+# the owner, 2026-12-22: before a part's first drawing the user is asked how it is made, so the right template and
+# tolerance block are used (DRAWING-RULES 58a). Each answer names one route; the label is the card choice.
+PROCESS_ROUTES={
+    'machined':'machined (CNC milled or turned)',
+    'printed':'3D printed (MJF, FDM, SLS, SLA ...)',
+    'cut':'cut only, flat (laser, plasma, waterjet or punch)',
+    'bent':'cut and bent (sheet metal)',
+    'welded':'cut, bent and welded (weldment)',
+    'other':'other (generic tolerance block)',
+}
+_B=r'(?<![A-Za-z0-9])(%s)(?![A-Za-z0-9])'   # whole words; '_' counts as a gap, so spec keys like press_brake match
+_WELDED=re.compile(_B%r'WELD(?:ED|ING|MENT)?',re.I)
+_BENT=re.compile(_B%r'BENT|BENDS?|BENDING|FORMED|BRAKED?|PRESS[\s_-]?BRAKE|SHEET[\s_-]?METAL',re.I)
+_CUT_METHOD=re.compile(_B%r'LASER|PLASMA|WATER[\s_-]?JET|PUNCH(?:ED)?|ROUTER|ROUTED|CO2|ENGRAV(?:E|ED|ING)',re.I)
+_CUT_WORD=re.compile(_B%r'CUT',re.I)
+_MACHINED_WORD=re.compile(_B%r'MILL|MILLING|MILLED|TURN|TURNING|TURNED|LATHE|MACHINED|CNC',re.I)
+# the cut methods a cut-only part names (same keys as the per-process tolerance blocks)
+CUT_METHODS=('router','plasma','laser','co2_laser','laser_engrave','waterjet','punch')
+
+class ProcessQuestion(ValueError):
+    """the drawing cannot go on until the user says how the part is made (DRAWING-RULES 58a): ask on a decision card,
+    best guess first, then re-run with the answer in spec 'process' and spec 'process_confirmed': True.
+    .key = the spec key the answer goes in; .choices = the card's choices."""
+    def __init__(self,msg,choices,key='process'):
+        super().__init__(msg+' Ask the user (decision card, best guess first), then set spec '+repr(key)
+                         +" and spec 'process_confirmed': True. Choices: "+'; '.join(map(str,choices)))
+        self.key=key; self.choices=list(choices)
+
+class ProcessMismatch(ValueError):
+    """the confirmed process note names another template than the one being drawn (DRAWING-RULES 58a)."""
+
+def process_route(process=None):
+    """which template a process note (spec `process`) picks: 'welded' (cut, bent and welded: the weldment template),
+    'bent' (cut and bent: the sheet metal template), 'cut' (flat, only cut), 'printed', 'machined', 'other' (any other
+    words: the generic block), or None when the note is empty (DRAWING-RULES 58a)."""
+    t=str(process or '').strip()
+    if not t: return None
+    if _WELDED.search(t): return 'welded'
+    if _BENT.search(t): return 'bent'
+    if process_kind(t)=='printed': return 'printed'
+    if _CUT_METHOD.search(t) or _CUT_WORD.search(t): return 'cut'
+    if _MACHINED_WORD.search(t): return 'machined'
+    return 'other'
+
+# what each drawing call draws: 'part' (make_part, no sheet_metal), 'sheet_metal' (make_part with sheet_metal),
+# 'weldment' (sheetmetal.make_weldment); the routes each one accepts
+_ROUTES_FOR={'part':('machined','printed','cut','other'),'sheet_metal':('bent',),'weldment':('welded',)}
+_DRAW_WITH={'machined':"part.make_part",'printed':"part.make_part",'cut':"part.make_part",'other':"part.make_part",
+            'bent':"part.make_part with a 'sheet_metal' spec",'welded':"sheetmetal.make_weldment"}
+
+def first_drawing(rev=None):
+    """True when the part has no released letter past A yet, so this may be its first drawing (DRAWING-RULES 58a)."""
+    r=str(rev or '').strip().upper().split('.')[0]
+    return r in ('','-','A','1')
+
+def check_process(spec,template,rev=None):
+    """DRAWING-RULES 58a. Before a part's first drawing the user says how it is made (spec 'process', with
+    'process_confirmed': True once the user answered), so the right template and tolerance block are used.
+    A first drawing with no confirmed process raises ProcessQuestion. A confirmed process must fit the template being
+    drawn (ProcessMismatch otherwise); a cut-only part must name its cut method. A later drawing of a part never asked
+    goes on with a warning. Assemblies are never asked: they always get the generic block.
+    Returns dict(process_route, process_confirmed) for the check report."""
+    pn=spec.get('pn'); p=spec.get('process'); route=process_route(p)
+    ok=bool(spec.get('process_confirmed'))
+    choices=list(PROCESS_ROUTES.values())
+    if not ok:
+        if first_drawing(rev):
+            raise ProcessQuestion(f"{pn}: how is this part made? The answer picks its template and tolerance block "
+                                  f"(process note now: {p!r}).",choices)
+        print(f"WARNING: {pn}: process not confirmed by the user (process note {p!r}); later drawing, going on "
+              "(DRAWING-RULES 58a)")
+        return dict(process_route=route,process_confirmed=False)
+    if route is None:
+        raise ProcessQuestion(f"{pn}: 'process_confirmed' is set but the process note is empty.",choices)
+    if route not in _ROUTES_FOR[template]:
+        raise ProcessMismatch(f"{pn}: the process note {p!r} means {PROCESS_ROUTES[route]}; draw it with "
+                              f"{_DRAW_WITH[route]}, not this template (DRAWING-RULES 58a)")
+    if route=='cut' and template=='part' and not _CUT_METHOD.search(str(p)):
+        raise ProcessQuestion(f"{pn}: cut only, but the process note {p!r} names no cut method.",CUT_METHODS)
+    return dict(process_route=route,process_confirmed=True)
+
 def iso2768_class(process=None):
     """ISO 2768-1 class: 'c' for printed parts (process_kind), else 'm' (machined parts, assemblies, anything else)."""
     return ISO2768_CLASS.get(process_kind(process),'m')
@@ -1255,6 +1336,53 @@ def layout_problems(sh,sheet_no=None,tol=0.05):
                                  bbox=[round(float(v),1) for v in bb],hits=hits))
     return out
 
+# ---------------- feature names by shape (DRAWING-RULES 105-107) ----------------
+# Words that name what passes through or sits in a feature, or a mating part, never the feature itself: a part drawing
+# names a feature by its own shape (SLOT, NOTCH, POCKET ...). Whole words, any case. Configurable per drawing (spec
+# `naming_words` replaces the list, `naming_words_add` adds, `naming_words_ok` drops) or per repo (local.toml [drawing]
+# naming_words_add / naming_words_ok).
+NAMING_WORDS=('COIL','WIRE','WIRES','LUG','LUGS','CABLE','CABLES','STRAP','STRAPS','RELAY','RELAYS','FUSE','FUSES',
+              'BLADE','BLADES','GND','GROUND','POS','NEG','BUSBAR','BUS BAR','HARNESS','TERMINAL','TERMINALS',
+              'CONTACT FACE','CONTACT FACES','MATING PART','MATING PARTS','BY FITTING')
+
+def naming_words(spec=None,local=None):
+    """the banned word list for one part drawing: the default, then local.toml [drawing], then the spec."""
+    spec=spec or {}
+    if local is None:
+        try:
+            import settings as _S
+            local=(_S.read_local().get('drawing') or {})
+        except Exception:
+            local={}
+    w=[str(x).upper() for x in (spec.get('naming_words') if spec.get('naming_words') is not None else NAMING_WORDS)]
+    for src in (local,spec):
+        w+=[str(x).upper() for x in (src.get('naming_words_add') or [])]
+    ok={str(x).upper() for src in (local,spec) for x in (src.get('naming_words_ok') or [])}
+    out=[]
+    for x in w:
+        if x and x not in ok and x not in out: out.append(x)
+    return out
+
+def naming_hits(texts,words):
+    """[{word, text}] for every text that uses a banned word as a whole word (any case)."""
+    out=[]
+    for t in texts:
+        t=str(t)
+        for w in words:
+            if re.search(r'(?<![A-Z0-9])'+r'\s+'.join(map(re.escape,w.split()))+r'(?![A-Z0-9])',t,re.I):
+                out.append(dict(word=w,text=t.replace('\n',' ')[:80]))
+    return out
+
+def naming_problems(sheets,words,first_sheet=1):
+    """banned words in the labels and notes of part sheets (frame, title block and rev log left out; their text is the
+    title block's own). Returns [{sheet, word, text}] for <pdf>.checks.json 'naming_warnings' (a warning, not a fail)."""
+    out=[]
+    for i,sh in enumerate(sheets):
+        f0,f1=getattr(sh,'frame_span',(0,0))
+        tx=[it[3] for j,it in enumerate(sh.items) if it[0]=='tx' and not (f0<=j<f1)]
+        out+=[dict(h,sheet=first_sheet+i) for h in naming_hits(tx,words)]
+    return out
+
 def edit_notes(notes, edit=None, add=None):
     """the user's own typing on the generated notes (the owner, 2026-12-21; DRAWING-RULES 100): edit = {note number (1-based): new text,
     or '' to drop it}, add = notes typed by the user, appended in order. Generated notes stay the starting point."""
@@ -1305,6 +1433,9 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     if d.get('note_flag_problems'):
         d['ok']=False
         print(f"WARNING: {pn}: note flags (DRAWING-RULES 101): {d['note_flag_problems'][:5]}")
+    if d.get('naming_warnings'):     # a warning only: the agent renames the feature by its shape (DRAWING-RULES 105)
+        print(f"WARNING: {pn}: {len(d['naming_warnings'])} label(s) or note(s) name what passes through a feature or a "
+              f"mating part, not the feature's shape (DRAWING-RULES 105-106): {d['naming_warnings'][:5]}")
     if d.get('layout_overlaps'):
         d['ok']=False
         print(f"WARNING: {pn}: {len(d['layout_overlaps'])} item(s) touch the title block, tolerance block, rev log or border: "

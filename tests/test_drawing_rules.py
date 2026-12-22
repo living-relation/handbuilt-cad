@@ -124,7 +124,9 @@ def test_hidden_part_not_ballooned_and_reported(tmp_path):
     rep = asm.make_assembly(spec, out)
     assert os.path.exists(str(tmp_path / "t.checks.json"))
     d = json.load(open(tmp_path / "t.checks.json"))
-    assert d["notes"] == ["ONE NOTE"] and d["tol_block"] == "DIMENSIONS ARE IN MILLIMETERS"
+    # assemblies mix part types: always the generic block, a spec 'tol' is not used (DRAWING-RULES 58)
+    assert d["notes"] == ["ONE NOTE"] and d["tol_block"] == dwg.tol_block("mm", "assembly")
+    assert d["asm_tol_ignored"] is True
     assert d["not_ballooned"] == ["3"]        # inside the cover: never ballooned in the assembled view
     assert d["ok"] is False and rep["ok"] is False
 
@@ -191,7 +193,7 @@ def test_part_drawing_with_step_sheet(tmp_path):
     export_step(plate, step)
     nut = Cylinder(3, 4).moved(Location((10, 0, 3.5)))
     items = [dict(item=1, desc='STRAP', shapes=[plate.moved(Location((0, 0, 1.5)))]), dict(item=2, desc='PEM NUT', shapes=[nut])]
-    spec = dict(file=step, pn='T-117', title='T', material='C110', process='machined', notes=['ONE NOTE.'],
+    spec = dict(file=step, pn='T-117', title='T', material='C110', process='machined', process_confirmed=True, notes=['ONE NOTE.'],
                 stage_items=items, stage_notes={2: 'PRESS FROM THIS SIDE'},
                 stage_sheets=[[dict(no=1, title='PRESS THE NUT IN', base=[1], move=[(2, (0, 0, 25))])]])
     out = str(tmp_path / 't.pdf')
@@ -230,9 +232,7 @@ def test_project_keeps_every_line_of_a_normal_part():
     assert vis and dwg.LAST_PROJECT_STATS['outside_box'] == 0
 
 
-def test_tol_in_other_units_fails_before_the_build(tmp_path):
-    import dwg
-    spec = dict(title="T", pn="T-100", items=_items(), units="in", tol="DIMENSIONS ARE IN MILLIMETERS")   # inch sheet
-    with pytest.raises(dwg.TolUnitsMismatch):
-        asm.make_assembly(spec, str(tmp_path / "t.pdf"))
-    assert not os.path.exists(str(tmp_path / "t.pdf"))
+def test_assembly_ignores_process_and_tol_words():
+    """an assembly never takes a part's block from a process note (DRAWING-RULES 58)."""
+    assert dwg.tol_block("mm", "assembly") == dwg.tol_block("mm", "machined")
+    assert dwg.tol_block("in", "assembly") == dwg.tol_block("in", None)
