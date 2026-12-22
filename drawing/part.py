@@ -311,8 +311,14 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     import revmarks as _RM
     rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None)
     rm.update(_RM.check(spec,rev,rm,revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
+    # nothing may touch the title block, tolerance block, rev log or border, and nothing runs off the frame, on every sheet of
+    # every drawing (DRAWING-RULES 13a)
+    lay=[p for i,s_ in enumerate(sheets) for p in layout_problems(s_,i+1)]
+    dsc=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'detail_scale_changed',[])]
+    htp=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'htable_problems',[])]
     render(sheets,out_pdf,out_dxf,png_prefix)
-    extra_ck=dict(process_kind=pkind,tangent_lines_trimetric=iso_tan,**rm,**nf)
+    extra_ck=dict(process_kind=pkind,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,
+                  htable_problems=htp,**rm,**nf)
     extra_ck.update(sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
     if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
@@ -326,6 +332,9 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]
     notes=list(spec.get('notes',[]))
     spec['_checks']=write_checks(out_pdf,spec['pn'],log,notes,info.get('tol'),extra_ck)
+    if lay:
+        raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
+                            f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")
     _NF.raise_if_problems(spec['pn'],nf)
     _RM.raise_if_problems(spec['pn'],spec['_checks'])
     return s1
@@ -648,10 +657,19 @@ def draw_detail(sh,pv,dt):
     from shapely.strtree import STRtree
     from shapely.geometry import box as sbox
     from dwg import PW,PH
-    dt=dict(dt); R0=dt['radius']; Rd0=R0*dt['scale']
+    dt=dict(dt); R0=dt['radius']; Rd0=R0*dt['scale']; asked=dt['scale']
+    # a small detail circle is grown to min_pg_r page mm on the parent (default 5.0; 2.5 to 3.5 suits small 4:1 details), and
+    # when that makes the enlarged view too big its scale is lowered: never silently (DRAWING-RULES 68)
     dt['radius']=max(R0,dt.get('min_pg_r',5.0)/pv.scale)
     if dt['radius']*dt['scale']>max(Rd0,22):
         tgt=max(Rd0,22)/dt['radius']; dt['scale']=max([x for x in STD_SCALES if x<=tgt] or [min(STD_SCALES)])
+    if dt['scale']!=asked:
+        rec=dict(detail=dt['label'],asked=scale_str(asked),printed=scale_str(dt['scale']),min_pg_r=dt.get('min_pg_r',5.0))
+        if not hasattr(sh,'detail_scale_changed'): sh.detail_scale_changed=[]
+        sh.detail_scale_changed.append(rec)
+        print(f"WARNING: detail {dt['label']}: asked {rec['asked']}, printed {rec['printed']}: the circle grew to min_pg_r "
+              f"{rec['min_pg_r']} page mm; give a smaller 'min_pg_r' (2.5 to 3.5 suits small 4:1 details) or a smaller "
+              "'radius' to keep the scale (DRAWING-RULES 68)")
     R=dt['radius']; sc=dt['scale']; lab=dt['label']
     cu=pv.uv(np.asarray(dt['center'],float)); cpg=np.asarray(pv.uv2pg(cu),float); Rp=R*pv.scale
     if dt.get('at'):

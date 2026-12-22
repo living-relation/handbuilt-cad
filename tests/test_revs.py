@@ -84,3 +84,11 @@ def test_find_revlog(tmp_path):
     assert R.find_revlog(str(a / "strut.step"), pn="PN-103").endswith("PN-103.REVLOG.md")
     b = tmp_path / "single"; b.mkdir(); (b / "base.step").write_text("x"); (b / "REVLOG.md").write_text("")
     assert R.find_revlog(str(b / "base.step")).endswith("REVLOG.md")
+
+
+def test_skipped_letter_error_says_what_comes_next():
+    """HB-7 a (2026-12-22): a skipped letter gets a plain error naming the right one."""
+    with pytest.raises(ValueError, match=r"L is not a revision letter \(I, L, O and Q are skipped\); after K comes M"):
+        R.parse_rev('L')
+    with pytest.raises(ValueError, match="after AK comes AM"):
+        R.parse_rev('AL.01')

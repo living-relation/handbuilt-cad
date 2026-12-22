@@ -24,7 +24,7 @@
     "should_trigger": true
   },
   {
-    "query": "redline the old drawing so the owner can see what changed in rev E",
+    "query": "redline the bracket drawing to propose moving the slot before we change the model",
     "should_trigger": true
   },
   {

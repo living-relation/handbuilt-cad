@@ -1,28 +1,47 @@
-"""Redline copy of an old drawing (the owner, 2026-12-17): "when you update any drawing like this, showing me old vs new, always show the old
-drawing as a redlined copy, so I can see what you changed immediately".
+"""Redlines (DRAWING-RULES 61; the owner, 2026-12-17 and 2026-12-19).
 
-    $CAD_PY drawing/redline.py OLD.pdf NEW.pdf OUT.pdf [--mark <new letter>] [--note "what changed and why"] ... [--png-prefix PATH]
+A redline is a markup for approving a PROPOSED change before it is made: "A redline is good for approving a change or
+suggestion, before you actually do it" (the owner, 2026-12-19). A redline of a finished change is "overkill": once a change is
+made and the drawing regenerated, the owner gets only the complete new PDF, with no redline and no separate sheet images.
 
-Takes the old PDF (the issued drawing), compares every sheet with the new PDF and writes OUT.pdf: the OLD sheets, with
+Default, the proposal markup (light mode):
+
+    $CAD_PY drawing/redline.py OLD.pdf OUT.pdf --item "4X 6.6 THRU=>4X 7.0 THRU" --item "SP" --at "1:120:80:MOVE NOTCH 1.0 RIGHT"
+        [--note "why"] [--png-prefix PATH]
+
+writes OUT.pdf: the old (issued) drawing with light hand-style marks on ONLY the items that would change, like a red pen on a
+print: each --item text is struck and ringed, with the proposed new text (after "=>") in a small note beside it; each --at
+"SHEET:X:Y:NOTE" (page mm from the sheet's bottom-left, the engine's own coordinates) is a small ring with an arrow to its
+note. Never clouds round whole views, never the border, title block, tolerance block or rev log: text found only there is
+refused. Items match whole words; an item found on no sheet, or more than once, stops the run (give more of its text, or
+the sheet as "N|TEXT=>NEW").
+
+Agent-only check (never sent to the owner):
+
+    $CAD_PY drawing/redline.py --compare OLD.pdf NEW.pdf OUT.pdf [--mark <new letter>] [--note "..."] [--png-prefix PATH]
+
+compares every sheet of the old and new PDFs as pictures (100 dpi) and writes the old sheets with
   - red ink:            what the new drawing adds (lines, dimensions, text that are only on the new sheet),
   - pink ink, red X'd:  what the new drawing removes (only on the old sheet),
   - a red cloud with a number round each changed area; a big area (a whole view, over 2 % of the sheet) gets no cloud: each removed
-    dimension or note in it is struck and clouded on its own, like a red pen on a print (the owner, 2026-12-17), and
+    dimension or note in it is struck and clouded on its own, and
   - a red banner at the top of each sheet, plus a last sheet "REDLINE - CHANGE LIST": the notes given with --note, then one line per cloud
     (sheet, zone, the words removed and added inside it).
 Sheets only in the new drawing are added after the old ones, all in red, each with its own cloud. When the views were redrawn (one
 change area over 30 % of a sheet, e.g. the part turned or rescaled), the old views get a short note and no ink, and every new sheet
-follows as a clean copy with each triangle of the --mark letter clouded, so the changed features are found on the new sheets. The old and new sheets are compared as
-pictures (100 dpi), so the redline shows every visible change, whether it came from the model or the drawing; the words come from the PDFs'
-text. PyMuPDF is in the toolkit venv (pyproject.toml). Read-only on both inputs. DRAWING-RULES 61. From st185-link-ecu-config
-cad/drawings/redline.py (Claude Code, 2026-12-17), moved into the engine 2026-12-18.
+follows as a clean copy with each triangle of the --mark letter clouded. The agent uses it to see that a regenerated drawing
+changed only what it meant to change. PyMuPDF is in the toolkit venv (pyproject.toml). Read-only on its inputs. From
+st185-link-ecu-config cad/drawings/redline.py (Claude Code, 2026-12-17), moved into the engine 2026-12-18.
 """
 import argparse
 import os
+import re
 import sys
 
 import numpy as np
 import pymupdf
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 DPI = 100
 INK = 170            # grey level below which a pixel is ink
@@ -331,7 +350,7 @@ def redline(old_pdf, new_pdf, out_pdf, notes=(), png_prefix=None, mark=None):
     return rows
 
 
-def _label(page, sh, ink, f, r, text, busy, texts, fs=7.5, inside=False):
+def _label(page, sh, ink, f, r, text, busy, texts, fs=7.5, inside=False, light=False):
     """A red boxed label with the new text, in the nearest empty spot round the cloud r, with a leader to the cloud (inside: the
     emptiest spot inside a large cloud, no leader)."""
     lines = _wrap(text, 70 if inside else 48)
@@ -382,8 +401,9 @@ def _label(page, sh, ink, f, r, text, busy, texts, fs=7.5, inside=False):
     if best is None:                      # no free spot: the change list carries it
         return
     busy.append(best)
-    sh.draw_rect(pymupdf.Rect(*best))
-    sh.finish(color=RED, fill=(1, 1, 1), width=0.9)
+    if not light:
+        sh.draw_rect(pymupdf.Rect(*best))
+        sh.finish(color=RED, fill=(1, 1, 1), width=0.9)
     for j, t in enumerate(lines):
         texts.append((pymupdf.Point(best[0] + 3, best[1] + 10 + 10 * j), t, fs, 'helv'))
     bc = ((best[0] + best[2]) / 2, (best[1] + best[3]) / 2)
@@ -393,6 +413,14 @@ def _label(page, sh, ink, f, r, text, busy, texts, fs=7.5, inside=False):
     sy = min(max(ey, best[1]), best[3])
     sh.draw_line(pymupdf.Point(sx, sy), pymupdf.Point(ex, ey))
     sh.finish(color=RED, width=0.8)
+    if light:                             # an arrowhead on the marked item, like a hand-drawn pointer
+        dx, dy = ex - sx, ey - sy
+        d = (dx * dx + dy * dy) ** 0.5 or 1.0
+        ux, uy = dx / d, dy / d
+        a = pymupdf.Point(ex, ey)
+        sh.draw_polyline([pymupdf.Point(ex - 5 * ux - 2 * uy, ey - 5 * uy + 2 * ux), a,
+                          pymupdf.Point(ex - 5 * ux + 2 * uy, ey - 5 * uy - 2 * ux)])
+        sh.finish(color=RED, width=LIGHT_W, closePath=False)
 
 
 def _wrap(s, n):
@@ -406,19 +434,185 @@ def _wrap(s, n):
     return out + [cur]
 
 
+PT = 72.0 / 25.4      # PDF points per page mm
+LIGHT_W = 0.8        # pen width of the proposal marks
+
+
+def protected_rects(sheet_index, page):
+    """PDF rects (points, y down) of the frame's own blocks that a proposal markup never marks: the title block and tolerance
+    block (sheet 1) or the continuation strip (sheets 2+), the rev log on sheet 1, and everything outside the border."""
+    import dwg
+    W, H = page.rect.width, page.rect.height
+    sx, sy = W / (dwg.PW * PT), H / (dwg.PH * PT)
+
+    def pdf(r):
+        x0, y0, x1, y1 = r
+        return (x0 * PT * sx, (dwg.PH - y1) * PT * sy, x1 * PT * sx, (dwg.PH - y0) * PT * sy)
+    rs = [pdf(r) for _, r in dwg.keepouts(sheet_index + 1)]
+    if sheet_index == 0:
+        import revs
+        rs.append(pdf(dwg.revlog_rect(revs.REVLOG_MAX_ROWS)))
+    return rs, pdf((dwg.FRAME_M, dwg.FRAME_M, dwg.PW - dwg.FRAME_M, dwg.PH - dwg.FRAME_M))
+
+
+def _inside(r, q):
+    return not (r[2] <= q[0] or r[0] >= q[2] or r[3] <= q[1] or r[1] >= q[3])
+
+
+def _ring(sh, r, pad=2.5):
+    """a hand-style ring round a rect: a slightly loose oval, thin red pen."""
+    x0, y0, x1, y1 = r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad
+    sh.draw_oval(pymupdf.Rect(x0 - 2, y0 - 1, x1 + 2, y1 + 1))
+    sh.finish(color=RED, width=LIGHT_W, fill=None)
+
+
+def _note(page, sh, ink, f, r, text, busy, texts):
+    """the proposed text in small red letters near r with a thin leader and an arrowhead on r's ring."""
+    _label(page, sh, ink, f, r, text, busy, texts, fs=7.0, light=True)
+
+
+def find_text(page, text):
+    """rects of whole-word matches of text (one or more words on one line) on the page; '0.0' never matches inside '10.0'."""
+    toks = text.split()
+    if not toks:
+        return []
+    ws = page.get_text('words')
+    out = []
+    for k in range(len(ws) - len(toks) + 1):
+        run = ws[k:k + len(toks)]
+        if any(w[4] != t and w[4].rstrip('.,;:') != t for w, t in zip(run, toks)) or len({(w[5], w[6]) for w in run}) != 1:
+            continue
+        out.append((min(w[0] for w in run), min(w[1] for w in run), max(w[2] for w in run), max(w[3] for w in run)))
+    return out
+
+
+def propose(old_pdf, out_pdf, items=(), at=(), notes=(), png_prefix=None):
+    """the proposal markup (DRAWING-RULES 61): the OLD drawing with light marks on only the given items.
+    items: 'OLD TEXT' or 'OLD TEXT=>NEW TEXT' (struck and ringed, new text in a note beside it), optionally 'N|...' to look
+    on sheet N only; whole words only, and text found more than once stops the run (name it more exactly);
+    at: (sheet, x_mm, y_mm, note) rings at a page point (page mm from the bottom-left) with the note.
+    Returns one line per mark. Raises ValueError for an item that is not on any sheet outside the frame's blocks."""
+    old = pymupdf.open(old_pdf)
+    out = pymupdf.open()
+    out.insert_pdf(old)
+    rows, missing, refused = [], [], []
+    marks = {i: [] for i in range(out.page_count)}
+    for it in items:
+        raw = str(it)
+        only = None
+        m = re.match(r'^\s*(\d+)\|(.*)$', raw)               # "2|TEXT=>NEW": look on sheet 2 only
+        if m:
+            only, raw = int(m.group(1)) - 1, m.group(2)
+        old_t, _, new_t = raw.partition('=>')
+        old_t, new_t = old_t.strip(), new_t.strip()
+        found = []
+        for i in range(out.page_count):
+            if only is not None and i != only:
+                continue
+            pg = out[i]
+            prot, border = protected_rects(i, pg)
+            for r in find_text(pg, old_t):
+                if any(_inside(r, p) for p in prot) or not (r[0] >= border[0] and r[2] <= border[2] and r[1] >= border[1] and r[3] <= border[3]):
+                    refused.append('%s (sheet %d)' % (old_t, i + 1))
+                    continue
+                found.append((i, r))
+        if not found:
+            missing.append(old_t)
+        elif len(found) > 1:
+            raise ValueError('%r is on the drawing %d times (%s): give more of its text, or the sheet as "N|%s"' % (
+                old_t, len(found), ', '.join('sheet %d zone %s' % (i + 1, zone(out[i], r)) for i, r in found[:8]), raw.strip()))
+        else:
+            i, r = found[0]
+            marks[i].append(('item', r, old_t, new_t))
+    for sheet, x, y, note in at:
+        i = int(sheet) - 1
+        if not 0 <= i < out.page_count:
+            raise ValueError('--at sheet %s: the drawing has %d sheet(s)' % (sheet, out.page_count))
+        pg = out[i]
+        W, H = pg.rect.width, pg.rect.height
+        import dwg
+        px, py = float(x) * PT * W / (dwg.PW * PT), (dwg.PH - float(y)) * PT * H / (dwg.PH * PT)
+        r = (px - 8, py - 8, px + 8, py + 8)
+        prot, _ = protected_rects(i, pg)
+        if any(_inside(r, p) for p in prot):
+            raise ValueError('--at %s:%s:%s is on the title block, tolerance block or rev log: a redline never marks them' % (sheet, x, y))
+        marks[i].append(('at', r, '', str(note)))
+    if missing:
+        raise ValueError('not found on the drawing (outside the title block, tolerance block and rev log): %s' % '; '.join(missing))
+    for i, ms in marks.items():
+        page = out[i]
+        ink = raster(page) < INK
+        f = page.rect.width / ink.shape[1]
+        sh = page.new_shape()
+        busy, texts = [], []
+        for kind, r, old_t, new_t in ms:
+            if kind == 'item':                  # strike along the text: vertical text (rotated ordinates) gets a vertical stroke
+                if (r[3] - r[1]) > 1.5 * (r[2] - r[0]):
+                    xm = (r[0] + r[2]) / 2
+                    sh.draw_line(pymupdf.Point(xm, r[1] - 1), pymupdf.Point(xm, r[3] + 1))
+                else:
+                    ym = (r[1] + r[3]) / 2
+                    sh.draw_line(pymupdf.Point(r[0] - 1, ym), pymupdf.Point(r[2] + 1, ym))
+                sh.finish(color=RED, width=LIGHT_W)
+            _ring(sh, r, pad=2.5 if kind == 'item' else 0)
+            if new_t:
+                _note(page, sh, ink, f, r, new_t, busy, texts)
+            rows.append('Sheet %d, zone %s: %s' % (i + 1, zone(page, r), (
+                ('%s -> %s' % (old_t, new_t)) if (old_t and new_t) else ('%s: remove or change' % old_t) if old_t else new_t)))
+        sh.commit()
+        for pt, t, fs, fn in texts:
+            page.insert_text(pt, t, fontsize=fs, color=RED, fontname=fn)
+        if ms:
+            head = 'PROPOSED CHANGE, NOT MADE YET' + ('  -  ' + '; '.join(notes) if notes else '')
+            page.insert_text(pymupdf.Point(40, 11), head[:220], fontsize=7, color=RED, fontname='helv')
+    out.save(out_pdf, garbage=3, deflate=True)
+    if png_prefix:
+        for i, p in enumerate(out):
+            p.get_pixmap(dpi=110).save('%s_sheet-%d.png' % (png_prefix, i + 1))
+    if refused:
+        print('NOTE: not marked (title block, tolerance block, rev log or border): %s' % '; '.join(refused))
+    return rows
+
+
+compare = redline        # the full old / new overlay: an agent-only check
+
+
+def _at(v):
+    parts = v.split(':', 3)
+    if len(parts) != 4:
+        raise argparse.ArgumentTypeError('--at wants SHEET:X:Y:NOTE (page mm from the bottom-left)')
+    return parts
+
+
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('old')
-    ap.add_argument('new')
-    ap.add_argument('out')
+    ap = argparse.ArgumentParser(description='Proposal redline (default) or the agent-only old/new compare (--compare). DRAWING-RULES 61.')
+    ap.add_argument('files', nargs='+', help='OLD.pdf OUT.pdf, or with --compare OLD.pdf NEW.pdf OUT.pdf')
+    ap.add_argument('--compare', action='store_true', help='agent-only check: full old / new overlay of every sheet')
+    ap.add_argument('--item', action='append', default=[], help='text on the old drawing that would change: "OLD" or "OLD=>NEW"')
+    ap.add_argument('--at', action='append', default=[], type=_at, help='SHEET:X:Y:NOTE, a ring at a page point (mm) with a note')
     ap.add_argument('--note', action='append', default=[])
     ap.add_argument('--png-prefix')
-    ap.add_argument('--mark', help='new revision letter: on redrawn sheets, cloud each of its triangles on the new copy')
+    ap.add_argument('--mark', help='--compare: new revision letter; on redrawn sheets, cloud each of its triangles on the new copy')
     a = ap.parse_args()
-    rows = redline(a.old, a.new, a.out, a.note, a.png_prefix, a.mark)
-    print('%s: %d change area(s)' % (a.out, len(rows)))
+    if a.compare:
+        if len(a.files) != 3:
+            ap.error('--compare wants OLD.pdf NEW.pdf OUT.pdf')
+        rows = redline(a.files[0], a.files[1], a.files[2], a.note, a.png_prefix, a.mark)
+        print('%s: %d change area(s) (agent-only check, not for the owner)' % (a.files[2], len(rows)))
+    else:
+        if len(a.files) != 2:
+            ap.error('a proposal redline wants OLD.pdf OUT.pdf (the old / new overlay is --compare OLD NEW OUT)')
+        if not a.item and not a.at:
+            ap.error('give the items that would change: --item "OLD=>NEW" or --at SHEET:X:Y:NOTE')
+        try:
+            rows = propose(a.files[0], a.files[1], a.item, a.at, a.note, a.png_prefix)
+        except ValueError as e:
+            print('STOP: %s' % e, file=sys.stderr)
+            return 2
+        print('%s: %d mark(s)' % (a.files[1], len(rows)))
     for r in rows:
         print('  ' + r)
+    return 0
 
 
 if __name__ == '__main__':

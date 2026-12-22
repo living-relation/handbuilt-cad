@@ -71,6 +71,6 @@ This repo cannot open a Fusion document, so these are not in `release_structure.
 
 ## Notes
 - Find the current model by the highest `rev<LETTER>` folder in the job, not by "whatever is in the folder".
-- The drawing letter matches the model (clerical: D.01). Redline the drawing, then change the model, then regenerate the drawing.
+- The drawing letter matches the model (clerical: D.01). A proposed change is approved on a redline first, then the model is changed and the drawing regenerated; the owner gets only the new PDF.
 - Whenever a model is shown in chat, put its tool in parentheses after it, e.g. "<part> Rev F (build123d)".
 - Filing into a project repo also needs whatever its AGENTS.md asks for (e.g. a README row, a trimetric view).

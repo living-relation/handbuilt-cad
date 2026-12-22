@@ -122,8 +122,10 @@ def test_named_ordinates_hole_table_angle_and_section_caption_below(tmp_path, ca
     assert '0.0 END FACE' in t or 'END FACE 0.0' in t
     assert 'HOLE 10.0' in t and 'END 60.0' in t
     assert not any(x.startswith('-') and x[1:2].isdigit() for x in t)
-    for want in ('HOLE TABLE', 'TAG', 'X LOC', 'Y LOC', 'A1', 'A2', 'A1 - A2: ⌀4.0 THRU', '0,0 = LEFT EDGE, BOTTOM EDGE', '90°'):
+    for want in ('HOLE TABLE', 'TAG', 'X LOC', 'Y LOC', 'SIZE', 'A1', 'A2', '⌀4.0 THRU', '0,0 = LEFT EDGE, BOTTOM EDGE', '90°'):
         assert want in t
+    assert 'A1 - A2: ⌀4.0 THRU' not in t                  # the size line went into the SIZE column (rule 52)
+    assert t.count('⌀4.0 THRU') == 2
     cap = [it for it in sh.items if it[0] == 'tx' and it[3] == 'SECTION A-A'][0]
     ordtxt = [it for it in sh.items if it[0] == 'tx' and str(it[3]).startswith(('EDGE', 'WALL', '0.0 EDGE', '30.0'))]
     assert ordtxt
@@ -146,8 +148,8 @@ def test_detail_at_and_low_dim_goes_below(tmp_path, capture):
     assert any(it[0] == 'tx' and it[3] == 'C' for it in sh.items)
 
 
-def test_redline_marks_changes(tmp_path):
-    """Rule 61: the old drawing as a redlined copy with a change list."""
+def test_redline_compare_is_the_agent_check(tmp_path):
+    """Rule 61: the full old / new overlay is the agent's own check (compare), never sent to the owner."""
     import pymupdf
     import redline
     old, new = str(tmp_path / 'old.pdf'), str(tmp_path / 'new.pdf')
@@ -157,7 +159,73 @@ def test_redline_marks_changes(tmp_path):
         pg.insert_text((300, 300), txt, fontsize=14)
         pg.draw_rect(pymupdf.Rect(100, 100, 200, 200))
         d.save(path)
-    rows = redline.redline(old, new, str(tmp_path / 'red.pdf'), notes=['hole grew'])
+    rows = redline.compare(old, new, str(tmp_path / 'red.pdf'), notes=['hole grew'])
     assert rows and any('HOLE' in r and 'SLOT' in r for r in rows)
     out = pymupdf.open(str(tmp_path / 'red.pdf'))
     assert out.page_count == 2 and 'REDLINE - CHANGE LIST' in out[1].get_text()
+
+
+def test_redline_proposal_marks_only_the_named_items(tmp_path):
+    """Rule 61 (the owner, 2026-12-19): a redline is for a PROPOSED change: the old drawing with light marks on only the items
+    that would change, no change-list sheet, no clouds; never the title block."""
+    import pymupdf
+    import redline
+    f = _plate(tmp_path)
+    old = str(tmp_path / 'old.pdf')
+    part.make_part(_spec(f, notes=['DEBURR ALL EDGES.']), old)
+    out = str(tmp_path / 'prop.pdf')
+    rows = redline.propose(old, out, items=['DEBURR ALL EDGES=>BREAK EDGES 0.5'], at=[(1, 100, 150, 'MOVE HOLE 1.0 RIGHT')])
+    assert len(rows) == 2 and 'DEBURR ALL EDGES -> BREAK EDGES 0.5' in rows[0]
+    d = pymupdf.open(out)
+    assert d.page_count == pymupdf.open(old).page_count     # no extra change-list sheet
+    txt = d[0].get_text()
+    assert 'PROPOSED CHANGE, NOT MADE YET' in txt and 'BREAK EDGES 0.5' in txt and 'MOVE HOLE 1.0 RIGHT' in txt
+    with pytest.raises(ValueError):                         # the title block is never marked
+        redline.propose(old, str(tmp_path / 'tb.pdf'), items=['PLATE'])
+    with pytest.raises(ValueError):                         # an item that is not on the drawing stops the run
+        redline.propose(old, str(tmp_path / 'x.pdf'), items=['NOT ON THIS DRAWING'])
+    with pytest.raises(ValueError, match='times'):          # whole words, and more than one hit is refused
+        redline.propose(old, str(tmp_path / 'y.pdf'), items=['10.0'])
+    assert not redline.find_text(pymupdf.open(old)[0], 'EBURR')
+
+
+def test_hole_table_size_column_from_row_and_size_of(tmp_path, capture):
+    """Rule 52 (the owner, 2026-12-19: hole tables need more than location): TAG | X LOC | Y LOC | SIZE; SIZE from the row's 4th
+    item, else size_of by tag or letter; a row with no size is listed in checks.json; a long title is shrunk to the table."""
+    f = _plate(tmp_path)
+    rows = [('A1', (-20, -8, 10), None, '⌀4.0 THRU'), ('A2', (20, -8, 10)), ('B1', (20, 8, 10)), ('C1', (-20, 8, 10))]
+    title = 'HOLE TABLE, ORIGIN AT THE LOWER LEFT CORNER OF THE PLATE'
+    sp = _spec(f, dims=[('htable', 'top', (-30, -15, 10), rows,
+                         {'at': (40, 250), 'size_of': {'A': '⌀4.0 THRU', 'B1': 'M4x0.7 - 6H THRU'}, 'title': title})])
+    out = str(tmp_path / 'h.pdf')
+    part.make_part(sp, out)
+    sh = capture[0]
+    t = _texts(sh)
+    assert 'SIZE' in t and t.count('⌀4.0 THRU') == 2 and 'M4x0.7 - 6H THRU' in t
+    ck = json.load(open(str(tmp_path / 'h.checks.json')))
+    assert ck['htable_problems'] == [{'tag': 'C1', 'problem': 'no size callout', 'sheet': 1}]
+    tit = [it for it in sh.items if it[0] == 'tx' and it[3] == title][0]
+    assert tit[4] < 2.6                                      # shrunk below the normal title height to fit the table
+
+
+def test_part_layout_checked_on_every_sheet(tmp_path):
+    """Rule 13a: every sheet of every drawing; a note run off the frame fails the build and is in checks.json."""
+    f = _plate(tmp_path)
+    sp = _spec(f, extra_sheets=[dict(views=['front', 'top', 'right'], hide_views=['right', 'top'], dims=[('text', 380, 150, 'THIS NOTE RUNS OFF THE FRAME ' * 3)])])
+    with pytest.raises(dwg.LayoutOverlap):
+        part.make_part(sp, str(tmp_path / 'l.pdf'))
+    ck = json.load(open(str(tmp_path / 'l.checks.json')))
+    assert ck['ok'] is False and any(p['sheet'] == 2 and 'border' in p['hits'] for p in ck['layout_overlaps'])
+    part.make_part(_spec(f), str(tmp_path / 'ok.pdf'))
+    assert json.load(open(str(tmp_path / 'ok.checks.json')))['layout_overlaps'] == []
+
+
+def test_detail_scale_change_is_reported(tmp_path, capture, capsys):
+    """Rule 68: a detail grown to min_pg_r and printed at a smaller scale than asked is warned and listed."""
+    f = _plate(tmp_path)
+    dt = dict(parent='front', center=(-20, 0, 10), radius=0.5, scale=4, label='C', at=(200, 120), min_pg_r=40)
+    part.make_part(_spec(f, details=[dt]), str(tmp_path / 'd.pdf'))
+    ck = json.load(open(str(tmp_path / 'd.checks.json')))
+    assert ck['detail_scale_changed'] and ck['detail_scale_changed'][0]['asked'] == '4:1'
+    assert ck['detail_scale_changed'][0]['printed'] != '4:1'
+    assert 'detail C: asked 4:1' in capsys.readouterr().out
