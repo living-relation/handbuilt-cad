@@ -61,6 +61,21 @@ try:
         raise SystemExit(0)
 except (OSError, json.JSONDecodeError, AttributeError, TypeError):
     pass
+# The claude.ai synced copy: <config>/plugins/synced/<account>/manifest.json lists handbuilt-cad.
+import glob
+cfgs = glob.glob(os.path.join(home, ".claude*"))
+if os.environ.get("CLAUDE_CONFIG_DIR"):
+    cfgs.append(os.environ["CLAUDE_CONFIG_DIR"])
+for cfg in cfgs:
+    for man in glob.glob(os.path.join(cfg, "plugins", "synced", "*", "manifest.json")):
+        try:
+            with open(man, encoding="utf-8") as f:
+                plugins = json.load(f).get("plugins") or []
+            if any(isinstance(p, dict) and p.get("name") == "handbuilt-cad" for p in plugins):
+                print(ok)
+                raise SystemExit(0)
+        except (OSError, json.JSONDecodeError, AttributeError, TypeError):
+            pass
 print(missing)
 PY
   then

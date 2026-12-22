@@ -771,10 +771,17 @@ class _NearestFace:
             ex.Next()
         s.tree=STRtree(boxes) if boxes else None; s.ix={}; s.top=hi+10.0
     def __call__(s,a,b):
+        return s.hit(a,b)[0]
+    def height(s,a,b):
+        """how far toward the viewer (along c) the nearest face is at view-plane point (a, b); None when the ray hits nothing."""
+        f,w=s.hit(a,b)
+        return None if f is None else s.top-w
+    def hit(s,a,b):
+        """(nearest face, ray parameter from s.top) at view-plane point (a, b), or (None, None)."""
         from OCP.IntCurvesFace import IntCurvesFace_Intersector
         from OCP.gp import gp_Lin,gp_Pnt,gp_Dir
         from shapely.geometry import Point as _P
-        if s.tree is None: return None
+        if s.tree is None: return None,None
         o=a*s.r+b*s.u+s.top*s.c
         L=gp_Lin(gp_Pnt(*map(float,o)),gp_Dir(*map(float,-s.c)))
         best=None; bw=1e300
@@ -786,7 +793,7 @@ class _NearestFace:
             for i in range(1,ix.NbPnt()+1):
                 w=ix.WParameter(i)
                 if w<bw: bw=w; best=s.faces[k]
-        return best
+        return best,(bw if best is not None else None)
 
 def _same_face(f1,f2):
     return f1 is not None and f2 is not None and f1.IsSame(f2)
@@ -1593,6 +1600,10 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     if d.get('note_flag_problems'):
         d['ok']=False
         print(f"WARNING: {pn}: note flags (DRAWING-RULES 101): {d['note_flag_problems'][:5]}")
+    if d.get('unclear_dims'):     # a warning only: the agent moves each to a view where its feature is seen (DRAWING-RULES 49)
+        print(f"WARNING: {pn}: {len(d['unclear_dims'])} dimension(s) on a feature that can't be clearly seen in its view, or "
+              f"with an unclear name (DRAWING-RULES 49, 51): "
+              f"{[(x['sheet'],x['view'],x['dim'],x['problem']) for x in d['unclear_dims'][:8]]}")
     if d.get('naming_warnings'):     # a warning only: the agent renames the feature by its shape (DRAWING-RULES 105)
         print(f"WARNING: {pn}: {len(d['naming_warnings'])} label(s) or note(s) name what passes through a feature or a "
               f"mating part, not the feature's shape (DRAWING-RULES 105-106): {d['naming_warnings'][:5]}")

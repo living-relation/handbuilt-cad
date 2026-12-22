@@ -16,7 +16,7 @@ RETIRE = ROOT / "scripts" / "retire-cli-copy.ps1"
 LAUNCH = ROOT / "pc-setup.ps1"
 PWSH = shutil.which("pwsh") or shutil.which("powershell")
 needs_ps = pytest.mark.skipif(not PWSH, reason="needs PowerShell")
-PARTS = ("venv", "models", "freecad", "wsl", "sim", "cursor", "cleanup")
+PARTS = ("venv", "models", "freecad", "wsl", "sim", "cfd", "cursor", "cleanup")
 KEY = "handbuilt-cad@handbuilt-cad-plugins"
 
 

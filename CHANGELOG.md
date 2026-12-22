@@ -7,6 +7,12 @@
 - Machined plastic and wood parts get the coarser ISO 2768-c block; machined metal parts keep the same block as before.
 - New blocks: PCB (board outline, hole size, thickness) and harness (wire length never short, plus breakout and label positions; nothing else).
 
+## 2026-12-22: Optional OpenFOAM and Elmer in CAD setup
+
+- CAD setup can now also install OpenFOAM (air and fluid flow) and Elmer (heat and multiphysics) in WSL. It is off unless you ask for it, because it adds about 3 GB and Elmer takes about 15 minutes to build.
+- The setup notes no longer claim the simulation part installs these two; it never did.
+- Setup and the plugin installers no longer warn that handbuilt-cad is not added on claude.ai when the claude.ai copy is already on the PC. They only looked for the old command-line entry, which the cleanup part removes.
+
 ## 2026-12-22: No false countersinks, tighter "cut only" notes
 
 - A plain hole through a boss with an outside chamfer no longer gets a countersink callout. Only a cone that faces into the hole counts as a countersink.

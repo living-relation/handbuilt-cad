@@ -14,7 +14,7 @@ Think of it as three toolboxes. `setup.sh` checks each one and only adds what's 
 
 Extras:
 
-- **OpenFOAM** (air/fluid flow) and **Elmer** (heat, multiphysics): not installed by setup (there is no `--full` option). The scripts used for the reference install are `sim/scripts/of.sh` and `sim/scripts/elmer.sh` (run as root in WSL; Elmer builds from source in about 15 minutes); see `sim/SIM_TOOLS.md`.
+- **OpenFOAM** (air/fluid flow) and **Elmer** (heat, multiphysics): installed only by the Windows `setup.ps1` part `cfd`, which is off unless named (`-Pieces all,cfd`; there is no `--full` option). It runs `sim/scripts/of.sh` and `sim/scripts/elmer.sh` as root in WSL (Elmer builds from source in about 15 minutes); see `sim/SIM_TOOLS.md`.
 - **FreeCAD** (Windows): the Windows `setup.ps1` part `freecad` uses the FreeCAD already on the PC or installs FreeCAD 1.1.4 for your user, and records its folder in `local.toml`. With part `sim` it also copies the WSL solver wrappers (`sim/freecad/ccx_wsl.bat`, `gmsh_wsl.bat`) next to FreeCAD; then set Edit → Preferences → FEM → CalculiX → binary to `ccx_wsl.bat` in the FreeCAD folder.
 - **Ollama** (optional local AI helper): install from ollama.com, then `ollama pull qwen2.5-coder:14b`. Nothing in the toolkit needs it.
 - **uv**: a fast Python installer that `setup.sh` puts in `~/.local/bin` if missing.

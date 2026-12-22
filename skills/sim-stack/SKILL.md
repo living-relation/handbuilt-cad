@@ -18,7 +18,7 @@ Paths: `$CAD_HOME` is the CAD toolkit folder that setup made (the session hook n
   - If a quick check lands close to the limit, or the load case doesn't fit it, say so and offer the full study.
 
 ## Where it runs
-- Installed by `setup.sh` (default): CalculiX, Gmsh, ParaView (`apt-sim.txt`) and the sim venv. **Elmer and OpenFOAM are optional and not installed by setup**; check `command -v ElmerSolver` / `ls /opt/openfoam*` first, and if missing tell the user instead of installing. `bash $CAD_HOME/scripts/verify-install.sh` checks the default tools.
+- Installed by `setup.sh` (default): CalculiX, Gmsh, ParaView (`apt-sim.txt`) and the sim venv. **Elmer and OpenFOAM are optional**: only setup part `cfd` installs them (off unless named). Check `command -v ElmerSolver` / `ls /opt/openfoam*` first; if missing, tell the user they can be added by re-running CAD setup with part `cfd` (cad-setup skill), instead of installing them yourself. `bash $CAD_HOME/scripts/verify-install.sh` checks the default tools.
 - WSL on the user's machine: `source $CAD_HOME/sim/wsl-env.sh` from the repo root (OpenFOAM env, sim venv `$SIM_VENV`, `$SIM`; `$CAD_HOME/sim/env.sh` on plain Linux). FreeCAD stays on Windows (`[paths] freecad_dir`; WSL wrappers `ccx_wsl.bat` / `gmsh_wsl.bat`).
 - Run cases in the parts-home runs folder, `<parts_home>/<job>/runs/<stamp>/` (`$CAD_HOME/tools/paths.py`; `[paths] parts_home` / `HBCAD_PARTS_HOME`, default `~/cad-parts`), on the Linux side, not `/mnt/c`. Never inside a git repo; never commit run output.
 - The sim venv and system packages are shared and read-only for agents: no installs, upgrades or rollback scripts without the user's yes.
