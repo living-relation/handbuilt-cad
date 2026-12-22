@@ -530,18 +530,46 @@ def _soft_split(lines,tree,buf,kind):
     return keep,tan,dropped
 
 class _NearestFace:
-    """the nearest face of `shape` along the view direction through a view-plane point (exact B-rep ray cast)."""
+    """the nearest face of `shape` along the view direction through a view-plane point (exact B-rep ray casts). Only the
+    faces whose projected box holds the point are tried (an STRtree of the faces' projected boxes)."""
     def __init__(s,shape,c,r,u):
-        from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+        from OCP.TopExp import TopExp_Explorer
+        from OCP.TopAbs import TopAbs_FACE
+        from OCP.TopoDS import TopoDS
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+        from shapely.geometry import box as _box
+        from shapely.strtree import STRtree
         s.c,s.r,s.u=c,r,u
-        s.ix=IntCurvesFace_ShapeIntersector(); s.ix.Load(shape.wrapped,1e-6)
-        b=shape.bounding_box(); s.far=float(np.linalg.norm([b.size.X,b.size.Y,b.size.Z]))+abs(float(np.array([b.center().X,b.center().Y,b.center().Z])@c))+10.0
+        s.faces=[]; boxes=[]; hi=-1e18
+        ex=TopExp_Explorer(shape.wrapped,TopAbs_FACE)
+        add=_ocp(BRepBndLib,'Add_s','Add'); cast=_ocp(TopoDS,'Face_s','Face')
+        while ex.More():
+            f=cast(ex.Current()); bb=Bnd_Box(); add(f,bb,True)
+            if not bb.IsVoid():
+                m0,m1=bb.CornerMin(),bb.CornerMax(); x0,y0,z0,x1,y1,z1=m0.X(),m0.Y(),m0.Z(),m1.X(),m1.Y(),m1.Z()
+                P=np.array([(x,y,z) for x in (x0,x1) for y in (y0,y1) for z in (z0,z1)])
+                a_,b_=P@r,P@u; hi=max(hi,float((P@c).max()))
+                s.faces.append(f); boxes.append(_box(a_.min()-1e-3,b_.min()-1e-3,a_.max()+1e-3,b_.max()+1e-3))
+            ex.Next()
+        s.tree=STRtree(boxes) if boxes else None; s.ix={}; s.top=hi+10.0
     def __call__(s,a,b):
+        from OCP.IntCurvesFace import IntCurvesFace_Intersector
         from OCP.gp import gp_Lin,gp_Pnt,gp_Dir
-        o=a*s.r+b*s.u+s.far*s.c
-        s.ix.PerformNearest(gp_Lin(gp_Pnt(*map(float,o)),gp_Dir(*map(float,-s.c))),-1e-9,4*s.far)
-        if not s.ix.IsDone() or s.ix.NbPnt()<1: return None
-        return s.ix.Face(1)
+        from shapely.geometry import Point as _P
+        if s.tree is None: return None
+        o=a*s.r+b*s.u+s.top*s.c
+        L=gp_Lin(gp_Pnt(*map(float,o)),gp_Dir(*map(float,-s.c)))
+        best=None; bw=1e300
+        for k in s.tree.query(_P(a,b)):
+            k=int(k); ix=s.ix.get(k)
+            if ix is None: ix=s.ix[k]=IntCurvesFace_Intersector(s.faces[k],1e-6)
+            ix.Perform(L,-1e-9,1e12)
+            if not ix.IsDone(): continue
+            for i in range(1,ix.NbPnt()+1):
+                w=ix.WParameter(i)
+                if w<bw: bw=w; best=s.faces[k]
+        return best
 
 def _same_face(f1,f2):
     return f1 is not None and f2 is not None and f1.IsSame(f2)
@@ -549,44 +577,42 @@ def _same_face(f1,f2):
 def drop_covered(vis,shape,c,r,u,tol=1e-3,eps=0.05,min_len=0.05):
     """(kept lines, n pieces dropped). OCCT HLR can call an edge visible where it lines up exactly, in the view, with a
     visible edge nearer the viewer (custom-pdm CPDM-ENC-100-F1, 2026-12-22: an input-board edge under a lid slot side
-    drew a solid line past the slot). Only such lines are checked: a visible line that partly coincides with another
-    visible line. Each part of it that coincides with nothing is tested with two rays along the view direction, just
-    either side of the line: when both hit the same face first, the line runs across the inside of a face nearer the
-    viewer, so it is hidden there and that part is dropped. Real edges always have a different face (or nothing) on
-    one side, so they stay. Exact B-rep ray casts, never a mesh."""
-    from shapely.geometry import LineString as _L, MultiLineString as _ML
+    drew a solid line on past the slot, across the lid). Every visible line is checked with exact ray casts along the
+    view direction, just either side of it: when both rays hit the same face first, the line runs across the inside of
+    a face nearer the viewer, so it is hidden there and is dropped. A line that partly lines up with another visible
+    line is checked part by part (only its parts that line up with nothing). Real edges always have a different face
+    (or nothing) on one side, so they stay. Exact B-rep ray casts, never a mesh."""
+    from shapely.geometry import LineString as _L
     from shapely.strtree import STRtree
     from shapely.ops import unary_union
     L=[_L(p) if len(p)>=2 else None for p in vis]
     idx=[i for i,g in enumerate(L) if g is not None and g.length>tol]
-    if len(idx)<2: return vis,0
+    if not idx: return vis,0
     tree=STRtree([L[i] for i in idx]); buf={}
-    out=[]; dropped=0; nf=None
+    out=[]; dropped=0; nf=_NearestFace(shape,c,r,u)
+    def hidden(q):
+        for t in (0.5,0.25,0.75):
+            d=q.length*t; a=np.array(q.interpolate(d).coords[0])
+            a0=np.array(q.interpolate(max(0,d-0.01)).coords[0]); a1=np.array(q.interpolate(min(q.length,d+0.01)).coords[0])
+            tv=a1-a0; n=np.linalg.norm(tv)
+            if n<1e-12: return False
+            nv=np.array([-tv[1],tv[0]])/n*eps
+            if not _same_face(nf(*(a+nv)),nf(*(a-nv))): return False
+        return True
     for i,p in enumerate(vis):
         g=L[i]
         if g is None or g.length<=tol: out.append(p); continue
         near=[idx[k] for k in tree.query(g.buffer(tol)) if idx[k]!=i]
-        if not near: out.append(p); continue
-        cover=unary_union([buf.setdefault(j,L[j].buffer(tol)) for j in near])
-        if g.intersection(cover).length<min_len: out.append(p); continue      # touches others only at points
-        rest=g.difference(cover)
-        pieces=[q for q in (rest.geoms if hasattr(rest,'geoms') else [rest]) if isinstance(q,_L) and q.length>=min_len]
-        if not pieces: out.append(p); continue                                 # wholly on other lines: harmless
-        if nf is None: nf=_NearestFace(shape,c,r,u)
-        bad=[]
-        for q in pieces:
-            hid=True
-            for t in (0.25,0.5,0.75):
-                d=q.length*t; a=np.array(q.interpolate(d).coords[0])
-                a0=np.array(q.interpolate(max(0,d-0.01)).coords[0]); a1=np.array(q.interpolate(min(q.length,d+0.01)).coords[0])
-                tv=a1-a0; n=np.linalg.norm(tv)
-                if n<1e-12: hid=False; break
-                nv=np.array([-tv[1],tv[0]])/n*eps
-                if not _same_face(nf(*(a+nv)),nf(*(a-nv))): hid=False; break
-            if hid: bad.append(q)
+        cover=unary_union([buf.setdefault(j,L[j].buffer(tol)) for j in near]) if near else None
+        if cover is not None and g.intersection(cover).length>=min_len:
+            rest=g.difference(cover)
+            pieces=[q for q in (rest.geoms if hasattr(rest,'geoms') else [rest]) if isinstance(q,_L) and q.length>=min_len]
+        else: pieces=[g]
+        bad=[q for q in pieces if hidden(q)]
         if not bad: out.append(p); continue
-        keep=g.difference(unary_union([q.buffer(tol*0.5) for q in bad]))
         dropped+=len(bad)
+        if len(bad)==1 and bad[0] is g: continue
+        keep=g.difference(unary_union([q.buffer(tol*0.5) for q in bad]))
         for q in (keep.geoms if hasattr(keep,'geoms') else [keep]):
             if isinstance(q,_L) and q.length>tol: out.append(np.asarray(q.coords))
     return out,dropped

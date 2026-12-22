@@ -64,3 +64,20 @@ def test_project_still_clean_on_the_report_geometry():
     vis, hid, _ = dwg.project(_lid_and_board(), 'top')
     assert all(lo >= -42.5 - 1e-3 and hi <= -15.5 + 1e-3 for lo, hi in _ys(vis))
     assert 'covered' in dwg.LAST_PROJECT_STATS
+
+
+def test_a_split_off_piece_under_the_lid_is_dropped():
+    """what the PC run showed: HLR hands back the board edge's part past the slot as its own line, touching the slot
+    side only at its end. It is checked on its own and dropped."""
+    shape = _lid_and_board()
+    c, r, u = _top()
+    slot_side = np.array([(194.0, -42.5), (194.0, -15.5)])
+    piece = np.array([(194.0, -80.6), (194.0, -42.5)])
+    kept, n = dwg.drop_covered([slot_side, piece], shape, c, r, u)
+    assert n == 1 and _ys(kept) == [(-42.5, -15.5)]
+
+
+def test_every_real_edge_of_a_plain_view_stays():
+    vis, hid, (c, r, u) = dwg.project(_lid_and_board(), 'top')
+    kept, n = dwg.drop_covered(vis, _lid_and_board(), c, r, u)
+    assert n == 0 and len(kept) == len(vis)
