@@ -102,7 +102,7 @@ def test_local_toml_settings_edit_in_place(tmp_path):
                     encoding="utf-8")
     script = tmp_path / "t.ps1"
     script.write_text("$Root = '%s'\n%s\n"
-                      "Set-LocalSetting 'paths' 'freecad_dir' 'C:\\Users\\a\\AppData\\Local\\Programs\\FreeCAD 1.1.4'\n"
+                      "Set-LocalSetting 'paths' 'freecad_dir' 'D:\\Apps\\FreeCAD 1.1.4'\n"
                       "Set-LocalSetting 'apps' 'other_cad' \"SolidWorks; Bob's CAD\"\n"
                       "Set-LocalSetting 'apps' 'fusion' ''\n"
                       "Get-LocalSetting 'paths' 'freecad_dir'\nGet-LocalSetting 'apps' 'other_cad'\n" % (tmp_path, _functions()),
@@ -110,10 +110,10 @@ def test_local_toml_settings_edit_in_place(tmp_path):
     p = subprocess.run([PWSH, "-NoProfile", "-File", str(script)], capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, p.stdout + p.stderr
     lines = p.stdout.splitlines()
-    assert lines[-2] == "C:\\Users\\a\\AppData\\Local\\Programs\\FreeCAD 1.1.4"
+    assert lines[-2] == "D:\\Apps\\FreeCAD 1.1.4"
     assert lines[-1] == "SolidWorks; Bob's CAD"
     text = toml.read_text(encoding="utf-8")
-    assert "freecad_dir = 'C:\\Users\\a\\AppData\\Local\\Programs\\FreeCAD 1.1.4'       # FREECAD_DIR; keep this comment" in text
+    assert "freecad_dir = 'D:\\Apps\\FreeCAD 1.1.4'       # FREECAD_DIR; keep this comment" in text
     assert 'models_dir = "x"' in text and "[python]" in text
     assert text.count("[apps]") == 1 and "fusion = ''" in text
     if sys.version_info >= (3, 11):
