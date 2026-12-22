@@ -410,8 +410,32 @@ def balloon_view(sh,v,shapes_by_key,log,margin=9,bounds=None,notes=None,am=6,dra
         c=visible_candidates(v,shapes_by_key[k][:am],tree,np.vstack(oth) if oth else None,occl)
         if len(c): cands[k]=c
         else: log.miss(k)
+    cands=_clear_leader_cands(v,cands,UV,margin)
     anc=choose_anchors(cands)
     return place_balloons(sh,v,[(k,anc[k]) for k in keys if k in anc],None,margin=margin,bounds=bounds,log=log,notes=notes)
+
+def _clear_leader_cands(v,cands,UV,margin,gap=0.8,ncand=80,npts=4000):
+    """keep, for each item, the leader tips whose way out to the balloon ring passes over the fewest drawn points of
+    the other parts (rule 24: a leader that runs across another part is easy to misread). The ring spot is taken
+    along the line from the view's middle through the tip, as place_balloons does."""
+    if len(cands)<2: return cands
+    ctr=np.array([v.cx,v.cy]); x0,y0,x1,y1=v.bbox(); x0-=margin; y0-=margin; x1+=margin; y1+=margin
+    mid=np.array([(v.umin+v.umax)/2,(v.vmin+v.vmax)/2])
+    pg={k:ctr+(UV[k]-mid)*v.scale for k in UV if len(UV[k])}
+    out={}
+    for k,c in cands.items():
+        oth=[pg[j] for j in pg if j!=k]
+        if not oth: out[k]=c; continue
+        O=np.vstack(oth); O=O[::max(1,len(O)//npts)]
+        C=c[::max(1,len(c)//ncand)]
+        n=[]
+        for p in C:
+            d=p-ctr; L=np.linalg.norm(d)
+            if L<1e-9: n.append(0); continue
+            d/=L; t=min([(b-p[i])/d[i] for i,b in ((0,x0 if d[0]<0 else x1),(1,y0 if d[1]<0 else y1)) if abs(d[i])>1e-9]+[1e9])
+            q=O-p; s_=np.clip(q@d,0,t); n.append(int(np.sum(np.linalg.norm(q-np.outer(s_,d),axis=1)<gap)))
+        n=np.array(n); out[k]=C[n==n.min()]
+    return out
 
 def _ortho_balloons(sh,v,vn,sbk,log,drawn,am,margin=16):
     """balloon what a front, top or right view clearly shows (DRAWING-RULES 26). The balloons go on a ring outside the
