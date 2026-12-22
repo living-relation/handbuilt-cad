@@ -5,6 +5,10 @@
 - CAD setup can now also install OpenFOAM (air and fluid flow) and Elmer (heat and multiphysics) in WSL. It is off unless you ask for it, because it adds about 3 GB and Elmer takes about 15 minutes to build.
 - The setup notes no longer claim the simulation part installs these two; it never did.
 
+## 2026-12-22: Long material names wrap
+
+- A long material name in the title block now wraps to two readable lines instead of shrinking to tiny print on one line. For example, `HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)` printed about 1.4 mm high; it now prints on two lines at 2.2 mm, the same size as the two-line sheet metal material. Short names are unchanged.
+
 ## 2026-12-22: Asked how a part is made before its first drawing
 
 - Before a part's first drawing, you are asked how it is made: machined, 3D printed, cut only, cut and bent, or cut, bent and welded. Your answer picks the drawing template and the tolerance block, and it is saved with the part, so you are not asked again.
