@@ -253,7 +253,8 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         spec['notes']=edit_notes(list(spec.get('notes') or []),spec.pop('notes_edit',None),spec.pop('notes_add',None))
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
     src=source_name(spec.get('source') or spec['file'])   # SOURCE box: model file name and extension only
-    proc=spec['process']
+    pkind=process_kind(spec['process'])   # 'printed' / 'cut' from the process note's words (MJF, PA12, plasma ...), DRAWING-RULES 58
+    proc='machined' if pkind=='cut' else pkind   # a cut-only flat part is dimensioned like a machined one; only its tolerance block differs
     revrows,rev,revsrc=resolve_revlog(spec,spec['file'])   # model drives the letter; drawing must match
     extra=list(spec.get('extra_sheets') or [])
     groups=spec.get('stage_sheets') or []      # step sheets (install steps) after the part sheets: DRAWING-RULES 31
@@ -265,6 +266,10 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
               drawn=spec['_drawn'],approved=spec.get('approved'),process=proc)
     if sm and sm.get('_mode')=='draft': info['draft']=True   # stamp on sheet 1, DRAFT in the sheets 2+ strip (DRAWING-RULES 99)
     info['tol']=spec.get('tol') or tol_block(info['units'],proc)   # metric: ISO 2768-m machined, -c printed (DRAWING-RULES 43)
+    if pkind=='cut' and not sm and not spec.get('tol'):   # flat part, only cut: sheet metal block without bend rows (rule 58)
+        import sheetmetal as _SM
+        bb=_load_solid(dict(spec)).bounding_box(); t_mm=min(bb.size.X,bb.size.Y,bb.size.Z)
+        info['tol']=_SM.sheet_tol_block(info['units'],t_mm,cut=cut_process(spec['process']),bends=False)
     sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
     for i,ov in enumerate([None]+extra):
         no=i+1
@@ -307,7 +312,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None)
     rm.update(_RM.check(spec,rev,rm,revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
     render(sheets,out_pdf,out_dxf,png_prefix)
-    extra_ck=dict(tangent_lines_trimetric=iso_tan,**rm,**nf)
+    extra_ck=dict(process_kind=pkind,tangent_lines_trimetric=iso_tan,**rm,**nf)
     extra_ck.update(sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
     if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
