@@ -1,7 +1,7 @@
 """2D drawing engine: HLR views (build123d/OCCT) -> 11x17 ANSI B sheets -> PDF (+DXF)."""
 import math, datetime, os, re, sys, json, hashlib, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from settings import title_info, company_text
+from settings import title_info, company_text, company_row
 from build123d import *
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -1245,7 +1245,7 @@ def company_box(sh,a,b,c,d,info,fit,label=True):
         if nm: sh.txt((a+c)/2,(b+d)/2-(1.2 if label else 0),nm,h=fit(nm,c-a),bold=True)
 
 def frame(sh,info,sheet_no,n_sheets,proj=True):
-    info=title_info(info)   # company / logo: spec, then DRAWING_* env, then local.toml [drawing], then neutral defaults
+    info=title_info(info)   # company / logo: the caller's company_row (DRAWING-RULES 43), else DRAWING_* env, local.toml [drawing], neutral defaults
     i0=len(sh.items)
     m=FRAME_M
     sh.pl([(m,m),(PW-m,m),(PW-m,PH-m),(m,PH-m)],'border',closed=True)
@@ -1604,6 +1604,9 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
         print(f"WARNING: {pn}: {len(d['unclear_dims'])} dimension(s) on a feature that can't be clearly seen in its view, or "
               f"with an unclear name (DRAWING-RULES 49, 51): "
               f"{[(x['sheet'],x['view'],x['dim'],x['problem']) for x in d['unclear_dims'][:8]]}")
+    cr=d.get('company_row') or {}
+    if cr.get('ignored') or cr.get('problems'):     # a warning only (DRAWING-RULES 43): the row printed is still the locked one
+        print(f"WARNING: {pn}: company row (DRAWING-RULES 43): {cr.get('ignored',[])+cr.get('problems',[])}")
     if d.get('naming_warnings'):     # a warning only: the agent renames the feature by its shape (DRAWING-RULES 105)
         print(f"WARNING: {pn}: {len(d['naming_warnings'])} label(s) or note(s) name what passes through a feature or a "
               f"mating part, not the feature's shape (DRAWING-RULES 105-106): {d['naming_warnings'][:5]}")
