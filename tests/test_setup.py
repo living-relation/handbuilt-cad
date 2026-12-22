@@ -108,7 +108,7 @@ def test_setup_does_not_offer_a_skill_switch():
 def test_ps1_runs_wsl_half():
     ps1 = (ROOT / "setup.ps1").read_text()
     for s in ("[switch]$NoWsl", "wsl.exe -d $WslDistro", "bash setup.sh", "'--no-models'",
-              "wsl.exe not found", "not found (have:", "$LASTEXITCODE -ne 0"):
+              "wsl.exe not found", "Test-WslDistro", "$LASTEXITCODE -ne 0"):
         assert s in ps1, s
     assert "--link-skills" not in ps1 and "LinkSkills" not in ps1
     assert ps1.index("if ($NoWsl)") < ps1.index("wsl.exe -d $WslDistro")

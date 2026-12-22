@@ -20,7 +20,7 @@
 .PARAMETER WhatIf
   Dry run: setup.ps1 -WhatIf (changes nothing).
 .PARAMETER Pieces
-  Passed to setup.ps1 (venv, models, wsl, sim, cursor, shortcut, cleanup, or all).
+  Passed to setup.ps1 (venv, models, freecad, wsl, sim, cursor, cleanup, or all; the Desktop shortcut is always made).
 .PARAMETER Skip
   Passed to setup.ps1.
 .PARAMETER UsePackageHome

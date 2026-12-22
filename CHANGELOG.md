@@ -7,6 +7,29 @@
 - Machined plastic and wood parts get the coarser ISO 2768-c block; machined metal parts keep the same block as before.
 - New blocks: PCB (board outline, hole size, thickness) and harness (wire length never short, plus breakout and label positions; nothing else).
 
+## 2026-12-22: Asked how a part is made before its first drawing
+
+- Before a part's first drawing, you are asked how it is made: machined, 3D printed, cut only, cut and bent, or cut, bent and welded. Your answer picks the drawing template and the tolerance block, and it is saved with the part, so you are not asked again.
+- If the answer and the drawing don't fit (a cut-and-bent part drawn without its flat pattern, or a welded part drawn as a single part), the build stops and names the right template.
+- Assemblies are never asked. They always get the same generic tolerance block, because they mix part types; a tolerance block typed into an assembly's spec is no longer used. Parts whose process has no block of its own get that generic block too.
+- Rule: DRAWING-RULES 58a.
+
+## 2026-12-22: CAD setup installs FreeCAD and WSL, and offers Fusion
+
+- CAD setup now installs FreeCAD for you when the PC has none (no admin needed), or uses the one already there, and tells Claude where it is. PCs set up earlier get it on their next automatic setup update.
+- When WSL with Ubuntu is missing, setup installs it: Windows asks once for permission, Ubuntu asks for a Linux user name and password, and after a restart you double-click the setup shortcut to finish.
+- When Autodesk Fusion is missing, setup asks whether to install it. It is never installed without a yes.
+- Setup lists other CAD programs it finds (such as SolidWorks) and lets you type in more. Claude is told about them at the start of each session, so it knows what it might use.
+- The **handbuilt-cad setup** shortcut is now always put on the Desktop.
+
+## 2026-12-22: Features named by their shape
+
+- Part drawings name each slot, hole or notch by its own shape (SLOT, NOTCH, POCKET, HOOK, SADDLE, TROUGH, TAB, LAND, RECESS, HOLE GROUP), never by the wire or part that goes in it (no COIL, WIRE, LUG, CABLE, RELAY, FUSE, GND and so on). Two of a kind are told apart by size or place (LONG / SHORT, END A / END B).
+- Notes name only the part on the drawing: no other bar or mating part, faces named by place (TOP AND BOTTOM FACES) rather than use (CONTACT FACES), and never "check by fitting the mating part".
+- An ordinate label sits beside its own feature, not on a line run across the part, and a size shown on one view is not repeated on another.
+- The drawing build now warns when a label or note on a part sheet uses one of those banned words. It is a warning, not a failed build, and the word list can be changed per drawing or per repo.
+- Rules: DRAWING-RULES 105-107 (from the owner's review of the FB-109 cover drawing).
+
 ## 2026-12-22: CAD setup updates itself
 
 - When a PC's CAD setup falls behind the plugin, the agent now re-runs it right away with the same parts as last time and tells you in one line, instead of asking first. A PC that never had the CAD setup is still never set up this way, and the small laptop stays blocked.
