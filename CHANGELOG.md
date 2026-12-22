@@ -7,6 +7,10 @@
 - A part made by more than one process gets one block where each row takes the loosest value, so a laser-cut and bent part gets the press brake rows. The special "cut only, no bend rows" sheet metal block is gone.
 - Harness blocks are three lines. Every block is 7 lines or fewer, so it fits the smaller space above the new 3RD ANGLE box.
 
+## 2026-12-22: One rule for a crowded rev log
+
+- The drawing rules no longer say a rev log that overlaps a view only gets a warning. Rule 13 now matches rule 13a and the engine: any overlap with the title block, tolerance block, rev log or border fails the build. The engine already worked this way; only the rule text changed.
+
 ## 2026-12-22: Your company logo is locked on your own designs
 
 - A design is yours unless its spec names a `customer`. Your designs always show this PC's company name and logo (set in local.toml), on sheet 1 and every later sheet. A different company or logo typed in a spec no longer wins: it is ignored and the drawing's check report says so.
