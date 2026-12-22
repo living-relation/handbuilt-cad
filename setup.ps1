@@ -222,10 +222,10 @@ function Find-Fusion {
 # Other CAD programs Claude might be able to use: found from the installed-programs list (main programs only, not
 # their add-ins), shown as "name (folder)". Only recorded, never installed or changed.
 function Find-OtherCad {
-  $pat = '^(SOLIDWORKS \d{4}( SP\d+)?|Autodesk Inventor( Professional)? \d{4}|AutoCAD( \w+)? \d{4}|Autodesk Alias \w+ \d{4}|Solid Edge \d{4}|Siemens Solid Edge.*|Rhinoceros \d+.*|Blender|KiCad \d+(\.\d+)?|OpenSCAD.*|PTC Creo.*Parametric.*|Onshape)$'
+  $pat = '^(SOLIDWORKS \d{4}( SP\d+)?|Autodesk Inventor( Professional)? \d{4}|AutoCAD( \w+)? \d{4}|(Autodesk )?Alias \w+ \d{4}|Solid Edge \d{4}|Siemens Solid Edge.*|Rhinoceros \d+.*|Blender|KiCad \d+(\.\d+)?|OpenSCAD.*|PTC Creo.*Parametric.*|Onshape)$'
   $seen = @{}
-  foreach ($r in Get-UninstallRows | Where-Object { ($_.DisplayName -replace '\s*\(current user\)', '').Trim() -match $pat -and $_.DisplayName -notmatch 'Add-In|Plug-In|HotFix|Visualize' } | Sort-Object DisplayName) {
-    $name = ($r.DisplayName -replace '\s*\(current user\)', '').Trim()
+  foreach ($r in Get-UninstallRows | Where-Object { ($_.DisplayName -replace '\s*\((current user|remove only)\)', '').Trim() -match $pat -and $_.DisplayName -notmatch 'Add-In|Plug-In|HotFix|Visualize' } | Sort-Object DisplayName) {
+    $name = ($r.DisplayName -replace '\s*\((current user|remove only)\)', '').Trim()
     if ($seen.ContainsKey($name)) { continue }
     $seen[$name] = $true
     if ($r.InstallLocation) { "$name ($($r.InstallLocation.TrimEnd('\')))" } else { $name }
