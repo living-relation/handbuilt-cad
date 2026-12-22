@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-22: Asked how a part is made before its first drawing
+
+- Before a part's first drawing, you are asked how it is made: machined, 3D printed, cut only, cut and bent, or cut, bent and welded. Your answer picks the drawing template and the tolerance block, and it is saved with the part, so you are not asked again.
+- If the answer and the drawing don't fit (a cut-and-bent part drawn without its flat pattern, or a welded part drawn as a single part), the build stops and names the right template.
+- Assemblies are never asked. They always get the same generic tolerance block, because they mix part types; a tolerance block typed into an assembly's spec is no longer used. Parts whose process has no block of its own get that generic block too.
+- Rule: DRAWING-RULES 58a.
+
 ## 2026-12-22: CAD setup updates itself
 
 - When a PC's CAD setup falls behind the plugin, the agent now re-runs it right away with the same parts as last time and tells you in one line, instead of asking first. A PC that never had the CAD setup is still never set up this way, and the small laptop stays blocked.

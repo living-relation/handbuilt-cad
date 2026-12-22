@@ -853,6 +853,7 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     src = source_name(spec.get('source') or spec.get('file', ''))
     mk = material_key(spec.get('material')); m = MATERIALS[mk]
     revrows, rev, revsrc = resolve_revlog(spec, spec.get('file'))
+    proc_ck = dwg.check_process(spec, 'weldment', rev)   # asked before the first drawing (DRAWING-RULES 58a)
     shapes = [s for it in spec['items'] for s in (it.get('shapes') or [])]
     asm = Compound(children=shapes)
     bb = asm.bounding_box(); W, D, H = bb.size.X, bb.size.Y, bb.size.Z
@@ -923,7 +924,7 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     extra = dict(sheets=1, projection=proj, weld_system='ISO 2553:2019 system B', welds=len(welds),
                  weld_table=wrows if wt else None, weld_numbers=wnums if wt else None,
                  cut_list=cut_rows(items, units), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
-                 layout_overlaps=lay, revlog_date_problems=spec.get('_revlog_date_problems', []))
+                 layout_overlaps=lay, revlog_date_problems=spec.get('_revlog_date_problems', []), **proc_ck)
     spec['_checks'] = write_checks(out_pdf, spec['pn'], None, notes, info['tol'], extra)
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border: {lay[:3]}")

@@ -28,7 +28,7 @@ def _plate(tmp_path, name='plate.step'):
 
 
 def _spec(f, **kw):
-    d = dict(file=f, pn='T-300', title='T-300 PLATE', material='6061-T6', process='machined')
+    d = dict(file=f, pn='T-300', title='T-300 PLATE', material='6061-T6', process='machined', process_confirmed=True)
     d.update(kw)
     return d
 
@@ -79,7 +79,7 @@ def test_unreadable_units_leave_the_box_blank(tmp_path, capture, monkeypatch):
     txt = _texts(capture[0])
     assert 'inches' not in txt and 'mm' not in txt and dwg.tol_block(None) in txt
     with pytest.raises(dwg.UnitsUnknown):                                # sheet metal needs a unit: it stops
-        part.make_part(_spec(f, sheet_metal=dict(material='steel', cut='laser')), str(tmp_path / 'b.pdf'))
+        part.make_part(_spec(f, process='laser, press_brake', sheet_metal=dict(material='steel', cut='laser')), str(tmp_path / 'b.pdf'))
 
 
 def test_view_modes_per_view_on_a_part(tmp_path, capture):
