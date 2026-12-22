@@ -8,6 +8,7 @@
 - Part drawings are now checked for notes or text running off the sheet or onto the title block, like assembly drawings already were; the build stops on a hit.
 - A detail view that has to print at a smaller scale than asked now says so instead of shrinking quietly.
 - Questions about a model come with a picture of the real model, not a sketch.
+- An approved drawing keeps its old template until its next issue; nobody reissues it just because the template changed, unless you ask.
 - Smaller fixes: a clear message for a skipped revision letter (after K comes M), long hole table titles shrink to fit, a typo in the section rule.
 - The plugin update line in chat now shows one plain item plus "(+N more)", with no repeats, and one line per update.
 

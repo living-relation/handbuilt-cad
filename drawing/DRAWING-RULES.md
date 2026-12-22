@@ -15,6 +15,7 @@ together.
 5. **Clerical rev** (drawing-only change to an already-released drawing that doesn't affect fit, form or function): add a decimal, C -> C.01 -> C.02. **(engine)** `bump_clerical`.
 6. **Workflow:** a proposed change is approved on a redline first (rule 61), then the model is fixed, then the drawing is regenerated; the owner then gets only the complete new PDF. Never hand-edit a drawing to differ from the model.
 7. **File names:** whether file names carry rev letters is each project's own rule; by default revs live only in title blocks, rev logs and registers.
+7a. **A template change does not reissue an approved drawing.** An approved drawing keeps its template until its next issue; do not reissue it only for a template change unless the owner asks (the owner's pick V1 a, 2026-12-22: FB-101 to FB-107 were approved on the old template, FB-108 onward use the new one). When it is reissued for any other reason, it moves to the current template in that issue.
 
 ## Rev log
 8. Every drawing has a rev log: a small table in the **top-right corner of sheet 1** with columns **Rev | Description | By | Date** (Date dd/mm/yy; By = the initials of the person who requested the change - never an agent or tool name, rule 32). **(engine)**

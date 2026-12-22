@@ -546,9 +546,13 @@ def propose(old_pdf, out_pdf, items=(), at=(), notes=(), png_prefix=None):
         sh = page.new_shape()
         busy, texts = [], []
         for kind, r, old_t, new_t in ms:
-            if kind == 'item':
-                ym = (r[1] + r[3]) / 2
-                sh.draw_line(pymupdf.Point(r[0] - 1, ym), pymupdf.Point(r[2] + 1, ym))
+            if kind == 'item':                  # strike along the text: vertical text (rotated ordinates) gets a vertical stroke
+                if (r[3] - r[1]) > 1.5 * (r[2] - r[0]):
+                    xm = (r[0] + r[2]) / 2
+                    sh.draw_line(pymupdf.Point(xm, r[1] - 1), pymupdf.Point(xm, r[3] + 1))
+                else:
+                    ym = (r[1] + r[3]) / 2
+                    sh.draw_line(pymupdf.Point(r[0] - 1, ym), pymupdf.Point(r[2] + 1, ym))
                 sh.finish(color=RED, width=LIGHT_W)
             _ring(sh, r, pad=2.5 if kind == 'item' else 0)
             if new_t:
