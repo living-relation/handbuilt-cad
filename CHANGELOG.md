@@ -4,6 +4,13 @@
 
 - New assembly option `ortho_sheet: 'bom'`. When the parts list (BOM) runs onto a second sheet, the front / top / right views with their overall sizes move there, beside the list, drawn as large as fit. Sheet 1 then shows only the trimetric views, with more room. The default (`'main'`) is unchanged. If the whole BOM fits on sheet 1, the views stay there and a warning says so. The layout-overlap check still runs. Rule: DRAWING-RULES 13c.
 
+## 2026-12-22: One tolerance block per part type
+
+- DRAWING-RULES 58 now holds one table: which tolerance block each part type gets (machined or assembly, 3D printed, sheet metal, weldment, units not read). Rules 43, 77 and 92 point to it. A spec `tol` still wins.
+- A 3D printed part is found from its process note: MJF, multi jet, FFF, FDM, SLS, SLA, 3D print / printed / printing, PA12 (also PA 12, PA-12) or printed, as whole words in any case. Before, only the exact word `printed` worked, so `PROCESS: MJF, PA12` got the tighter machined block.
+- Flat parts that are only cut (process note says laser, plasma, waterjet or punch) get the sheet metal block without its bend rows: the cut row for how they were cut. A plasma-cut plate now shows ±.030 instead of the machined ±.005.
+- Sheet metal and weldment blocks with no units read now say `UNITS NOT SET: SEE MODEL` and print no length rows, instead of guessing inches.
+
 ## 2026-12-21: Inch tolerance block for 3D printed parts
 
 - Inch drawings of 3D printed parts now get their own tolerance block: ISO 2768-c (the coarse general-tolerance class), its rows converted to inches. Before, they got the machined .X/.XX/.XXX block. Metric printed parts already used ISO 2768-c. Rules: DRAWING-RULES 43, 58.

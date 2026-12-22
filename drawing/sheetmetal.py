@@ -223,27 +223,29 @@ def nonstandard_row(material, t_mm, tol_in):
 
 
 # ---------------------------------------------------------------- tolerance blocks
-def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser'):
+def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=True):
     """sheet-metal tolerance block (rule 77): replaces the .X/.XX/.XXX machining rows. The cut-feature row follows the
-    cutting process (laser, punch, waterjet, plasma) and the thickness."""
+    cutting process (laser, punch, waterjet, plasma) and the thickness. bends=False: a flat part that is only cut
+    (DRAWING-RULES 58, the owner's S5 a): the same block without its bend rows."""
     if cut not in CUT_PROCESSES:
         raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
     thick = t_mm is not None and t_mm > THIN_LIMIT_IN * IN + 1e-9
     cut_t, bend, multi = (.015, .025, .040) if thick else (.005, .015, .030)
     cut_t = max(cut_t, CUT_PROCESSES[cut])
     ang = '±2°' if long_bends else '±1°'
+    if units_key(units) is None:   # units not read: no length rows, never a guessed unit (DRAWING-RULES 43, 58)
+        return '\n'.join(["UNITS NOT SET: SEE MODEL", "SHEET METAL TOLERANCES:"] + ([f"  BEND ANGLES {ang}"] if bends else [])
+                         + ["INTERPRET PER ASME Y14.5-2018"])
     if units_key(units) == 'mm':
         f = lambda v: f"±{v * IN:.1f}" if v * IN >= 0.15 else f"±{v * IN:.2f}"
         head, lim = "DIMENSIONS ARE IN MILLIMETERS", f"T ≤ {THIN_LIMIT_IN * IN:.1f}" if not thick else f"T > {THIN_LIMIT_IN * IN:.1f}"
     else:
         f = lambda v: '±' + _tol_txt(v, 'in')
         head, lim = "DIMENSIONS ARE IN INCHES", f"T ≤ .13" if not thick else "T > .13"
-    return '\n'.join([head, f"SHEET METAL TOLERANCES ({lim}):",
-                      f"  CUT FEATURES ({cut.upper()})".ljust(29) + f(cut_t),
-                      f"  BEND TO EDGE, HOLE, BEND   {f(bend)}",
-                      f"  ACROSS 3 OR MORE BENDS     {f(multi)}",
-                      f"  BEND ANGLES {ang}",
-                      "INTERPRET PER ASME Y14.5-2018"])
+    rows = [f"  CUT FEATURES ({cut.upper()})".ljust(29) + f(cut_t)]
+    if bends:
+        rows += [f"  BEND TO EDGE, HOLE, BEND   {f(bend)}", f"  ACROSS 3 OR MORE BENDS     {f(multi)}", f"  BEND ANGLES {ang}"]
+    return '\n'.join([head, f"SHEET METAL TOLERANCES ({lim}):"] + rows + ["INTERPRET PER ASME Y14.5-2018"])
 
 
 # ISO 13920:2023 class B (lengths, angles) and F (straightness, flatness), values in mm (rule 92)
@@ -253,7 +255,11 @@ ISO13920_F = ((30, 120, 1.0), (120, 400, 1.5), (400, 1000, 3.0))
 
 
 def weldment_tol_block(units='in'):
-    """weldment general tolerances ISO 13920-BF with the rows printed (inch equivalents on inch sheets)."""
+    """weldment general tolerances ISO 13920-BF with the rows printed (inch equivalents on inch sheets). Units not
+    read: no length rows (ISO 13920's angle and flatness rows are by length too), never a guessed unit."""
+    if units_key(units) is None:
+        return '\n'.join(["UNITS NOT SET: SEE MODEL", "WELDED ASSEMBLY: ISO 13920-BF",
+                          "  ANGLE AND FLATNESS ROWS ARE BY LENGTH: SEE MODEL UNITS", "INTERPRET PER ASME Y14.5-2018"])
     if units_key(units) == 'mm':
         lin = [f"{a}-{b} ±{v}" for a, b, v in ISO13920_B[:5]]
         return '\n'.join(["DIMENSIONS ARE IN MILLIMETERS", "WELDED ASSEMBLY: ISO 13920-BF",
