@@ -3,5 +3,11 @@
   "stores": [
     "code",
     "docs"
+  ],
+  "branch_mode": "short-lived",
+  "base_branch": "main",
+  "sweep_trigger": 2,
+  "branch_owners": [
+    "living-relation"
   ]
 }
