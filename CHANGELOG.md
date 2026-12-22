@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-22: Long material names wrap
+
+- A long material name in the title block now wraps to two readable lines instead of shrinking to tiny print on one line. For example, `HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)` printed about 1.4 mm high; it now prints on two lines at 2.2 mm, the same size as the two-line sheet metal material. Short names are unchanged.
+
 ## 2026-12-22: CAD setup updates itself
 
 - When a PC's CAD setup falls behind the plugin, the agent now re-runs it right away with the same parts as last time and tells you in one line, instead of asking first. A PC that never had the CAD setup is still never set up this way, and the small laptop stays blocked.
