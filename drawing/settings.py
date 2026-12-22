@@ -8,6 +8,9 @@ drawing, first match wins, for the company name (`company`) and the logo picture
      taken from the repo root)
   4. neutral default: company "COMPANY", no logo
 The logo picture is shown when set and readable, else the company name as bold text.
+A blank company box on purpose: company = False (spec `company: False`, JSON false, local.toml `company = false`). That
+stops the lookup and leaves the cell empty; an empty string or None still means "not set" and falls through to the next
+source.
 
 Initials (DRAWN in the title block, BY in the rev log). The rule:
   - DRAWN = the initials on Rev A of that drawing's rev log. It never changes after Rev A.
@@ -135,6 +138,9 @@ def title_defaults(root=ROOT, environ=None):
     sec = (read_local(root).get('drawing') or {})
     out = {}
     for k, d in DEFAULTS.items():
+        if k == 'company' and sec.get(k) is False and not environ.get(ENV[k]):
+            out[k] = False                                  # local.toml asks for a blank company box
+            continue
         out[k] = environ.get(ENV[k]) or sec.get(k) or d
         if k == 'logo' and out[k] and not environ.get(ENV[k]) and not os.path.isabs(out[k]):
             out[k] = os.path.join(root, out[k])
@@ -142,11 +148,20 @@ def title_defaults(root=ROOT, environ=None):
 
 
 def title_info(info, root=ROOT, environ=None):
-    """Fill a missing / empty 'company' and 'logo' in a title-block info dict (spec values win). 'drawn' is never
-    defaulted here: the caller sets it from Rev A of the rev log (dwg.resolve_drawn)."""
+    """Fill a missing / empty 'company' and 'logo' in a title-block info dict (spec values win). company False is an
+    explicit blank and is kept (the box prints nothing). 'drawn' is never defaulted here: the caller sets it from Rev A
+    of the rev log (dwg.resolve_drawn)."""
     d = title_defaults(root, environ)
     out = dict(info)
     for k in DEFAULTS:
+        if k == 'company' and out.get(k) is False:
+            continue
         if not out.get(k):
             out[k] = d[k]
     return out
+
+
+def company_text(info):
+    """The company name to print: '' for an explicit blank (company False) or none set."""
+    v = info.get('company')
+    return '' if v is False or v is None else str(v)

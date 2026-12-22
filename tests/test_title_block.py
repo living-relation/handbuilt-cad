@@ -291,3 +291,11 @@ def test_inch_printed_parts_get_iso2768_c_in_inches():
     x0, y0, x1, y1 = dwg._text_box(tol)
     bx0, by0, bx1, by1 = dwg.tol_block_rect()
     assert bx0 <= x0 and x1 <= bx1 and by0 <= y0 and y1 <= by1
+
+
+def test_company_false_leaves_the_box_blank():
+    """company=False: the COMPANY label stays, no name and no placeholder is printed, on sheet 1 and later sheets."""
+    vals = [t[3] for t in _texts(_frame(company=False))]
+    assert vals.count('COMPANY') == 1 and 'False' not in vals and 'ACME' not in vals
+    vals2 = [t[3] for t in _texts(_later(company=False))]
+    assert vals2.count('COMPANY') == 1 and 'False' not in vals2

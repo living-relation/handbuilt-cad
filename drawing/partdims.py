@@ -244,4 +244,6 @@ def htable(sh, views, dims):
             sh.txt(x0, yy, line, h=h, ha='left', va='top')
             yy -= h * 1.6
         boxes.append((x0, yy, x1, y1))
+        if hasattr(sh, 'tables'):
+            sh.tables.append((x0, ybot, x1, y1))       # a keep-out for revision triangles (revmarks)
     return boxes

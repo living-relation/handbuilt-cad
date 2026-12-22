@@ -12,6 +12,12 @@
 - Smaller fixes: a clear message for a skipped revision letter (after K comes M), long hole table titles shrink to fit, a typo in the section rule.
 - The plugin update line in chat now shows one plain item plus "(+N more)", with no repeats, and one line per update.
 
+## 2026-12-22: Revision triangles out of tables, false hidden lines, blank company box
+
+- Revision triangles never land inside a table any more. The whole BOM (and cut list, hole, bend and weld tables) counts as solid, empty cells too. A BOM-row triangle goes in the margin beside its own row, several side by side. If one ever ends up inside a table, the build fails (`rev_marks_in_table` in the checks file). Rule: DRAWING-RULES 33.
+- A hidden edge that lines up exactly with a visible edge in front of it is no longer drawn as a solid line. After hidden-line removal, every visible line is checked with exact ray casts: a line that runs across a face nearer the viewer is dropped. Seen on the custom-pdm enclosure top view (an input-board edge under a lid slot).
+- `company: False` leaves the title-block company box blank. Empty or missing still prints the neutral COMPANY. Rule: DRAWING-RULES 43.
+
 ## 2026-12-22: Weld table
 
 - A weldment drawing can carry a weld table. Each weld gets a number (W1, W2 ...) boxed at the end of its symbol; identical welds share one number and one row, and the quantities add up. The table lists type, side, size, length, quantity, process, groove angle and root gap.
