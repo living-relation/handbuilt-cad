@@ -321,6 +321,34 @@ def bom_draw(sh,rows,rh,x1,ytop,colw=BOM_COLS,h=2.0,note=None):
         y-=bom_note_h()
     return y
 
+BOM_REV_ROOM=25.0   # sheet 1: the BOM stops this far under the rev log, so both tables can still grow (the owner 2026-12-22)
+
+def bom_draw_up(sh,rows,rh,x1,ybase,colw=BOM_COLS,h=2.0,note=None):
+    """the sheet-1 BOM as a parts list on top of the title block (ASME Y14.34 layout): header row at the bottom on ybase,
+    item 1 just above it, later items stacked upward, so it grows up while the rev log (top right) grows down and the two
+    stay at opposite ends of the sheet (the owner, 2026-12-22: "don't put the bom right under the rev log. both tables
+    need room to expand"). note: printed above the top row. Returns the top y of the table (and note)."""
+    W=sum(colw); x0=x1-W; y=ybase
+    xs=np.cumsum([x0]+list(colw))
+    sh.pl([(x0,y),(x1,y),(x1,y+rh*1.2),(x0,y+rh*1.2)],'tb',closed=True)
+    for i,hd in enumerate(BOM_HEADS): sh.txt((xs[i]+xs[i+1])/2,y+rh*0.6,hd,h=h,bold=True)
+    y+=rh*1.2
+    for it,wrapped,hh in rows:
+        sh.pl([(x0,y),(x1,y),(x1,y+hh),(x0,y+hh)],'thin',closed=True)
+        for i,w in enumerate(wrapped):
+            t='\n'.join(w)
+            if i<2: sh.txt((xs[i]+xs[i+1])/2,y+hh/2,t,h=h)
+            else: sh.txt(xs[i]+1,y+hh/2,t,h=h,ha='left')
+        sh.anch['bom'][it['item']]=(x0,y,x1,y+hh)
+        y+=hh
+    for xx in xs[1:-1]: sh.line((xx,ybase),(xx,y),'thin')
+    sh.pl([(x0,ybase),(x1,ybase),(x1,y),(x0,y)],'tb',closed=True)
+    sh.rects.append((x0,ybase,x1,y)); sh.tables.append((x0,ybase,x1,y))
+    if note:
+        sh.txt(x0,y+1.5,note,h=BOM_NOTE_H,ha='left',va='bottom',bold=True)
+        y+=bom_note_h()
+    return y
+
 def bom_table(sh,items,x1,ytop,colw=BOM_COLS,h=2.0,title='BILL OF MATERIALS'):
     """draws the whole BOM growing down from ytop, right edge x1, with no height limit. returns bottom y.
     make_assembly uses bom_fit / bom_plan instead, so the BOM stops above the title block and continues on BOM sheets."""
@@ -536,6 +564,13 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
         sheets.append(sh)
 
 def make_assembly(spec,out_pdf,png_prefix=None):
+    """assembly drawing; inch reference sizes to 2 places like part drawings (DRAWING-RULES 50a). See _make_assembly."""
+    import dwg as _dwg
+    old=_dwg.INCH_PLACES; _dwg.INCH_PLACES=int(spec.get('inch_places',2))
+    try: return _make_assembly(spec,out_pdf,png_prefix)
+    finally: _dwg.INCH_PLACES=old
+
+def _make_assembly(spec,out_pdf,png_prefix=None):
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
     projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
     # assemblies mix part types, so every assembly gets the same generic block and is never asked its process; a spec
@@ -568,7 +603,8 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     # repeated on every column, "BOM CONTINUED ON SHEET N" notes
     bcol=spec.get('bom_cols',BOM_COLS); bh=spec.get('bom_h',2.0)
     brows,brh=bom_rows(items,bcol,bh)
-    rows1,bpages=bom_plan(brows,brh,rlr[1]-3,bcol,keepouts(1,revrows),first_cols=1 if ortho_req=='bom' else None)
+    bceil=rlr[1]-BOM_REV_ROOM     # sheet 1: from the title block up to here, rev log free to grow down to it
+    rows1,bpages=bom_plan(brows,brh,bceil,bcol,keepouts(1,revrows),first_cols=1 if ortho_req=='bom' else None)
     # 'bom' needs a BOM sheet: when the whole BOM fits on sheet 1 the views stay there (reported, not an error)
     ortho_bom=ortho_req=='bom' and bool(bpages)
     ortho_warn=[] if ortho_bom or ortho_req=='main' else ["ortho_sheet 'bom': the whole BOM fits on sheet 1, so there is "
@@ -582,12 +618,14 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     if ref.problems:
         raise SR.SheetRefError(f"{spec['pn']}: sheet references (DRAWING-RULES 13b): {ref.problems}")
     lviews=spec.get('label_views',[])
-    if rows1:
-        ybot=bom_draw(sh,rows1,brh,PW-FRAME_M,rlr[1]-3,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom}") if bpages else None)
-    else:
-        ybot=rlr[1]-3; sh.txt(PW-FRAME_M-sum(bcol),ybot,ref("BILL OF MATERIALS: SEE {sheet:bom}"),h=BOM_NOTE_H,ha='left',va='top',bold=True)
-        ybot-=bom_note_h()
     bom_x0=PW-FRAME_M-sum(bcol)
+    bbase=floor_under(bom_x0,PW-FRAME_M,bceil,keepouts(1,revrows))
+    if rows1:
+        btop=bom_draw_up(sh,rows1,brh,PW-FRAME_M,bbase,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom}") if bpages else None)
+    else:
+        sh.txt(bom_x0,bbase,ref("BILL OF MATERIALS: SEE {sheet:bom}"),h=BOM_NOTE_H,ha='left',va='bottom',bold=True)
+        btop=bbase+bom_note_h()
+    ybot=rlr[1]-3                 # the right-hand view region runs from above the BOM up to the rev log
     # views region
     bx0=bom_x0-6
     V={n:View(comp,n,1.0,name=n,mode=mode_for(spec,n)) for n in ['front','top','right']}   # display modes: DRAWING-RULES 14
@@ -619,7 +657,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     # L1: ortho left column region A, isos right below BOM
     for frac in (np.linspace(0.3,0.75,10) if not ortho_bom else []):
         xa=14+(PW-28)*frac
-        A=(14,70,min(xa,bx0),PH-14); B=(xa,70,PW-14,ybot-4)
+        A=(14,70,min(xa,bx0),PH-14); B=(xa,max(70,btop+4),PW-14,ybot-4)
         if B[3]-B[1]<60 or A[2]-A[0]<60: continue
         s=min((A[2]-A[0]-gx-26)/(Wf+Wr),(A[3]-A[1]-gy-36)/(Hf+Ht))
         fi=fit_iso(ivs,B)

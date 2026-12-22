@@ -107,7 +107,7 @@ def test_first_angle_moves_top_below_and_right_to_the_left(tmp_path, capture):
 
 
 def test_note_flag_is_a_pentagon_pointing_at_the_feature(tmp_path, capture):
-    spec = _spec(_plate(tmp_path), notes=['DEBURR.', 'ANODIZE CLEAR.'],
+    spec = _spec(_plate(tmp_path), notes=['ANODIZE BLACK.', 'ANODIZE CLEAR.'],
                  note_flags=[dict(note=2, view='front', at=(0, -15, 10))])
     part.make_part(spec, str(tmp_path / 'a.pdf'))
     ck = json.load(open(tmp_path / 'a.checks.json'))
@@ -120,7 +120,7 @@ def test_note_flag_is_a_pentagon_pointing_at_the_feature(tmp_path, capture):
     assert '2' in _texts(sh)
     # a flag names a note on its own sheet, never a missing one
     with pytest.raises(noteflags.NoteFlagError):
-        part.make_part(_spec(_plate(tmp_path), notes=['DEBURR.'], note_flags=[dict(note=3, view='front', at=(0, -15, 10))]),
+        part.make_part(_spec(_plate(tmp_path), notes=['ANODIZE CLEAR.'], note_flags=[dict(note=3, view='front', at=(0, -15, 10))]),
                        str(tmp_path / 'b.pdf'))
     assert json.load(open(tmp_path / 'b.checks.json'))['ok'] is False
 

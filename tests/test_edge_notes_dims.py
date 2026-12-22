@@ -1,0 +1,151 @@
+"""The owner's 2026-12-22 markup of the HB-101 sample: no edge notes for what is not modeled, modeled chamfers dimensioned
+(or one approved break-all-edges note), a radius leader only on an arc that is drawn, one dimension method (ordinates
+only, x ordinates along the bottom), inch values to 2 places with 3 only for tight-fit holes, and the BOM on top of the
+title block, away from the rev log (DRAWING-RULES 19, 50, 50a, 54, 102a)."""
+import json
+import os
+import sys
+
+import numpy as np
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "drawing"))
+import asm  # noqa: E402
+import dwg  # noqa: E402
+import part  # noqa: E402
+from build123d import (Axis, Box, BuildPart, Cylinder, GridLocations, Hole, Location, Locations, chamfer,  # noqa: E402
+                       export_step, fillet)
+
+
+@pytest.fixture
+def capture(monkeypatch):
+    got = []
+    for mod in (part, asm):
+        real = mod.render
+
+        def render(sheets, *a, _real=real, **k):
+            got.extend(sheets)
+            return _real(sheets, *a, **k)
+        monkeypatch.setattr(mod, 'render', render)
+    return got
+
+
+def _texts(sh):
+    return [str(it[3]) for it in sh.items if it[0] == 'tx']
+
+
+def _bracket(tmp_path):
+    """the HB-101 sample: a base with R8 corners, four holes, a square upright on its left end that covers the two left
+    corners from above, and a bore through the upright."""
+    with BuildPart() as bp:
+        Box(100, 60, 12)
+        fillet(bp.edges().filter_by(Axis.Z), 8)
+        with Locations((0, 0, 6)):
+            with GridLocations(70, 36, 2, 2):
+                Hole(4)
+        with Locations((-50 + 6, 0, 6 + 25)):
+            Box(12, 60, 50)
+    s = bp.part - Cylinder(8, 20, rotation=(0, 90, 0)).moved(Location((-44, 0, 38)))
+    f = str(tmp_path / 'HB-101.step')
+    export_step(s, f)
+    return f
+
+
+def _chamfered(tmp_path):
+    p = chamfer(Box(60, 30, 10).edges().filter_by(Axis.Z), 1.0)
+    f = str(tmp_path / 'ch.step')
+    export_step(p, f)
+    return f
+
+
+def _spec(f, **kw):
+    d = dict(file=f, pn='HB-101', title='HB-101 MOTOR BRACKET', material='6061-T6 ALUMINUM', process='mill',
+             process_confirmed=True, model_units='in')
+    d.update(kw)
+    return d
+
+
+def test_edge_notes_are_never_added(tmp_path, capture):
+    notes = ['BREAK SHARP EDGES ONLY WHERE MODELED.', 'DEBURR ALL HOLES.', 'ANODIZE CLEAR.']
+    part.make_part(_spec(_bracket(tmp_path), notes=notes), str(tmp_path / 'a.pdf'))
+    ck = json.load(open(tmp_path / 'a.checks.json'))
+    assert ck['notes_refused'] == notes[:2]
+    t = ' '.join(_texts(capture[0]))
+    assert 'ANODIZE CLEAR.' in t and 'DEBURR' not in t and 'SHARP' not in t
+    # a break-all-edges answer with no modeled chamfer is refused too
+    part.make_part(_spec(_bracket(tmp_path), break_edges='BREAK ALL EDGES .02'), str(tmp_path / 'b.pdf'))
+    assert json.load(open(tmp_path / 'b.checks.json'))['notes_refused'] == ['BREAK ALL EDGES .02']
+
+
+def test_modeled_chamfers_are_dimensioned_or_one_approved_note(tmp_path, capture):
+    f = _chamfered(tmp_path)
+    part.make_part(_spec(f, pn='T-1', title='T-1 PLATE'), str(tmp_path / 'a.pdf'))
+    ck = json.load(open(tmp_path / 'a.checks.json'))
+    assert ck['chamfers'] and ck['chamfers'][0]['view'] == 'top' and ck['chamfers'][0]['count'] == 4
+    assert '4X .04 X 45°' in _texts(capture[0])
+    capture.clear()
+    part.make_part(_spec(f, pn='T-1', title='T-1 PLATE', break_edges='BREAK ALL EDGES .04 X 45°'), str(tmp_path / 'b.pdf'))
+    t = _texts(capture[0])
+    assert not any('X 45°' in x and x.startswith('4X') for x in t)
+    assert any('BREAK ALL EDGES .04 X 45°' in x for x in t)
+
+
+def test_radius_leader_lands_on_a_drawn_arc(tmp_path, capture):
+    part.make_part(_spec(_bracket(tmp_path)), str(tmp_path / 'a.pdf'))
+    sh = capture[0]
+    top = sh.anch['view']['top']
+    lab = [it for it in sh.items if it[0] == 'tx' and str(it[3]).startswith('R.31')]
+    assert lab, 'the corner radius is called out'
+    # the two left corners are under the square upright: the label goes to the right-hand side of the view
+    assert lab[0][1] > top.cx
+    assert json.load(open(tmp_path / 'a.checks.json'))['radii_not_shown'] == []
+
+
+def test_one_dimension_method_ordinates_along_the_bottom(tmp_path, capture):
+    spec = _spec(_bracket(tmp_path), dims=[('lin', 'front', (-50, -30, 0), (-38, -30, 0), 'h', 'below')])
+    part.make_part(spec, str(tmp_path / 'a.pdf'))
+    sh = capture[0]
+    ck = json.load(open(tmp_path / 'a.checks.json'))
+    assert ck['dims_made_ordinate'] and ck['dims_made_ordinate'][0]['view'] == 'front'
+    t = _texts(sh)
+    # no linear overall dims: the sizes are ordinate values, 2 places in inches
+    for v in ('3.94', '2.44', '2.36', '.47'):
+        assert v in t, v
+    assert '3.937' not in t and '.472' not in t
+    # the width's ordinate value sits under the front view (x ordinates along the bottom)
+    fv = sh.anch['view']['front']
+    xs = [it for it in sh.items if it[0] == 'tx' and str(it[3]) == '3.94']
+    assert xs and all(_pos(it)[1] < fv.bbox()[1] for it in xs)
+
+
+def _pos(it):
+    return it[1], it[2]
+
+
+def test_tight_holes_get_three_places(tmp_path, capture):
+    part.make_part(_spec(_bracket(tmp_path), tight_holes=[8.0]), str(tmp_path / 'a.pdf'))
+    t = _texts(capture[0])
+    assert '4X ⌀.315 THRU' in t and '⌀.63 THRU' in t          # the 8 mm holes are tight, the bore is not
+    for v in ('.591', '3.346', '.472', '1.890'):              # ... and so are their ordinate locations
+        assert v in t, v
+    assert '1.18' in t and '1.181' not in t
+    assert dwg.INCH_PLACES == 3          # restored after the drawing
+
+
+def test_bom_sits_on_the_title_block_away_from_the_rev_log(tmp_path, capture):
+    base = Box(80, 60, 4).moved(Location((0, 0, 2)))
+    cover = Box(80, 60, 20).moved(Location((0, 0, 14)))
+    items = [dict(item=1, qty=1, pn='P-1', desc='BASE', shapes=[base], primary=True),
+             dict(item=2, qty=1, pn='P-2', desc='COVER', shapes=[cover], primary=True),
+             dict(item=3, qty=4, pn='LBL-3', desc='LABEL')]
+    rep = asm.make_assembly(dict(title='T', pn='T-9', items=items), str(tmp_path / 't.pdf'))
+    assert rep['layout_overlaps'] == []
+    sh = capture[0]
+    rows = sh.anch['bom']
+    tb = dwg.title_block_rect()
+    base_y = min(r[1] for r in rows.values())
+    assert base_y >= tb[3] and base_y < tb[3] + 20          # right on top of the title block
+    assert rows[1][1] < rows[2][1] < rows[3][1]              # item 1 at the bottom, growing up
+    rl = dwg.revlog_rect(None)
+    assert max(r[3] for r in rows.values()) <= rl[1] - asm.BOM_REV_ROOM
