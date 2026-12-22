@@ -136,11 +136,12 @@ def test_shapes_are_distinct():
 def test_bom_has_mfr_pn_column(tmp_path, capture):
     base = Box(80, 60, 4).moved(Location((0, 0, 2)))
     items = [dict(item=1, qty=1, pn='P-1', desc='BASE', shapes=[base], primary=True, mat='6061-T6'),
-             dict(item=2, qty=4, pn='', desc='SCREW, SHCS M4X10', mfr='91292A112', mat='18-8 STAINLESS')]
+             dict(item=2, qty=4, pn='GROMMET-8', desc='GROMMET, 8 MM PANEL', mfr='9307K42', mat='EPDM'),
+             dict(item=3, qty=4, pn='SSH-M4-0.7 x 10 18-8 SS', desc='Socket Head Screw, M4 x 0.7, 18-8 Stainless Steel')]
     asm.make_assembly(dict(title='T-1 FRAME', pn='T-1', items=items, units='mm', company='ACME'), str(tmp_path / 'a.pdf'))
     assert asm.BOM_HEADS == ['ITEM', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'MFR P/N', 'MATERIAL / FINISH']
     t = _texts(capture[0])
-    for h in asm.BOM_HEADS + ['91292A112', 'ACME', 'FRAME']:
+    for h in asm.BOM_HEADS + ['9307K42', 'ACME', 'FRAME']:
         assert h in t
     ck = json.load(open(tmp_path / 'a.checks.json'))
     assert ck['units'] == 'mm' and ck['units_source'] == 'spec'
