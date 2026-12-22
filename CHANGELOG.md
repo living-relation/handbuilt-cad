@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-22: Assembly size views can move to the parts-list sheet
+
+- New assembly option `ortho_sheet: 'bom'`. When the parts list (BOM) runs onto a second sheet, the front / top / right views with their overall sizes move there, beside the list, drawn as large as fit. Sheet 1 then shows only the trimetric views, with more room. The default (`'main'`) is unchanged. If the whole BOM fits on sheet 1, the views stay there and a warning says so. The layout-overlap check still runs. Rule: DRAWING-RULES 13c.
+
 ## 2026-12-22: One tolerance block per part type
 
 - DRAWING-RULES 58 now holds one table: which tolerance block each part type gets (machined or assembly, 3D printed, sheet metal, weldment, units not read). Rules 43, 77 and 92 point to it. A spec `tol` still wins.
