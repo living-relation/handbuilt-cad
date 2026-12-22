@@ -12,8 +12,8 @@ section views and details are the owner's exceptions and are not tested) and ret
 
     hidden        the point the dimension measures to is behind the part in that view (exact B-rep ray casts toward the
                   viewer, just around the point: every ray meets a face nearer the viewer)
-    behind        another model edge, nearer or farther from the viewer, projects within `clear_gap` page mm (default 1.2)
-                  of the point: two features line up behind each other and the reader cannot tell which one is meant
+    behind        another model edge, nearer or farther from the viewer, projects between `clear_min` and `clear_gap`
+                  page mm (defaults 0.3 and 1.2) from the point: two features line up behind each other and the reader cannot tell which one is meant
     along_dashed  a dimension or ordinate line runs along a dashed line (hidden or tangent edge) of the view, closer than
                   `dash_gap` page mm (default 0.8) for `dash_len` page mm or more (default 3.0), so the two read as one
     name_unclear  an ordinate name is a feature with two edges (NOTCH, SLOT, TAB ...) with no word saying which edge or the
@@ -21,7 +21,7 @@ section views and details are the owner's exceptions and are not tested) and ret
 
 A warning, never a failed build: the agent moves the dimension to the view where the feature is sketched, or a section or
 detail, before the drawing goes out (cad-drawing step 5). One dimension the owner accepts as it is takes `'clear_ok': True`
-in its options; spec `clear_view_check: False` turns the whole check off; `clear_gap`, `dash_gap`, `dash_len` and
+in its options; spec `clear_view_check: False` turns the whole check off; `clear_gap`, `clear_min`, `dash_gap`, `dash_len` and
 `ord_feature_words` / `ord_edge_words` (lists) tune it in the spec. Exact B-rep geometry only, never a mesh.
 """
 import re
@@ -29,6 +29,7 @@ import re
 import numpy as np
 
 CLEAR_GAP = 1.2        # page mm: another edge this close to the point reads as the same place
+CLEAR_MIN = 0.3        # page mm: closer than this the two print as one line (a curved face running into the edge)
 DEPTH_TOL = 0.5        # model mm: edges closer than this in depth are the same feature's own edges (a chamfer, a lip step)
 HIDE_TOL = 0.2         # model mm: a face this much nearer the viewer than the point covers it
 RAY_EPS = 0.05         # model mm: the rays are cast this far either side of the point
@@ -85,7 +86,7 @@ class _ViewGeom:
                 return False
         return True
 
-    def behind(self, p, gap_pg):
+    def behind(self, p, gap_pg, min_pg=CLEAR_MIN):
         """(page distance, depth difference) of the nearest other edge that lines up with point p in this view, or None."""
         if not len(self.A):
             return None
@@ -103,8 +104,7 @@ class _ViewGeom:
         dist = np.linalg.norm(a2 + t[:, None] * d2 - q, axis=1) * v.scale
         depth = (A + t[:, None] * d3) @ v.c - float(p @ v.c)
         # an edge seen end-on (a dot in the view) draws nothing, so it cannot be mistaken for the feature
-        ok = (~own) & (l2 * v.scale ** 2 > 0.01) & (dist > 0.05) & (dist < gap_pg) & (np.abs(depth) > DEPTH_TOL)
-        # the other end of the feature's own edge seen end-on lines up exactly: dist <= 0.05 is left out above
+        ok = (~own) & (l2 * v.scale ** 2 > 0.01) & (dist > min_pg) & (dist < gap_pg) & (np.abs(depth) > DEPTH_TOL)
         if not ok.any():
             return None
         k = int(np.argmin(np.where(ok, dist, np.inf)))
@@ -149,7 +149,7 @@ def check(sh, V, solid, records, skip_views=(), spec=None):
     spec = spec or {}
     if spec.get('clear_view_check') is False:
         return []
-    gap = float(spec.get('clear_gap', CLEAR_GAP))
+    gap = float(spec.get('clear_gap', CLEAR_GAP)); gmin = float(spec.get('clear_min', CLEAR_MIN))
     dgap = float(spec.get('dash_gap', DASH_GAP)); dlen = float(spec.get('dash_len', DASH_LEN))
     fw = tuple(w.upper() for w in spec.get('ord_feature_words', FEATURE_WORDS))
     ew = tuple(w.upper() for w in spec.get('ord_edge_words', EDGE_WORDS))
@@ -177,7 +177,7 @@ def check(sh, V, solid, records, skip_views=(), spec=None):
                                 fix='behind the part in this view: dimension it where it is sketched, or in a section or detail'))
                 continue
             if r['kind'] in ('ord', 'lin'):
-                b = g.behind(p, gap)
+                b = g.behind(p, gap, gmin)
                 if b:
                     out.append(dict(base, problem='behind', point=[round(float(x), 3) for x in p], gap_mm=round(b[0], 2),
                                     depth_mm=round(abs(b[1]), 2),
