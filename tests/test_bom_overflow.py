@@ -151,8 +151,9 @@ def test_ortho_sheet_bom_puts_the_size_views_beside_the_list(tmp_path, captured)
     bom2 = sheets[1].anch['bom']
     assert bom2 and max(r[2] for r in bom2.values()) < min(v.bbox()[0] for v in (sheets[1].anch['view'][k] for k in ('front', 'top', 'right')))
     assert set(sheets[1].anch['view']) == {'front', 'top', 'right'}
-    cap = [t for t in _texts(sheets[1]) if str(t).startswith('FRONT / TOP / RIGHT VIEWS  SCALE ')]
-    assert cap == [f"FRONT / TOP / RIGHT VIEWS  SCALE {rep['ortho_scale']}"]
+    # standard views carry no caption; the title block of that sheet gives their scale (DRAWING-RULES 44)
+    assert not any('VIEWS' in str(t) or str(t).startswith('SCALE 1:') for t in _texts(sheets[1]))
+    assert rep['ortho_scale'] in _texts(sheets[1])
     assert sum(1 for t in _texts(sheets[1]) if str(t).startswith('(')) >= 3      # (X), (Z), (Y) overall sizes
     # as large as fit: a bigger scale than the sheet 1 views had
     scale = lambda s: (float(s.split(':')[0]) / float(s.split(':')[1]))   # noqa: E731

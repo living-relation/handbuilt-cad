@@ -64,6 +64,24 @@ def chamfers(solid,max_w=6.0):
         c=f.center(); out.append(dict(axis=ax,legs=legs,w=w,face=f,c=np.array([c.X,c.Y,c.Z])))
     return out
 
+def steps(solid,min_area=0.5):
+    """flat faces square to a principal axis: every face position a drawing has to give a size for (the ends, a step, a
+    pocket floor). Each: axis, coord (mm along it), area. Faces bounded only by circles (a hole or counterbore floor,
+    a boss end ring) are left out: the hole callout gives those."""
+    from OCP.GeomAbs import GeomAbs_Plane
+    out=[]
+    for f in solid.faces():
+        a=BRepAdaptor_Surface(f.wrapped)
+        if a.GetType()!=GeomAbs_Plane or f.area<min_area: continue
+        d=a.Plane().Axis().Direction(); n=np.array([d.X(),d.Y(),d.Z()])
+        ax=[k for k,v in AX.items() if abs(abs(n@v)-1)<1e-6]
+        if not ax: continue
+        try:
+            if all(e.geom_type in (GeomType.CIRCLE,'CIRCLE') for e in f.edges()): continue
+        except Exception: pass
+        c=f.center(); out.append(dict(axis=ax[0],coord=float(np.array([c.X,c.Y,c.Z])@AX[ax[0]]),area=float(f.area)))
+    return out
+
 def inside(solid,p):
     return solid.is_inside(Vector(*p),0.01)
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22: No captions under standard assembly views, and a check for missing sizes
+
+- Assembly sheets no longer print "FRONT / TOP / RIGHT VIEWS SCALE", "TRIMETRIC VIEW" or "EXPLODED VIEW" under the views. The sheet scale is in the title block; a scale is printed under a view only when it differs. Section and detail labels stay.
+- The build now warns when a drawn step on an ordinate part drawing has no size (for example a base plate's thickness), and lists each one in the check report under `sizes_missing`.
+
 ## 2026-12-22: No edge notes, radius on a drawn corner, one dimension method, 2-place inches, BOM on the title block
 
 - Edge-break and deburr notes are never added. A note like "BREAK SHARP EDGES" or "DEBURR ALL HOLES" is left off the drawing and listed in the check report. Modeled chamfers get their own callout (`4X .04 X 45°`) in the view that faces them; only when the user says they are a "break all edges" callout does one note in their words replace those callouts. Nothing that is not modeled is annotated.

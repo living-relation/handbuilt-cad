@@ -321,6 +321,7 @@ def bom_draw(sh,rows,rh,x1,ytop,colw=BOM_COLS,h=2.0,note=None):
         y-=bom_note_h()
     return y
 
+ISO_LABELS=('TRIMETRIC VIEW','TRIMETRIC - LID REMOVED','EXPLODED VIEW')   # default view names: never printed (rule 44)
 BOM_REV_ROOM=25.0   # sheet 1: the BOM stops this far under the rev log, so both tables can still grow (the owner 2026-12-22)
 
 def bom_draw_up(sh,rows,rh,x1,ybase,colw=BOM_COLS,h=2.0,note=None):
@@ -672,7 +673,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         if s<=0 or fi[0]<=0: continue
         cands.append((min(fi[0],np.sqrt(pick_scale(s)*1.4*fi[0])),'L2',A,B,s,fi))
     dim_x=[]   # overall dims whose extension lines still cross a line on every side (checks: dim_crossings)
-    def draw_ortho(sh,A,s):
+    def draw_ortho(sh,A,s,sheet_scale=None):
         """the front / top / right views with their overall reference sizes, centred in region A at scale s"""
         for v in V.values(): v.scale=s; v.w=(v.umax-v.umin)*s; v.h=(v.vmax-v.vmin)*s
         tw=V['front'].w+gx+V['right'].w; th=V['front'].h+gy+V['top'].h
@@ -693,12 +694,13 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         overall_dim(sh,fv,'v',f"({dlen(bb.size.Z,1)})",('left','right'),at9(fv),dim_x)
         overall_dim(sh,rv,'h',f"({dlen(bb.size.Y,1)})",('below','above'),at9(rv),dim_x)
         cap_y=fv.bbox()[1]-17 if projection_key(spec.get('projection'))=='third' else V['top'].bbox()[1]-6   # under the lowest view
-        sh.txt(fv.cx+ (V['right'].cx-fv.cx)/2,cap_y,f"FRONT / TOP / RIGHT VIEWS  SCALE {scale_str(s)}",h=3.0,bold=True,va='top')
+        # standard views carry no caption; their scale is printed only where it differs from the sheet's (DRAWING-RULES 44)
+        if scale_str(s)!=sheet_scale: sh.txt(fv.cx+ (V['right'].cx-fv.cx)/2,cap_y,f"SCALE {scale_str(s)}",h=3.0,bold=True,va='top')
     _,lay,A,B,s,(si,horiz)=max(cands,key=lambda c:c[0])
     ry0=A[1] if A else 70
     if not ortho_bom:
         s=spec.get('scale',pick_scale(s))
-        draw_ortho(sh,A,s)
+        draw_ortho(sh,A,s,scale_str(s))
     n=len(isos); am=spec.get('anchor_max',6)
     # the assembled trimetric is ballooned last (DRAWING-RULES 26, the owner 2026-12-22) unless the spec lists its items
     iso_last=(spec.get('iso_balloons') or {}).get('assembled') is None
@@ -707,9 +709,12 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         if horiz: cw=(B[2]-B[0])/n; cell=(B[0]+k*cw,B[1],B[0]+(k+1)*cw,B[3])
         else: chh=(B[3]-B[1])/n; cell=(B[0],B[3]-(k+1)*chh,B[2],B[3]-k*chh)
         v.scale=si*0.92; v.w=(v.umax-v.umin)*v.scale; v.h=(v.vmax-v.vmin)*v.scale
-        v.place((cell[0]+cell[2])/2,(cell[1]+cell[3])/2+5)
+        # no caption under the trimetric, lid-removed or exploded view (DRAWING-RULES 44, the owner 2026-12-22: "the view
+        # labeling isn't needed"); only a label the spec typed itself is printed. The label still names the view in the checks.
+        cap=lbl if lbl not in ISO_LABELS else None
+        v.place((cell[0]+cell[2])/2,(cell[1]+cell[3])/2+(5 if cap else 0))
         v.draw(sh); occ.add(v.bbox())
-        sh.txt(v.cx,cell[1]+8,lbl,h=3.2,bold=True,va='top')
+        if cap: sh.txt(v.cx,cell[1]+8,cap,h=3.2,bold=True,va='top')
         if which=='assembled' and iso_last:   # ballooned last, only with what no other view can show (DRAWING-RULES 26)
             iso_last=(lbl,v,drawn,cell); continue
         log.view(lbl)
@@ -724,7 +729,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         else:
             sel=_iso_selection(spec,items,which)
             sbk={it['item']:it['shapes'] for it in sel}
-        balloon_view(sh,v,sbk,log,margin=9,bounds=(cell[0]+1,cell[1]+10,cell[2]-1,cell[3]-1),am=am,drawn=drawn)
+        balloon_view(sh,v,sbk,log,margin=9,bounds=(cell[0]+1,cell[1]+(10 if cap else 1),cell[2]-1,cell[3]-1),am=am,drawn=drawn)
     if spec.get('notes'): notes_block(sh,14,ry0-2,spec['notes'],h=2.2,width=130)
     info1=dict(info,scale=scale_str(s) if not ortho_bom else 'AS SHOWN')   # 'bom': sheet 1 holds only trimetric views
     frame(sh,info1,1,nsheets)
@@ -745,7 +750,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
             A=(cols[-1][0]+BOM_COL_GAP,view_floor(no_),PW-FRAME_M-2,PH-FRAME_M-14)
             sf=min((A[2]-A[0]-gx-26)/(Wf+Wr),(A[3]-A[1]-gy-36)/(Hf+Ht))
             if sf<=0: raise LayoutOverlap(f"{spec['pn']}: ortho_sheet 'bom': no room for the front / top / right views beside the BOM")
-            os_=spec.get('scale',pick_scale(sf)); draw_ortho(sh,A,os_)
+            os_=spec.get('scale',pick_scale(sf)); draw_ortho(sh,A,os_,scale_str(os_))   # the title block carries this scale
             sh.anch['view'].update(V); bsc=scale_str(os_); ortho_no=no_
         frame(sh,dict(info,scale=bsc),no_,nsheets)
         sheets.append(sh); bom_sheets.append(no_)
@@ -780,7 +785,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         if rest() and iso_last is not True:
             lbl,v,drawn,cell=iso_last; log.view(lbl)
             balloon_view(sheets[0],v,{it['item']:it['shapes'] for it in rest()},log,margin=9,
-                         bounds=(cell[0]+1,cell[1]+10,cell[2]-1,cell[3]-1),am=am,drawn=drawn)
+                         bounds=(cell[0]+1,cell[1]+(1 if lbl in ISO_LABELS else 10),cell[2]-1,cell[3]-1),am=am,drawn=drawn)
     assert len(sheets)==nsheets and [s.sheet_no for s in sheets]==[o[0] for o in order], "sheet order drifted from the plan"
     import noteflags as _NF
     nf=_NF.apply(spec,sheets,PW=PW,PH=PH)   # numbered note flags (DRAWING-RULES 101), before the triangles

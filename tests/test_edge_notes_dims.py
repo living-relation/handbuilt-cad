@@ -149,3 +149,38 @@ def test_bom_sits_on_the_title_block_away_from_the_rev_log(tmp_path, capture):
     assert rows[1][1] < rows[2][1] < rows[3][1]              # item 1 at the bottom, growing up
     rl = dwg.revlog_rect(None)
     assert max(r[3] for r in rows.values()) <= rl[1] - asm.BOM_REV_ROOM
+
+
+def test_a_step_with_no_ordinate_is_listed(tmp_path):
+    """DRAWING-RULES 50b: the base plate's top face and the upright's inner face are drawn but nothing sizes them, so
+    both are listed; the overall ends are not. Giving each a dimension (or sizes_ok) clears the list."""
+    f = _bracket(tmp_path)
+    part.make_part(_spec(f), str(tmp_path / 'a.pdf'))
+    miss = json.load(open(tmp_path / 'a.checks.json'))['sizes_missing']
+    assert sorted((m['axis'], m['position_mm']) for m in miss) == [('X', -38.0), ('Z', 12.0)]
+    assert miss[1]['from_low_side'] == '.47'
+    dims = [('lin', 'front', (-50, -30, 0), (-38, -30, 0), 'h', 'below'),
+            ('lin', 'front', (50, -30, 0), (50, -30, 12), 'v', 'left')]
+    part.make_part(_spec(f, dims=dims), str(tmp_path / 'b.pdf'))
+    assert json.load(open(tmp_path / 'b.checks.json'))['sizes_missing'] == []
+    part.make_part(_spec(f, sizes_ok=[('X', -38), ('Z', 12)]), str(tmp_path / 'c.pdf'))
+    assert json.load(open(tmp_path / 'c.checks.json'))['sizes_missing'] == []
+    part.make_part(_spec(f, ordinates=False), str(tmp_path / 'd.pdf'))   # not an ordinate drawing: no check
+    assert json.load(open(tmp_path / 'd.checks.json'))['sizes_missing'] == []
+
+
+def test_assembly_views_carry_no_caption(tmp_path, capture):
+    """DRAWING-RULES 44 on assemblies (the owner, 2026-12-22: "the view labeling isn't needed"): no caption under the
+    front / top / right group, the trimetric or the exploded view; a label the spec types itself is still printed."""
+    base = Box(120, 80, 8).moved(Location((0, 0, 4)))
+    cover = Box(120, 80, 30).moved(Location((0, 0, 23)))
+    items = [dict(item=1, qty=1, pn='HB-201', desc='BASE PLATE', shapes=[base], primary=True, mat='6061-T6'),
+             dict(item=2, qty=1, pn='HB-202', desc='COVER', shapes=[cover], primary=True, mat='PA12')]
+    spec = dict(pn='HB-200', title='SENSOR ENCLOSURE', units='in', items=items, exploded=dict(move=[(2, (0, 0, 30))]))
+    asm.make_assembly(spec, str(tmp_path / 'a.pdf'))
+    t = _texts(capture[0])
+    assert not any('VIEW' in x for x in t) and not any(x.startswith('SCALE ') for x in t)
+    del capture[:]
+    spec['exploded'] = dict(label='COVER LIFTED', move=[(2, (0, 0, 30))])
+    asm.make_assembly(spec, str(tmp_path / 'b.pdf'))
+    assert 'COVER LIFTED' in _texts(capture[0])
