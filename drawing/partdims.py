@@ -78,12 +78,12 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
         last = pos
         if axis == 'u':
             sgn = 1 if at > pg[1] else -1
-            sh.pl([(c, pg[1] + sgn * 1.2), (c, at - sgn * 3.0), (pos, at - sgn * 0.5)], 'dim')
+            sh.pl([(c, pg[1] + sgn * dwg.EXT_GAP), (c, at - sgn * 3.0), (pos, at - sgn * 0.5)], 'dim')
             t = ('%s %s' % (val, name) if sgn > 0 else '%s %s' % (name, val)).strip()
             sh.txt(pos, at, t, h=h, rot=90, ha='center', va='bottom' if sgn > 0 else 'top')
         else:
             sgn = 1 if at > pg[0] else -1
-            sh.pl([(pg[0] + sgn * 1.2, c), (at - sgn * 3.0, c), (at - sgn * 0.5, pos)], 'dim')
+            sh.pl([(pg[0] + sgn * dwg.EXT_GAP, c), (at - sgn * 3.0, c), (at - sgn * 0.5, pos)], 'dim')
             t = ('%s %s' % (val, name) if sgn > 0 else '%s %s' % (name, val)).strip()
             sh.txt(at, pos, t, h=h, ha='left' if sgn > 0 else 'right', va='center')
         if rec is not None:

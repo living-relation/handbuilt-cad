@@ -252,8 +252,9 @@ def test_projection_symbol_third_default_first_on_request():
     def circle_x(sh):   # the end view (two circles) is right of the cone in third angle, left of it in first
         cs = [it[1] for it in sh.items if it[0] == 'pl' and len(it[1]) > 40]
         return min(c[:, 0].mean() for c in cs[-2:])
-    a = dwg.title_block_rect()[0] + 140
-    assert circle_x(_frame()) > a + 10 and circle_x(first_sh) < a + 8
+    def cone_x(sh):
+        return [it[1] for it in sh.items if it[0] == 'pl' and len(it[1]) == 4 and it[3]][-1][:, 0].mean()
+    assert circle_x(_frame()) > cone_x(_frame()) and circle_x(first_sh) < cone_x(first_sh)
     with pytest.raises(dwg.BadProjection):
         _frame(projection='second')
 
@@ -307,3 +308,43 @@ def test_long_material_wraps_before_it_shrinks():
     # one long word cannot wrap: it shrinks as before
     t, h = dwg.material_value('X' * 60, dwg.TB_W - 110)
     assert t == 'X' * 60 and h < dwg.MAT2_H
+
+
+def test_projection_box_is_across_the_bottom_of_the_tolerance_block():
+    """DRAWING-RULES 43, 46 (the owner, 2026-12-22): an 8 mm box across the full tolerance block width, level with the
+    SOURCE row, holds the symbol and 3RD ANGLE at the value size; SOURCE runs the full title block width."""
+    sh = _frame()
+    tx0, ty0, tx1, _ = dwg.tol_block_rect()
+    boxes = [it[1] for it in sh.items if it[0] == 'pl' and it[3] and len(it[1]) == 4]
+    assert any(abs(b[:, 0].min() - tx0) < 1e-6 and abs(b[:, 0].max() - tx1) < 1e-6 and abs(b[:, 1].min() - ty0) < 1e-6
+               and abs(b[:, 1].max() - ty0 - dwg.PROJ_H) < 1e-6 for b in boxes)
+    ang = [it for it in _texts(sh) if it[3] == '3RD ANGLE'][0]
+    assert tx0 < ang[1] < tx1 and ty0 < ang[2] < ty0 + dwg.PROJ_H and ang[4] == dwg.VALUE_H
+    x0, y0, x1, _ = dwg.title_block_rect()
+    assert any(abs(b[:, 0].min() - x0) < 1e-6 and abs(b[:, 0].max() - x1) < 1e-6 and abs(b[:, 1].max() - y0 - 8) < 1e-6
+               for b in boxes)   # SOURCE: the full title block width
+
+
+def test_bottom_row_order_and_widths_match_sr_drawing():
+    """DRAWING-RULES 43 (the owner, 2026-12-22): SCALE, UNITS, SIZE, SHEET, DRAWN BY, APPROVED BY, DATE last."""
+    sh = _frame()
+    want = [('SCALE', 26), ('UNITS', 20), ('SIZE', 20), ('SHEET', 26), ('DRAWN BY', 25), ('APPROVED BY', 34), ('DATE', 27)]
+    assert sum(w for _, w in want) == dwg.TB_W
+    labs = {it[3]: it[1] for it in _texts(sh) if it[3] in dict(want)}
+    x = dwg.title_block_rect()[0]
+    for lab, w in want:
+        assert abs(labs[lab] - (x + 1)) < 1e-6, lab
+        x += w
+    size = [it for it in _texts(sh) if it[3] == 'B (11x17)'][0]
+    assert dwg._tw(size[3], size[4]) <= 20 - 1.5   # still fits its box
+
+
+@pytest.mark.parametrize('units', ['in', 'mm'])
+def test_every_tolerance_block_prints_clear_of_the_projection_box(units):
+    """DRAWING-RULES 46 (the owner, 2026-12-22): the tolerance rows keep above the projection box."""
+    for p in list(dwg.PROCESSES) + [None]:
+        sh = _frame(units=units, process=p)
+        tol = [it for it in sh.items if it[0] == 'tx' and str(it[3]).startswith('DIMENSIONS ARE IN')][0]
+        x0, y0, x1, y1 = dwg._text_box(tol)
+        bx0, by0, bx1, by1 = dwg.tol_block_rect()
+        assert bx0 <= x0 and x1 <= bx1 and y0 >= by0 + dwg.PROJ_H, p

@@ -323,11 +323,12 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     dsc=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'detail_scale_changed',[])]
     htp=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'htable_problems',[])]
     ucd=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'unclear_dims',[])]
+    dcx=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'dim_crossings',[])]   # DRAWING-RULES 62
     npart=1+len(extra)+(1 if sm else 0)   # part sheets and the flat pattern; install-step sheets name other parts on purpose
     nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra_ck=dict(process_kind=pkind,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,
-                  htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,**rm,**nf)
+                  htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,**rm,**nf)
     extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
     if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
@@ -463,23 +464,25 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             sh.txt(*(p+dirp*12),sec['label'][0],h=4.5,bold=True)
     dims=[]
     tiers=defaultdict(int)
-    def side_pos(view,side,tier=None):
+    def side_pos(view,side,tier=None,probe=False):
         x0,y0,x1,y1=view.bbox()
         key=(id(view),side)
-        if tier is None: tiers[key]+=1; tier=tiers[key]
+        if probe: tier=tiers[key]+1 if tier is None else tier   # where the next dimension on that side would go
+        elif tier is None: tiers[key]+=1; tier=tiers[key]
         else: tiers[key]=max(tiers[key],tier)
         d=9+8*(tier-1)
         return {'below':y0-d,'above':y1+d,'left':x0-d,'right':x1+d}[side]
+    dim_x=sh.dim_crossings=[]   # overall dimensions whose extension lines still cross a line on every side (checks: dim_crossings)
     paren=lambda t:(f"({t})" if proc=='printed' or proc=='purchased' else t)
     # overall dims
     if spec.get('overall',True) and 'front' in V:
-        fv=V['front']; x0_,y0_,x1_,y1_=fv.bbox()
-        dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',side_pos(fv,'below'),paren(dlen(W,2)))
-        dim_lin(sh,(x0_,y0_),(x0_,y1_),'v',side_pos(fv,'left'),paren(dlen(H,2)))
+        # from the real edges, on the side whose extension lines cross the fewest lines (DRAWING-RULES 62)
+        fv=V['front']
+        overall_dim(sh,fv,'h',paren(dlen(W,2)),('below','above'),lambda sd,pr:side_pos(fv,sd,probe=pr),dim_x)
+        overall_dim(sh,fv,'v',paren(dlen(H,2)),('left','right'),lambda sd,pr:side_pos(fv,sd,probe=pr),dim_x)
         rv=V.get('right')
         if rv is not None:
-            x0_,y0_,x1_,y1_=rv.bbox()
-            dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',side_pos(rv,'below'),paren(dlen(D,2)))
+            overall_dim(sh,rv,'h',paren(dlen(D,2)),('below','above'),lambda sd,pr:side_pos(rv,sd,probe=pr),dim_x)
     # manual dims; each is recorded for the clear-view check (DRAWING-RULES 49: dimension only where the feature is seen)
     recs=[]
     for d in spec.get('dims',[]):

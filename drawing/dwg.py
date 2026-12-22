@@ -965,6 +965,21 @@ class View:
         q=s.uv(p); return s.uv2pg(q)
     def uv2pg(s,q): return np.array([s.cx+(q[0]-(s.umin+s.umax)/2)*s.scale, s.cy+(q[1]-(s.vmin+s.vmax)/2)*s.scale])
     def bbox(s): return (s.cx-s.w/2,s.cy-s.h/2,s.cx+s.w/2,s.cy+s.h/2)
+    def drawn_lines(s):
+        """the view's lines on the page (visible, tangent, and hidden where the mode draws them), for side checks."""
+        ls=s.vis+s.tan+(s.hid if s.mode in ('hlv','wire') else [])
+        return [np.array([s.uv2pg(q) for q in p]) for p in ls if len(p)>1]
+    def edge_point(s,orient,end,side,tol=0.05):
+        """the drawn point an overall dimension measures from (DRAWING-RULES 62): orient 'h' takes the leftmost
+        (end 'min') or rightmost ('max') drawn points, 'v' the lowest or highest, and of those the one nearest the
+        dimension line's side ('below' / 'above' / 'left' / 'right'), so the extension line starts at the real edge,
+        not at the corner of the view's box."""
+        P=np.vstack(s.drawn_lines() or [np.array([s.bbox()[:2],s.bbox()[2:]])])
+        k=0 if orient=='h' else 1
+        ex=P[:,k].min() if end=='min' else P[:,k].max()
+        Q=P[np.abs(P[:,k]-ex)<=tol]
+        j=1-k; pick={'below':Q[:,j].argmin,'left':Q[:,j].argmin,'above':Q[:,j].argmax,'right':Q[:,j].argmax}[side]()
+        return np.array([ex,Q[pick,j]] if k==0 else [Q[pick,j],ex])
     def draw(s,sh,label=None,label_scale=True):
         # the view's display mode decides what is drawn (DRAWING-RULES 14): hidden lines only in hlv (dashed) and wire
         # (solid), tangent edges dashed in every line mode, shaded modes fill the faces, plain shaded has no lines at all
@@ -1037,8 +1052,21 @@ def fmt(x,dec=1):
     if dec>0: s=s.rstrip('0').rstrip('.') if '.' in s else s
     return s
 
-def dim_lin(sh,p1,p2,orient,at,text,ext_gap=1.2,ext_over=2.0,h=TH):
-    """p1,p2 page pts; orient 'h' measures x-dist with dim line at y=at; 'v' measures y-dist with dim line at x=at"""
+EXT_GAP=1.0    # extension line: starts this far from the drawn edge it measures (DRAWING-RULES 62; the owner 2026-12-22)
+EXT_OVER=1.0   # ... and ends this far past the arrow tip
+TEXT_GAP=1.0   # the dimension line stops this far before and after its value (DRAWING-RULES 62)
+ARROW_L=3.0    # arrow head length (Sheet.arrow default)
+
+def dim_text_box(text,h=TH):
+    """(width, height) of a dimension's value block on the page: a tolerance under the value counts as part of it."""
+    t=str(text); return _tw(t,h),(t.count('\n')+1)*h*1.6
+
+def dim_lin(sh,p1,p2,orient,at,text,ext_gap=EXT_GAP,ext_over=EXT_OVER,h=TH):
+    """p1,p2 page pts; orient 'h' measures x-dist with dim line at y=at; 'v' measures y-dist with dim line at x=at.
+    The value sits in the middle of the dimension line, centred on it both ways, and the line stops TEXT_GAP before
+    and after it (the owner 2026-12-22, DRAWING-RULES 62). When the value does not fit between the arrows, the arrows
+    go outside and the value sits just past the far end of the line. Extension lines start ext_gap from the point and
+    end ext_over past the dimension line."""
     p1=np.asarray(p1,float); p2=np.asarray(p2,float)
     if orient=='h':
         a=np.array([p1[0],at]); b=np.array([p2[0],at])
@@ -1050,21 +1078,60 @@ def dim_lin(sh,p1,p2,orient,at,text,ext_gap=1.2,ext_over=2.0,h=TH):
         for p in (p1,p2):
             sgn=1 if at>p[0] else -1
             sh.line((p[0]+sgn*ext_gap,p[1]),(at+sgn*ext_over,p[1]),'dim')
-    L=np.linalg.norm(b-a); m=(a+b)/2; tw=_tw(text,h)
+    if (b-a)[0 if orient=='h' else 1]<0: a,b=b,a
+    L=np.linalg.norm(b-a); m=(a+b)/2; d=(b-a)/max(L,1e-9)
+    tw,th=dim_text_box(text,h); along=tw if orient=='h' else th   # the value's size along the dimension line
     sh.rects.append((min(a[0],b[0])-1,min(a[1],b[1])-1,max(a[0],b[0])+1,max(a[1],b[1])+1))
-    inside = L>8.5
-    if inside:
-        sh.line(a,b,'dim'); sh.arrow(a,b); sh.arrow(b,a)
-    else:
-        d=(b-a)/max(L,1e-9)
-        sh.line(a-d*7,b+d*7,'dim'); sh.arrow(a,a-d*3); sh.arrow(b,b+d*3)
-    if orient=='h':
-        if inside or True: sh.txt(m[0],m[1]+0.8,text,h=h,va='bottom')
-    else:
-        if L>tw*0+h*1.6+7:
-            sh.txt(m[0],m[1],text,h=h,bg=True)
+    if L>=along+2*TEXT_GAP+2*ARROW_L+1.0:   # value between the arrows, the line broken round it
+        g=along/2+TEXT_GAP
+        sh.line(a,m-d*g,'dim'); sh.line(m+d*g,b,'dim'); sh.arrow(a,b); sh.arrow(b,a)
+        sh.txt(m[0],m[1],text,h=h)
+    else:                                   # too short: arrows outside pointing in, value just past the far end
+        sh.line(a-d*7,a,'dim'); sh.line(b,b+d*(4+TEXT_GAP),'dim')
+        if L>2*ARROW_L: sh.line(a,b,'dim')
+        sh.arrow(a,a-d*3); sh.arrow(b,b+d*3)
+        e=b+d*(4+2*TEXT_GAP)
+        if orient=='h': sh.txt(e[0],e[1],text,h=h,ha='left')
+        else: sh.txt(e[0],e[1],text,h=h,va='bottom')
+
+def ext_lines_score(sh,view,p1,p2,orient,at,gap=EXT_GAP,over=EXT_OVER):
+    """(crossings, run) for one placement of a dimension (DRAWING-RULES 62): crossings = drawn lines on the sheet its two
+    extension lines cross; run = mm the extension lines run alongside the view, inside its box, before they leave it."""
+    from shapely.geometry import LineString
+    from shapely.strtree import STRtree
+    segs=[]; run=0.0; x0,y0,x1,y1=view.bbox()
+    for p in (np.asarray(p1,float),np.asarray(p2,float)):
+        if orient=='h':
+            sgn=1 if at>p[1] else -1; segs.append(LineString([(p[0],p[1]+sgn*gap),(p[0],at+sgn*over)]))
+            run+=max(0.0,(p[1]-y0) if sgn<0 else (y1-p[1]))
         else:
-            sh.txt(m[0]+1.2,m[1]+L/2+5,text,h=h,ha='left',va='bottom')
+            sgn=1 if at>p[0] else -1; segs.append(LineString([(p[0]+sgn*gap,p[1]),(at+sgn*over,p[1])]))
+            run+=max(0.0,(p[0]-x0) if sgn<0 else (x1-p[0]))
+    lines=[LineString(it[1]) for it in sh.items if it[0]=='pl' and len(it[1])>1 and it[2]!='border']
+    n=0
+    if lines:
+        tree=STRtree(lines)
+        for s in segs:
+            for k in tree.query(s):
+                g=s.intersection(lines[k])
+                if not g.is_empty: n+=len(getattr(g,'geoms',[g]))
+    return n,round(run,1)
+
+def overall_dim(sh,view,orient,text,sides,at_of,report=None):
+    """an overall dimension of a view (DRAWING-RULES 62; the owner 2026-12-22): extension lines start EXT_GAP from the
+    nearest drawn point of the measured edge (View.edge_point), and the dimension goes on whichever side in `sides`
+    has extension lines crossing the fewest drawn lines, then running the least alongside the view; a tie keeps the
+    first (today's) side. at_of(side, probe) gives the dimension line's position. A placement that still crosses a
+    line is added to `report` (the checks report's dim_crossings). Returns the side used."""
+    best=None
+    for i,side in enumerate(sides):
+        p1=view.edge_point(orient,'min',side); p2=view.edge_point(orient,'max',side)
+        sc=ext_lines_score(sh,view,p1,p2,orient,at_of(side,True))
+        if best is None or sc<best[0]: best=(sc,side,p1,p2)
+    (n,_),side,p1,p2=best
+    dim_lin(sh,p1,p2,orient,at_of(side,False),text)
+    if n and report is not None: report.append(dict(view=view.name or view.view,dim=str(text),side=side,crossings=n))
+    return side
 
 def leader(sh,tip,txtpos,text,h=TH,dot=False,arrow=True):
     tip=np.asarray(tip,float); tp=np.asarray(txtpos,float)
@@ -1101,12 +1168,12 @@ def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8):
         if axis=='x':
             x=p[0]; pos=max(x,last+h*1.25); last=pos
             sgn=1 if at>p[1] else -1
-            sh.pl([(x,p[1]+sgn*1.2),(x,at-sgn*3),(pos,at-sgn*0.5)],'dim')
+            sh.pl([(x,p[1]+sgn*EXT_GAP),(x,at-sgn*3),(pos,at-sgn*0.5)],'dim')
             sh.txt(pos,at,dlen(v,2),h=h,rot=90,ha='center',va='bottom' if sgn>0 else 'top')
         else:
             y=p[1]; pos=max(y,last+h*1.25); last=pos
             sgn=1 if at>p[0] else -1
-            sh.pl([(p[0]+sgn*1.2,y),(at-sgn*3,y),(at-sgn*0.5,pos)],'dim')
+            sh.pl([(p[0]+sgn*EXT_GAP,y),(at-sgn*3,y),(at-sgn*0.5,pos)],'dim')
             sh.txt(at,pos,dlen(v,2),h=h,ha='left' if sgn>0 else 'right')
 
 # ---------------- frame ----------------
@@ -1119,6 +1186,38 @@ CONT_H=10.0                # sheets 2+: one continuation strip this tall replace
 
 def title_block_rect():
     x1=PW-FRAME_M; return (x1-TB_W,FRAME_M,x1,FRAME_M+TB_H)
+
+PROJ_H=8.0                 # the projection box: across the bottom of the tolerance block, level with SOURCE (rule 46)
+TOL_TEXT_TOP=34.3          # tolerance rows start this far above the block's bottom, just under the heading ...
+TOL_TEXT_MIN=1.8           # ... and never print smaller than this (the owner 2026-12-22)
+
+def tol_text_h(lines):
+    """the tolerance rows' text height: 2.2 mm, smaller only when a long block would run past its box or into the
+    projection box under it (DRAWING-RULES 46); a block that would need less than TOL_TEXT_MIN prints a WARNING."""
+    room=TOL_TEXT_TOP-PROJ_H-0.6   # 1.75 x the text height per row: the rendered line pitch (linespacing 1.25)
+    th=int(100*min(2.2,(TOL_W-4)/(max(len(l) for l in lines)*0.82),room/(len(lines)*1.75)))/100
+    if th<TOL_TEXT_MIN: print(f"WARNING: tolerance block text {th} mm is under {TOL_TEXT_MIN} mm: shorten the block (DRAWING-RULES 46, 58)")
+    return th
+
+def BOTTOM_ROW(info,sheet_no,n_sheets):
+    """the title block's bottom row, left to right: (label, width mm, value, bold). Same as SR Drawing (rule 43)."""
+    u=units_label(info.get('units'))
+    return [('SCALE',26,str(info.get('scale','-')),False),('UNITS',20,u,False),('SIZE',20,'B (11x17)',True),
+            ('SHEET',26,f"{sheet_no} OF {n_sheets}",False),('DRAWN BY',25,str(info['drawn']),False),
+            ('APPROVED BY',34,str(info.get('approved') or ''),False),
+            ('DATE',27,str(info.get('date',datetime.date.today().isoformat())),False)]
+
+def projection_box(sh,a,b,c,d,pk):
+    """the projection box (the owner 2026-12-22): a full-width box at the bottom of the tolerance block holding the
+    projection symbol and 3RD ANGLE / 1ST ANGLE at the value size. Third angle (default) has the cone's side view left
+    of its end view; first angle the end view left of the side view (ISO 128 / ASME Y14.3; DRAWING-RULES 46)."""
+    sh.pl([(a,b),(c,b),(c,d),(a,d)],'thin',closed=True)
+    t=PROJECTIONS[pk]; tw=_tw(t,VALUE_H); gw=19.0; x=(a+c)/2-(gw+3+tw)/2; cy=(b+d)/2
+    cone_x,circ_x=(x+1,x+12) if pk=='third' else (x+8.5,x+2.2)
+    sh.pl([(cone_x,cy-2.2),(cone_x+4.5,cy-1.2),(cone_x+4.5,cy+1.2),(cone_x,cy+2.2)],'thin',closed=True)
+    sh.line((cone_x-1,cy),(cone_x+5.5,cy),'ctr')
+    sh.circle((circ_x,cy),2.2,'thin'); sh.circle((circ_x,cy),1.0,'thin')
+    sh.txt(x+gw+3,cy,t,h=VALUE_H,ha='left',bold=True)
 
 def tol_block_rect():
     x0=PW-FRAME_M-TB_W; return (x0-TOL_W,FRAME_M,x0,FRAME_M+TOL_H)
@@ -1246,39 +1345,26 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     mat,mh=material_value(info.get('material','-'),TB_W-110)
     box(x0+110,y1-34,x1,y1-24,'MATERIAL',mat,mh,dy=-1.0 if '\n' in mat else -1.2)
     # one standard value size (VALUE_H) in every box; the title larger, the source file name smaller; part number bold
-    box(x0,y0+8,x0+30,y1-34,'SCALE',info.get('scale','-'),fit(info.get('scale','-'),30))
-    box(x0+30,y0+8,x0+50,y1-34,'UNITS',units_label(info.get('units')),fit(units_label(info.get('units')),20))
-    box(x0+50,y0+8,x0+74,y1-34,'SIZE','B (11x17)',fit('B (11x17)',24),True)
-    box(x0+74,y0+8,x0+96,y1-34,'SHEET',f"{sheet_no} OF {n_sheets}",fit(f"{sheet_no} OF {n_sheets}",22))
-    dt=info.get('date',datetime.date.today().isoformat())
-    box(x0+96,y0+8,x0+122,y1-34,'DATE',dt,fit(dt,26))
-    box(x0+122,y0+8,x0+150,y1-34,'DRAWN BY',info['drawn'],fit(info['drawn'],28))
-    # APPROVED BY beside DRAWN BY, always there; blank unless the spec names an approver (DRAWING-RULES 43, 57; the owner 2026-12-17)
-    appr=str(info.get('approved') or '')
-    box(x0+150,y0+8,x1,y1-34,'APPROVED BY',appr,fit(appr,x1-x0-150) if appr else VALUE_H)
+    # bottom row (the owner 2026-12-22, same order and widths as SR Drawing): SCALE, UNITS, SIZE, SHEET, then DRAWN BY,
+    # APPROVED BY (room for initials and the approval date) and DATE last (DRAWING-RULES 43)
+    xs=x0
+    for lab,w,val,bold in BOTTOM_ROW(info,sheet_no,n_sheets):
+        if lab=='APPROVED BY': box(xs,y0+8,xs+w,y1-34,lab,val,fit(val,w) if val else VALUE_H)   # blank unless named (rules 43, 57)
+        else: box(xs,y0+8,xs+w,y1-34,lab,val,fit(val,w),bold)
+        xs+=w
     src=source_name(info.get('source',''))
-    box(x0,y0,x0+140,y0+8,'SOURCE',src,min(SOURCE_H,SOURCE_H*86/max(1,len(src))))
-    # projection symbol: third angle (default) has the cone's side view left of its end view; first angle the end view
-    # left of the side view (ISO 128 / ASME Y14.3; DRAWING-RULES 46)
-    a,b=x0+140,y0
-    sh.pl([(a,b),(x1,b),(x1,b+8),(a,b+8)],'thin',closed=True)
-    pk=projection_key(info.get('projection')); cy=b+4
-    cone_x,circ_x=(a+5,a+15) if pk=='third' else (a+12,a+4.5)
-    sh.pl([(cone_x,cy-2.2),(cone_x+4.5,cy-1.2),(cone_x+4.5,cy+1.2),(cone_x,cy+2.2)],'thin',closed=True)
-    sh.line((cone_x-1,cy),(cone_x+5.5,cy),'ctr')
-    sh.circle((circ_x,cy),2.2,'thin'); sh.circle((circ_x,cy),1.0,'thin')
-    sh.txt(a+27,cy,PROJECTIONS[pk],h=1.8)
-    # tolerance block left of title block
+    box(x0,y0,x1,y0+8,'SOURCE',src,min(SOURCE_H,(TB_W-4)/max(1e-9,_tw(src,1.0))))   # the full width of the title block
+    # tolerance block left of title block; the projection box across its bottom (DRAWING-RULES 46)
     tx0,_,tx1,ty1=tol_block_rect()
     sh.pl([(tx0,y0),(tx1,y0),(tx1,ty1),(tx0,ty1)],'tb',closed=True)
+    projection_box(sh,tx0,y0,tx1,y0+PROJ_H,projection_key(info.get('projection')))
     tol=check_tol(info.get('tol'),info.get('units')) or tol_block(info.get('units'),info.get('process'))
     if tol==NO_TOL_TEXT:   # override drawing: no tolerance block, no standards (DRAWING-RULES 99)
         sh.txt(tx0+2,y0+38,tol,h=2.6,ha='left',va='top',bold=True)
     else:
         sh.txt(tx0+2,y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
-        lines=str(tol).split('\n')   # 2.2 mm text, smaller only when a long block would run past its box
-        th=min(2.2,(TOL_W-4)/(max(len(l) for l in lines)*0.82),33.0/(len(lines)*1.6))
-        sh.txt(tx0+2,y0+33.5,tol,h=round(th,2),ha='left',va='top')
+        lines=str(tol).split('\n')
+        sh.txt(tx0+2,y0+TOL_TEXT_TOP,tol,h=tol_text_h(lines),ha='left',va='top')
     if sheet_no==1 and info.get('revlog') is not None:
         revlog_table(sh,info['revlog'])
     if info.get('draft'):   # boxed stamp just above the title block's right end (DRAWING-RULES 99)
