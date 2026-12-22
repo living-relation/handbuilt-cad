@@ -46,7 +46,7 @@ def test_part_drawing_reports_naming_warnings(tmp_path):
     from build123d import Box, export_step
     step = str(tmp_path / "p.step")
     export_step(Box(40, 20, 3), step)
-    spec = dict(file=step, pn="T-105", title="T", material="C110", process="machined",
+    spec = dict(file=step, pn="T-105", title="T", material="C110", process="machined", process_confirmed=True,
                 notes=["COIL SLOT EDGES BROKEN .01 MAX.", "TOP AND BOTTOM FACES FLAT."])
     out = str(tmp_path / "t.pdf")
     part.make_part(spec, out)

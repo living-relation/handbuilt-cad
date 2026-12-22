@@ -35,7 +35,7 @@ def sm101_spec(out):
     step = os.path.join(out, 'SM-101.step'); flat = os.path.join(out, 'SM-101-FLAT.step')
     export_step(b, step); export_step(f, flat)   # build123d writes mm STEP files; the part is designed in inches:
     # model_units carries the design unit, as Fusion's design unit would (DRAWING-RULES 43)
-    return dict(file=step, pn='SM-101', title='MOUNT BRACKET, 16 GA', process='sheet metal', model_units='in',
+    return dict(file=step, pn='SM-101', title='MOUNT BRACKET, 16 GA', process='laser, press_brake', process_confirmed=True, model_units='in',
                 revs=_revs(),
                 hole_callouts=False, ordinates=False, radii=False, auto_align=False,
                 sheet_metal=dict(material='steel_hr', gauge='16 GA', cut='laser', flat=flat, bends=bends, grain='x', order='B3, B1, B2',
@@ -71,6 +71,7 @@ def wm201_spec(out):
             ('v', 'top', (G.PLW, 0, G.PT), (G.PLW, G.PLD, G.PT), 9),
             ('v', 'top', (G.PLW, 0, G.PT), (G.PLW, G.YC - G.TS / 2, G.ZT), 19)]
     return dict(file=step, pn='WM-201', title='BASE FRAME WELDMENT', model_units='in', material='steel', items=items, revs=_revs(),
+                process='laser cut, welded', process_confirmed=True,   # asked before the first drawing (DRAWING-RULES 58a)
                 welds=welds, dims=dims)
 
 

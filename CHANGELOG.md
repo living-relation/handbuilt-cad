@@ -5,6 +5,13 @@
 - CAD setup can now also install OpenFOAM (air and fluid flow) and Elmer (heat and multiphysics) in WSL. It is off unless you ask for it, because it adds about 3 GB and Elmer takes about 15 minutes to build.
 - The setup notes no longer claim the simulation part installs these two; it never did.
 
+## 2026-12-22: Asked how a part is made before its first drawing
+
+- Before a part's first drawing, you are asked how it is made: machined, 3D printed, cut only, cut and bent, or cut, bent and welded. Your answer picks the drawing template and the tolerance block, and it is saved with the part, so you are not asked again.
+- If the answer and the drawing don't fit (a cut-and-bent part drawn without its flat pattern, or a welded part drawn as a single part), the build stops and names the right template.
+- Assemblies are never asked. They always get the same generic tolerance block, because they mix part types; a tolerance block typed into an assembly's spec is no longer used. Parts whose process has no block of its own get that generic block too.
+- Rule: DRAWING-RULES 58a.
+
 ## 2026-12-22: CAD setup installs FreeCAD and WSL, and offers Fusion
 
 - CAD setup now installs FreeCAD for you when the PC has none (no admin needed), or uses the one already there, and tells Claude where it is. PCs set up earlier get it on their next automatic setup update.

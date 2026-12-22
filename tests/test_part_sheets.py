@@ -26,7 +26,7 @@ def _plate(tmp_path):
 
 
 def _spec(f, **kw):
-    d = dict(file=f, pn='T-200', title='PLATE', material='6061-T6', process='machined', units='mm',
+    d = dict(file=f, pn='T-200', title='PLATE', material='6061-T6', process='machined', process_confirmed=True, units='mm',
              )
     d.update(kw)
     return d
