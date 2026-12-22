@@ -315,7 +315,7 @@ def bom_draw(sh,rows,rh,x1,ytop,colw=BOM_COLS,h=2.0,note=None):
         y-=hh
     for xx in xs[1:-1]: sh.line((xx,ytop),(xx,y),'thin')
     sh.pl([(x0,ytop),(x1,ytop),(x1,y),(x0,y)],'tb',closed=True)
-    sh.rects.append((x0,y,x1,ytop))
+    sh.rects.append((x0,y,x1,ytop)); sh.tables.append((x0,y,x1,ytop))
     if note:
         sh.txt(x0,y-1.5,note,h=BOM_NOTE_H,ha='left',va='top',bold=True)
         y-=bom_note_h()

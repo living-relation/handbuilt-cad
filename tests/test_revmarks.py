@@ -173,3 +173,76 @@ def test_assembly_fails_on_missing_old_triangles_and_wrong_dates(tmp_path):
     assert d['ok'] is False and d['rev_marks_missing'] == ['B', 'C', 'D', 'E']
     got = {p.split(':')[0]: p.split('release record says ')[1].split(' ')[0] for p in d['revlog_date_problems']}
     assert got == {'rev B': '20/11/26', 'rev C': '20/11/26', 'rev D': '21/11/26', 'rev E': '21/11/26'}
+
+
+def _bom_sheet(n=20):
+    """a sheet with a real BOM table (asm.bom_table) and view lines hard against the table's left edge."""
+    sh = dwg.Sheet()
+    items = [dict(item=i, qty=1, pn=f'P-{i}', desc=f'PART {i} WITH A LONG DESCRIPTION', mfr='', mat='')
+             for i in range(1, n + 1)]
+    ybot = asm.bom_table(sh, items, dwg.PW - dwg.FRAME_M, 250)   # as on sheet 1: no room right of it
+    x0 = dwg.PW - dwg.FRAME_M - sum(asm.BOM_COLS)
+    for dx in range(1, 15, 2):                                   # a view's lines right next to the table's left edge
+        sh.pl([(x0 - dx, ybot), (x0 - dx, 250)], 'vis')
+    return sh, (x0, ybot, dwg.PW - dwg.FRAME_M, 250)
+
+
+def _tris(sh):
+    from shapely.geometry import Polygon
+    return [Polygon(map(tuple, it[1])) for it in sh.items if it[0] == 'pl' and it[2] == 'dim' and it[3] and len(it[1]) == 3]
+
+
+def test_bom_triangles_never_land_inside_the_table():
+    """Plugin problem 2026-12-22 (custom-pdm CPDM-ENC-100-F1 item 13): with the margin right beside the row blocked, the
+    D and F triangles were put in the empty DESCRIPTION cell. The whole table is a keep-out now; the triangles stack in
+    the margin beside their own row."""
+    from shapely.geometry import box
+    sh, tb = _bom_sheet()
+    assert tb in sh.tables
+    row = sh.anch['bom'][13]
+    rep = RM.apply(dict(pn='T', rev_marks=[M('D', bom=13), M('F', bom=13)]), [sh], 'F')
+    assert rep['rev_marks'] == {'D': 1, 'F': 1} and rep['rev_marks_unplaced'] == []
+    tris = _tris(sh)
+    assert len(tris) == 2
+    for t in tris:
+        assert not t.intersects(box(*tb))                                  # never inside the table, cells included
+        assert row[1] - 1e-6 <= t.centroid.y <= row[3] + 1e-6              # on its own row's line
+        assert t.centroid.x < tb[0]                                        # in the margin left of the table
+    assert not tris[0].buffer(RM.GAP / 2).intersects(tris[1])             # side by side, not on top of each other
+    assert abs(tris[0].centroid.y - tris[1].centroid.y) < 1e-6
+
+
+def test_bom_triangle_goes_right_when_the_left_margin_is_full():
+    from shapely.geometry import box
+    sh = dwg.Sheet()
+    items = [dict(item=i, qty=1, pn=f'P-{i}', desc='PART', mfr='', mat='') for i in range(1, 6)]
+    x1 = 260.0
+    ybot = asm.bom_table(sh, items, x1, 200)
+    x0 = x1 - sum(asm.BOM_COLS)
+    for x in range(13, int(x0) - 1, 2):                                    # the whole left margin is busy
+        sh.pl([(x, 14), (x, 265)], 'vis')
+    RM.apply(dict(pn='T', rev_marks=[M('C', bom=3)]), [sh], 'C')
+    (t,) = _tris(sh)
+    row = sh.anch['bom'][3]
+    assert t.centroid.x > x1 and row[1] <= t.centroid.y <= row[3] and not t.intersects(box(x0, ybot, x1, 200))
+
+
+def test_any_mark_keeps_out_of_tables():
+    """a page mark aimed at the middle of a table is pushed outside it, never into a cell."""
+    from shapely.geometry import box
+    sh, tb = _bom_sheet(8)
+    RM.apply(dict(pn='T', rev_marks=[M('B', page=[(tb[0] + tb[2]) / 2, (tb[1] + tb[3]) / 2])]), [sh], 'B')
+    (t,) = _tris(sh)
+    assert not t.intersects(box(*tb))
+
+
+def test_triangle_inside_a_table_fails_the_check():
+    """the guard: a triangle drawn inside a table is listed in rev_marks_in_table and fails the build."""
+    sh, tb = _bom_sheet(4)
+    RM._draw(sh, RM._tri_poly((tb[0] + tb[2]) / 2, (tb[1] + tb[3]) / 2), 'D')
+    hit = RM.in_tables([sh])
+    assert hit and hit[0]['sheet'] == 1 and hit[0]['rev'] == 'D'
+    with pytest.raises(RM.RevRecordError, match='inside a table'):
+        RM.raise_if_problems('T', dict(rev_marks_in_table=hit))
+    rep = RM.apply(dict(pn='T', rev_marks=[M('B', bom=2)]), [_bom_sheet(4)[0]], 'B')
+    assert rep['rev_marks_in_table'] == []

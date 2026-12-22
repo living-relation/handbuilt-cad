@@ -32,3 +32,17 @@ def test_engine_has_no_hardcoded_names():
     for f in ('dwg.py', 'part.py', 'asm.py'):
         src = open(os.path.join(root, f), encoding='utf-8').read()
         assert 'SteveCAD' not in src and 'ST185' not in src, f
+
+
+def test_company_false_is_an_explicit_blank(tmp_path):
+    """Plugin problem 2026-12-22 (custom-pdm): an empty company printed the placeholder COMPANY. company=False now asks
+    for a blank box and stops the lookup; '' and None still mean 'not set' and fall through to the default."""
+    env = {'DRAWING_COMPANY': 'ENVCO'}
+    assert S.title_info({'company': False}, str(tmp_path), environ={})['company'] is False
+    assert S.title_info({'company': False}, str(tmp_path), environ=env)['company'] is False     # spec wins over env
+    assert S.title_info({'company': ''}, str(tmp_path), environ={})['company'] == 'COMPANY'
+    assert S.title_info({'company': None}, str(tmp_path), environ=env)['company'] == 'ENVCO'
+    (tmp_path / 'local.toml').write_text('[drawing]\ncompany = false\n')
+    assert S.title_info({}, str(tmp_path), environ={})['company'] is False
+    assert S.title_info({}, str(tmp_path), environ=env)['company'] == 'ENVCO'                   # env still beats local.toml
+    assert S.company_text({'company': False}) == '' and S.company_text({'company': 'ACME'}) == 'ACME'
