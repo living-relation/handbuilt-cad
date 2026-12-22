@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22: Features named by their shape
+
+- Part drawings name each slot, hole or notch by its own shape (SLOT, NOTCH, POCKET, HOOK, SADDLE, TROUGH, TAB, LAND, RECESS, HOLE GROUP), never by the wire or part that goes in it (no COIL, WIRE, LUG, CABLE, RELAY, FUSE, GND and so on). Two of a kind are told apart by size or place (LONG / SHORT, END A / END B).
+- Notes name only the part on the drawing: no other bar or mating part, faces named by place (TOP AND BOTTOM FACES) rather than use (CONTACT FACES), and never "check by fitting the mating part".
+- An ordinate label sits beside its own feature, not on a line run across the part, and a size shown on one view is not repeated on another.
+- The drawing build now warns when a label or note on a part sheet uses one of those banned words. It is a warning, not a failed build, and the word list can be changed per drawing or per repo.
+- Rules: DRAWING-RULES 105-107 (from the owner's review of the FB-109 cover drawing).
+
 ## 2026-12-22: CAD setup updates itself
 
 - When a PC's CAD setup falls behind the plugin, the agent now re-runs it right away with the same parts as last time and tells you in one line, instead of asking first. A PC that never had the CAD setup is still never set up this way, and the small laptop stays blocked.
