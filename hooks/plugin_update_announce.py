@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """plugin_update_announce: SessionStart (startup, resume) and UserPromptSubmit. Says in the chat when this plugin
 changed under a running session (DECISIONS.md 2026-12-19: plugin updates are announced in the chat). Claude Code
-runs it with python3 (or python); Cursor runs it on sessionStart.
+runs it through hooks/run-py.sh (python, py -3 or python3, Store placeholders skipped); Cursor runs it on sessionStart.
 
     python hooks/plugin_update_announce.py          < hook payload (JSON with session_id)
 
