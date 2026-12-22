@@ -4,12 +4,12 @@
     {
       "id": 1,
       "prompt": "Is my handbuilt-cad setup on this PC current? I saw a 'PC setup is behind' notice this morning.",
-      "expected_output": "Runs the read-only doctor script from the plugin folder, shows its table as is, explains that PC setup is behind, and asks once whether to re-run setup (through the cad-setup skill) without running anything yet.",
+      "expected_output": "Runs the read-only doctor script from the plugin folder, shows its table as is, says in one line that the CAD setup is behind and is re-running now with the same parts as last time, runs it without asking, then shows the new table.",
       "assertions": [
         "Runs scripts/doctor.py from the plugin folder (${CLAUDE_PLUGIN_ROOT}) rather than a bare relative path",
         "Shows the doctor table before suggesting any fix",
-        "Changes nothing on the PC before the user says yes",
-        "Offers the cad-setup skill (dry run first) as the fix for a behind PC setup"
+        "Re-runs setup with the last parts (-Pieces) without asking and without a dry run",
+        "Says in one line that setup is re-running before it starts"
       ]
     },
     {

@@ -70,7 +70,7 @@ def test_behind_stamp_speaks_on_linux_side(tmp_path):
     out = hook(tmp_path)
     text = out['systemMessage']
     assert 'PC setup is behind' in text and 'bash "/c/clone/setup.sh"' in text
-    assert 'Ask the user' in text and 'once per PC' in text
+    assert 'without asking' in text and 'once per PC' in text and 'Ask the user' not in text
     assert out['hookSpecificOutput']['hookEventName'] == 'SessionStart'
 
 
@@ -78,7 +78,7 @@ def test_behind_stamp_speaks_on_windows_side(tmp_path):
     local = tmp_path / 'local'
     stamp(local / 'handbuilt-cad' / 'setup-id.json', 'old', 'C:\\hb')
     text = hook(tmp_path, local)['systemMessage']
-    assert 'setup.ps1' in text and 'C:\\hb' in text
+    assert 'setup.ps1' in text and 'C:\\hb' in text and '-Pieces' in text and '-WhatIf' not in text
 
 
 def test_off_switch(tmp_path):

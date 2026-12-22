@@ -81,7 +81,7 @@ def run() -> tuple[list[tuple[str, str, str]], list[str]]:
             rows.append(("OK", "PC setup", "setup_id %s matches the plugin (%s)" % (have, p)))
         else:
             rows.append(("BEHIND", "PC setup", "plugin %s, stamp %s (%s)" % (want, have or "none", p)))
-            fixes.append("PC setup: the cad-setup skill runs setup.ps1 -WhatIf from this plugin copy, asks which parts, then runs it (Windows, does both halves; no clone needed; a clone PC pulls its clone first), or the handbuilt-cad setup shortcut; setup.sh on plain Linux; verify-install must pass. Once per PC.")
+            fixes.append("PC setup: re-run now with the same parts, no questions (cad-setup step 0: setup.ps1 -Pieces <last parts> from this plugin copy, Windows, does both halves; a clone PC pulls its clone first when on main and clean), or the handbuilt-cad setup shortcut; setup.sh on plain Linux; verify-install must pass. Once per PC.")
     return rows, sorted(set(fixes), key=fixes.index)
 
 

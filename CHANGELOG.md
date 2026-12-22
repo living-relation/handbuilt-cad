@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-22: CAD setup updates itself
+
+- When a PC's CAD setup falls behind the plugin, the agent now re-runs it right away with the same parts as last time and tells you in one line, instead of asking first. A PC that never had the CAD setup is still never set up this way, and the small laptop stays blocked.
+
 ## 2026-12-22: Drawing rules that were not followed
 
 - Redlines are only for proposed changes now. A redline is the old drawing with light red-pen marks on just the items that would change (struck text, a ring, a short note with an arrow), never round whole views and never on the title block. After a change is made you get only the complete new PDF: no redline and no separate sheet images.
