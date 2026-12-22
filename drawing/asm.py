@@ -493,6 +493,8 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
     projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
+    import fasteners as _FA
+    _FA.check(spec['pn'],spec['items'])   # fastener rows carry SR Fasteners smart part numbers (DRAWING-RULES 104), before the heavy work
     ortho_req=ortho_sheet_key(spec.get('ortho_sheet'))   # where the front / top / right size views go (DRAWING-RULES 13c)
     src=source_name(spec.get('source') or spec.get('file',''))   # SOURCE box: model file name and extension only
     items=spec['items']
