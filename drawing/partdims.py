@@ -51,8 +51,9 @@ def floor_below(sh, box):
     return min(ys) if ys else None
 
 
-def ord_group(sh, P, UV, box, axis, side, origin, items, o):
-    """One ordinate group: P(point) -> page xy, UV(point) -> model (u, v) of the view, box = the view's page bbox."""
+def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
+    """One ordinate group: P(point) -> page xy, UV(point) -> model (u, v) of the view, box = the view's page bbox.
+    rec: a list that gets one record per line (point, name, value, the line drawn) for the clear-view check (dimview)."""
     x0, y0, x1, y1 = box
     tier = o.get('tier', 1)
     off = 5.0 + 9.0 * (tier - 1)
@@ -60,17 +61,18 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o):
     k = 0 if axis == 'u' else 1
     pts = [(origin, o.get('origin_name', ''))] + list(items)
     rows = []
-    for p, name in pts:
-        rows.append((P(p), dwg.dlen(abs(float(UV(p)[k] - UV(origin)[k])), 2), name))
+    for j, (p, name) in enumerate(pts):
+        rows.append((P(p), dwg.dlen(abs(float(UV(p)[k] - UV(origin)[k])), 2), name, p, j == 0))
     rows.sort(key=lambda r: r[0][k])
     h = o.get('h', ORD_H)
     if axis == 'u' and side == 'below':            # how far the rotated text reaches: captions go under it
-        longest = max(dwg._tw(('%s %s' % (val, name)).strip(), h) for _, val, name in rows)
+        longest = max(dwg._tw(('%s %s' % (val, name)).strip(), h) for _, val, name, _p, _o in rows)
         fl = _floors(sh)
         fl[tuple(box)] = min(fl.get(tuple(box), 1e9), at - 0.5 - longest)
     n0 = len(sh.items)
     last = -1e9
-    for pg, val, name in rows:
+    for pg, val, name, p3, is_origin in rows:
+        n1 = len(sh.items)
         c = pg[k]
         pos = max(c, last + ORD_STEP)
         last = pos
@@ -84,6 +86,9 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o):
             sh.pl([(pg[0] + sgn * 1.2, c), (at - sgn * 3.0, c), (at - sgn * 0.5, pos)], 'dim')
             t = ('%s %s' % (val, name) if sgn > 0 else '%s %s' % (name, val)).strip()
             sh.txt(at, pos, t, h=h, ha='left' if sgn > 0 else 'right', va='center')
+        if rec is not None:
+            rec.append(dict(kind='ord', name=name, value=val, points=[p3], items=sh.items[n1:], axis=axis,
+                            origin=is_origin, opts=o))
     new = sh.items[n0:]
     if not hasattr(sh, 'ord_lines'):
         sh.ord_lines = set()
@@ -91,16 +96,19 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o):
     return new
 
 
-def ords(sh, views, dims):
-    """Draw the spec's ('ord', ...) dimensions."""
+def ords(sh, views, dims, rec=None):
+    """Draw the spec's ('ord', ...) dimensions; rec gets their records (view name added) for the clear-view check."""
     for d in dims:
         if not d or d[0] != 'ord':
             continue
         _, vn, axis, side, origin, items = d[:6]
         o = d[6] if len(d) > 6 else {}
         v = views[vn]
+        r = []
         ord_group(sh, lambda p: v.P(np.asarray(p, float)), lambda p: v.uv(np.asarray(p, float)), v.bbox(),
-                  axis, side, origin, items, o)
+                  axis, side, origin, items, o, rec=r)
+        if rec is not None:
+            rec += [dict(x, view=vn) for x in r]
 
 
 def ang(sh, c, legs, o):
@@ -125,7 +133,7 @@ def ang(sh, c, legs, o):
     sh.txt(t[0], t[1], o.get('text', ''), h=o.get('h', 2.8), ha='center', va='center')
 
 
-def angs(sh, views, dims):
+def angs(sh, views, dims, rec=None):
     """Draw the spec's ('ang', view, vertex, p1, p2, {'r', 'text'}) angle dimensions."""
     for d in dims:
         if not d or d[0] != 'ang':
@@ -135,6 +143,8 @@ def angs(sh, views, dims):
         v = views[vn]
         c = v.P(np.asarray(vx, float))
         ang(sh, c, [v.P(np.asarray(p, float)) - c for p in (p1, p2)], o)
+        if rec is not None:
+            rec.append(dict(kind='ang', view=vn, name=o.get('text', ''), value=o.get('text', ''), points=[vx], opts=o))
 
 
 _SIZE_LINE = re.compile(r"^\s*([A-Z]+)\d+(?:\s*-\s*\1?\d+)?\s*:\s*(.+?)\s*$")
@@ -168,8 +178,8 @@ def row_size(row, sz):
     return sz.get(tag) or sz.get(_tag_letter(tag)) or ''
 
 
-def htable(sh, views, dims):
-    """Draw the spec's ('htable', ...) hole tables; returns the tables' page boxes."""
+def htable(sh, views, dims, rec=None):
+    """Draw the spec's ('htable', ...) hole tables; returns the tables' page boxes. rec gets one record per tagged feature."""
     boxes = []
     for d in dims:
         if not d or d[0] != 'htable':
@@ -194,6 +204,8 @@ def htable(sh, views, dims):
             dx, dy = off
             pg = v.P(np.asarray(p, float))
             sh.txt(pg[0] + dx, pg[1] + dy, tag, h=o.get('tag_h', 2.0), ha='center', va='center')
+            if rec is not None:
+                rec.append(dict(kind='htable', view=vn, name=str(tag), value=str(tag), points=[p], opts=o))
             uv = v.uv(np.asarray(p, float)) - v.uv(np.asarray(origin, float))
             size = row_size(row, sz)
             if not size:
