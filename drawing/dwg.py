@@ -454,16 +454,20 @@ def source_name(src):
         raise BadSource(f"spec 'source' must be the model file name with its extension (e.g. bracket.step), got {src!r}")
     return s
 
-def dlen(x_mm,dec=2,u=None):
+INCH_PLACES=3   # inch decimals for this drawing: part drawings set 2 (.XX ±.01), 3 only for tight fits (DRAWING-RULES 50a)
+
+def dlen(x_mm,dec=2,u=None,ip=None):
     """a printed length from a value in mm, in the drawing's units.
-    Inches: always 3 decimals (.XXX ±.005), no leading zero (ASME Y14.5), e.g. .250, 1.000.
+    Inches: INCH_PLACES decimals (ip overrides: 3 for a tight-fit hole), no leading zero (ASME Y14.5), e.g. .25, 1.00;
+    3 places .250, 1.000.
     mm: up to `dec` decimals with trailing zeros dropped, but never fewer than one, so every value falls in a
     tolerance row (there is no whole-number row): 50 -> 50.0, 12.50 -> 12.5."""
     if (units_key(u) or UNITS)=='in':
-        s=f"{x_mm/MM_PER_IN:.3f}"
+        n=INCH_PLACES if ip is None else ip
+        s=f"{x_mm/MM_PER_IN:.{n}f}"
         if s.startswith('0.'): s=s[1:]
         elif s.startswith('-0.'): s='-'+s[2:]
-        return '.000' if s in ('-.000',) else s
+        return s[1:] if s.startswith('-') and not s.strip('-.0') else s
     s=fmt(x_mm,max(1,dec))
     return s if '.' in s else s+'.0'
 
@@ -1196,7 +1200,8 @@ def centermark(sh,c,r,arc=False):
     sh.line(c-[L,0],c+[L,0],'thin'); sh.line(c-[0,L],c+[0,L],'thin')
 
 def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8):
-    """ordinate dims: pts page points, axis 'x' (vertical ext lines to y=at) or 'y'"""
+    """ordinate dims: pts page points, axis 'x' (vertical ext lines to y=at) or 'y'; a value may be given already
+    printed (a string, e.g. a tight-fit hole's 3-place location)"""
     # base_pg: page coordinate of datum, vals: values
     order=np.argsort([p[0] if axis=='x' else p[1] for p in pts])
     last=-1e9
@@ -1206,12 +1211,12 @@ def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8):
             x=p[0]; pos=max(x,last+h*1.25); last=pos
             sgn=1 if at>p[1] else -1
             sh.pl([(x,p[1]+sgn*EXT_GAP),(x,at-sgn*3),(pos,at-sgn*0.5)],'dim')
-            sh.txt(pos,at,dlen(v,2),h=h,rot=90,ha='center',va='bottom' if sgn>0 else 'top')
+            sh.txt(pos,at,v if isinstance(v,str) else dlen(v,2),h=h,rot=90,ha='center',va='bottom' if sgn>0 else 'top')
         else:
             y=p[1]; pos=max(y,last+h*1.25); last=pos
             sgn=1 if at>p[0] else -1
             sh.pl([(p[0]+sgn*EXT_GAP,y),(at-sgn*3,y),(at-sgn*0.5,pos)],'dim')
-            sh.txt(at,pos,dlen(v,2),h=h,ha='left' if sgn>0 else 'right')
+            sh.txt(at,pos,v if isinstance(v,str) else dlen(v,2),h=h,ha='left' if sgn>0 else 'right')
 
 # ---------------- frame ----------------
 FRAME_M=10.0               # border inset from the sheet edge

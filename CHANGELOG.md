@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22: No edge notes, radius on a drawn corner, one dimension method, 2-place inches, BOM on the title block
+
+- Edge-break and deburr notes are never added. A note like "BREAK SHARP EDGES" or "DEBURR ALL HOLES" is left off the drawing and listed in the check report. Modeled chamfers get their own callout (`4X .04 X 45°`) in the view that faces them; only when the user says they are a "break all edges" callout does one note in their words replace those callouts. Nothing that is not modeled is annotated.
+- A radius callout now points at a rounded corner that is really drawn in that view. A corner covered by another feature (the bracket's base corners under its upright) is skipped; a radius with no drawn corner gets no leader and is listed in the check report.
+- A drawing that uses ordinate dimensions uses only ordinates: the overall sizes and any typed linear dimension become ordinate lines. Horizontal ordinates now run along the bottom of the view, sharing the 0,0 corner with the vertical ones.
+- Inch part and assembly drawings print 2 places (.XX). Holes marked as tight fits (`tight_holes`) print their size and locations to 3 places. Sheet metal and weldments keep 3.
+- The assembly BOM sits on top of the title block and grows upward, item 1 at the bottom, so the rev log (top right) and the BOM each have room to grow.
+
 ## 2026-12-22: Cleaner dimensions, balloons off the first 3D view, DATE last, projection box under the tolerances
 
 - Every dimension's value now sits in the middle of its line, with the line broken just around the text (a tolerance under the value counts as part of the text). A value too long for its dimension sits just past the end, with the arrows outside.

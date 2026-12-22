@@ -48,8 +48,10 @@ def hole_callouts(solid,process,spec):
     holes,radii,_=feat.analyze(solid)
     tmap=spec.get('threads',{})
     groups=defaultdict(list); flags=[]
+    th=spec.get('tight_holes')   # holes the user marked as tight fits (mil connectors, press fits): 3-place size and location
+    tight=lambda d:th is True or any(abs(d-k)<0.08 for k in (th or []) if not isinstance(th,bool))
     for h in holes:
-        ks=sorted(h['segs']); r0=ks[0]; d0=2*r0
+        ks=sorted(h['segs']); r0=ks[0]; d0=2*r0; ipl=3 if tight(d0) else None
         t0,t1=h['segs'][r0]
         ax=h['axis']
         # entry side
@@ -113,7 +115,7 @@ def hole_callouts(solid,process,spec):
                     if tdep+1e-9 < 1.5*D:
                         flags.append(dict(kind='thread_under_1_5D',thread=tn,thread_depth=tdep,major=D,min=1.5*D,axis=ax))
         else:
-            lines.append(f"⌀{dlen(d0,2)} " + ("THRU" if h['through'] else f"↧{dlen(depth,1)}"))
+            lines.append(f"⌀{dlen(d0,2,ip=ipl)} " + ("THRU" if h['through'] else f"↧{dlen(depth,1)}"))
         if cb: lines.append(f"⌴ ⌀{dlen(cb[0],2)} ↧{dlen(cb[1],1)}")
         if fcb: lines.append(f"⌴ ⌀{dlen(fcb[0],2)} ↧{dlen(fcb[1],1)} FAR SIDE")
         if csk: lines.append(f"⌵ ⌀{dlen(csk[0],1)} X {fmt(csk[1],0)}°")
@@ -125,7 +127,7 @@ def hole_callouts(solid,process,spec):
         if ovt: txt=ovt
         center=h['base']+entry*h['d']
         side = '' if entry_hi else ' FAR SIDE'
-        groups[(ax,txt+('' if (entry_hi or h['through']) else '\n(FROM '+{'Z':'BOTTOM','X':'-X SIDE','Y':'-Y SIDE'}[ax]+')'))].append(dict(c=center,r=r0,rmax=max(ks) if not csk else csk[0]/2,entry_hi=entry_hi))
+        groups[(ax,txt+('' if (entry_hi or h['through']) else '\n(FROM '+{'Z':'BOTTOM','X':'-X SIDE','Y':'-Y SIDE'}[ax]+')'))].append(dict(c=center,r=r0,rmax=max(ks) if not csk else csk[0]/2,entry_hi=entry_hi,tight=ipl==3))
     rgroups=defaultdict(list)
     for r in radii:
         rr=min(r['segs']); 
@@ -235,7 +237,37 @@ def _sheet_spec(spec,ov,no):
     sp.update(ov)
     return sp
 
+import re as _re
+EDGE_NOTE=_re.compile(r"\b(BREAK\b.*\bEDGES?|EDGES?\b.*\bBREAK|SHARP\s+EDGES?|DEBURR|DE-BURR|CHAMFER\s+ALL|ALL\s+EDGES)",_re.I)
+
+def edge_notes(spec):
+    """notes about edges or features the model may not carry are never added on their own (DRAWING-RULES 19, the owner
+    2026-12-22: "never auto apply such a note ... do not annotate things that are not modeled"): a general note that
+    breaks, deburrs or chamfers edges is taken off and listed. The one way in is spec 'break_edges', the user's own
+    answer that the modeled chamfers are a break-all-edges callout; it is used only when the model has chamfers.
+    Returns (notes kept, notes refused)."""
+    keep=[]; refused=[]
+    for n in spec.get('notes') or []:
+        (refused if EDGE_NOTE.search(str(n)) else keep).append(n)
+    be=spec.get('break_edges')
+    if be:
+        if feat.chamfers(_load_solid(dict(spec)),spec.get('chamfer_max',6.0)): keep.append(str(be))
+        else: refused.append(str(be))
+    for n in refused:
+        print(f"WARNING: {spec.get('pn','')}: note {n!r} left off: edge notes are never added on their own; modeled "
+              "chamfers are dimensioned, unmodeled edges get no note (DRAWING-RULES 19)")
+    return keep,refused
+
 def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
+    """Part drawing, inch values to 2 places (.XX) except tight-fit holes (DRAWING-RULES 50a); sheet metal keeps 3
+    (its block is per feature, rule 77). See _make_part."""
+    import dwg as _dwg
+    old=_dwg.INCH_PLACES
+    _dwg.INCH_PLACES=3 if spec.get('sheet_metal') else int(spec.get('inch_places',2))
+    try: return _make_part(spec,out_pdf,out_dxf,png_prefix)
+    finally: _dwg.INCH_PLACES=old
+
+def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     """Part drawing: sheet 1 (the display sheet), then one sheet per spec['extra_sheets'] entry (overrides of the spec:
     views, hide_views, view_at, section, details, dims, scale, rotate ...), then any install-step sheets (DRAWING-RULES 31),
     in one PDF with one <pdf>.checks.json. Returns sheet 1's scale."""
@@ -256,6 +288,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         _SM.part_setup(spec)
     if spec.get('notes_edit') or spec.get('notes_add'):   # the user's typing on the generated notes (DRAWING-RULES 100)
         spec['notes']=edit_notes(list(spec.get('notes') or []),spec.pop('notes_edit',None),spec.pop('notes_add',None))
+    spec['notes'],notes_refused=edge_notes(spec)
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
     src=source_name(spec.get('source') or spec['file'])   # SOURCE box: model file name and extension only
     pkind=process_kind(spec.get('process'))   # 'printed' / 'cut' from the process note's words (MJF, PA12, plasma ...), DRAWING-RULES 58
@@ -323,11 +356,14 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     htp=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'htable_problems',[])]
     ucd=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'unclear_dims',[])]
     dcx=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'dim_crossings',[])]   # DRAWING-RULES 62
+    per=lambda a:[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,a,[])]
+    edge_ck=dict(notes_refused=notes_refused,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),
+                 dims_made_ordinate=per('converted_dims'))
     npart=1+len(extra)+(1 if sm else 0)   # part sheets and the flat pattern; install-step sheets name other parts on purpose
     nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra_ck=dict(process_kind=pkind,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,
-                  htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,**rm,**nf)
+                  htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,**edge_ck,**rm,**nf)
     extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
     if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
@@ -473,8 +509,22 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         return {'below':y0-d,'above':y1+d,'left':x0-d,'right':x1+d}[side]
     dim_x=sh.dim_crossings=[]   # overall dimensions whose extension lines still cross a line on every side (checks: dim_crossings)
     paren=lambda t:(f"({t})" if proc=='printed' or proc=='purchased' else t)
+    # one dimensioning method per drawing (DRAWING-RULES 50, the owner 2026-12-22: "do not mix baseline and ordinate"):
+    # when the drawing uses ordinates, the overall sizes and any spec 'lin' dims become ordinate lines in their views,
+    # all from the view's bottom-left 0,0
+    ord_on=bool(spec.get('ordinates',proc=='machined'))
+    ord_uv=defaultdict(list); sh.converted_dims=[]
+    def edge_uv(v,axis):
+        """the drawn point at the view's far edge along axis 'u' (rightmost, the lowest of those) or 'v' (topmost, the
+        leftmost of those), so the ordinate's extension line starts at the real edge next to the 0,0 corner."""
+        pts=np.vstack([np.asarray(q,float) for q in v.vis if len(q)>1] or [np.array([[v.umax,v.vmin],[v.umin,v.vmax]])])
+        k=0 if axis=='u' else 1; ex=pts[:,k].max(); Q=pts[np.abs(pts[:,k]-ex)<=0.05]
+        return Q[Q[:,1-k].argmin()]
+    if ord_on and spec.get('overall',True) and 'front' in V:
+        ord_uv['front']+=[edge_uv(V['front'],'u'),edge_uv(V['front'],'v')]
+        if 'right' in V: ord_uv['right'].append(edge_uv(V['right'],'u'))
     # overall dims
-    if spec.get('overall',True) and 'front' in V:
+    if not ord_on and spec.get('overall',True) and 'front' in V:
         # from the real edges, on the side whose extension lines cross the fewest lines (DRAWING-RULES 62)
         fv=V['front']
         overall_dim(sh,fv,'h',paren(dlen(W,2)),('below','above'),lambda sd,pr:side_pos(fv,sd,probe=pr),dim_x)
@@ -484,8 +534,13 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             overall_dim(sh,rv,'h',paren(dlen(D,2)),('below','above'),lambda sd,pr:side_pos(rv,sd,probe=pr),dim_x)
     # manual dims; each is recorded for the clear-view check (DRAWING-RULES 49: dimension only where the feature is seen)
     recs=[]
+    vn_ok=lambda d:d[1] in V and d[1]!=secslot
     for d in spec.get('dims',[]):
         kind=d[0]
+        if kind=='lin' and ord_on and vn_ok(d):
+            v=V[d[1]]; ord_uv[d[1]]+=[v.uv(d[2]),v.uv(d[3])]   # an ordinate drawing: the two ends become ordinate lines
+            sh.converted_dims.append(dict(view=d[1],dim=(d[6] or {}).get('name','lin') if len(d)>6 else 'lin'))
+            continue
         if kind=='lin':
             _,vn,p1,p2,orient,side=d[:6]; o=d[6] if len(d)>6 else {}
             v=V[vn]; a=v.P(p1); b=v.P(p2)
@@ -513,7 +568,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     for f in hole_flags:
         if f.get('kind')=='missing_thread_depth':
             print(f"WARNING: {spec.get('pn','')}: blind {f['thread']} is missing thread_depth; callout has no invented depth")
-    ordpts=defaultdict(list); pending=[]; marked=defaultdict(list)
+    ordpts=defaultdict(list); pending=[]; marked=defaultdict(list); tightuv=defaultdict(list)
     gl=sorted(groups.items(),key=lambda kv:(kv[0][0],-kv[1][0]['r']))
     if proc!='machined':
         gl=[g for g in gl if g[1][0]['r']*2>=spec.get('min_hole',2.5)]
@@ -527,6 +582,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         for i in inst:
             centermark(sh,v.P(i['c']),i['r']*v.scale); marked[vn].append(v.P(i['c']))   # inside the bore, not the counterbore
             ordpts[vn].append(i['c'])
+            if i.get('tight'): tightuv[vn].append(v.uv(i['c']))
         # choose instance farthest from view center toward right/up
         cpg=np.array([v.cx,v.cy])
         pick=max(inst,key=lambda i:(v.P(i['c'])-cpg)@np.array([1,0.6])+0.001*np.linalg.norm(v.P(i['c'])-cpg))
@@ -555,23 +611,24 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     if spec.get('ordinates',proc=='machined'):
         if spec.get('datum_center'):
             print(f"WARNING: {spec.get('pn')}: datum_center gives negative ordinates; put 0,0 at the bottom-left (DRAWING-RULES 65)")
-        for vn,pts in ordpts.items():
+        for vn in list(dict.fromkeys(list(ordpts)+list(ord_uv))):
             v=V[vn]; x0_,y0_,x1_,y1_=v.bbox()
-            uvs=np.array([v.uv(p) for p in pts])
+            uvs=np.array([v.uv(p) for p in ordpts.get(vn,[])]+[np.asarray(q,float) for q in ord_uv.get(vn,[])])
             ux=sorted(set(np.round(uvs[:,0],2))); uy=sorted(set(np.round(uvs[:,1],2)))
             datum=np.array([v.umin,v.vmin])
             if spec.get('datum_center'): datum=np.array([(v.umin+v.umax)/2,(v.vmin+v.vmax)/2])
-            ax_side=spec.get('ord_x_side',{}).get(vn,'above'); ay_side=spec.get('ord_y_side',{}).get(vn,'left')
+            ax_side=spec.get('ord_x_side',{}).get(vn,'below'); ay_side=spec.get('ord_y_side',{}).get(vn,'left')
             atx=side_pos(v,ax_side); aty=side_pos(v,ay_side)
             P=[];vals=[]
             for x in [datum[0]]+ux:
                 ys=[q for q in uvs if abs(q[0]-x)<0.01]
                 yref=(max(q[1] for q in ys) if ax_side=='above' else min(q[1] for q in ys)) if ys else (v.vmax if ax_side=='above' else v.vmin)
                 P.append(v.uv2pg([x,yref])); vals.append(x-datum[0])
+            tx=[q[0] for q in tightuv.get(vn,[])]
             seen=set();PP=[];VV=[]
-            for p,val in zip(P,vals):
+            for p,val,x in zip(P,vals,[datum[0]]+ux):
                 if round(val,2) in seen: continue
-                seen.add(round(val,2)); PP.append(p); VV.append(val)
+                seen.add(round(val,2)); PP.append(p); VV.append(dlen(val,2,ip=3 if any(abs(x-t)<0.01 for t in tx) else None))
             ordinate(sh,PP,'x',None,atx,VV)
             occ.add((x0_,min(y1_,atx-4),x1_,atx+16) if ax_side=='above' else (x0_,atx-16,x1_,max(y0_,atx+4)))
             P=[];vals=[]
@@ -579,13 +636,15 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                 xs=[q for q in uvs if abs(q[1]-y)<0.01]
                 xref=(min(q[0] for q in xs) if ay_side=='left' else max(q[0] for q in xs)) if xs else (v.umin if ay_side=='left' else v.umax)
                 P.append(v.uv2pg([xref,y])); vals.append(y-datum[1])
+            ty=[q[1] for q in tightuv.get(vn,[])]
             seen=set();PP=[];VV=[]
-            for p,val in zip(P,vals):
+            for p,val,y in zip(P,vals,[datum[1]]+uy):
                 if round(val,2) in seen: continue
-                seen.add(round(val,2)); PP.append(p); VV.append(val)
+                seen.add(round(val,2)); PP.append(p); VV.append(dlen(val,2,ip=3 if any(abs(y-t)<0.01 for t in ty) else None))
             ordinate(sh,PP,'y',None,aty,VV)
             occ.add((aty-14,y0_,min(x0_,aty+3),y1_) if ay_side=='left' else (max(x1_,aty-3),y0_,aty+14,y1_))
     # radii
+    sh.radii_not_shown=[]
     for (ax,rr),inst in sorted(rgroups.items()):
         if spec.get('radii') is False or proc!='machined' or not spec.get('hole_callouts',True): break
         if rr in spec.get('skip_radii',[]): continue
@@ -597,22 +656,41 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             pc=v.P(b); dd=pc-cpg; dd=dd/ (np.linalg.norm(dd)+1e-9)
             return pc+dd*rr*v.scale, pc
         def vis_tip(i):
-            """leader tip on a visible part of the arc, or None if the arc isn't drawn in this view."""
-            t0,pc0=arcpt(i)
-            if on_visible(v,t0): return t0
-            dd=t0-pc0; a0=math.atan2(dd[1],dd[0])
-            for k in sorted(range(36),key=lambda k:min(k,36-k)):
-                a=a0+k*math.pi/18; q=pc0+rr*v.scale*np.array([math.cos(a),math.sin(a)])
-                if on_visible(v,q): return q
+            """leader tip on the middle part of the arc where the arc itself is drawn in this view, or None. Points come
+            from the arc's own faces, never its two ends: an end is tangent to a straight edge, so a covered corner (a
+            rounded base corner under a square upright) would pass on the straight edge (the owner 2026-12-22, HB-101)."""
+            for f in i['face'].get('faces') or []:
+                for u in (0.5,0.4,0.6,0.3,0.7):
+                    try: q=v.P(np.array(tuple(f.position_at(u,0.5))))
+                    except Exception: continue
+                    if on_visible(v,q): return q
             return None
         cand=[(i,vis_tip(i)) for i in inst]; cand=[(i,t) for i,t in cand if t is not None]
-        if not cand: continue              # radius not visible in this view: no leader to a hidden feature
+        if not cand:                       # not drawn in the view that faces it: no leader to a hidden feature
+            sh.radii_not_shown.append(dict(view=vn,radius=dlen(rr,2),count=len(inst))); continue
         pick,tip=max(cand,key=lambda it:(it[1]-cpg)@np.array([-1,1.0]))
         ovt=spec.get('radius_text',{}).get(rr)
         if ovt=='skip': continue
         nn=len(inst); t=(ovt or f"R{dlen(rr,2)}")+(f" ({nn}X)" if nn>1 else '')
         right=tip[0]>v.cx
         pending.append((v,tip,t,right,None))
+    # modeled chamfers: dimensioned in the view that faces them, unless the user said they are a break-all-edges callout
+    # (spec 'break_edges', the user's own words); unmodeled edges get nothing (DRAWING-RULES 19, the owner 2026-12-22)
+    sh.chamfers=[]
+    if spec.get('chamfers',True) is not False:
+        cg=defaultdict(list)
+        for c in feat.chamfers(solid,spec.get('chamfer_max',6.0)):
+            l1,l2=sorted(c['legs'].values())
+            t=f"{dlen(l1,2)} X 45°" if abs(l1-l2)<0.01 else f"{dlen(l1,2)} X {dlen(l2,2)}"
+            cg[(c['axis'],t)].append(c)
+        for (ax,t),inst in sorted(cg.items()):
+            vn=VIEW_FOR_AXIS[ax]; sh.chamfers.append(dict(view=vn,text=t,count=len(inst)))
+            if spec.get('break_edges') or vn not in V: continue
+            v=V[vn]; cpg=np.array([v.cx,v.cy])
+            vis=[(c,v.P(c['c'])) for c in inst]; vis=[(c,q) for c,q in vis if on_visible(v,q)]
+            if not vis: sh.chamfers[-1]['shown']=False; continue
+            c,tip=max(vis,key=lambda cq:(cq[1]-cpg)@np.array([1,1.0]))
+            nn=len(inst); pending.append((v,tip,(f"{nn}X " if nn>1 else '')+t,tip[0]>v.cx,None))
     place_leaders(sh,occ,pending,ymin=view_floor(sheet_no))
     # section caption: under every dimension below the view, named ordinates included (DRAWING-RULES 67)
     if sec and secslot in V:

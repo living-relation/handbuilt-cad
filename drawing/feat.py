@@ -41,6 +41,29 @@ def cyl_faces(solid):
         out.append(dict(concave=concave,face=f,kind='cyl' if half is None else 'cone',r=r,axis=n,d=d,base=base,t0=t0,t1=t1,span=u1-u0,half=half,bb=bb))
     return out
 
+def chamfers(solid,max_w=6.0):
+    """modeled chamfers: flat faces whose normal lies in a principal plane at a slant (both parts at least 0.2), long
+    and narrow (width under max_w mm and under the length). Each: axis (the edge direction, so the view that faces it),
+    legs (along the two other axes, mm), the face, its centre. Corner faces (three-axis normals) are left out."""
+    from OCP.GeomAbs import GeomAbs_Plane
+    out=[]
+    for f in solid.faces():
+        a=BRepAdaptor_Surface(f.wrapped)
+        if a.GetType()!=GeomAbs_Plane: continue
+        d=a.Plane().Axis().Direction(); n=np.array([d.X(),d.Y(),d.Z()])
+        big=[k for k,v in AX.items() if abs(n@v)>=0.2]
+        if len(big)!=2: continue
+        ax=[k for k in AX if k not in big][0]
+        if abs(n@AX[ax])>1e-4: continue
+        bb=f.bounding_box(); L=float(np.array([bb.size.X,bb.size.Y,bb.size.Z])@AX[ax])
+        if L<=1e-6: continue
+        w=f.area/L
+        if w>=L or w>max_w: continue
+        # legs: the slant face of width w runs across the two other axes; leg along axis k = w * |n . other axis|
+        legs={big[0]:w*abs(n@AX[big[1]]),big[1]:w*abs(n@AX[big[0]])}
+        c=f.center(); out.append(dict(axis=ax,legs=legs,w=w,face=f,c=np.array([c.X,c.Y,c.Z])))
+    return out
+
 def inside(solid,p):
     return solid.is_inside(Vector(*p),0.01)
 
@@ -77,7 +100,7 @@ def analyze(solid):
             k=round(c['r'],3); s=segs.setdefault(k,[c['t0'],c['t1'],0.0]); s[0]=min(s[0],c['t0']); s[1]=max(s[1],c['t1']); s[2]+=c['span']
         full_circle = all(v[2]>2*math.pi-0.05 for v in segs.values())
         cones=[c for c in g if c['kind']=='cone' and c['concave']]
-        rec=dict(axis=g[0]['axis'],d=g[0]['d'],base=g[0]['base'],segs={k:v[:2] for k,v in segs.items()},cones=[(c['t0'],c['t1'],c['half']) for c in cones],concave=concave,full=full_circle,span=max(v[2] for v in segs.values()))
+        rec=dict(axis=g[0]['axis'],d=g[0]['d'],base=g[0]['base'],segs={k:v[:2] for k,v in segs.items()},cones=[(c['t0'],c['t1'],c['half']) for c in cones],concave=concave,full=full_circle,span=max(v[2] for v in segs.values()),faces=[c['face'] for c in cyls])
         if full_circle and concave: holes.append(rec)
         elif full_circle: bosses.append(rec)
         else: radii.append(rec)

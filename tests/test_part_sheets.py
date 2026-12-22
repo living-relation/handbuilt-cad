@@ -69,7 +69,7 @@ def test_extra_sheets_one_pdf_one_trimetric(tmp_path, capture):
     """Rule 45: sheet 1 is the display sheet; detail sheets follow in the same PDF, numbered, with no repeated trimetric,
     no notes block and none of sheet 1's dimensions unless asked."""
     f = _plate(tmp_path)
-    sp = _spec(f, notes=['DEBURR.'], extra_sheets=[dict(views=['front', 'top', 'right'], hide_views=['right', 'top'],
+    sp = _spec(f, notes=['ANODIZE CLEAR.'], extra_sheets=[dict(views=['front', 'top', 'right'], hide_views=['right', 'top'],
                                                          view_at={'front': (150, 150)}, scale=2)])
     out = str(tmp_path / 'm.pdf')
     part.make_part(sp, out, None, str(tmp_path / 'pv'))
@@ -172,14 +172,14 @@ def test_redline_proposal_marks_only_the_named_items(tmp_path):
     import redline
     f = _plate(tmp_path)
     old = str(tmp_path / 'old.pdf')
-    part.make_part(_spec(f, notes=['DEBURR ALL EDGES.']), old)
+    part.make_part(_spec(f, notes=['ANODIZE CLEAR.']), old)
     out = str(tmp_path / 'prop.pdf')
-    rows = redline.propose(old, out, items=['DEBURR ALL EDGES=>BREAK EDGES 0.5'], at=[(1, 100, 150, 'MOVE HOLE 1.0 RIGHT')])
-    assert len(rows) == 2 and 'DEBURR ALL EDGES -> BREAK EDGES 0.5' in rows[0]
+    rows = redline.propose(old, out, items=['ANODIZE CLEAR=>ANODIZE BLACK'], at=[(1, 100, 150, 'MOVE HOLE 1.0 RIGHT')])
+    assert len(rows) == 2 and 'ANODIZE CLEAR -> ANODIZE BLACK' in rows[0]
     d = pymupdf.open(out)
     assert d.page_count == pymupdf.open(old).page_count     # no extra change-list sheet
     txt = d[0].get_text()
-    assert 'PROPOSED CHANGE, NOT MADE YET' in txt and 'BREAK EDGES 0.5' in txt and 'MOVE HOLE 1.0 RIGHT' in txt
+    assert 'PROPOSED CHANGE, NOT MADE YET' in txt and 'ANODIZE BLACK' in txt and 'MOVE HOLE 1.0 RIGHT' in txt
     with pytest.raises(ValueError):                         # the title block is never marked
         redline.propose(old, str(tmp_path / 'tb.pdf'), items=['PLATE'])
     with pytest.raises(ValueError):                         # an item that is not on the drawing stops the run
