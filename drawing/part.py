@@ -320,11 +320,12 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     lay=[p for i,s_ in enumerate(sheets) for p in layout_problems(s_,i+1)]
     dsc=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'detail_scale_changed',[])]
     htp=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'htable_problems',[])]
+    ucd=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'unclear_dims',[])]
     npart=1+len(extra)+(1 if sm else 0)   # part sheets and the flat pattern; install-step sheets name other parts on purpose
     nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra_ck=dict(process_kind=pkind,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,
-                  htable_problems=htp,naming_warnings=nw,**rm,**nf)
+                  htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,**rm,**nf)
     extra_ck.update(sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
     if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
@@ -344,6 +345,33 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     _NF.raise_if_problems(spec['pn'],nf)
     _RM.raise_if_problems(spec['pn'],spec['_checks'])
     return s1
+
+def _dim_records(dims,kind):
+    """records for the clear-view check straight from the spec's dims (points and names, no drawn lines): used when a
+    project swaps in its own ords / htable / angs that do not take rec (st185's part_sheets did, 2026-12-22)."""
+    out=[]
+    for d in dims:
+        if not d or d[0]!=kind: continue
+        if kind=='ord':
+            _,vn,axis,side,origin,items=d[:6]; o=d[6] if len(d)>6 else {}
+            out+=[dict(kind='ord',view=vn,name=n,value='',points=[p],axis=axis,origin=False,opts=o) for p,n in items]
+        elif kind=='htable':
+            o=d[4] if len(d)>4 else {}
+            out+=[dict(kind='htable',view=d[1],name=str(r[0]),value=str(r[0]),points=[r[1]],opts=o) for r in d[3]]
+        elif kind=='ang':
+            o=d[5] if len(d)>5 else {}
+            out.append(dict(kind='ang',view=d[1],name=o.get('text',''),value=o.get('text',''),points=[d[2]],opts=o))
+    return out
+
+def _with_rec(fn,sh,V,dims,recs):
+    """call partdims.ords / htable / angs with rec=recs; a stand-in that has no rec is called as before and its dims
+    are recorded from the spec."""
+    import inspect
+    try: takes='rec' in inspect.signature(fn).parameters
+    except (TypeError,ValueError): takes=False
+    if takes: return fn(sh,V,dims,rec=recs)
+    recs+=_dim_records(dims,{'ords':'ord','htable':'htable','htable_sized':'htable','angs':'ang'}.get(fn.__name__,fn.__name__))
+    return fn(sh,V,dims)
 
 def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     """one part sheet (not rendered): returns (sheet, views, scale, info)."""
@@ -450,7 +478,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         if rv is not None:
             x0_,y0_,x1_,y1_=rv.bbox()
             dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',side_pos(rv,'below'),paren(dlen(D,2)))
-    # manual dims
+    # manual dims; each is recorded for the clear-view check (DRAWING-RULES 49: dimension only where the feature is seen)
+    recs=[]
     for d in spec.get('dims',[]):
         kind=d[0]
         if kind=='lin':
@@ -458,17 +487,23 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             v=V[vn]; a=v.P(p1); b=v.P(p2)
             t=o.get('text') or dlen(lin_val(v,p1,p2,orient),2)
             if proc!='machined' and not o.get('text'): t=f"({t})"
+            n1=len(sh.items)
             dim_lin(sh,a,b,orient,side_pos(v,side,o.get('tier')),t+o.get('suffix',''))
+            recs.append(dict(kind='lin',view=vn,name=o.get('name') or t,value=t,points=[p1,p2],items=sh.items[n1:],orient=orient,opts=o))
         elif kind=='note':
-            _,vn,p,text,dx,dy=d; v=V[vn]; tip=v.P(p)
+            _,vn,p,text,dx,dy=d[:6]; v=V[vn]; tip=v.P(p)
             leader(sh,tip,tip+np.array([dx,dy]),text)
+            recs.append(dict(kind='note',view=vn,name=str(text).split('\n')[0],value='',points=[p],opts=d[6] if len(d)>6 else {}))
         elif kind=='text':
             _,x,y,text=d[:4]; sh.txt(x,y,text,h=d[4] if len(d)>4 else TH,ha='left',va='top')
     # named ordinates, hole tables, angle dimensions (DRAWING-RULES 51, 52, 65)
     import partdims
-    partdims.ords(sh,V,spec.get('dims',[]))
-    for r_ in partdims.htable(sh,V,spec.get('dims',[])): occ.add(r_)
-    partdims.angs(sh,V,spec.get('dims',[]))
+    dl=spec.get('dims',[])
+    _with_rec(partdims.ords,sh,V,dl,recs)
+    for r_ in _with_rec(partdims.htable,sh,V,dl,recs): occ.add(r_)
+    _with_rec(partdims.angs,sh,V,dl,recs)
+    import dimview      # sections and details are the owner's exceptions (DRAWING-RULES 49); a warning, never a fail
+    sh.unclear_dims=dimview.check(sh,V,solid,recs,skip_views=(secslot,) if secslot else (),spec=spec)
     # holes
     groups,rgroups,hole_flags=hole_callouts(solid,proc,spec)
     for f in hole_flags:
