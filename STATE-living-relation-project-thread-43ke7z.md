@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: living-relation/project-thread-43ke7z
-Last_Verified_SHA: 33e4487
+Last_Verified_SHA: 24a2b7b
 Updated: 2026-12-22 -- Claude (dimensions only where the feature is clearly seen)
 
 ## Current Goal
@@ -13,7 +13,7 @@ Updated: 2026-12-22 -- Claude (dimensions only where the feature is clearly seen
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Scratch redraw of ST185-FB-109 on DansPC with this branch (no new revision); then PR and merge.
+- [NEXT] After merge, drawings list unclear_dims (DRAWING-RULES 49, 51); st185 moves its own end-view NOTCH 42.1 and renames bare RIB/TAB/NOTCH ordinates in its repo.
 
 ## Pointers
 - Branch_States: none
