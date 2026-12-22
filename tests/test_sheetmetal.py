@@ -220,3 +220,25 @@ def test_user_typing_edits_and_adds_to_generated_notes():
                 sheet_metal=dict(material='steel', cut='laser', thickness_mm=.0598 * IN))
     SM.part_setup(spec)
     assert spec['notes'][-1] == 'REF: CUSTOMER PRINT 4411.' and len(spec['notes']) == 4
+
+
+def test_weld_table_numbers_and_merges_identical_welds(tmp_path):
+    """rule 103: W1, W2 ... in the symbol tails; identical welds share a row and add their places; groove angle and
+    root gap only in the table; the table touches no block."""
+    import make_sample
+    z = ('z', .08 * IN)
+    welds = [dict(kind='fillet', size=z, places=2), dict(kind='V', angle=60, gap=1.6), dict(kind='fillet', size=z, places=2),
+             dict(kind='fillet', side='both', size=z)]
+    dwg.set_units('in'); nums, rows = SM.weld_rows(welds, '135', 'in')
+    assert nums == ['W1', 'W2', 'W1', 'W3']
+    assert rows[0][:7] == ['W1', 'FILLET', 'ARROW', 'z.080', 'FULL', '4', '135']
+    assert rows[1][7:] == ['60°', '.063'] and rows[2][2] == 'BOTH'
+    s = make_sample.wm201_spec(str(tmp_path))
+    s['welds'][1] = dict(s['welds'][1], kind='V', angle=60, gap=1.6)
+    with pytest.raises(SM.WeldSymbolError):                                    # angle and gap need the weld table
+        SM.make_weldment(dict(s), str(tmp_path / 'x.pdf'))
+    s['weld_table'] = True
+    SM.make_weldment(s, str(tmp_path / 'w.pdf'))
+    ck = json.load(open(tmp_path / 'w.checks.json'))
+    assert ck['ok'] and ck['layout_overlaps'] == [] and ck['weld_numbers'] == ['W1', 'W2', 'W3']
+    assert ck['weld_table'][1][7:] == ['60°', '.063']

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22: Weld table
+
+- A weldment drawing can carry a weld table. Each weld gets a number (W1, W2 ...) boxed at the end of its symbol; identical welds share one number and one row, and the quantities add up. The table lists type, side, size, length, quantity, process, groove angle and root gap.
+- Groove angle and root gap are in the table only for now. Drawing them on the symbol, plus convex/concave contours, staggered welds and rarer weld types, waits until the exact ISO 2553 text is at hand.
+- Rule: DRAWING-RULES 103.
+
 ## 2026-12-22: Assembly size views can move to the parts-list sheet
 
 - New assembly option `ortho_sheet: 'bom'`. When the parts list (BOM) runs onto a second sheet, the front / top / right views with their overall sizes move there, beside the list, drawn as large as fit. Sheet 1 then shows only the trimetric views, with more room. The default (`'main'`) is unchanged. If the whole BOM fits on sheet 1, the views stay there and a warning says so. The layout-overlap check still runs. Rule: DRAWING-RULES 13c.

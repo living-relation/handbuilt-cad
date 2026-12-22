@@ -695,9 +695,10 @@ def weld_size(size, units=None):
 
 
 def weld_symbol(sh, tip, start, kind='fillet', side='arrow', size=None, length='', all_around=False, field=False,
-                tail='', contour=None, ref_len=28.0, direction=1, other_size=None, units=None):
+                tail='', contour=None, ref_len=28.0, direction=1, other_size=None, units=None, tail_box=False):
     """ISO 2553 system B: one reference line; symbol below = arrow side, above = other side, both = both sides.
-    kind: fillet | square | V | bevel. Returns the bounding box (page mm)."""
+    kind: fillet | square | V | bevel. tail_box frames the tail text (the weld number W1 ... of a weld table, rule 103).
+    Returns the bounding box (page mm)."""
     tip = np.asarray(tip, float); s = np.asarray(start, float)
     h = 3.4
     sz = weld_size(size, units); osz = weld_size(other_size, units) if other_size else sz
@@ -732,7 +733,10 @@ def weld_symbol(sh, tip, start, kind='fillet', side='arrow', size=None, length='
         sh.line(s, s + [0, 5], 'vis'); sh.tri([s + [0, 5], s + [direction * 3.2, 4.0], s + [0, 3.0]])
     if tail:
         sh.line(e, e + [direction * 2.2, 2.2], 'vis'); sh.line(e, e + [direction * 2.2, -2.2], 'vis')
-        sh.txt(e[0] + direction * 3.2, e[1], tail, h=2.2, ha='left' if direction > 0 else 'right')
+        sh.txt(e[0] + direction * 3.2, e[1], tail, h=2.2, ha='left' if direction > 0 else 'right', bold=tail_box)
+        if tail_box:
+            a = e[0] + direction * 2.6; b = e[0] + direction * (3.8 + _tw(tail, 2.2) * 1.2)
+            sh.pl([(a, e[1] - 2.0), (b, e[1] - 2.0), (b, e[1] + 2.0), (a, e[1] + 2.0)], 'vis', closed=True)
     xs = [s[0], e[0] + direction * (3.2 + _tw(tail, 2.2) if tail else 0), tip[0]]
     return (min(xs), min(s[1], tip[1]) - 5, max(xs), max(s[1], tip[1]) + 5)
 
@@ -789,13 +793,56 @@ def _balloon(sh, n, c, tip):
     sh.txt(c[0], c[1], str(n), h=3.0, bold=True)
 
 
+WELD_KINDS = {'fillet': 'FILLET', 'square': 'SQUARE BUTT', 'V': 'SINGLE V', 'bevel': 'SINGLE BEVEL'}
+WELD_COLS = (12, 36, 14, 15, 13, 9, 15, 14, 17)        # 145 mm, right column above the cut list (rule 103)
+
+
+def _weld_key(w, process):
+    return (w.get('kind', 'fillet'), w.get('side', 'arrow'), repr(w.get('size')), repr(w.get('other_size')),
+            str(w.get('length', '')), w.get('process', process), w.get('angle'), w.get('gap'), w.get('contour'),
+            bool(w.get('all_around')), bool(w.get('field')))
+
+
+def weld_rows(welds, process='135', units=None):
+    """the weld table (rule 103): identical welds share one number W1, W2 ... (in order of first appearance) and one row;
+    QTY adds up their places. Returns (numbers per weld, rows)."""
+    keys, rows, nums = {}, [], []
+    for w in welds:
+        k = _weld_key(w, process)
+        if k not in keys:
+            keys[k] = len(rows)
+            sz = weld_size(w.get('size'), units); osz = weld_size(w.get('other_size'), units) if w.get('other_size') else sz
+            side = w.get('side', 'arrow')
+            typ = WELD_KINDS[w.get('kind', 'fillet')] + (', FLUSH' if w.get('contour') == 'flat' else '') + \
+                (', ALL AROUND' if w.get('all_around') else '') + (', FIELD' if w.get('field') else '')
+            rows.append([f"W{len(rows) + 1}", typ, {'arrow': 'ARROW', 'other': 'OTHER', 'both': 'BOTH'}[side],
+                         (f"{sz}/{osz}" if side == 'both' and osz != sz else sz) or '-', str(w.get('length') or 'FULL'), 0,
+                         w.get('process', process),
+                         f"{float(w['angle']):g}°" if w.get('angle') is not None else '-',
+                         dlen(w['gap'], u=units) if w.get('gap') is not None else '-'])
+        i = keys[k]; rows[i][5] += int(w.get('places') or 1); nums.append(rows[i][0])
+    for rw in rows:
+        rw[5] = str(rw[5])
+    return nums, rows
+
+
+def weld_table(sh, x0, ytop, rows):
+    """WELD | TYPE | SIDE | SIZE | LENGTH | QTY | PROCESS | GROOVE ANGLE | ROOT GAP (rule 103). Returns the bottom y."""
+    y = table(sh, x0, ytop, WELD_COLS, ['WELD', 'TYPE', 'SIDE', 'SIZE', 'LENGTH', 'QTY', 'PROCESS', 'ANGLE', 'ROOT GAP'],
+              rows, title='WELD TABLE', h=2.0)
+    sh.txt(x0, y - 2.5, 'WELD NO. IN EACH SYMBOL TAIL. QTY = PLACES. ANGLE = GROOVE ANGLE.', h=2.0, ha='left', va='top')
+    return y - 5
+
+
 def make_weldment(spec, out_pdf, png_prefix=None):
     """Weldment drawing (rules 87-97, CAD-RULES 31): front, top, right and a trimetric of the welded pieces, weld symbols
     (ISO 2553 system B), balloons, cut list, weld symbol key, weld notes and the ISO 13920-BF tolerance block.
     spec: pn, title, file (source model name), units, material (from the model; a MATERIALS key or alias, for process and quality),
     items [{item, qty, desc, stock, length (mm), angles (a1, a2), shapes [solids], balloon (x, y, z), balloon_off (dx, dy)}],
     welds [{view, at (x, y, z), ref (dx, dy) page offset of the reference line start from the tip, kind, side, size (('z', mm)),
-    other_size, length, all_around, field, places, process, contour}], dims [(orient, view, p1, p2, offset_mm, text?)], notes."""
+    other_size, length, all_around, field, places, process, contour, angle (groove, deg), gap (root, mm)}],
+    weld_table (True: number the welds W1 ... in the symbol tails and list them in a weld table, rule 103),
+    dims [(orient, view, p1, p2, offset_mm, text?)], notes."""
     from build123d import Compound
     units = dwg.apply_units(spec, spec.get('file'))   # follows the model's STEP file, else spec 'units' (DRAWING-RULES 43)
     if units is None:
@@ -812,6 +859,14 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     items = sorted(spec['items'], key=lambda it: int(it['item']))
     ntab = len(items) + 2
     cut_top = 62 + 3 + 5 + ntab * 4.6 + 4
+    welds = list(spec.get('welds', []))
+    wt = bool(spec.get('weld_table'))
+    if not wt and any(w.get('angle') is not None or w.get('gap') is not None for w in welds):
+        raise WeldSymbolError("groove angle and root gap go in the weld table (spec weld_table=True, rule 103); "
+                              "the symbol itself does not carry them yet")
+    wnums, wrows = weld_rows(welds, m['process'], units) if wt else ([], [])
+    wt_top = cut_top + (len(wrows) + 2) * 4.6 + 8 if wt else None
+    top = wt_top if wt else cut_top
     s = spec.get('scale') or pick_scale(min(170 / max(W + D, 1), (262 - 122 - 38) / max(H + D, 1)))
     info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=rev or '-',
                 revlog=revrows, company=spec.get('company'), logo=spec.get('logo'), drawn=spec['_drawn'], approved=spec.get('approved'),
@@ -830,9 +885,9 @@ def make_weldment(spec, out_pdf, png_prefix=None):
         V['top'] = View(asm, 'top', s).place(fx, fy + H * s / 2 + 30 + D * s / 2)
         V['right'] = View(asm, 'right', s).place(fx + W * s / 2 + 70 + D * s / 2, fy)
     iso = View(asm, 'iso', 1.0)
-    box_w, box_h = 150, (PH - 10 - 30) - (cut_top + 8)
+    box_w, box_h = 150, (PH - 10 - 30) - (top + 8)
     isc = max([q for q in STD_SCALES if q <= min(box_w / iso.w, box_h / iso.h) + 1e-9] or [STD_SCALES[-1]])
-    V['iso'] = View(asm, 'iso', isc).place(345, cut_top + 8 + box_h / 2)
+    V['iso'] = View(asm, 'iso', isc).place(345, top + 8 + box_h / 2)
     for v in V.values():
         v.draw(sh)
     if isc != s:
@@ -845,23 +900,28 @@ def make_weldment(spec, out_pdf, png_prefix=None):
         L = abs(b[0] - a[0]) if orient == 'h' else abs(b[1] - a[1])
         dim_lin(sh, a, b, orient, at, d[5] if len(d) > 5 else dlen(L / V[vn].scale))
     boxes = []
-    for w in spec.get('welds', []):
+    for i, w in enumerate(welds):
         tip = V[w.get('view', 'front')].P(w['at']); st = tip + np.asarray(w['ref'], float)
-        tail = ' '.join(x for x in (w.get('process', m['process']), f"{w['places']} PL" if w.get('places') else '') if x)
+        tail = wnums[i] if wt else \
+            ' '.join(x for x in (w.get('process', m['process']), f"{w['places']} PL" if w.get('places') else '') if x)
         boxes.append(weld_symbol(sh, tip, st, w.get('kind', 'fillet'), w.get('side', 'arrow'), w.get('size'),
                                  w.get('length', ''), w.get('all_around', False), w.get('field', False), tail,
-                                 w.get('contour'), w.get('ref_len', 28.0), w.get('direction', 1), w.get('other_size'), units))
+                                 w.get('contour'), w.get('ref_len', 28.0), w.get('direction', 1), w.get('other_size'), units,
+                                 tail_box=wt))
     nb = 0
     for it in items:
         if it.get('balloon') is not None:
             tip = V['iso'].P(it['balloon']); _balloon(sh, it['item'], tip + np.asarray(it.get('balloon_off', (20, 10)), float), tip); nb += 1
     cut_list(sh, 196, cut_top, items, units)
+    if wt:
+        weld_table(sh, PW - dwg.FRAME_M - sum(WELD_COLS) - 2, wt_top, wrows)
     notes = edit_notes(list(spec.get('notes') or weld_notes(mk)), spec.get('notes_edit'), spec.get('notes_add'))
     notes_block(sh, 14, 98, notes, h=2.3, width=128)
     weld_key(sh, 15, 45, units, m['process'])
     lay = layout_problems(sh, 1)
     render([sh], out_pdf, None, png_prefix)
-    extra = dict(sheets=1, projection=proj, weld_system='ISO 2553:2019 system B', welds=len(spec.get('welds', [])),
+    extra = dict(sheets=1, projection=proj, weld_system='ISO 2553:2019 system B', welds=len(welds),
+                 weld_table=wrows if wt else None, weld_numbers=wnums if wt else None,
                  cut_list=cut_rows(items, units), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
                  layout_overlaps=lay, revlog_date_problems=spec.get('_revlog_date_problems', []))
     spec['_checks'] = write_checks(out_pdf, spec['pn'], None, notes, info['tol'], extra)
