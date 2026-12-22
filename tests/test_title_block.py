@@ -299,3 +299,30 @@ def test_company_false_leaves_the_box_blank():
     assert vals.count('COMPANY') == 1 and 'False' not in vals and 'ACME' not in vals
     vals2 = [t[3] for t in _texts(_later(company=False))]
     assert vals2.count('COMPANY') == 1 and 'False' not in vals2
+
+
+def _material_text(sh):
+    return [it for it in _texts(sh) if it[1] > 0 and it[3] not in ('MATERIAL',)
+            and abs(it[1] - (dwg.title_block_rect()[0] + 110 + (dwg.TB_W - 110) / 2)) < 1e-6]
+
+
+def test_long_material_wraps_before_it_shrinks():
+    """DRAWING-RULES 43: a long one-line MATERIAL wraps at a space to two lines (2.2 mm) instead of shrinking to
+    about 1.4 mm on one line (SR Tools BACKLOG, 2026-12-22)."""
+    long = 'HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)'
+    txt, h = dwg.material_value(long, dwg.TB_W - 110)
+    assert txt.count('\n') == 1 and txt.replace('\n', ' ') == long
+    assert h == pytest.approx(dwg.MAT2_H)
+    (it,) = _material_text(_frame(material=long))
+    assert it[3] == txt and it[4] == pytest.approx(dwg.MAT2_H)
+    # a short name stays on one line at the standard size; a user's own two lines keep their break
+    assert dwg.material_value('6061-T6', dwg.TB_W - 110) == ('6061-T6', dwg.VALUE_H)
+    two = '16 GA (.060 ±.0045) STEEL\nHR, ASTM A1011 CS TYPE B'
+    assert dwg.material_value(two, dwg.TB_W - 110) == (two, dwg.MAT2_H)
+    # a value just too long for the standard size but fine a little smaller keeps one line (bigger than 2.2 mm)
+    mid = 'ALUMINUM 6061-T6511 BAR STOCK'
+    t, h = dwg.material_value(mid, dwg.TB_W - 110)
+    assert '\n' not in t and dwg.MAT2_H < h < dwg.VALUE_H
+    # one long word cannot wrap: it shrinks as before
+    t, h = dwg.material_value('X' * 60, dwg.TB_W - 110)
+    assert t == 'X' * 60 and h < dwg.MAT2_H
