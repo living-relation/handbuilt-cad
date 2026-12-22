@@ -9,5 +9,22 @@
   "sweep_trigger": 2,
   "branch_owners": [
     "living-relation"
-  ]
+  ],
+  "autopilot": {
+    "tracker": "github",
+    "spec_home": "github-issues",
+    "labels": [
+      "needs-info",
+      "ready-for-agent",
+      "in-progress",
+      "needs-human",
+      "wontfix"
+    ],
+    "glossary": "GLOSSARY.md",
+    "trust_rung": 3,
+    "test": "python -m pytest -q",
+    "typecheck": null,
+    "ui": null
+  },
+  "template_id": "13546f8b1360"
 }
