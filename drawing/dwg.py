@@ -1279,6 +1279,53 @@ def layout_problems(sh,sheet_no=None,tol=0.05):
                                  bbox=[round(float(v),1) for v in bb],hits=hits))
     return out
 
+# ---------------- feature names by shape (DRAWING-RULES 105-107) ----------------
+# Words that name what passes through or sits in a feature, or a mating part, never the feature itself: a part drawing
+# names a feature by its own shape (SLOT, NOTCH, POCKET ...). Whole words, any case. Configurable per drawing (spec
+# `naming_words` replaces the list, `naming_words_add` adds, `naming_words_ok` drops) or per repo (local.toml [drawing]
+# naming_words_add / naming_words_ok).
+NAMING_WORDS=('COIL','WIRE','WIRES','LUG','LUGS','CABLE','CABLES','STRAP','STRAPS','RELAY','RELAYS','FUSE','FUSES',
+              'BLADE','BLADES','GND','GROUND','POS','NEG','BUSBAR','BUS BAR','HARNESS','TERMINAL','TERMINALS',
+              'CONTACT FACE','CONTACT FACES','MATING PART','MATING PARTS','BY FITTING')
+
+def naming_words(spec=None,local=None):
+    """the banned word list for one part drawing: the default, then local.toml [drawing], then the spec."""
+    spec=spec or {}
+    if local is None:
+        try:
+            import settings as _S
+            local=(_S.read_local().get('drawing') or {})
+        except Exception:
+            local={}
+    w=[str(x).upper() for x in (spec.get('naming_words') if spec.get('naming_words') is not None else NAMING_WORDS)]
+    for src in (local,spec):
+        w+=[str(x).upper() for x in (src.get('naming_words_add') or [])]
+    ok={str(x).upper() for src in (local,spec) for x in (src.get('naming_words_ok') or [])}
+    out=[]
+    for x in w:
+        if x and x not in ok and x not in out: out.append(x)
+    return out
+
+def naming_hits(texts,words):
+    """[{word, text}] for every text that uses a banned word as a whole word (any case)."""
+    out=[]
+    for t in texts:
+        t=str(t)
+        for w in words:
+            if re.search(r'(?<![A-Z0-9])'+r'\s+'.join(map(re.escape,w.split()))+r'(?![A-Z0-9])',t,re.I):
+                out.append(dict(word=w,text=t.replace('\n',' ')[:80]))
+    return out
+
+def naming_problems(sheets,words,first_sheet=1):
+    """banned words in the labels and notes of part sheets (frame, title block and rev log left out; their text is the
+    title block's own). Returns [{sheet, word, text}] for <pdf>.checks.json 'naming_warnings' (a warning, not a fail)."""
+    out=[]
+    for i,sh in enumerate(sheets):
+        f0,f1=getattr(sh,'frame_span',(0,0))
+        tx=[it[3] for j,it in enumerate(sh.items) if it[0]=='tx' and not (f0<=j<f1)]
+        out+=[dict(h,sheet=first_sheet+i) for h in naming_hits(tx,words)]
+    return out
+
 def edit_notes(notes, edit=None, add=None):
     """the user's own typing on the generated notes (the owner, 2026-12-21; DRAWING-RULES 100): edit = {note number (1-based): new text,
     or '' to drop it}, add = notes typed by the user, appended in order. Generated notes stay the starting point."""
@@ -1329,6 +1376,9 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     if d.get('note_flag_problems'):
         d['ok']=False
         print(f"WARNING: {pn}: note flags (DRAWING-RULES 101): {d['note_flag_problems'][:5]}")
+    if d.get('naming_warnings'):     # a warning only: the agent renames the feature by its shape (DRAWING-RULES 105)
+        print(f"WARNING: {pn}: {len(d['naming_warnings'])} label(s) or note(s) name what passes through a feature or a "
+              f"mating part, not the feature's shape (DRAWING-RULES 105-106): {d['naming_warnings'][:5]}")
     if d.get('layout_overlaps'):
         d['ok']=False
         print(f"WARNING: {pn}: {len(d['layout_overlaps'])} item(s) touch the title block, tolerance block, rev log or border: "
