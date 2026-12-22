@@ -19,7 +19,7 @@ def cyl_faces(solid):
         if t==GeomAbs_Cylinder:
             c=a.Cylinder(); ax=c.Axis(); r=c.Radius(); half=None
         else:
-            c=a.Cone(); ax=c.Axis(); r=c.RefRadius(); half=c.SemiAngle()
+            c=a.Cone(); ax=c.Axis(); r=c.RefRadius(); half=abs(c.SemiAngle())   # OCC gives the angle a sign by which way the cone opens; a countersink callout needs its size
         loc=np.array([ax.Location().X(),ax.Location().Y(),ax.Location().Z()])
         d=np.array([ax.Direction().X(),ax.Direction().Y(),ax.Direction().Z()])
         n=axname(d)
@@ -57,7 +57,9 @@ def analyze(solid):
     # split convex cylinders out
     newg=[]
     for g in groups:
-        cc=[c for c in g if c['kind']=='cone' or c['concave']]
+        # only inward-facing faces belong to a hole: an outside chamfer on a boss is a convex cone and never a
+        # countersink (2026-12-22 SR Drawing fix), so a convex cone is left out of the hole's group
+        cc=[c for c in g if c['concave']]
         cv=[c for c in g if c['kind']=='cyl' and not c['concave']]
         if cc: newg.append(cc)
         for c in cv: newg.append([c])
@@ -74,7 +76,7 @@ def analyze(solid):
         for c in cyls:
             k=round(c['r'],3); s=segs.setdefault(k,[c['t0'],c['t1'],0.0]); s[0]=min(s[0],c['t0']); s[1]=max(s[1],c['t1']); s[2]+=c['span']
         full_circle = all(v[2]>2*math.pi-0.05 for v in segs.values())
-        cones=[c for c in g if c['kind']=='cone']
+        cones=[c for c in g if c['kind']=='cone' and c['concave']]
         rec=dict(axis=g[0]['axis'],d=g[0]['d'],base=g[0]['base'],segs={k:v[:2] for k,v in segs.items()},cones=[(c['t0'],c['t1'],c['half']) for c in cones],concave=concave,full=full_circle,span=max(v[2] for v in segs.values()))
         if full_circle and concave: holes.append(rec)
         elif full_circle: bosses.append(rec)

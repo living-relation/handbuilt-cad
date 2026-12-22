@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22: No false countersinks, tighter "cut only" notes
+
+- A plain hole through a boss with an outside chamfer no longer gets a countersink callout. Only a cone that faces into the hole counts as a countersink.
+- Real countersinks print their true size and angle again. Before, a countersink whose cone opened the other way in the model printed as `⌵ ⌀0.0 X -90°` (seen on build123d's own countersink holes).
+- A process note that cuts and also machines, or cuts a tube, now gets the machined tolerance block, not the flat "cut only" block: `LASER CUT, CNC MACHINED`, `CNC MACHINED, LASER ENGRAVED`, `TUBE LASER CUT`. `PLASMA CUT, A36` still gets the plasma row, and printing words still win. Rule: DRAWING-RULES 58.
+
 ## 2026-12-22: CAD setup updates itself
 
 - When a PC's CAD setup falls behind the plugin, the agent now re-runs it right away with the same parts as last time and tells you in one line, instead of asking first. A PC that never had the CAD setup is still never set up this way, and the small laptop stays blocked.
