@@ -4,6 +4,7 @@
 
 - CAD setup can now also install OpenFOAM (air and fluid flow) and Elmer (heat and multiphysics) in WSL. It is off unless you ask for it, because it adds about 3 GB and Elmer takes about 15 minutes to build.
 - The setup notes no longer claim the simulation part installs these two; it never did.
+- Setup and the plugin installers no longer warn that handbuilt-cad is not added on claude.ai when the claude.ai copy is already on the PC. They only looked for the old command-line entry, which the cleanup part removes.
 
 ## 2026-12-22: Long material names wrap
 

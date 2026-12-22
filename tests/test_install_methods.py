@@ -364,3 +364,56 @@ def test_repo_does_not_name_another_project_repo():
             check=False,
         )
         assert found.returncode == 1, found.stdout
+
+
+def _fake_synced(home: Path, cfg: str = ".claude") -> None:
+    bucket = home / cfg / "plugins" / "synced" / "org_acct"
+    bucket.mkdir(parents=True)
+    (bucket / "manifest.json").write_text('{"plugins": [{"name": "workstation-core"}, {"name": "handbuilt-cad"}]}', encoding="utf-8")
+
+
+def test_install_plugins_sh_sees_the_synced_claude_ai_copy(tmp_path):
+    """The claude.ai copy shows up as a synced manifest, not as a settings.json entry (false WARN on both PCs, 2026-12-22)."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    opener = bin_dir / "xdg-open"
+    opener.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    opener.chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    _fake_synced(home, ".claude-personal")
+    env = dict(os.environ, HOME=str(home), PATH=f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    r = subprocess.run(["bash", str(ROOT / "install-plugins.sh")], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr + r.stdout
+    assert "The handbuilt-cad plugin is present on claude.ai." in r.stdout
+    assert "not added on claude.ai yet" not in r.stdout
+
+
+def _ps_function(path: Path) -> str:
+    text = path.read_text(encoding="utf-8")
+    start = text.index("function Get-HandbuiltClaudeAiLine")
+    end = text.index("\n}\n", start) + 3
+    return text[start:end].replace("\r\n", "\n")
+
+
+def test_setup_and_install_ps1_see_the_synced_claude_ai_copy(tmp_path):
+    import shutil
+    import pytest
+    if not shutil.which("pwsh"):
+        pytest.skip("pwsh not installed")
+    for name, call in (("setup.ps1", "Get-HandbuiltClaudeAiLine"), ("install-plugins.ps1", "Get-HandbuiltClaudeAiLine -HomeRoot $env:USERPROFILE")):
+        for synced in (False, True):
+            home = tmp_path / f"{name}-{synced}"
+            home.mkdir()
+            if synced:
+                _fake_synced(home)
+            script = _ps_function(ROOT / name) + "\n" + call + "\n"
+            env = dict(os.environ, USERPROFILE=str(home))
+            env.pop("CLAUDE_CONFIG_DIR", None)
+            r = subprocess.run(["pwsh", "-NoProfile", "-Command", script], env=env, capture_output=True, text=True)
+            assert r.returncode == 0, r.stderr
+            if synced:
+                assert "The handbuilt-cad plugin is present on claude.ai." in r.stdout, (name, r.stdout)
+            else:
+                assert "not added on claude.ai yet" in r.stdout, (name, r.stdout)

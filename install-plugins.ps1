@@ -51,6 +51,18 @@ function Get-HandbuiltClaudeAiLine {
       }
     } catch {}
   }
+  # The claude.ai synced copy (the normal channel; part cleanup removes the old command-line entry above):
+  # <config>\plugins\synced\<account>\manifest.json lists handbuilt-cad. Any Claude config folder counts.
+  $cfgs = @(Get-ChildItem -LiteralPath $HomeRoot -Directory -Filter '.claude*' -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+  if ($env:CLAUDE_CONFIG_DIR) { $cfgs += $env:CLAUDE_CONFIG_DIR }
+  foreach ($cfg in $cfgs) {
+    foreach ($m in @(Get-ChildItem -LiteralPath (Join-Path $cfg (Join-Path 'plugins' 'synced')) -Directory -ErrorAction SilentlyContinue)) {
+      try {
+        $man = Get-Content -LiteralPath (Join-Path $m.FullName 'manifest.json') -Raw -ErrorAction Stop | ConvertFrom-Json
+        if (@($man.plugins | Where-Object { $_.name -eq 'handbuilt-cad' }).Count) { return $ok }
+      } catch {}
+    }
+  }
   return $missing
 }
 
