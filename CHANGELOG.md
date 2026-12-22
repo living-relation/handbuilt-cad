@@ -6,6 +6,13 @@
 - Real countersinks print their true size and angle again. Before, a countersink whose cone opened the other way in the model printed as `⌵ ⌀0.0 X -90°` (seen on build123d's own countersink holes).
 - A process note that cuts and also machines, or cuts a tube, now gets the machined tolerance block, not the flat "cut only" block: `LASER CUT, CNC MACHINED`, `CNC MACHINED, LASER ENGRAVED`, `TUBE LASER CUT`. `PLASMA CUT, A36` and `CNC PLASMA CUT` still get the plasma row, and printing words still win. Rule: DRAWING-RULES 58.
 
+## 2026-12-22: Asked how a part is made before its first drawing
+
+- Before a part's first drawing, you are asked how it is made: machined, 3D printed, cut only, cut and bent, or cut, bent and welded. Your answer picks the drawing template and the tolerance block, and it is saved with the part, so you are not asked again.
+- If the answer and the drawing don't fit (a cut-and-bent part drawn without its flat pattern, or a welded part drawn as a single part), the build stops and names the right template.
+- Assemblies are never asked. They always get the same generic tolerance block, because they mix part types; a tolerance block typed into an assembly's spec is no longer used. Parts whose process has no block of its own get that generic block too.
+- Rule: DRAWING-RULES 58a.
+
 ## 2026-12-22: CAD setup installs FreeCAD and WSL, and offers Fusion
 
 - CAD setup now installs FreeCAD for you when the PC has none (no admin needed), or uses the one already there, and tells Claude where it is. PCs set up earlier get it on their next automatic setup update.
