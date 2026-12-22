@@ -113,3 +113,40 @@ def test_plasma_cut_plate_drawing_gets_the_plasma_row(tmp_path, u):
     assert 'CUT FEATURES (PLASMA)' in ck['tol_block'] and 'BEND' not in ck['tol_block']
     assert ('±.030' if u == 'in' else '±0.8') in ck['tol_block']            # 6.35 mm plate: over .13, plasma row
     assert '.XXX' not in ck['tol_block'] and 'ISO 2768' not in ck['tol_block']
+
+
+ALSO_MACHINED_OR_TUBE = ['PROCESS: LASER CUT, CNC MACHINED', 'CNC MACHINED, LASER ENGRAVED', 'PROCESS: TUBE LASER CUT',
+                         'laser cut tubing', 'Plasma cut, milled', 'waterjet, turned']
+
+
+@pytest.mark.parametrize('p', ALSO_MACHINED_OR_TUBE)
+@pytest.mark.parametrize('u', ['in', 'mm'])
+def test_cut_note_that_also_machines_or_names_a_tube_gets_the_machined_block(p, u):
+    """2026-12-22 (SR Drawing fix): the cut block is only for a flat part that is only cut."""
+    assert dwg.cut_process(p) is None and dwg.process_kind(p) == 'machined'
+    assert dwg.tol_block(u, dwg.process_kind(p)) == dwg.tol_block(u, 'machined')
+
+
+def test_printing_words_still_win_over_cut_and_machined():
+    assert dwg.process_kind('MJF PA12, CNC machined, laser engraved') == 'printed'
+
+
+def test_tube_laser_part_drawing_gets_the_machined_block(tmp_path):
+    import json
+    import part
+    from build123d import Box, Cylinder, Location, export_step
+    p = Box(150, 100, 6.35) - Cylinder(8, 6.35).moved(Location((40, 20, 0)))
+    f = str(tmp_path / 'tube.step'); export_step(p, f)
+    part.make_part(dict(file=f, model_units='in', pn='T-601', title='PLATE', material='A36 STEEL',
+                        process='PROCESS: LASER CUT, CNC MACHINED', process_confirmed=True), str(tmp_path / 'tu.pdf'))
+    ck = json.load(open(tmp_path / 'tu.checks.json'))
+    assert ck['ok'] and ck['process_kind'] == 'machined'
+    assert '.XXX  ±.005' in ck['tol_block'] and 'CUT FEATURES' not in ck['tol_block']
+
+
+@pytest.mark.parametrize('p,cut', [('CNC PLASMA CUT, A36', 'plasma'), ('cnc laser cut', 'laser'), ('CNC-waterjet', 'waterjet'),
+                                   ('CNC punched', 'punch')])
+def test_cnc_right_before_a_cutting_word_is_still_a_cut(p, cut):
+    """a CNC cutting table is a cut process; only CNC used apart from a cutting word means machined."""
+    assert dwg.process_kind(p) == 'cut' and dwg.cut_process(p) == cut
+    assert dwg.cut_process('CNC PLASMA CUT, CNC MACHINED') is None
