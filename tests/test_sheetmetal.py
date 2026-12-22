@@ -57,9 +57,9 @@ def test_sheet_tolerance_block_is_the_simple_block():
     thick = SM.sheet_tol_block('in', SM.gauge('steel', 7)['t_mm'], long_bends=True)
     assert '.XXX  ±.015' in thick and 'ANGLES ±2°' in thick
     mm = SM.sheet_tol_block('mm', 1.5)
-    assert mm.startswith('DIMENSIONS ARE IN MILLIMETERS') and 'X.XX  ±0.4' in mm
+    assert mm.startswith('DIMENSIONS ARE IN MILLIMETERS') and 'X.XX  ±0.38' in mm
     dwg.check_tol(t, 'in'); dwg.check_tol(mm, 'mm')        # neither names the other sheet's units
-    assert '.XXX  ±.030' in SM.sheet_tol_block('in', 1.5, cut='plasma')
+    assert '.XX   ±.04' in SM.sheet_tol_block('in', 1.5, cut='plasma')
     with pytest.raises(SM.SheetMetalQuestion) as q:
         SM.sheet_tol_block('in', 1.5, cut=None)
     assert q.value.key == 'cut' and 'laser' in q.value.choices
@@ -94,7 +94,7 @@ def test_gauge_and_material_come_from_the_model():
 
 def test_weldment_tolerance_block_is_the_simple_block():
     t = SM.weldment_tol_block('in')
-    assert t == dwg.tol_block('in', 'weldment') and '.XX   ±.06' in t and 'ISO' not in t and "'" not in t
+    assert t == dwg.tol_block('in', 'weldment') and '.XX   ±.08' in t and 'ISO' not in t and "'" not in t
     dwg.check_tol(t, 'in'); dwg.check_tol(SM.weldment_tol_block('mm'), 'mm')
 
 
