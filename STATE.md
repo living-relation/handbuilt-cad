@@ -18,6 +18,6 @@ Updated: 2026-12-22 -- Claude (tolerance .X row names its real basis; rows: matc
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-22 Tolerance block is the loose general tolerance; 2026-12-22 Tolerance rows follow three rules; 2026-12-22 View captions and missing sizes; 2026-12-22 Template refresh (DECISIONS.md)
+- Latest_ADR: 2026-12-22 Tolerance block is the loose general tolerance; 2026-12-22 Tolerance rows follow three rules; 2026-12-22 View captions and missing sizes (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-09 @ 100061b (deep clean, PR 118)
