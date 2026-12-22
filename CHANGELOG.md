@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-22: Assembly size views can move to the parts-list sheet
+
+- New assembly option `ortho_sheet: 'bom'`. When the parts list (BOM) runs onto a second sheet, the front / top / right views with their overall sizes move there, beside the list, drawn as large as fit. Sheet 1 then shows only the trimetric views, with more room. The default (`'main'`) is unchanged. If the whole BOM fits on sheet 1, the views stay there and a warning says so. The layout-overlap check still runs. Rule: DRAWING-RULES 13c.
+
 ## 2026-12-21: Inch tolerance block for 3D printed parts
 
 - Inch drawings of 3D printed parts now get their own tolerance block: ISO 2768-c (the coarse general-tolerance class), its rows converted to inches. Before, they got the machined .X/.XX/.XXX block. Metric printed parts already used ISO 2768-c. Rules: DRAWING-RULES 43, 58.

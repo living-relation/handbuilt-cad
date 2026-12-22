@@ -129,3 +129,45 @@ def test_overlap_fails_the_build(tmp_path):
         asm.make_assembly(spec, str(tmp_path / 't.pdf'))
     d = json.load(open(tmp_path / 't.checks.json'))
     assert d['ok'] is False and d['layout_overlaps']
+
+
+def _view_cx(sh):
+    return {k: v.cx for k, v in sh.anch['view'].items()}
+
+
+def test_ortho_sheet_bom_puts_the_size_views_beside_the_list(tmp_path, captured):
+    """ortho_sheet 'bom' (DRAWING-RULES 13c): sheet 1 keeps only the trimetric; the front / top / right views with their
+    overall sizes go on the first BOM sheet, right of its one BOM column, larger than they were on sheet 1."""
+    main = asm.make_assembly(dict(title="T", pn="T-7", items=_items(60)), str(tmp_path / 'm.pdf'))
+    rep = asm.make_assembly(dict(title="T", pn="T-7", items=_items(60), ortho_sheet='bom'), str(tmp_path / 't.pdf'))
+    sheets = captured['sheets']
+    assert rep['layout_overlaps'] == [] and rep['ok'] is True
+    assert main['ortho_sheet'] == 1 and rep['ortho_sheet'] == 2 == rep['bom_sheets'][0]
+    # sheet 1: no size views, no size caption, title block scale AS SHOWN
+    assert set(sheets[0].anch['view']) == {'iso'}
+    assert not any(str(t).startswith('FRONT / TOP / RIGHT') for t in _texts(sheets[0]))
+    assert 'AS SHOWN' in _texts(sheets[0])
+    # BOM sheet: one BOM column on the left, the three views right of it with the overall sizes, caption, scale
+    bom2 = sheets[1].anch['bom']
+    assert bom2 and max(r[2] for r in bom2.values()) < min(v.bbox()[0] for v in (sheets[1].anch['view'][k] for k in ('front', 'top', 'right')))
+    assert set(sheets[1].anch['view']) == {'front', 'top', 'right'}
+    cap = [t for t in _texts(sheets[1]) if str(t).startswith('FRONT / TOP / RIGHT VIEWS  SCALE ')]
+    assert cap == [f"FRONT / TOP / RIGHT VIEWS  SCALE {rep['ortho_scale']}"]
+    assert sum(1 for t in _texts(sheets[1]) if str(t).startswith('(')) >= 3      # (X), (Z), (Y) overall sizes
+    # as large as fit: a bigger scale than the sheet 1 views had
+    scale = lambda s: (float(s.split(':')[0]) / float(s.split(':')[1]))   # noqa: E731
+    assert scale(rep['ortho_scale']) > scale(main['ortho_scale'])
+    # every BOM row still drawn once; later rows carry on past the views' sheet
+    assert sorted(k for sh in sheets for k in sh.anch['bom']) == list(range(1, 61))
+    assert json.load(open(tmp_path / 't.checks.json'))['ortho_sheet'] == 2
+
+
+def test_ortho_sheet_bom_with_a_short_bom_stays_on_sheet_1(tmp_path, captured):
+    rep = asm.make_assembly(dict(title="T", pn="T-8", items=_items(5), ortho_sheet='bom'), str(tmp_path / 't.pdf'))
+    assert rep['sheets'] == 1 and rep['ortho_sheet'] == 1 and rep['layout_overlaps'] == []
+    assert rep['ortho_warnings'] and 'stay on sheet 1' in rep['ortho_warnings'][0]
+
+
+def test_ortho_sheet_bad_value_fails_early(tmp_path):
+    with pytest.raises(ValueError, match='ortho_sheet'):
+        asm.make_assembly(dict(title="T", pn="T-9", items=_items(3), ortho_sheet='side'), str(tmp_path / 't.pdf'))

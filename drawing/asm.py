@@ -327,17 +327,19 @@ def bom_table(sh,items,x1,ytop,colw=BOM_COLS,h=2.0,title='BILL OF MATERIALS'):
     rows,rh=bom_rows(items,colw,h)
     return bom_draw(sh,rows,rh,x1,ytop,colw,h)
 
-def bom_plan(rows,rh,ytop1,colw=BOM_COLS,ko1=None):
+def bom_plan(rows,rh,ytop1,colw=BOM_COLS,ko1=None,first_cols=None):
     """Splits the BOM: (rows on sheet 1, [continuation sheets: [(x1, ytop, rows) per column]]).
     Sheet 1: right-aligned under the rev log, down to KEEP_GAP above the title block. Continuation sheets: columns left to
-    right from BOM_CONT_X0, each down to KEEP_GAP above whatever is under it (tolerance block, title block, border)."""
+    right from BOM_CONT_X0, each down to KEEP_GAP above whatever is under it (tolerance block, title block, border).
+    first_cols: at most this many columns on the first continuation sheet (spec ortho_sheet 'bom' keeps the rest of
+    that sheet free for the front / top / right views)."""
     W=sum(colw); x1=PW-FRAME_M
     n1=bom_fit(rows,rh,ytop1,floor_under(x1-W,x1,ytop1,ko1))
     rest=rows[n1:]; pages=[]
     ytop=PH-FRAME_M-14.0              # under the sheet title
     while rest:
         cols=[]; x0=BOM_CONT_X0
-        while rest and x0+W<=PW-FRAME_M+1e-6:
+        while rest and x0+W<=PW-FRAME_M+1e-6 and not (first_cols and not pages and len(cols)>=first_cols):
             n=bom_fit(rest,rh,ytop,floor_under(x0,x0+W,ytop))
             if n==0: raise ValueError(f"BOM row {rest[0][0]['item']} is taller than a whole BOM column")
             cols.append((x0+W,ytop,rest[:n])); rest=rest[n:]; x0+=W+BOM_COL_GAP
@@ -491,6 +493,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
     projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
+    ortho_req=ortho_sheet_key(spec.get('ortho_sheet'))   # where the front / top / right size views go (DRAWING-RULES 13c)
     src=source_name(spec.get('source') or spec.get('file',''))   # SOURCE box: model file name and extension only
     items=spec['items']
     allsh=[s for it in items for s in (it.get('shapes') or []) if not it.get('hide_in_asm')]
@@ -511,7 +514,12 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     # repeated on every column, "BOM CONTINUED ON SHEET N" notes
     bcol=spec.get('bom_cols',BOM_COLS); bh=spec.get('bom_h',2.0)
     brows,brh=bom_rows(items,bcol,bh)
-    rows1,bpages=bom_plan(brows,brh,rlr[1]-3,bcol,keepouts(1,revrows))
+    rows1,bpages=bom_plan(brows,brh,rlr[1]-3,bcol,keepouts(1,revrows),first_cols=1 if ortho_req=='bom' else None)
+    # 'bom' needs a BOM sheet: when the whole BOM fits on sheet 1 the views stay there (reported, not an error)
+    ortho_bom=ortho_req=='bom' and bool(bpages)
+    ortho_warn=[] if ortho_bom or ortho_req=='main' else ["ortho_sheet 'bom': the whole BOM fits on sheet 1, so there is "
+                                                         "no BOM sheet; the front / top / right views stay on sheet 1"]
+    for w in ortho_warn: print("WARNING: "+w)
     # sheet order is fixed now (sheet 1, BOM sheets, label sheets, install sheets): every sheet reference in the spec is an
     # anchor resolved against it, and a typed sheet number fails the build (DRAWING-RULES 13b)
     order=SR.sheet_order(len(bpages),lviews,[[st['no'] for st in c] for c in stage_chunks(spec.get('stage_sheets',[]))])
@@ -551,8 +559,11 @@ def make_assembly(spec,out_pdf,png_prefix=None):
         return best
     cands=[]
     ivs=[x[1] for x in isos]
+    if ortho_bom:      # L0: no size views on sheet 1, the trimetric views get the whole area left of the BOM
+        B=(14,70,bx0,PH-14); fi=fit_iso(ivs,B)
+        if fi[0]>0: cands.append((fi[0],'L0',None,B,None,fi))
     # L1: ortho left column region A, isos right below BOM
-    for frac in np.linspace(0.3,0.75,10):
+    for frac in (np.linspace(0.3,0.75,10) if not ortho_bom else []):
         xa=14+(PW-28)*frac
         A=(14,70,min(xa,bx0),PH-14); B=(xa,70,PW-14,ybot-4)
         if B[3]-B[1]<60 or A[2]-A[0]<60: continue
@@ -561,27 +572,39 @@ def make_assembly(spec,out_pdf,png_prefix=None):
         if s<=0 or fi[0]<=0: continue
         cands.append((min(fi[0],np.sqrt(pick_scale(s)*1.4*fi[0])),'L1',A,B,s,fi))
     # L2: isos on top-left, ortho bottom-left (for tall BOMs)
-    for frac in np.linspace(0.35,0.65,7):
+    for frac in (np.linspace(0.35,0.65,7) if not ortho_bom else []):
         ya=70+(PH-84)*frac
         A=(14,70,bx0,ya); B=(14,ya,bx0,PH-14)
         s=min((A[2]-A[0]-gx-26)/(Wf+Wr),(A[3]-A[1]-gy-36)/(Hf+Ht))
         fi=fit_iso(ivs,B)
         if s<=0 or fi[0]<=0: continue
         cands.append((min(fi[0],np.sqrt(pick_scale(s)*1.4*fi[0])),'L2',A,B,s,fi))
+    def draw_ortho(sh,A,s):
+        """the front / top / right views with their overall reference sizes, centred in region A at scale s"""
+        for v in V.values(): v.scale=s; v.w=(v.umax-v.umin)*s; v.h=(v.vmax-v.vmin)*s
+        tw=V['front'].w+gx+V['right'].w; th=V['front'].h+gy+V['top'].h
+        ox=A[0]+14+(A[2]-A[0]-14-tw)/2; oy=A[1]+24+(A[3]-A[1]-24-th)/2
+        if projection_key(spec.get('projection'))=='first':   # top below the front, right view to its left (DRAWING-RULES 46)
+            fx=ox+V['right'].w+gx+V['front'].w/2; fy=oy+V['top'].h+gy+V['front'].h/2
+            V['front'].place(fx,fy); V['top'].place(fx,oy+V['top'].h/2); V['right'].place(ox+V['right'].w/2,fy)
+        else:
+            V['front'].place(ox+V['front'].w/2,oy+V['front'].h/2)
+            V['top'].place(ox+V['front'].w/2,oy+V['front'].h+gy+V['top'].h/2)
+            V['right'].place(ox+V['front'].w+gx+V['right'].w/2,oy+V['front'].h/2)
+        for v in V.values(): v.draw(sh); sh.rects.append(v.bbox())
+        # overall reference dims
+        fv=V['front']; x0_,y0_,x1_,y1_=fv.bbox()
+        dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',y0_-9,f"({dlen(bb.size.X,1)})")
+        dim_lin(sh,(x0_,y0_),(x0_,y1_),'v',x0_-9,f"({dlen(bb.size.Z,1)})")
+        rv=V['right']; x0_,y0_,x1_,y1_=rv.bbox()
+        dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',y0_-9,f"({dlen(bb.size.Y,1)})")
+        cap_y=fv.bbox()[1]-17 if projection_key(spec.get('projection'))=='third' else V['top'].bbox()[1]-6   # under the lowest view
+        sh.txt(fv.cx+ (V['right'].cx-fv.cx)/2,cap_y,f"FRONT / TOP / RIGHT VIEWS  SCALE {scale_str(s)}",h=3.0,bold=True,va='top')
     _,lay,A,B,s,(si,horiz)=max(cands,key=lambda c:c[0])
-    s=spec.get('scale',pick_scale(s))
-    rx0,ry0,rx1,ry1=A
-    for v in V.values(): v.scale=s; v.w=(v.umax-v.umin)*s; v.h=(v.vmax-v.vmin)*s
-    tw=V['front'].w+gx+V['right'].w; th=V['front'].h+gy+V['top'].h
-    ox=A[0]+14+(A[2]-A[0]-14-tw)/2; oy=A[1]+24+(A[3]-A[1]-24-th)/2
-    if projection_key(spec.get('projection'))=='first':   # top below the front, right view to its left (DRAWING-RULES 46)
-        fx=ox+V['right'].w+gx+V['front'].w/2; fy=oy+V['top'].h+gy+V['front'].h/2
-        V['front'].place(fx,fy); V['top'].place(fx,oy+V['top'].h/2); V['right'].place(ox+V['right'].w/2,fy)
-    else:
-        V['front'].place(ox+V['front'].w/2,oy+V['front'].h/2)
-        V['top'].place(ox+V['front'].w/2,oy+V['front'].h+gy+V['top'].h/2)
-        V['right'].place(ox+V['front'].w+gx+V['right'].w/2,oy+V['front'].h/2)
-    for v in V.values(): v.draw(sh); occ.add(v.bbox())
+    ry0=A[1] if A else 70
+    if not ortho_bom:
+        s=spec.get('scale',pick_scale(s))
+        draw_ortho(sh,A,s)
     n=len(isos); am=spec.get('anchor_max',6)
     for k,(lbl,v,which,drawn,exd) in enumerate(isos):
         if horiz: cw=(B[2]-B[0])/n; cell=(B[0]+k*cw,B[1],B[0]+(k+1)*cw,B[3])
@@ -600,19 +623,12 @@ def make_assembly(spec,out_pdf,png_prefix=None):
             sel=_iso_selection(spec,items,which)
             sbk={it['item']:it['shapes'] for it in sel}
         balloon_view(sh,v,sbk,log,margin=9,bounds=(cell[0]+1,cell[1]+10,cell[2]-1,cell[3]-1),am=am,drawn=drawn)
-    # overall reference dims
-    fv=V['front']; x0_,y0_,x1_,y1_=fv.bbox()
-    dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',y0_-9,f"({dlen(bb.size.X,1)})")
-    dim_lin(sh,(x0_,y0_),(x0_,y1_),'v',x0_-9,f"({dlen(bb.size.Z,1)})")
-    rv=V['right']; x0_,y0_,x1_,y1_=rv.bbox()
-    dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',y0_-9,f"({dlen(bb.size.Y,1)})")
-    cap_y=fv.bbox()[1]-17 if projection_key(spec.get('projection'))=='third' else V['top'].bbox()[1]-6   # under the lowest view
-    sh.txt(fv.cx+ (V['right'].cx-fv.cx)/2,cap_y,f"FRONT / TOP / RIGHT VIEWS  SCALE {scale_str(s)}",h=3.0,bold=True,va='top')
     if spec.get('notes'): notes_block(sh,14,ry0-2,spec['notes'],h=2.2,width=130)
-    info1=dict(info,scale=scale_str(s))
+    info1=dict(info,scale=scale_str(s) if not ortho_bom else 'AS SHOWN')   # 'bom': sheet 1 holds only trimetric views
     frame(sh,info1,1,nsheets)
-    sh.anch['view'].update(V); sh.anch['view']['iso']=iso
-    sheets.append(sh)
+    if not ortho_bom: sh.anch['view'].update(V)
+    sh.anch['view']['iso']=iso
+    sheets.append(sh); ortho_no=None if ortho_bom else 1
     # ---- BOM continuation sheets, right after sheet 1
     bom_sheets=[]
     for pi,cols in enumerate(bpages):
@@ -622,7 +638,14 @@ def make_assembly(spec,out_pdf,png_prefix=None):
         for ci,(x1c,ytc,rs) in enumerate(cols):
             last=ci==len(cols)-1 and pi<len(bpages)-1
             bom_draw(sh,rs,brh,x1c,ytc,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom:%d}"%(pi+2)) if last else None)
-        frame(sh,dict(info,scale='NONE'),no_,nsheets)
+        bsc='NONE'
+        if ortho_bom and pi==0:   # the size views in the free area right of the BOM column, as large as fit (DRAWING-RULES 13c)
+            A=(cols[-1][0]+BOM_COL_GAP,view_floor(no_),PW-FRAME_M-2,PH-FRAME_M-14)
+            sf=min((A[2]-A[0]-gx-26)/(Wf+Wr),(A[3]-A[1]-gy-36)/(Hf+Ht))
+            if sf<=0: raise LayoutOverlap(f"{spec['pn']}: ortho_sheet 'bom': no room for the front / top / right views beside the BOM")
+            os_=spec.get('scale',pick_scale(sf)); draw_ortho(sh,A,os_)
+            sh.anch['view'].update(V); bsc=scale_str(os_); ortho_no=no_
+        frame(sh,dict(info,scale=bsc),no_,nsheets)
         sheets.append(sh); bom_sheets.append(no_)
     # ---- label sheets: one view, every fuse / relay ballooned with the circuit it serves, every harness wire
     #      connection point labelled with the harness drawing's wire-end label (DRAWING-RULES 27, 28)
@@ -665,7 +688,8 @@ def make_assembly(spec,out_pdf,png_prefix=None):
                     dict(not_ballooned=nb,sheets=len(sheets),sheet_order=sord,bom_sheets=bom_sheets,layout_overlaps=lay,
                          sheet_refs=ref.refs,sheet_ref_problems=srp,units_source=spec.get('_units_src'),
                          units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
-                         view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),**rm,**nf))
+                         view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
+                         ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
                             f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")
@@ -674,6 +698,14 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     _NF.raise_if_problems(spec['pn'],nf)
     _RM.raise_if_problems(spec['pn'],ck)
     return ck
+
+ORTHO_SHEETS=('main','bom')
+
+def ortho_sheet_key(v):
+    """spec 'ortho_sheet': 'main' (default, the size views on sheet 1) or 'bom' (on the first BOM sheet, beside the list)."""
+    k=str(v or 'main').strip().lower()
+    if k not in ORTHO_SHEETS: raise ValueError(f"ortho_sheet {v!r}: use 'main' (default) or 'bom' (DRAWING-RULES 13c)")
+    return k
 
 def _resolve_sheet_refs(spec,ref):
     """a copy of spec with every sheet anchor in its printed text resolved (notes, step titles / subtitles / notes, balloon
