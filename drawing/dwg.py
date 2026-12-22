@@ -286,24 +286,40 @@ def check_process(spec,template,rev=None):
 # just used this" (.X / .XX / .XXX rows, ANGLES ±1°, ASME Y14.5), "a block like this for each process, including
 # shared processes, as well as general one for assemblies ... pick and choose, or combine them"). Angles in whole
 # degrees only. Shop values, so no standard is named. Inch rows (.X, .XX, .XXX) per process key; the mm block prints
-# the .XX and .XXX values as its X.X and X.XX rows (MM_ROW). A part naming several processes combines them: each row
+# the .XX and .XXX values as its X.X and X.XX rows (_mm_rows). A part naming several processes combines them: each row
 # takes the loosest value, so no step is held tighter than it can make.
+# Basis of each row (the owner, 2026-12-22: "make sure that they actually match or round to approximate actual
+# standards"); the standards are not named on the drawing, the rows only round to them:
+#   machined metal, assemblies: .XX ±.01 (0.3 mm) = ISO 2768-m, 30-120 mm; .XXX ±.005 (0.13) = ISO 2768-m up to 6 mm
+#       (±0.1) and the usual CNC shop default ±.005; .X ±.1 is the owner's own block.
+#   laser, router, CO2 laser, punch: .XXX ±.005 = fabricators' published cut tolerance.
+#   PCB: .XXX ±.008 (0.2 mm) = board makers' routed outline.
+#   waterjet: .XXX ±.010 = fabricators' published cut tolerance.
+#   printed (MJF, SLS, SLA), machined plastic and wood: .XX ±.02 (0.5) = ISO 2768-c, 6-30 mm; .XXX ±.010 (0.25) =
+#       ISO 2768-c up to 6 mm (±0.2 / ±0.3).
+#   FDM: .XX ±.03 (0.8) = ISO 2768-c, 30-120 mm; .XXX ±.020 (0.5) = the FDM floor ±0.5 mm (Protolabs Network).
+#   press brake: .XX ±.03 = across several bends, .XXX ±.015 = bend to edge or hole (fabricators' design guides).
+#   plasma: .XX ±.04 (1 mm) = ISO 13920-B, up to 30 mm; .XXX ±.030 = fabricators' published cut tolerance.
+#   weldment: ISO 13920-B: .X ±.1 (3 mm) = 400-1000 mm, .XX ±.08 (2 mm) = 30-400 mm, .XXX ±.040 (1 mm) = up to 30 mm.
 DEC_TOL={
     'generic':(.1,.01,.005),      # assemblies and anything that names no process
     'mill':(.1,.01,.005),'turn':(.1,.01,.005),
     'router':(.1,.01,.005),'laser':(.1,.01,.005),'co2_laser':(.1,.01,.005),'punch':(.1,.01,.005),
-    'pcb':(.1,.01,.008),          # routed board outline ±.008 (board makers)
+    'pcb':(.1,.01,.008),
     'waterjet':(.1,.02,.010),
-    'press_brake':(.1,.02,.015),  # bend to edge, hole or bend ±.015
     'mjf':(.1,.02,.010),'sls':(.1,.02,.010),'sla':(.1,.02,.010),'printed':(.1,.02,.010),
-    'fdm':(.1,.02,.020),          # FDM never better than ±.020
-    'plasma':(.1,.03,.030),
-    'weldment':(.1,.06,.030),
+    'fdm':(.1,.03,.020),
+    'press_brake':(.1,.03,.015),
+    'plasma':(.1,.04,.030),
+    'weldment':(.1,.08,.040),
 }
 SOFT_MACHINED=(.1,.02,.010)   # machined plastics and wood hold looser than metal
 THICK_CUT=.015                # metal cut over .13 thick: .XXX at least ±.015 (a router keeps its own at any thickness)
 THICK_CUT_KEYS=('laser','co2_laser','punch','waterjet','plasma')
-MM_ROW={.005:0.13,.008:0.2,.01:0.25,.015:0.4,.02:0.5,.03:0.8,.06:1.5}   # inch value -> mm value
+# The owner, 2026-12-22: a row's tolerance has the same number of decimals as the row (X.X ±0.3, X.XX ±0.13;
+# .XX ±.01, .XXX ±.005), "never deviate", and no two rows of one block share a value: each finer row is tighter.
+# The owner, same day: "The mm and inch cards must be equivalent ... an equal amount of tolerance per row": the mm
+# block has the same three rows, X / X.X / X.XX, each the inch row's value converted and rounded to the row's decimals.
 ANGLE_TOL_LONG=2.0            # sheet metal bends longer than 24 in (spec long_bends)
 _DEC_SKIP=('laser_engrave','harness')   # marks only / harness block of its own
 
@@ -318,11 +334,17 @@ def dec_rows(process=None,material=None,t_mm=None):
     out=[max(r[i] for r in rows) for i in range(3)]
     if t_mm is not None and t_mm>0.13*MM_PER_IN+1e-9 and any(k in THICK_CUT_KEYS for k in keys):
         out[2]=max(out[2],THICK_CUT)
-    out[1]=max(out[1],math.ceil(round(out[2]*100,6))/100)   # a .XX row never tighter than the .XXX row
+    if out[1]<=out[2]+1e-9: out[1]=round(math.floor(round(out[2]*100,6))/100+.01,2)   # .XX always looser than .XXX
     return tuple(out)
 
-def _mm_row(v):
-    return MM_ROW.get(round(v,3),round(v*MM_PER_IN,2))
+def _mm_rows(x,xx,xxx):
+    """the mm block's (X, X.X, X.XX) values: the inch (.X, .XX, .XXX) values converted, rounded to 0, 1 and 2
+    decimals (half up), so both blocks allow the same amount per row; each finer row stays tighter."""
+    r=lambda v,d: math.floor(v*MM_PER_IN*10**d+0.5+1e-9)/10**d
+    a,b,c=r(x,0),r(xx,1),r(xxx,2)
+    if b<=c+1e-9: b=round(math.floor(c*10)/10+0.1,1)
+    if a<=b+1e-9: a=math.floor(b)+1.0
+    return a,b,c
 
 # harness wire / cable length: plus only (never short); bands: up to (in, mm), plus (in, mm); last band is a percent
 HARNESS_LEN=(((12,300),(1.0,25)),((60,1500),(2.0,50)),((120,3000),(4.0,100)),((300,7500),(6.0,150)),(None,(5,5)))
@@ -371,7 +393,8 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None):
     if process_kind(process)=='harness': return harness_tol_block(k)
     x,xx,xxx=dec_rows(process,material,t_mm)
     if k=='mm':
-        rows=[f"  X.X   ±{_shop_num(_mm_row(xx),'mm')}",f"  X.XX  ±{_shop_num(_mm_row(xxx),'mm')}"]
+        a,b,c=_mm_rows(x,xx,xxx)
+        rows=[f"  X     ±{a:.0f}",f"  X.X   ±{b:.1f}",f"  X.XX  ±{c:.2f}"]
         head="DIMENSIONS ARE IN MILLIMETERS"
     else:
         rows=[f"  {p:<6}±{v:.{len(p)-1}f}".replace('±0.','±.') for p,v in (('.X',x),('.XX',xx),('.XXX',xxx))]

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22: Tolerance rows: matching decimals, equal inch and mm, real basis
+
+- A row's tolerance now always has the same number of decimals as the row: `.XX ±.01`, `.XXX ±.005`, `X.X ±0.3`, `X.XX ±0.13`. No two rows in a block share a value.
+- The mm block is now the inch block converted, row for row: `X` / `X.X` / `X.XX` match `.X` / `.XX` / `.XXX`.
+- Every value rounds to a real standard or a published shop number (DRAWING-RULES 58, last column). Changed values: press brake `.XX ±.03`, FDM `.XX ±.03`, plasma `.XX ±.04`, weldment `.XX ±.08` / `.XXX ±.040` (ISO 13920-B).
+
 ## 2026-12-22: No captions under standard assembly views, and a check for missing sizes
 
 - Assembly sheets no longer print "FRONT / TOP / RIGHT VIEWS SCALE", "TRIMETRIC VIEW" or "EXPLODED VIEW" under the views. The sheet scale is in the title block; a scale is printed under a view only when it differs. Section and detail labels stay.

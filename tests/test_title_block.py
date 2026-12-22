@@ -37,7 +37,7 @@ def test_inch_block():
 def test_metric_block_is_the_simple_block():
     """DRAWING-RULES 43, 58 (the owner, 2026-12-22): metric sheets get the same simple block, X.X / X.XX rows."""
     m = dwg.tol_block('mm')
-    assert m.split('\n') == ['DIMENSIONS ARE IN MILLIMETERS', 'TOLERANCES:', '  X.X   ±0.25', '  X.XX  ±0.13',
+    assert m.split('\n') == ['DIMENSIONS ARE IN MILLIMETERS', 'TOLERANCES:', '  X     ±3', '  X.X   ±0.3', '  X.XX  ±0.13',
                               '  ANGLES ±1°', 'INTERPRET PER ASME Y14.5-2018']
     assert dwg.tol_block('mm', 'machined') == m and dwg.tol_block('mm', 'assembly') == m
     assert 'ISO' not in dwg.tol_block('mm', 'printed')

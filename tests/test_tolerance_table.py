@@ -24,20 +24,20 @@ OWNER_IN = ("DIMENSIONS ARE IN INCHES\nTOLERANCES:\n  .X    ±.1\n  .XX   ±.01\
 
 # process -> inch (.X, .XX, .XXX) and mm (X.X, X.XX) as printed
 TABLE = {
-    'generic': (('.1', '.01', '.005'), ('0.25', '0.13')), 'mill': (('.1', '.01', '.005'), ('0.25', '0.13')),
-    'turn': (('.1', '.01', '.005'), ('0.25', '0.13')), 'router': (('.1', '.01', '.005'), ('0.25', '0.13')),
-    'laser': (('.1', '.01', '.005'), ('0.25', '0.13')), 'co2_laser': (('.1', '.01', '.005'), ('0.25', '0.13')),
-    'punch': (('.1', '.01', '.005'), ('0.25', '0.13')), 'pcb': (('.1', '.01', '.008'), ('0.25', '0.2')),
-    'waterjet': (('.1', '.02', '.010'), ('0.5', '0.25')), 'press_brake': (('.1', '.02', '.015'), ('0.5', '0.4')),
-    'mjf': (('.1', '.02', '.010'), ('0.5', '0.25')), 'sls': (('.1', '.02', '.010'), ('0.5', '0.25')),
-    'sla': (('.1', '.02', '.010'), ('0.5', '0.25')), 'printed': (('.1', '.02', '.010'), ('0.5', '0.25')),
-    'fdm': (('.1', '.02', '.020'), ('0.5', '0.5')), 'plasma': (('.1', '.03', '.030'), ('0.8', '0.8')),
-    'weldment': (('.1', '.06', '.030'), ('1.5', '0.8')),
+    'generic': (('.1', '.01', '.005'), ('3', '0.3', '0.13')), 'mill': (('.1', '.01', '.005'), ('3', '0.3', '0.13')),
+    'turn': (('.1', '.01', '.005'), ('3', '0.3', '0.13')), 'router': (('.1', '.01', '.005'), ('3', '0.3', '0.13')),
+    'laser': (('.1', '.01', '.005'), ('3', '0.3', '0.13')), 'co2_laser': (('.1', '.01', '.005'), ('3', '0.3', '0.13')),
+    'punch': (('.1', '.01', '.005'), ('3', '0.3', '0.13')), 'pcb': (('.1', '.01', '.008'), ('3', '0.3', '0.20')),
+    'waterjet': (('.1', '.02', '.010'), ('3', '0.5', '0.25')), 'mjf': (('.1', '.02', '.010'), ('3', '0.5', '0.25')),
+    'sls': (('.1', '.02', '.010'), ('3', '0.5', '0.25')), 'sla': (('.1', '.02', '.010'), ('3', '0.5', '0.25')),
+    'printed': (('.1', '.02', '.010'), ('3', '0.5', '0.25')), 'fdm': (('.1', '.03', '.020'), ('3', '0.8', '0.51')),
+    'press_brake': (('.1', '.03', '.015'), ('3', '0.8', '0.38')), 'plasma': (('.1', '.04', '.030'), ('3', '1.0', '0.76')),
+    'weldment': (('.1', '.08', '.040'), ('3', '2.0', '1.02')),
 }
 
 
 def rows(t):
-    return [l.split('±')[1] for l in t.split('\n') if l.strip().startswith(('.X', 'X.X'))]
+    return [l.split('±')[1] for l in t.split('\n') if l.strip().startswith(('.X', 'X ', 'X.X'))]
 
 
 def test_assemblies_and_machined_metal_get_the_owners_block():
@@ -51,7 +51,7 @@ def test_every_process_has_its_block(key):
     assert rows(i) == list(TABLE[key][0]) and rows(m) == list(TABLE[key][1])
     for t in (i, m):
         lines = t.split('\n')
-        assert lines[1] == 'TOLERANCES:' and lines[-2] == '  ANGLES ±1°' and lines[-1] == 'INTERPRET PER ASME Y14.5-2018'
+        assert lines[1] == 'TOLERANCES:' and len(rows(t)) == 3 and lines[-2] == '  ANGLES ±1°' and lines[-1] == 'INTERPRET PER ASME Y14.5-2018'
         assert 'ISO' not in t and "'" not in t and len(lines) <= 7
     assert dwg.tol_units(i) == {'in'} and dwg.tol_units(m) == {'mm'}
 
@@ -63,7 +63,7 @@ def test_shared_processes_combine_to_the_loosest_row(u):
     assert rows(dwg.tol_block(u, 'plasma cut, press brake, welded')) == rows(dwg.tol_block(u, 'weldment'))
     assert rows(dwg.tol_block(u, 'laser cut, machined')) == rows(dwg.tol_block(u, 'mill'))
     assert rows(dwg.tol_block(u, 'waterjet, press_brake')) == list(
-        ('.1', '.02', '.015') if u == 'in' else ('0.5', '0.4'))
+        ('.1', '.03', '.015') if u == 'in' else ('3', '0.8', '0.38'))
 
 
 @pytest.mark.parametrize('p', PRINTED)
@@ -75,7 +75,7 @@ def test_printing_words_pick_the_printed_block(p):
 
 @pytest.mark.parametrize('p', ['FFF', 'fdm', 'FDM PLA'])
 def test_fdm_words(p):
-    assert dwg.process_kind(p) == 'printed' and rows(dwg.tol_block('in', p)) == ['.1', '.02', '.020']
+    assert dwg.process_kind(p) == 'printed' and rows(dwg.tol_block('in', p)) == ['.1', '.03', '.020']
 
 
 @pytest.mark.parametrize('p', NOT_PRINTED)
@@ -90,7 +90,25 @@ def test_machined_plastic_and_wood_are_looser(u):
     metal = dwg.tol_block(u, 'mill', '6061-T6')
     assert metal == dwg.tol_block(u, 'turn', 'STEEL 1018') == dwg.tol_block(u, 'generic')
     for m in ('DELRIN', 'Acetal (POM)', 'UHMW', 'Nylon 6/6', 'Polycarbonate', 'BIRCH PLYWOOD'):
-        assert rows(dwg.tol_block(u, 'mill', m)) == list(('.1', '.02', '.010') if u == 'in' else ('0.5', '0.25')), m
+        assert rows(dwg.tol_block(u, 'mill', m)) == list(('.1', '.02', '.010') if u == 'in' else ('3', '0.5', '0.25')), m
+
+
+def test_tolerance_decimals_match_the_row_and_no_two_rows_share_a_value():
+    """the owner, 2026-12-22: "If the number of places is one (X.X) the tolerance must be one place also ... Never mix
+    them up. Never list 2 tolerances of the same range." Every process, every pair and triple, thin and thick."""
+    import itertools
+    keys = sorted(dwg.DEC_TOL)
+    for n in (1, 2, 3):
+        for combo in itertools.combinations(keys, n):
+            for t_mm in (None, 2.0, 6.0):
+                for mat in (None, 'DELRIN'):
+                    p = ', '.join(combo)
+                    i, m = rows(dwg.tol_block('in', p, mat, t_mm)), rows(dwg.tol_block('mm', p, mat, t_mm))
+                    assert [len(v.split('.')[1]) for v in i] == [1, 2, 3], (p, i)
+                    assert '.' not in m[0] and [len(v.split('.')[1]) for v in m[1:]] == [1, 2], (p, m)
+                    assert float(i[0]) > float(i[1]) > float(i[2]) and float(m[0]) > float(m[1]) > float(m[2]), (p, i, m)
+                    for d, (a, b) in enumerate(zip(i, m)):   # the owner: mm and inch blocks allow the same per row
+                        assert abs(float(a) * 25.4 - float(b)) <= 0.5 * 10 ** -d + 0.11 * 10 ** -d, (p, a, b)
 
 
 def test_thick_metal_cut_holds_015_at_best_and_xx_never_tighter_than_xxx():
