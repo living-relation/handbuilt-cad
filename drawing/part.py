@@ -358,8 +358,9 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     ucd=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'unclear_dims',[])]
     dcx=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'dim_crossings',[])]   # DRAWING-RULES 62
     per=lambda a:[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,a,[])]
+    szm=sizes_missing(spec,_load_solid(dict(spec)),sheets) if not sm and getattr(sheets[0],'size_ord',False) else []
     edge_ck=dict(notes_refused=notes_refused,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),
-                 dims_made_ordinate=per('converted_dims'))
+                 dims_made_ordinate=per('converted_dims'),sizes_missing=szm)
     npart=1+len(extra)+(1 if sm else 0)   # part sheets and the flat pattern; install-step sheets name other parts on purpose
     nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
     render(sheets,out_pdf,out_dxf,png_prefix)
@@ -411,6 +412,31 @@ def _with_rec(fn,sh,V,dims,recs):
     if takes: return fn(sh,V,dims,rec=recs)
     recs+=_dim_records(dims,{'ords':'ord','htable':'htable','htable_sized':'htable','angs':'ang'}.get(fn.__name__,fn.__name__))
     return fn(sh,V,dims)
+
+def sizes_missing(spec,solid,sheets,tol=0.03):
+    """model face positions no dimension gives, on a drawing dimensioned with ordinates (DRAWING-RULES 50b): a step like
+    a base plate's top face that is drawn but has no ordinate line. One entry per axis and position, with its distance
+    from the 0,0 side. A warning, never a fail: a size may be given by a note, a detail or a referenced standard, so the
+    spec can list `sizes_ok: [('Z', 12.0), ...]` (mm) or turn the check off with `sizes_check: False`."""
+    if spec.get('sizes_check',True) is False: return []
+    cover=defaultdict(list)
+    for s_ in sheets:
+        for k,vals in getattr(s_,'size_cover',{}).items(): cover[k]+=vals
+    if not cover: return []            # no ordinates on this drawing: the check is for ordinate drawings
+    ok=[(str(a).upper(),float(c)) for a,c in spec.get('sizes_ok',[])]
+    bb=solid.bounding_box(); lo=dict(X=bb.min.X,Y=bb.min.Y,Z=bb.min.Z); hi=dict(X=bb.max.X,Y=bb.max.Y,Z=bb.max.Z)
+    out=[];seen=set()
+    for st in sorted(feat.steps(solid),key=lambda t:(t['axis'],t['coord'])):
+        a,c=st['axis'],st['coord']; key=(a,round(c,2))
+        if key in seen: continue
+        seen.add(key)
+        if any(abs(c-q)<=tol for q in cover.get(a,[])): continue
+        if any(a==oa and abs(c-oc)<=tol for oa,oc in ok): continue
+        if spec.get('overall',True) is False and (abs(c-lo[a])<=tol or abs(c-hi[a])<=tol): continue
+        out.append(dict(axis=a,position_mm=round(c,3),from_low_side=dlen(c-lo[a],2),
+                        text=f"face at {a} = {dlen(c-lo[a],2)} from the low side has no dimension"))
+    for r in out: print(f"WARNING: {spec.get('pn')}: {r['text']} (DRAWING-RULES 50b)")
+    return out
 
 def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     """one part sheet (not rendered): returns (sheet, views, scale, info)."""
@@ -515,6 +541,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     # all from the view's bottom-left 0,0
     ord_on=bool(spec.get('ordinates',proc=='machined'))
     ord_uv=defaultdict(list); sh.converted_dims=[]
+    sh.size_ord=ord_on
+    sh.size_cover=defaultdict(list)   # model positions along X, Y, Z that a dimension on this sheet gives
     def edge_uv(v,axis):
         """the drawn point at the view's far edge along axis 'u' (rightmost, the lowest of those) or 'v' (topmost, the
         leftmost of those), so the ordinate's extension line starts at the real edge next to the 0,0 corner."""
@@ -562,6 +590,11 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     _with_rec(partdims.ords,sh,V,dl,recs)
     for r_ in _with_rec(partdims.htable,sh,V,dl,recs): occ.add(r_)
     _with_rec(partdims.angs,sh,V,dl,recs)
+    for r_ in recs:
+        for p_ in r_.get('points') or []:
+            try:
+                for k in range(3): sh.size_cover['XYZ'[k]].append(float(np.asarray(p_,float)[k]))
+            except Exception: pass
     import dimview      # sections and details are the owner's exceptions (DRAWING-RULES 49); a warning, never a fail
     sh.unclear_dims=dimview.check(sh,V,solid,recs,skip_views=(secslot,) if secslot else (),spec=spec)
     # holes
@@ -618,6 +651,9 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             ux=sorted(set(np.round(uvs[:,0],2))); uy=sorted(set(np.round(uvs[:,1],2)))
             datum=np.array([v.umin,v.vmin])
             if spec.get('datum_center'): datum=np.array([(v.umin+v.umax)/2,(v.vmin+v.vmax)/2])
+            for vec,vals_ in ((v.r,[datum[0]]+ux),(v.u,[datum[1]]+uy)):   # the model positions these lines give (sizes_missing)
+                k=int(np.argmax(np.abs(vec)))
+                if abs(abs(vec[k])-1)<1e-6: sh.size_cover['XYZ'[k]]+=[float(q*vec[k]) for q in vals_]
             ax_side=spec.get('ord_x_side',{}).get(vn,'below'); ay_side=spec.get('ord_y_side',{}).get(vn,'left')
             atx=side_pos(v,ax_side); aty=side_pos(v,ay_side)
             P=[];vals=[]
