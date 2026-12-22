@@ -16,7 +16,7 @@ RETIRE = ROOT / "scripts" / "retire-cli-copy.ps1"
 LAUNCH = ROOT / "pc-setup.ps1"
 PWSH = shutil.which("pwsh") or shutil.which("powershell")
 needs_ps = pytest.mark.skipif(not PWSH, reason="needs PowerShell")
-PARTS = ("venv", "models", "wsl", "sim", "cursor", "shortcut", "cleanup")
+PARTS = ("venv", "models", "freecad", "wsl", "sim", "cursor", "cleanup")
 KEY = "handbuilt-cad@handbuilt-cad-plugins"
 
 
@@ -58,6 +58,7 @@ def test_every_part_is_optional_and_named():
         assert f"\n  {part} " in ps1, part
     assert "[string[]]$Pieces" in ps1 and "[string[]]$Skip" in ps1 and "[switch]$WhatIf" in ps1
     assert "pieces = @($Chosen)" in ps1, "the choice is saved as the next default"
+    assert "offered = @($PartText.Keys)" in ps1, "a part added later is switched on for a saved choice"
     assert "if ($WhatIf)" in ps1 and "Dry run only. Nothing was changed." in ps1
 
 
@@ -106,7 +107,7 @@ def test_small_disk_refuses_first_setup_only(tmp_path):
     assert p.returncode == 4, p.stdout + p.stderr
     assert "GB free" in p.stdout
     (tmp_path / "handbuilt-cad").mkdir()
-    (tmp_path / "handbuilt-cad" / "setup-id.json").write_text(json.dumps({"setup_id": "x", "pieces": ["venv"]}),
+    (tmp_path / "handbuilt-cad" / "setup-id.json").write_text(json.dumps({"setup_id": "x", "pieces": ["venv"], "offered": list(PARTS)}),
                                                                 encoding="utf-8")
     p = run_ps(SETUP, ["-WhatIf", "-NoRelocate", "-MinFreeGB", "999999"], env={"LOCALAPPDATA": str(tmp_path), "CI": "1"})
     assert p.returncode == 0, p.stdout + p.stderr

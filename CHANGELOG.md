@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22: CAD setup installs FreeCAD and WSL, and offers Fusion
+
+- CAD setup now installs FreeCAD for you when the PC has none (no admin needed), or uses the one already there, and tells Claude where it is. PCs set up earlier get it on their next automatic setup update.
+- When WSL with Ubuntu is missing, setup installs it: Windows asks once for permission, Ubuntu asks for a Linux user name and password, and after a restart you double-click the setup shortcut to finish.
+- When Autodesk Fusion is missing, setup asks whether to install it. It is never installed without a yes.
+- Setup lists other CAD programs it finds (such as SolidWorks) and lets you type in more. Claude is told about them at the start of each session, so it knows what it might use.
+- The **handbuilt-cad setup** shortcut is now always put on the Desktop.
+
 ## 2026-12-22: CAD setup updates itself
 
 - When a PC's CAD setup falls behind the plugin, the agent now re-runs it right away with the same parts as last time and tells you in one line, instead of asking first. A PC that never had the CAD setup is still never set up this way, and the small laptop stays blocked.

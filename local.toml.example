@@ -20,5 +20,11 @@ company = ""           # DRAWING_COMPANY; title block top row, company name as t
 logo = ""              # DRAWING_LOGO; a PNG or JPG of the company logo (shown instead of the name text); relative = from the repo root
 # DRAWN / rev-log BY are not set here: they are people's initials from ~/.drawing-initials or DRAWING_INITIALS (drawing/DRAWING-RULES.md rule 32)
 
+[apps]
+# Written by setup.ps1 (DECISIONS 2026-12-22) so Claude knows which CAD programs this PC has. Only recorded, never installed from here.
+fusion = ""            # the Fusion360.exe setup found (empty = not installed)
+other_cad_found = ""   # other CAD programs setup found (SolidWorks, Inventor, Blender, KiCad ...), "name (folder); ..."
+other_cad = ""         # other CAD programs you named (setup.ps1 -OtherCad 'SolidWorks', or the question on a run by hand)
+
 [python]
 cad_py = ""            # CAD_PY; empty = the venv setup built: <repo>/.venv, or on Windows + WSL (one clone) ~/.venvs/handbuilt-cad
