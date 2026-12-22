@@ -320,9 +320,11 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     lay=[p for i,s_ in enumerate(sheets) for p in layout_problems(s_,i+1)]
     dsc=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'detail_scale_changed',[])]
     htp=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'htable_problems',[])]
+    npart=1+len(extra)+(1 if sm else 0)   # part sheets and the flat pattern; install-step sheets name other parts on purpose
+    nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra_ck=dict(process_kind=pkind,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,
-                  htable_problems=htp,**rm,**nf)
+                  htable_problems=htp,naming_warnings=nw,**rm,**nf)
     extra_ck.update(sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
     if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
