@@ -12,8 +12,9 @@ section views and details are the owner's exceptions and are not tested) and ret
 
     hidden        the point the dimension measures to is behind the part in that view (exact B-rep ray casts toward the
                   viewer, just around the point: every ray meets a face nearer the viewer)
-    behind        another model edge, nearer or farther from the viewer, projects between `clear_min` and `clear_gap`
-                  page mm (defaults 0.3 and 1.2) from the point: two features line up behind each other and the reader cannot tell which one is meant
+    behind        another model edge, nearer or farther from the viewer, runs right beside the point parallel to the
+                  measured edge, offset along the measured direction by `clear_min` to `clear_gap` page mm (defaults
+                  0.3 and 1.2; closer prints as one line): two features line up behind each other and the reader cannot tell which one is meant
     along_dashed  a dimension or ordinate line runs along a dashed line (hidden or tangent edge) of the view, closer than
                   `dash_gap` page mm (default 0.8) for `dash_len` page mm or more (default 3.0), so the two read as one
     name_unclear  an ordinate name is a feature with two edges (NOTCH, SLOT, TAB ...) with no word saying which edge or the
@@ -86,8 +87,11 @@ class _ViewGeom:
                 return False
         return True
 
-    def behind(self, p, gap_pg, min_pg=CLEAR_MIN):
-        """(page distance, depth difference) of the nearest other edge that lines up with point p in this view, or None."""
+    def behind(self, p, gap_pg, min_pg=CLEAR_MIN, axis=None):
+        """(page distance, depth difference) of the nearest other edge that lines up with point p in this view, or None.
+        axis 0 (u) or 1 (v): the direction the dimension measures; only an edge that runs across it (within 20 deg) and
+        is offset along it, right beside the point, can be read as the measured feature (a parallel line a hair away).
+        With no axis any direction counts."""
         if not len(self.A):
             return None
         v = self.v
@@ -101,10 +105,19 @@ class _ViewGeom:
         d2 = b2 - a2
         l2 = np.einsum('ij,ij->i', d2, d2)
         t = np.clip(np.einsum('ij,ij->i', q - a2, d2) / np.where(l2 > 1e-18, l2, 1.0), 0, 1)
-        dist = np.linalg.norm(a2 + t[:, None] * d2 - q, axis=1) * v.scale
+        off = (a2 + t[:, None] * d2 - q) * v.scale              # page offset from the point to the edge's nearest point
+        dist = np.linalg.norm(off, axis=1)
         depth = (A + t[:, None] * d3) @ v.c - float(p @ v.c)
         # an edge seen end-on (a dot in the view) draws nothing, so it cannot be mistaken for the feature
-        ok = (~own) & (l2 * v.scale ** 2 > 0.01) & (dist > min_pg) & (dist < gap_pg) & (np.abs(depth) > DEPTH_TOL)
+        ok = (~own) & (l2 * v.scale ** 2 > 1e-6) & (np.abs(depth) > DEPTH_TOL)
+        if axis is None:
+            ok &= (dist > min_pg) & (dist < gap_pg)
+        else:
+            along = np.abs(off[:, axis]); across = np.abs(off[:, 1 - axis])
+            ln = np.sqrt(np.where(l2 > 0, l2, 1.0))
+            runs_across = np.abs(d2[:, axis]) / ln <= np.sin(np.radians(20))
+            ok &= runs_across & (along > min_pg) & (along < gap_pg) & (across < 0.5)
+            dist = along
         if not ok.any():
             return None
         k = int(np.argmin(np.where(ok, dist, np.inf)))
@@ -143,6 +156,15 @@ def _along_dashed(items, dashed, box, gap, min_len):
     return best
 
 
+def _axis(r):
+    """0 (u, across the view) or 1 (v, up it): the direction a record measures; None when unknown."""
+    if r['kind'] == 'ord':
+        return {'u': 0, 'v': 1}.get(r.get('axis'))
+    if r['kind'] == 'lin':
+        return {'h': 0, 'v': 1}.get((r.get('orient') or '')[:1])
+    return None
+
+
 def check(sh, V, solid, records, skip_views=(), spec=None):
     """the 'unclear_dims' entries for one sheet (see the module text). records: [{kind, view, name, value, points, items,
     axis, opts}] as part._part_sheet and partdims record them."""
@@ -177,7 +199,7 @@ def check(sh, V, solid, records, skip_views=(), spec=None):
                                 fix='behind the part in this view: dimension it where it is sketched, or in a section or detail'))
                 continue
             if r['kind'] in ('ord', 'lin'):
-                b = g.behind(p, gap, gmin)
+                b = g.behind(p, gap, gmin, _axis(r))
                 if b:
                     out.append(dict(base, problem='behind', point=[round(float(x), 3) for x in p], gap_mm=round(b[0], 2),
                                     depth_mm=round(abs(b[1]), 2),

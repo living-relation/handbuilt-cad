@@ -485,7 +485,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             if proc!='machined' and not o.get('text'): t=f"({t})"
             n1=len(sh.items)
             dim_lin(sh,a,b,orient,side_pos(v,side,o.get('tier')),t+o.get('suffix',''))
-            recs.append(dict(kind='lin',view=vn,name=o.get('name') or t,value=t,points=[p1,p2],items=sh.items[n1:],opts=o))
+            recs.append(dict(kind='lin',view=vn,name=o.get('name') or t,value=t,points=[p1,p2],items=sh.items[n1:],orient=orient,opts=o))
         elif kind=='note':
             _,vn,p,text,dx,dy=d[:6]; v=V[vn]; tip=v.P(p)
             leader(sh,tip,tip+np.array([dx,dy]),text)
