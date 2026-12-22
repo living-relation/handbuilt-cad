@@ -121,9 +121,35 @@ def _tol_num(v,inch):
     s=f"{v:.6f}".rstrip('0').rstrip('.')
     return s[1:] if inch and s.startswith('0.') else s
 
+# the process note says how a part is made (e.g. 'PROCESS: MJF, PA12'); these whole words, any case, mean 3D printed
+_PRINTED=re.compile(r'(?<![A-Za-z0-9])(MJF|MULTI[\s-]?JET|FFF|FDM|SLS|SLA|3D[\s-]?PRINT(?:ED|ING)?|PA[\s-]?12|PRINTED)(?![A-Za-z0-9])',re.I)
+_CUT=re.compile(r'(?<![A-Za-z0-9])(LASER|PLASMA|WATER[\s-]?JET|PUNCH(?:ED)?)(?![A-Za-z0-9])',re.I)
+_CUT_NAME={'LASER':'laser','PLASMA':'plasma','PUNCH':'punch','PUNCHED':'punch'}
+_MACHINED=re.compile(r'(?<![A-Za-z0-9])(MACHINED|CNC|MILLED|TURNED)(?![A-Za-z0-9])',re.I)
+
+def process_kind(process=None):
+    """the part type a spec `process` (a word or the whole process note) names: 'printed' when it has any of the
+    3D printing words (MJF, multi jet, FFF, FDM, SLS, SLA, 3D print / printed / printing, PA12 / PA 12 / PA-12,
+    printed: whole words, any case), 'machined' for machined / CNC / milled / turned,
+    'cut' for a cutting process (laser, plasma, waterjet / water jet, punch / punched: a flat part only cut, see
+    cut_process), else the text itself, lowered (e.g. 'purchased', 'assembly'), '' when not set (DRAWING-RULES 58)."""
+    t=str(process or '').strip()
+    if _PRINTED.search(t): return 'printed'
+    if _CUT.search(t): return 'cut'
+    if _MACHINED.search(t): return 'machined'
+    return t.lower()
+
+def cut_process(process=None):
+    """the cutting process a process note names ('laser', 'plasma', 'waterjet', 'punch'), or None. A flat part that is
+    only cut (no bends) gets the sheet metal block without its bend rows (DRAWING-RULES 58, the owner's S5 a)."""
+    m=_CUT.search(str(process or ''))
+    if not m: return None
+    w=re.sub(r'[\s-]','',m.group(1).upper())
+    return _CUT_NAME.get(w,'waterjet')
+
 def iso2768_class(process=None):
-    """ISO 2768-1 class for a metric sheet: 'c' for printed parts, else 'm' (machined parts and assemblies)."""
-    return ISO2768_CLASS.get(str(process or '').strip().lower(),'m')
+    """ISO 2768-1 class: 'c' for printed parts (process_kind), else 'm' (machined parts, assemblies, anything else)."""
+    return ISO2768_CLASS.get(process_kind(process),'m')
 
 def _in_size(x_mm):
     """a size-band edge in inches, 2 decimals, no leading zero (.39, 15.75)."""
