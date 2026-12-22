@@ -385,6 +385,28 @@ def balloon_view(sh,v,shapes_by_key,log,margin=9,bounds=None,notes=None,am=6,dra
     anc=choose_anchors(cands)
     return place_balloons(sh,v,[(k,anc[k]) for k in keys if k in anc],None,margin=margin,bounds=bounds,log=log,notes=notes)
 
+def _ortho_balloons(sh,v,vn,sbk,log,drawn,am,margin=16):
+    """balloon what a front, top or right view clearly shows (DRAWING-RULES 26). The balloons go on a ring outside the
+    view's overall dimensions; if any balloon would touch something already on the sheet (another view, a dimension,
+    text, the title block or tolerance block) or leave the frame, the whole try is taken back and those items stay
+    for the next view."""
+    ni,nr=len(sh.items),len(sh.rects); done=set(log.ballooned); nv=len(log.views)
+    ban=[np.array(tuple(dw.bbox())) for dw in [v]]
+    old=[r for r in sh.rects if not np.allclose(r,ban[0])]+[r for _,r in getattr(sh,'keepout',[])]
+    log.view(f"{vn.upper()} VIEW")
+    out=balloon_view(sh,v,sbk,log,margin=margin,am=am,drawn=drawn)
+    r=4.0; m=FRAME_M
+    def bad(c):
+        if c[0]-r<m or c[1]-r<m or c[0]+r>PW-m or c[1]+r>PH-m: return True
+        return any(c[0]+r>a and c[0]-r<cc and c[1]+r>b and c[1]-r<d for a,b,cc,d in old)
+    if any(bad(c) for _,c,_ in out) or not out:
+        del sh.items[ni:]; del sh.rects[nr:]; del log.views[nv:]; log.ballooned=done
+        for k in list(sh.anch['balloon']):
+            sh.anch['balloon'][k]=[e for e in sh.anch['balloon'][k] if not any(np.allclose(e[0],c) for _,c,_ in out)]
+            if not sh.anch['balloon'][k]: del sh.anch['balloon'][k]
+        return []
+    return out
+
 def _iso_selection(spec,items,which):
     """items ballooned in one sheet-1 trimetric. which: 'assembled' | 'open' | 'exploded'.
     spec['iso_balloons'][which] (a list) wins; else in the assembled view only the primary parts (item 'primary': True)
@@ -587,6 +609,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
         fi=fit_iso(ivs,B)
         if s<=0 or fi[0]<=0: continue
         cands.append((min(fi[0],np.sqrt(pick_scale(s)*1.4*fi[0])),'L2',A,B,s,fi))
+    dim_x=[]   # overall dims whose extension lines still cross a line on every side (checks: dim_crossings)
     def draw_ortho(sh,A,s):
         """the front / top / right views with their overall reference sizes, centred in region A at scale s"""
         for v in V.values(): v.scale=s; v.w=(v.umax-v.umin)*s; v.h=(v.vmax-v.vmin)*s
@@ -601,11 +624,12 @@ def make_assembly(spec,out_pdf,png_prefix=None):
             V['right'].place(ox+V['front'].w+gx+V['right'].w/2,oy+V['front'].h/2)
         for v in V.values(): v.draw(sh); sh.rects.append(v.bbox())
         # overall reference dims
-        fv=V['front']; x0_,y0_,x1_,y1_=fv.bbox()
-        dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',y0_-9,f"({dlen(bb.size.X,1)})")
-        dim_lin(sh,(x0_,y0_),(x0_,y1_),'v',x0_-9,f"({dlen(bb.size.Z,1)})")
-        rv=V['right']; x0_,y0_,x1_,y1_=rv.bbox()
-        dim_lin(sh,(x0_,y0_),(x1_,y0_),'h',y0_-9,f"({dlen(bb.size.Y,1)})")
+        # from the real edges, on the side whose extension lines cross the fewest lines (DRAWING-RULES 62)
+        def at9(v): return lambda sd,pr:{'below':v.bbox()[1]-9,'above':v.bbox()[3]+9,'left':v.bbox()[0]-9,'right':v.bbox()[2]+9}[sd]
+        fv=V['front']; rv=V['right']
+        overall_dim(sh,fv,'h',f"({dlen(bb.size.X,1)})",('below','above'),at9(fv),dim_x)
+        overall_dim(sh,fv,'v',f"({dlen(bb.size.Z,1)})",('left','right'),at9(fv),dim_x)
+        overall_dim(sh,rv,'h',f"({dlen(bb.size.Y,1)})",('below','above'),at9(rv),dim_x)
         cap_y=fv.bbox()[1]-17 if projection_key(spec.get('projection'))=='third' else V['top'].bbox()[1]-6   # under the lowest view
         sh.txt(fv.cx+ (V['right'].cx-fv.cx)/2,cap_y,f"FRONT / TOP / RIGHT VIEWS  SCALE {scale_str(s)}",h=3.0,bold=True,va='top')
     _,lay,A,B,s,(si,horiz)=max(cands,key=lambda c:c[0])
@@ -614,6 +638,9 @@ def make_assembly(spec,out_pdf,png_prefix=None):
         s=spec.get('scale',pick_scale(s))
         draw_ortho(sh,A,s)
     n=len(isos); am=spec.get('anchor_max',6)
+    # the assembled trimetric is ballooned last (DRAWING-RULES 26, the owner 2026-12-22) unless the spec lists its items
+    iso_last=(spec.get('iso_balloons') or {}).get('assembled') is None
+    ov_ex=(spec.get('iso_balloons') or {}).get('exploded')
     for k,(lbl,v,which,drawn,exd) in enumerate(isos):
         if horiz: cw=(B[2]-B[0])/n; cell=(B[0]+k*cw,B[1],B[0]+(k+1)*cw,B[3])
         else: chh=(B[3]-B[1])/n; cell=(B[0],B[3]-(k+1)*chh,B[2],B[3]-k*chh)
@@ -621,11 +648,16 @@ def make_assembly(spec,out_pdf,png_prefix=None):
         v.place((cell[0]+cell[2])/2,(cell[1]+cell[3])/2+5)
         v.draw(sh); occ.add(v.bbox())
         sh.txt(v.cx,cell[1]+8,lbl,h=3.2,bold=True,va='top')
+        if which=='assembled' and iso_last:   # ballooned last, only with what no other view can show (DRAWING-RULES 26)
+            iso_last=(lbl,v,drawn,cell); continue
         log.view(lbl)
         if exd:
             ex,emov,epairs=exd; explode_lines(sh,v,epairs)
             sel=_iso_selection(spec,items,'exploded')
-            want=set(ex.get('balloon',[i for i,_ in ex.get('move',[])]+[i for i,_,_ in ex.get('custom',[])]))
+            moved=[i for i,_ in ex.get('move',[])]+[i for i,_,_ in ex.get('custom',[])]
+            # the exploded view takes the moved parts and, by default, every part no earlier view has ballooned (rule 26)
+            dflt=moved+([it['item'] for it in sel if it['item'] not in log.ballooned] if iso_last and ov_ex is None else [])
+            want=set(ex.get('balloon',dflt))
             sbk={it['item']:([m for j,m in emov if j==it['item']] or it['shapes']) for it in sel if it['item'] in want}
         else:
             sel=_iso_selection(spec,items,which)
@@ -677,6 +709,16 @@ def make_assembly(spec,out_pdf,png_prefix=None):
         frame(sh,dict(info,scale=scale_str(sc)),len(sheets)+1,nsheets)
         sheets.append(sh)
     add_stage_sheets(sheets,items,spec.get('stage_sheets',[]),ctx,info,nsheets,log,iso=spec.get('iso','iso'),notes=spec.get('stage_notes'))
+    if iso_last:   # what the exploded view and install steps could not show: a front, top or right view, then the trimetric
+        live=[it for it in items if it.get('shapes') and not it.get('hide_in_asm') and not it.get('no_balloon')]
+        rest=lambda:[it for it in live if it['item'] not in log.ballooned]
+        if ortho_no is not None:
+            for vn in ('front','top','right'):
+                if rest(): _ortho_balloons(sheets[ortho_no-1],V[vn],vn,{it['item']:it['shapes'] for it in rest()},log,list(allsh+ctx),am)
+        if rest() and iso_last is not True:
+            lbl,v,drawn,cell=iso_last; log.view(lbl)
+            balloon_view(sheets[0],v,{it['item']:it['shapes'] for it in rest()},log,margin=9,
+                         bounds=(cell[0]+1,cell[1]+10,cell[2]-1,cell[3]-1),am=am,drawn=drawn)
     assert len(sheets)==nsheets and [s.sheet_no for s in sheets]==[o[0] for o in order], "sheet order drifted from the plan"
     import noteflags as _NF
     nf=_NF.apply(spec,sheets,PW=PW,PH=PH)   # numbered note flags (DRAWING-RULES 101), before the triangles
@@ -693,7 +735,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     nb=[i for i in want if i not in log.ballooned]
     sord=[dict(sheet=no_,kind=k,**{a:b for a,b in inf.items() if b is not None}) for no_,k,inf in order]
     ck=write_checks(out_pdf,spec['pn'],log,spec.get('notes'),info.get('tol'),
-                    dict(not_ballooned=nb,company_row=cr['report'],sheets=len(sheets),sheet_order=sord,bom_sheets=bom_sheets,layout_overlaps=lay,
+                    dict(not_ballooned=nb,company_row=cr['report'],sheets=len(sheets),sheet_order=sord,bom_sheets=bom_sheets,layout_overlaps=lay,dim_crossings=dim_x,
                          sheet_refs=ref.refs,sheet_ref_problems=srp,units_source=spec.get('_units_src'),
                          units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),

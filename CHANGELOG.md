@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-22: Cleaner dimensions, balloons off the first 3D view, DATE last, projection box under the tolerances
+
+- Every dimension's value now sits in the middle of its line, with the line broken just around the text (a tolerance under the value counts as part of the text). A value too long for its dimension sits just past the end, with the arrows outside.
+- Extension lines start 1 mm from the real edge they measure (not from the corner of the view's box) and stop 1 mm past the arrow. Ordinate lines use the same 1 mm gap.
+- Overall dimensions try both sides of a view and take the side where the extension lines stay out of the part: a part with a wide top and a narrow base gets its width above. One that crosses a line on every side is listed in the check report.
+- Assemblies: the first (assembled) 3D view gets no balloons when another view can show the part. Parts are ballooned on the exploded view or install steps first, then on a front, top or right view, and only what is left goes on the assembled view. A hand-set balloon list in the spec still wins.
+- Title block bottom row now reads SCALE, UNITS, SIZE, SHEET, DRAWN BY, APPROVED BY, DATE, with the same widths as SR Drawing. SOURCE runs the full width.
+- The projection symbol and 3RD ANGLE (or 1ST ANGLE) moved to an 8 mm box across the bottom of the tolerance block, at the normal value size. The tolerance text keeps above it.
+
 ## 2026-12-22: Your company logo is locked on your own designs
 
 - A design is yours unless its spec names a `customer`. Your designs always show this PC's company name and logo (set in local.toml), on sheet 1 and every later sheet. A different company or logo typed in a spec no longer wins: it is ignored and the drawing's check report says so.
