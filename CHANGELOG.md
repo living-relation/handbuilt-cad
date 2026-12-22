@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-22: One simple tolerance block for every process
+
+- Every drawing's tolerance block now looks like the one you liked: `TOLERANCES:`, `.X` / `.XX` / `.XXX` rows (mm: `X.X` / `X.XX`), `ANGLES ±1°`, `INTERPRET PER ASME Y14.5-2018`. No ISO 2768 or ISO 13920 tables, and no angles in minutes.
+- Each process has its own values (DRAWING-RULES 58): machined metal, router, laser, punch and assemblies `±.1 / ±.01 / ±.005`; waterjet, MJF/SLS/SLA and machined plastic or wood `±.1 / ±.02 / ±.010`; press brake `.XXX ±.015`; FDM `±.020`; plasma `±.03 / ±.030`; weldments `±.1 / ±.06 / ±.030`; PCB `.XXX ±.008`.
+- A part made by more than one process gets one block where each row takes the loosest value, so a laser-cut and bent part gets the press brake rows. The special "cut only, no bend rows" sheet metal block is gone.
+- Harness blocks are three lines. Every block is 7 lines or fewer, so it fits the smaller space above the new 3RD ANGLE box.
+
 ## 2026-12-22: One rule for a crowded rev log
 
 - The drawing rules no longer say a rev log that overlaps a view only gets a warning. Rule 13 now matches rule 13a and the engine: any overlap with the title block, tolerance block, rev log or border fails the build. The engine already worked this way; only the rule text changed.
