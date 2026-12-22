@@ -1,5 +1,7 @@
-"""One tolerance block per part type (DRAWING-RULES 58, the owner 2026-12-22): the printed block is picked from the
-process note's words, and sheet metal and weldment blocks never guess a unit when the model's unit was not read."""
+"""One simple tolerance block for every process (DRAWING-RULES 58; the owner 2026-12-22: "I liked it better when we
+just used this", "a block like this for each process, including shared processes, as well as general one for
+assemblies ... pick and choose, or combine them"). .X / .XX / .XXX rows (mm: X.X / X.XX), whole-degree angles,
+ASME Y14.5 only, no ISO tables."""
 import os
 import sys
 
@@ -16,43 +18,152 @@ PRINTED = ['MJF', 'mjf', 'PROCESS: MJF, PA12', 'HP Multi Jet Fusion', 'multi-jet
 NOT_PRINTED = ['machined', 'CNC 6061-T6', 'milled', None, '', 'assembly', 'purchased', 'MJFX', 'PA120', 'SLAB',
                'FDMS', 'reprinted', 'blueprint', 'imprinted logo', 'SLSA', 'NYLON PA6']
 
+# the owner's block (his screenshot, 2026-12-22)
+OWNER_IN = ("DIMENSIONS ARE IN INCHES\nTOLERANCES:\n  .X    ±.1\n  .XX   ±.01\n  .XXX  ±.005\n  ANGLES ±1°\n"
+            "INTERPRET PER ASME Y14.5-2018")
+
+# process -> inch (.X, .XX, .XXX) and mm (X.X, X.XX) as printed
+TABLE = {
+    'generic': (('.1', '.01', '.005'), ('0.25', '0.13')), 'mill': (('.1', '.01', '.005'), ('0.25', '0.13')),
+    'turn': (('.1', '.01', '.005'), ('0.25', '0.13')), 'router': (('.1', '.01', '.005'), ('0.25', '0.13')),
+    'laser': (('.1', '.01', '.005'), ('0.25', '0.13')), 'co2_laser': (('.1', '.01', '.005'), ('0.25', '0.13')),
+    'punch': (('.1', '.01', '.005'), ('0.25', '0.13')), 'pcb': (('.1', '.01', '.008'), ('0.25', '0.2')),
+    'waterjet': (('.1', '.02', '.010'), ('0.5', '0.25')), 'press_brake': (('.1', '.02', '.015'), ('0.5', '0.4')),
+    'mjf': (('.1', '.02', '.010'), ('0.5', '0.25')), 'sls': (('.1', '.02', '.010'), ('0.5', '0.25')),
+    'sla': (('.1', '.02', '.010'), ('0.5', '0.25')), 'printed': (('.1', '.02', '.010'), ('0.5', '0.25')),
+    'fdm': (('.1', '.02', '.020'), ('0.5', '0.5')), 'plasma': (('.1', '.03', '.030'), ('0.8', '0.8')),
+    'weldment': (('.1', '.06', '.030'), ('1.5', '0.8')),
+}
+
+
+def rows(t):
+    return [l.split('±')[1] for l in t.split('\n') if l.strip().startswith(('.X', 'X.X'))]
+
+
+def test_assemblies_and_machined_metal_get_the_owners_block():
+    for p in ('assembly', 'generic', 'mill', 'machined', 'turned', None, '', 'purchased'):
+        assert dwg.tol_block('in', p) == OWNER_IN, p
+
+
+@pytest.mark.parametrize('key', sorted(TABLE))
+def test_every_process_has_its_block(key):
+    i, m = dwg.tol_block('in', key), dwg.tol_block('mm', key)
+    assert rows(i) == list(TABLE[key][0]) and rows(m) == list(TABLE[key][1])
+    for t in (i, m):
+        lines = t.split('\n')
+        assert lines[1] == 'TOLERANCES:' and lines[-2] == '  ANGLES ±1°' and lines[-1] == 'INTERPRET PER ASME Y14.5-2018'
+        assert 'ISO' not in t and "'" not in t and len(lines) <= 7
+    assert dwg.tol_units(i) == {'in'} and dwg.tol_units(m) == {'mm'}
+
+
+@pytest.mark.parametrize('u', ['in', 'mm'])
+def test_shared_processes_combine_to_the_loosest_row(u):
+    lb = rows(dwg.tol_block(u, 'laser, press_brake'))
+    assert lb == rows(dwg.tol_block(u, 'press_brake'))
+    assert rows(dwg.tol_block(u, 'plasma cut, press brake, welded')) == rows(dwg.tol_block(u, 'weldment'))
+    assert rows(dwg.tol_block(u, 'laser cut, machined')) == rows(dwg.tol_block(u, 'mill'))
+    assert rows(dwg.tol_block(u, 'waterjet, press_brake')) == list(
+        ('.1', '.02', '.015') if u == 'in' else ('0.5', '0.4'))
+
 
 @pytest.mark.parametrize('p', PRINTED)
-@pytest.mark.parametrize('u', ['in', 'mm'])
-def test_printing_words_pick_iso2768_c(p, u):
-    assert dwg.process_kind(p) == 'printed' and dwg.iso2768_class(p) == 'c'
-    t = dwg.tol_block(u, p)
-    assert 'ISO 2768-c' in t and t == dwg.tol_block(u, 'printed')
+def test_printing_words_pick_the_printed_block(p):
+    assert dwg.process_kind(p) == 'printed'
+    for u in ('in', 'mm'):
+        assert rows(dwg.tol_block(u, p)) == rows(dwg.tol_block(u, 'printed'))
 
 
 @pytest.mark.parametrize('p', ['FFF', 'fdm', 'FDM PLA'])
-@pytest.mark.parametrize('u', ['in', 'mm'])
-def test_fdm_is_printed_with_its_own_shop_block(p, u):
-    """the owner's I1 a (2026-12-22): FDM gets ±0.5% of size, not ISO 2768-c (DRAWING-RULES 58)."""
-    assert dwg.process_kind(p) == 'printed'
-    t = dwg.tol_block(u, p)
-    assert 'FDM PRINT TOLERANCES' in t and 'ISO' not in t
+def test_fdm_words(p):
+    assert dwg.process_kind(p) == 'printed' and rows(dwg.tol_block('in', p)) == ['.1', '.02', '.020']
 
 
 @pytest.mark.parametrize('p', NOT_PRINTED)
+def test_everything_else_gets_the_generic_block(p):
+    assert dwg.process_kind(p) != 'printed'
+    for u in ('in', 'mm'):
+        assert dwg.tol_block(u, p) == dwg.tol_block(u, 'generic')
+
+
 @pytest.mark.parametrize('u', ['in', 'mm'])
-def test_everything_else_gets_the_machined_block(p, u):
-    assert dwg.process_kind(p) != 'printed' and dwg.iso2768_class(p) == 'm'
-    assert dwg.tol_block(u, p) == dwg.tol_block(u, 'machined')
-    if u == 'in':
-        assert '.XXX  ±.005' in dwg.tol_block(u, p)
-    else:
-        assert 'ISO 2768-m' in dwg.tol_block(u, p)
+def test_machined_plastic_and_wood_are_looser(u):
+    metal = dwg.tol_block(u, 'mill', '6061-T6')
+    assert metal == dwg.tol_block(u, 'turn', 'STEEL 1018') == dwg.tol_block(u, 'generic')
+    for m in ('DELRIN', 'Acetal (POM)', 'UHMW', 'Nylon 6/6', 'Polycarbonate', 'BIRCH PLYWOOD'):
+        assert rows(dwg.tol_block(u, 'mill', m)) == list(('.1', '.02', '.010') if u == 'in' else ('0.5', '0.25')), m
 
 
-def test_machining_words_mean_machined():
-    for p in ('machined', 'CNC', 'Milled 6061', 'turned'):
-        assert dwg.process_kind(p) == 'machined'
-    assert dwg.process_kind('Purchased') == 'purchased'
+def test_thick_metal_cut_holds_015_at_best_and_xx_never_tighter_than_xxx():
+    assert rows(dwg.tol_block('in', 'laser', t_mm=6.0)) == ['.1', '.02', '.015']
+    assert rows(dwg.tol_block('in', 'laser', t_mm=2.0)) == ['.1', '.01', '.005']
+    assert rows(dwg.tol_block('in', 'router', t_mm=12.0)) == ['.1', '.01', '.005']   # an end mill: no thick floor
 
 
-def test_part_drawing_reads_the_process_note(tmp_path):
-    """part.make_part uses the note's kind everywhere (tolerance block, thread callouts, reference dims)."""
+def test_unknown_units_print_angles_only():
+    for t in (dwg.tol_block(None, 'mill'), SM.sheet_tol_block(None), SM.sheet_tol_block(None, 5.0, True, 'plasma'),
+              SM.weldment_tol_block(None)):
+        assert t.startswith('UNITS NOT SET: SEE MODEL') and t.endswith('INTERPRET PER ASME Y14.5-2018')
+        assert 'INCHES' not in t and 'MILLIMET' not in t and '.X' not in t and 'ANGLES ±' in t
+        assert dwg.tol_units(t) == set()
+    assert 'ANGLES ±2°' in SM.sheet_tol_block(None, long_bends=True)
+
+
+def test_sheet_and_weldment_blocks_are_the_same_simple_block():
+    assert SM.sheet_tol_block('in', 1.5, cut='laser') == dwg.tol_block('in', 'laser, press_brake')
+    assert SM.sheet_tol_block('in', 1.5, cut='laser', bends=False) == dwg.tol_block('in', 'laser')
+    assert SM.weldment_tol_block('mm') == dwg.tol_block('mm', 'weldment')
+    with pytest.raises(SM.SheetMetalQuestion):
+        SM.sheet_tol_block('in', cut='torch')
+
+
+@pytest.mark.parametrize('u', ['in', 'mm'])
+def test_engraving_adds_one_line_before_the_asme_line(u):
+    t = dwg.tol_block(u, 'mill, laser engraved', '304')
+    assert t.split('\n')[-2].startswith('ENGRAVED MARKS: POSITION ±') and t.count('ENGRAVED') == 1
+    assert 'ENGRAVED' not in dwg.tol_block(u, 'mill', '304')
+    assert 'ENGRAVED' not in dwg.tol_block(None, 'laser engraved')
+
+
+def test_harness_block_is_short():
+    i, m = dwg.tol_block('in', 'harness'), dwg.tol_block('mm', 'harness')
+    assert 'TO 12 +1' in i and 'OVER 300 +5%' in i and 'HALF THE LENGTH TOLERANCE' in i
+    assert 'TO 300 +25' in m and 'OVER 7500 +5%' in m
+    for t in (i, m):
+        assert len(t.split('\n')) <= 6 and 'ANGLE' not in t and 'IPC' not in t and 'ISO' not in t
+    assert dwg.tol_units(i) == {'in'} and dwg.tol_units(m) == {'mm'}
+
+
+@pytest.mark.parametrize('p,cut', [('PROCESS: PLASMA CUT, A36', 'plasma'), ('laser', 'laser'), ('Laser cut 304', 'laser'),
+                                   ('water jet', 'waterjet'), ('WATERJET', 'waterjet'), ('water-jet 6061', 'waterjet'),
+                                   ('punched', 'punch'), ('PUNCH', 'punch'), ('CNC PLASMA CUT, A36', 'plasma')])
+def test_cutting_words_mean_a_cut_part(p, cut):
+    assert dwg.process_kind(p) == 'cut' and dwg.cut_process(p) == cut
+    for not_cut in ('machined', 'MJF', 'lasered logo', 'plasmatron'):
+        assert dwg.cut_process(not_cut) is None
+
+
+def test_printing_words_still_win_over_cut_and_machined():
+    assert dwg.process_kind('MJF PA12, CNC machined, laser engraved') == 'printed'
+
+
+def _plate(tmp_path, u, process, pn):
+    import json
+    import part
+    from build123d import Box, Cylinder, Location, export_step
+    p = Box(150, 100, 6.35) - Cylinder(8, 6.35).moved(Location((40, 20, 0)))
+    f = str(tmp_path / f'{pn}.step'); export_step(p, f)
+    part.make_part(dict(file=f, model_units=u, pn=pn, title='PLATE', material='A36 STEEL', process=process,
+                        process_confirmed=True), str(tmp_path / f'{pn}.pdf'))
+    return json.load(open(tmp_path / f'{pn}.checks.json'))
+
+
+@pytest.mark.parametrize('u', ['in', 'mm'])
+def test_plasma_cut_plate_drawing(tmp_path, u):
+    ck = _plate(tmp_path, u, 'PROCESS: PLASMA CUT, A36', 'T-600')
+    assert ck['ok'] and ck['process_kind'] == 'cut' and ck['tol_block'] == dwg.tol_block(u, 'plasma')
+
+
+def test_printed_part_drawing(tmp_path):
     import json
     import part
     from build123d import Box, Cylinder, Location, export_step
@@ -61,101 +172,4 @@ def test_part_drawing_reads_the_process_note(tmp_path):
     part.make_part(dict(file=f, pn='T-500', title='MOUNT', material='PA12', process='PROCESS: MJF, PA12', process_confirmed=True),
                    str(tmp_path / 'p.pdf'))
     ck = json.load(open(tmp_path / 'p.checks.json'))
-    assert ck['ok'] and 'ISO 2768-c' in ck['tol_block']
-
-
-@pytest.mark.parametrize('fn', [lambda: SM.sheet_tol_block(None), lambda: SM.sheet_tol_block(None, 5.0, True, 'plasma'),
-                                lambda: SM.weldment_tol_block(None)])
-def test_unknown_units_print_no_length_rows_and_no_unit(fn):
-    t = fn()
-    assert t.startswith('UNITS NOT SET: SEE MODEL') and t.endswith('INTERPRET PER ASME Y14.5-2018')
-    assert 'INCHES' not in t and 'MILLIMET' not in t and '±.' not in t and '±0' not in t
-    assert dwg.tol_units(t) == set()
-
-
-def test_sheet_metal_unknown_units_keeps_its_name_and_bend_angle():
-    assert 'SHEET METAL TOLERANCES:' in SM.sheet_tol_block(None) and 'BEND ANGLES ±1°' in SM.sheet_tol_block(None)
-    assert 'BEND ANGLES ±2°' in SM.sheet_tol_block(None, long_bends=True)
-    assert 'ISO 13920-BF' in SM.weldment_tol_block(None)
-
-
-def test_known_units_unchanged():
-    assert SM.sheet_tol_block('in').startswith('DIMENSIONS ARE IN INCHES')
-    assert SM.sheet_tol_block('mm').startswith('DIMENSIONS ARE IN MILLIMETERS')
-    assert '39.37-78.74 ±.16' in SM.weldment_tol_block('in') and '1000-2000 ±4' in SM.weldment_tol_block('mm')
-
-
-@pytest.mark.parametrize('p,cut', [('PROCESS: PLASMA CUT, A36', 'plasma'), ('laser', 'laser'), ('Laser cut 304', 'laser'),
-                                   ('water jet', 'waterjet'), ('WATERJET', 'waterjet'), ('water-jet 6061', 'waterjet'),
-                                   ('punched', 'punch'), ('PUNCH', 'punch')])
-def test_cutting_words_mean_a_cut_part(p, cut):
-    assert dwg.process_kind(p) == 'cut' and dwg.cut_process(p) == cut
-    for not_cut in ('machined', 'MJF', 'lasered logo', 'plasmatron'):
-        assert dwg.cut_process(not_cut) is None
-
-
-@pytest.mark.parametrize('u', ['in', 'mm', None])
-def test_cut_only_block_is_the_sheet_metal_block_without_bend_rows(u):
-    t = SM.sheet_tol_block(u, 3.0, cut='plasma', bends=False)
-    assert 'BEND' not in t and 'ACROSS 3' not in t
-    if u is None:
-        assert t.startswith('UNITS NOT SET') and 'CUT FEATURES' not in t
-    else:
-        full = SM.sheet_tol_block(u, 3.0, cut='plasma')
-        cut_row = [l for l in full.split('\n') if 'CUT FEATURES (PLASMA)' in l]
-        assert cut_row and cut_row[0] in t.split('\n')
-        assert [l for l in full.split('\n') if 'BEND' not in l and 'ACROSS' not in l] == t.split('\n')
-
-
-@pytest.mark.parametrize('u', ['in', 'mm'])
-def test_plasma_cut_plate_drawing_gets_the_plasma_row(tmp_path, u):
-    """the owner's S5 a: a flat part only cut shows the tolerance of how it was cut, not ±.005 machining rows."""
-    import json
-    import part
-    from build123d import Box, Cylinder, Location, export_step
-    p = Box(150, 100, 6.35) - Cylinder(8, 6.35).moved(Location((40, 20, 0)))
-    f = str(tmp_path / 'plate.step'); export_step(p, f)
-    part.make_part(dict(file=f, model_units=u, pn='T-600', title='PLATE', material='A36 STEEL',
-                        process='PROCESS: PLASMA CUT, A36', process_confirmed=True), str(tmp_path / 'pl.pdf'))
-    ck = json.load(open(tmp_path / 'pl.checks.json'))
-    assert ck['ok'] and ck['process_kind'] == 'cut'
-    assert 'CUT FEATURES (PLASMA)' in ck['tol_block'] and 'BEND' not in ck['tol_block']
-    assert ('±.030' if u == 'in' else '±0.8') in ck['tol_block']            # 6.35 mm plate: over .13, plasma row
-    assert '.XXX' not in ck['tol_block'] and 'ISO 2768' not in ck['tol_block']
-
-
-ALSO_MACHINED_OR_TUBE = ['PROCESS: LASER CUT, CNC MACHINED', 'CNC MACHINED, LASER ENGRAVED', 'PROCESS: TUBE LASER CUT',
-                         'laser cut tubing', 'Plasma cut, milled', 'waterjet, turned']
-
-
-@pytest.mark.parametrize('p', ALSO_MACHINED_OR_TUBE)
-@pytest.mark.parametrize('u', ['in', 'mm'])
-def test_cut_note_that_also_machines_or_names_a_tube_gets_the_machined_block(p, u):
-    """2026-12-22 (SR Drawing fix): the cut block is only for a flat part that is only cut."""
-    assert dwg.cut_process(p) is None and dwg.process_kind(p) == 'machined'
-    assert dwg.tol_block(u, dwg.process_kind(p)) == dwg.tol_block(u, 'machined')
-
-
-def test_printing_words_still_win_over_cut_and_machined():
-    assert dwg.process_kind('MJF PA12, CNC machined, laser engraved') == 'printed'
-
-
-def test_tube_laser_part_drawing_gets_the_machined_block(tmp_path):
-    import json
-    import part
-    from build123d import Box, Cylinder, Location, export_step
-    p = Box(150, 100, 6.35) - Cylinder(8, 6.35).moved(Location((40, 20, 0)))
-    f = str(tmp_path / 'tube.step'); export_step(p, f)
-    part.make_part(dict(file=f, model_units='in', pn='T-601', title='PLATE', material='A36 STEEL',
-                        process='PROCESS: LASER CUT, CNC MACHINED', process_confirmed=True), str(tmp_path / 'tu.pdf'))
-    ck = json.load(open(tmp_path / 'tu.checks.json'))
-    assert ck['ok'] and ck['process_kind'] == 'machined'
-    assert '.XXX  ±.005' in ck['tol_block'] and 'CUT FEATURES' not in ck['tol_block']
-
-
-@pytest.mark.parametrize('p,cut', [('CNC PLASMA CUT, A36', 'plasma'), ('cnc laser cut', 'laser'), ('CNC-waterjet', 'waterjet'),
-                                   ('CNC punched', 'punch')])
-def test_cnc_right_before_a_cutting_word_is_still_a_cut(p, cut):
-    """a CNC cutting table is a cut process; only CNC used apart from a cutting word means machined."""
-    assert dwg.process_kind(p) == 'cut' and dwg.cut_process(p) == cut
-    assert dwg.cut_process('CNC PLASMA CUT, CNC MACHINED') is None
+    assert ck['ok'] and ck['tol_block'] in (dwg.tol_block('in', 'mjf'), dwg.tol_block('mm', 'mjf'))

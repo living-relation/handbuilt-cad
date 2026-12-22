@@ -14,7 +14,6 @@ standard's own table text on 2026-12-21 by a research pass; the editions seen ar
       Standards & Data 2009 reproduction; H35.2-2024 table 7.7a lists only thick-plate changes)
   gauge thickness: Manufacturers' Standard Gauge (AISI convention, not a standard), galvanized gauge, stainless
       U.S. Standard Gauge fractions; A480 4.1.7.1 discourages gauge, so the decimal thickness is always printed
-  weldment general tolerances: ISO 13920:2023 tables 1-3, classes B and F (official sample; same values as 1996)
   weld symbols ISO 2553:2019 system B; process numbers ISO 4063; quality ISO 5817 (steel) / ISO 10042 (aluminum)
   NOT standards (printed with no standard named): the sheet metal tolerance block rows (shop values: Protolabs,
       SendCutSend, Protocase, Xometry; plasma +/-.030 sits inside ISO 9013:2002 class 2 for 1-3 mm sheet but is not
@@ -227,58 +226,20 @@ def nonstandard_row(material, t_mm, tol_in):
 
 
 # ---------------------------------------------------------------- tolerance blocks
-def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=True):
-    """sheet-metal tolerance block (rule 77): replaces the .X/.XX/.XXX machining rows. The cut-feature row follows the
-    cutting process (laser, punch, waterjet, plasma) and the thickness. bends=False: a flat part that is only cut
-    (DRAWING-RULES 58, the owner's S5 a): the same block without its bend rows."""
+def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=True, process=None):
+    """sheet-metal tolerance block (rules 58, 77): the one simple block (dwg.tol_block) with the cutting process and,
+    when the part is bent, the press brake combined (each row the looser value); a cut over .13 thick holds .XXX
+    ±.015 at best; bends longer than 24 in: angles ±2°. process: the part's own process note, combined too."""
     if cut not in CUT_PROCESSES:
         raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
-    thick = t_mm is not None and t_mm > THIN_LIMIT_IN * IN + 1e-9
-    cut_t, bend, multi = (.015, .025, .040) if thick else (.005, .015, .030)
-    cut_t = CUT_PROCESSES[cut] if cut in CUT_NO_THICK_FLOOR else max(cut_t, CUT_PROCESSES[cut])
-    ang = '±2°' if long_bends else '±1°'
-    if units_key(units) is None:   # units not read: no length rows, never a guessed unit (DRAWING-RULES 43, 58)
-        return '\n'.join(["UNITS NOT SET: SEE MODEL", "SHEET METAL TOLERANCES:"] + ([f"  BEND ANGLES {ang}"] if bends else [])
-                         + ["INTERPRET PER ASME Y14.5-2018"])
-    if units_key(units) == 'mm':
-        f = lambda v: f"±{v * IN:.1f}" if v * IN >= 0.15 else f"±{v * IN:.2f}"
-        head, lim = "DIMENSIONS ARE IN MILLIMETERS", f"T ≤ {THIN_LIMIT_IN * IN:.1f}" if not thick else f"T > {THIN_LIMIT_IN * IN:.1f}"
-    else:
-        f = lambda v: '±' + _tol_txt(v, 'in')
-        head, lim = "DIMENSIONS ARE IN INCHES", f"T ≤ .13" if not thick else "T > .13"
-    rows = [f"  CUT FEATURES ({CUT_NAMES.get(cut, cut.upper())})".ljust(29) + f(cut_t)]
-    if bends:
-        rows += [f"  BEND TO EDGE, HOLE, BEND   {f(bend)}", f"  ACROSS 3 OR MORE BENDS     {f(multi)}", f"  BEND ANGLES {ang}"]
-    name = "CUT PART" if cut in NONMETAL_CUTS and not bends else "SHEET METAL"   # router / CO2 laser cut plastics, wood
-    return '\n'.join([head, f"{name} TOLERANCES ({lim}):"] + rows + ["INTERPRET PER ASME Y14.5-2018"])
+    note = ', '.join([cut] + (['press_brake'] if bends else []) + ([str(process)] if process else []))
+    return dwg.tol_block(units, note, t_mm=t_mm, angle=dwg.ANGLE_TOL_LONG if long_bends else None)
 
 
-# ISO 13920:2023 class B (lengths, angles) and F (straightness, flatness), values in mm (rule 92)
-ISO13920_B = ((2, 30, 1), (30, 120, 2), (120, 400, 2), (400, 1000, 3), (1000, 2000, 4), (2000, 4000, 6))
-ISO13920_B_ANG = ((400, "±45'"), (1000, "±30'"), (None, "±20'"))
-ISO13920_F = ((30, 120, 1.0), (120, 400, 1.5), (400, 1000, 3.0))
-
-
-def weldment_tol_block(units='in'):
-    """weldment general tolerances ISO 13920-BF with the rows printed (inch equivalents on inch sheets). Units not
-    read: no length rows (ISO 13920's angle and flatness rows are by length too), never a guessed unit."""
-    if units_key(units) is None:
-        return '\n'.join(["UNITS NOT SET: SEE MODEL", "WELDED ASSEMBLY: ISO 13920-BF",
-                          "  ANGLE AND FLATNESS ROWS ARE BY LENGTH: SEE MODEL UNITS", "INTERPRET PER ASME Y14.5-2018"])
-    if units_key(units) == 'mm':
-        lin = [f"{a}-{b} ±{v}" for a, b, v in ISO13920_B[:5]]
-        return '\n'.join(["DIMENSIONS ARE IN MILLIMETERS", "WELDED ASSEMBLY: ISO 13920-BF",
-                          '  ' + '  '.join(lin[:3]), '  ' + '  '.join(lin[3:]),
-                          "  ANGLES: TO 400 ±45'  TO 1000 ±30'",
-                          "  FLATNESS (F): TO 120 1.0  TO 400 1.5",
-                          "INTERPRET PER ASME Y14.5-2018"])
-    i = lambda v: f"{v / IN:.2f}".lstrip('0')
-    lin = [f"{i(a)}-{i(b)} ±{i(v)}" for a, b, v in ISO13920_B[:5]]
-    return '\n'.join(["DIMENSIONS ARE IN INCHES", "WELDED ASSEMBLY: ISO 13920-BF",
-                      '  ' + '  '.join(lin[:2]), '  ' + '  '.join(lin[2:4]), '  ' + lin[4],
-                      f"  ANGLES: TO {i(400)} ±45'  TO {i(1000)} ±30'",
-                      f"  FLATNESS (F): TO {i(120)} {i(1.0)}  TO {i(400)} {i(1.5)}",
-                      "INTERPRET PER ASME Y14.5-2018"])
+def weldment_tol_block(units='in', process=None):
+    """weldment tolerance block (rule 92): the one simple block with the weldment values, combined with any other
+    process the weldment's note names."""
+    return dwg.tol_block(units, ', '.join(['weldment'] + ([str(process)] if process else [])))
 
 
 # ---------------------------------------------------------------- bend math
@@ -563,8 +524,8 @@ def part_setup(spec):
     if over:
         spec['tol'] = dwg.NO_TOL_TEXT
     elif not spec.get('tol'):
-        spec['tol'] = dwg.with_engrave(sheet_tol_block(spec.get('units'), g['t_mm'], sm.get('long_bends', False), sm['cut']),
-                                       spec.get('process'), spec.get('units'))
+        spec['tol'] = sheet_tol_block(spec.get('units'), g['t_mm'], sm.get('long_bends', False), sm['cut'],
+                                      process=spec.get('process'))
     if not spec.get('notes'):
         spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'), sm.get('bends'), override=over)
     spec['notes'] = edit_notes(spec['notes'], spec.get('notes_edit'), spec.get('notes_add'))
@@ -788,7 +749,7 @@ def weld_notes(material='steel'):
     m = MATERIALS[material_key(material)]
     return ['WELD SYMBOLS PER ISO 2553:2019, SYSTEM B: SYMBOL BELOW THE REFERENCE LINE = ARROW SIDE, ABOVE = OTHER SIDE.',
             f"FILLET SIZES ARE LEG LENGTH (z). PROCESS NUMBERS PER ISO 4063 ({m['process']} = {'MAG' if m['process'] == '135' else 'TIG'}). WELD QUALITY {m['quality']}.",
-            'GENERAL TOLERANCES FOR THE WELDED ASSEMBLY ISO 13920-BF (TOLERANCE BLOCK). EACH ITEM HAS ITS OWN PIECE DRAWING.',
+            'GENERAL TOLERANCES FOR THE WELDED ASSEMBLY: SEE TOLERANCE BLOCK. EACH ITEM HAS ITS OWN PIECE DRAWING.',
             'PARTS BOLTED ON AFTER WELDING ARE SHOWN ON THE PARENT ASSEMBLY DRAWING, NOT HERE.']
 
 
@@ -842,7 +803,7 @@ def weld_table(sh, x0, ytop, rows):
 
 def make_weldment(spec, out_pdf, png_prefix=None):
     """Weldment drawing (rules 87-97, CAD-RULES 31): front, top, right and a trimetric of the welded pieces, weld symbols
-    (ISO 2553 system B), balloons, cut list, weld symbol key, weld notes and the ISO 13920-BF tolerance block.
+    (ISO 2553 system B), balloons, cut list, weld symbol key, weld notes and the weldment tolerance block.
     spec: pn, title, file (source model name), units, material (from the model; a MATERIALS key or alias, for process and quality),
     items [{item, qty, desc, stock, length (mm), angles (a1, a2), shapes [solids], balloon (x, y, z), balloon_off (dx, dy)}],
     welds [{view, at (x, y, z), ref (dx, dy) page offset of the reference line start from the tip, kind, side, size (('z', mm)),
@@ -878,7 +839,7 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     cr = dwg.company_row(spec)   # whose design (DRAWING-RULES 43)
     info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=rev or '-',
                 revlog=revrows, company=cr['company'], logo=cr['logo'], drawn=spec['_drawn'], approved=spec.get('approved'),
-                scale=scale_str(s), tol=spec.get('tol') or weldment_tol_block(units), projection=proj)
+                scale=scale_str(s), tol=spec.get('tol') or weldment_tol_block(units, spec.get('process')), projection=proj)
     sh = Sheet(); frame(sh, info, 1, 1)
     # same box either way: third angle puts the top view above the front and the right view to its right; first angle
     # puts the top view below the front and the right view to its left (DRAWING-RULES 46)

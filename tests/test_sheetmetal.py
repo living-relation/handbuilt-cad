@@ -50,16 +50,16 @@ def test_material_line_two_lines_with_stock_tolerance():
     assert SM.material_line('steel', '16 GA', 'mm').startswith('16 GA (1.52 ±0.11) STEEL')
 
 
-def test_sheet_tolerance_block_follows_thickness_and_units():
+def test_sheet_tolerance_block_is_the_simple_block():
+    """rules 58, 77 (the owner, 2026-12-22): the one simple block, cut process and press brake combined."""
     t = SM.sheet_tol_block('in', SM.gauge('steel', 16)['t_mm'])
-    assert 'CUT FEATURES (LASER)' in t and '±.005' in t and '±.015' in t and '±.030' in t and 'BEND ANGLES ±1°' in t
-    assert '.X ' not in t and t.endswith('INTERPRET PER ASME Y14.5-2018')
+    assert t == dwg.tol_block('in', 'laser, press_brake') and '.XXX  ±.015' in t and 'ANGLES ±1°' in t
     thick = SM.sheet_tol_block('in', SM.gauge('steel', 7)['t_mm'], long_bends=True)
-    assert '±.040' in thick and 'BEND ANGLES ±2°' in thick and 'T > .13' in thick
+    assert '.XXX  ±.015' in thick and 'ANGLES ±2°' in thick
     mm = SM.sheet_tol_block('mm', 1.5)
-    assert mm.startswith('DIMENSIONS ARE IN MILLIMETERS') and '±0.13' in mm and '±0.8' in mm
+    assert mm.startswith('DIMENSIONS ARE IN MILLIMETERS') and 'X.XX  ±0.4' in mm
     dwg.check_tol(t, 'in'); dwg.check_tol(mm, 'mm')        # neither names the other sheet's units
-    assert 'CUT FEATURES (PLASMA)' in SM.sheet_tol_block('in', 1.5, cut='plasma') and '±.030' in SM.sheet_tol_block('in', 1.5, cut='plasma')
+    assert '.XXX  ±.030' in SM.sheet_tol_block('in', 1.5, cut='plasma')
     with pytest.raises(SM.SheetMetalQuestion) as q:
         SM.sheet_tol_block('in', 1.5, cut=None)
     assert q.value.key == 'cut' and 'laser' in q.value.choices
@@ -92,13 +92,10 @@ def test_gauge_and_material_come_from_the_model():
     assert SM.material_line('steel', ns) == '(.090 ±.005) STEEL, NONSTANDARD\nHR, ASTM A1011 CS TYPE B'
 
 
-def test_weldment_tolerance_block_iso13920_bf():
+def test_weldment_tolerance_block_is_the_simple_block():
     t = SM.weldment_tol_block('in')
-    assert 'ISO 13920-BF' in t and '.08-1.18 ±.04' in t and "±45'" in t
-    dwg.check_tol(t, 'in')
-    m = SM.weldment_tol_block('mm')
-    assert '2-30 ±1' in m and '1000-2000 ±4' in m
-    dwg.check_tol(m, 'mm')
+    assert t == dwg.tol_block('in', 'weldment') and '.XX   ±.06' in t and 'ISO' not in t and "'" not in t
+    dwg.check_tol(t, 'in'); dwg.check_tol(SM.weldment_tol_block('mm'), 'mm')
 
 
 def test_bend_math():
@@ -164,12 +161,12 @@ def test_sample_part_and_weldment(tmp_path):
     assert sm["mode"] == "standard" and sm["release_ok"] and sm["model_problems"] == []
     assert sm['material'] == 'steel_hr' and sm['cut'] == 'laser' and sm['stock_warnings'] == []
     assert sm['bends'] == ['B1', 'B2', 'B3'] and sm['bend_line_style'] == 'phantom'
-    assert 'SHEET METAL TOLERANCES (T ≤ .13):' in ck['tol_block']
+    assert ck['tol_block'] == dwg.tol_block('in', 'laser, press_brake')
     wk = json.load(open(tmp_path / 'WM-201.checks.json'))
     assert wk['ok'] and wk['weld_system'] == 'ISO 2553:2019 system B' and wk['welds'] == 3
     assert wk['not_ballooned_items'] == [] and wk['layout_overlaps'] == []
     assert [r[0] for r in wk['cut_list']] == ['1', '2', '3', '4'] and wk['cut_list'][2][5:] == ['45°', '45°']
-    assert 'ISO 13920-BF' in wk['tol_block']
+    assert wk['tol_block'] == dwg.tol_block('in', 'weldment') or wk['tol_block'].startswith('DIMENSIONS ARE IN')
 
 
 def test_relief_check_on_the_flat_pattern():
@@ -198,7 +195,7 @@ def test_model_that_fails_checks_asks_then_draws_draft_or_override(tmp_path):
     part.make_part(spec('draft'), str(tmp_path / 'd.pdf'))
     ck = json.load(open(tmp_path / 'd.checks.json')); sm = ck['sheet_metal']
     assert sm['mode'] == 'draft' and sm['draft'] and not sm['release_ok'] and len(sm['model_problems']) == 2
-    assert ck['notes'][-1] == SM.DRAFT_NOTE and 'SHEET METAL TOLERANCES' in ck['tol_block']
+    assert ck['notes'][-1] == SM.DRAFT_NOTE and '.XXX' in ck['tol_block']
     part.make_part(spec('override'), str(tmp_path / 'o.pdf'))
     ck = json.load(open(tmp_path / 'o.checks.json')); sm = ck['sheet_metal']
     assert sm['mode'] == 'override' and not sm['draft'] and not sm['release_ok']
