@@ -28,7 +28,8 @@ def test_process_note_picks_the_template(note, route):
 def test_first_drawing_without_an_answer_asks(template, rev):
     with pytest.raises(dwg.ProcessQuestion) as q:
         dwg.check_process(dict(pn='T-1', process='machined'), template, rev)
-    assert q.value.key == 'process' and len(q.value.choices) == len(dwg.PROCESS_ROUTES)
+    assert q.value.key == 'process' and len(q.value.choices) == len(dwg.PROCESSES)
+    assert all(any(c.startswith(k + ' (') for c in q.value.choices) for k in dwg.PROCESSES)
     assert any('cut, bent and welded' in c for c in q.value.choices)
 
 

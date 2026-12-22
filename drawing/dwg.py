@@ -47,7 +47,6 @@ TH=3.0  # standard text height mm
 MM_PER_IN=25.4
 TOL_TIERS={'in':((1,0.1),(2,0.01),(3,0.005))}
 ANGLE_TOL=1.0
-ISO2768_CLASS={'printed':'c'}   # spec process -> ISO 2768-1 class on metric sheets; anything else (machined, assemblies) is m
 # ISO 2768-1:1989 tables 1-3, classes m and c (mm): linear sizes, angles (by the shorter leg), external radii and chamfer heights
 ISO2768={
     'm':dict(lin=('0.5-3 ±0.1','>3-6 ±0.1','>6-30 ±0.2','>30-120 ±0.3','>120-400 ±0.5','>400-1000 ±0.8'),
@@ -121,36 +120,101 @@ def _tol_num(v,inch):
     s=f"{v:.6f}".rstrip('0').rstrip('.')
     return s[1:] if inch and s.startswith('0.') else s
 
-# the process note says how a part is made (e.g. 'PROCESS: MJF, PA12'); these whole words, any case, mean 3D printed
-_PRINTED=re.compile(r'(?<![A-Za-z0-9])(MJF|MULTI[\s-]?JET|FFF|FDM|SLS|SLA|3D[\s-]?PRINT(?:ED|ING)?|PA[\s-]?12|PRINTED)(?![A-Za-z0-9])',re.I)
-_CUT=re.compile(r'(?<![A-Za-z0-9])(LASER|PLASMA|WATER[\s-]?JET|PUNCH(?:ED)?)(?![A-Za-z0-9])',re.I)
-_CUT_NAME={'LASER':'laser','PLASMA':'plasma','PUNCH':'punch','PUNCHED':'punch'}
-_MACHINED=re.compile(r'(?<![A-Za-z0-9])(MACHINED|CNC|MILLED|TURNED)(?![A-Za-z0-9])',re.I)
-# a note that also names machining or a tube is not a flat part that is only cut (rule 58): it keeps the machined block
-# CNC right before a cutting word ('CNC PLASMA CUT', 'CNC laser') names a CNC cutting table, so it stays a cut
-_NOT_CUT_ONLY=re.compile(r'(?<![A-Za-z0-9])(MACHINED|CNC(?![\s-]+(?:LASER|PLASMA|WATER[\s-]?JET|PUNCH(?:ED)?)(?![A-Za-z0-9]))|MILLED|TURNED|TUBE|TUBING)(?![A-Za-z0-9])',re.I)
+# DRAWING-RULES 58: the processes a part can name in its process note (spec `process`, several allowed, e.g.
+# 'laser, press_brake' or 'PROCESS: MJF, PA12'). key -> (choice label, kind, whole-word pattern). The kind picks the
+# tolerance block; the keys are the saved answer to the process question (the same names everywhere).
+# Order matters where words overlap: the first pattern that matches at a spot wins ('printed circuit' is a PCB,
+# 'laser engraved' a mark, 'CO2 laser' and 'CNC router' not a fiber laser or a mill).
+PROCESSES={
+    'pcb':('Printed circuit board (PCB)','pcb',r'PCBA?|PRINTED[\s-]?CIRCUIT(?:[\s-]?BOARDS?)?|FR[\s-]?4'),
+    'harness':('Cable or wire harness','harness',r'(?:WIRE|CABLE)[\s_-]?HARNESS(?:ES)?|HARNESS(?:ES)?|CABLE[\s-]?ASSEMBL(?:Y|IES)'),
+    'laser_engrave':('Laser engraving / marking (marks only)','mark',r'LASER[\s_-]?(?:ENGRAV(?:E|ED|ING)|MARK(?:ED|ING)?)|ENGRAV(?:E|ED|ING)'),
+    'co2_laser':('CO2 laser cut (non-metals)','cut',r'(?:CNC[\s-]+)?(?:CO2[\s_-]?LASER(?:[\s-]?CUT)?|CO2)'),
+    'router':('CNC router cut (non-ferrous sheet, plastics, wood)','cut',r'(?:CNC[\s-]?)?ROUT(?:ER|ED|ING)(?:[\s-]?CUT)?'),
+    'plasma':('Plasma cut','cut',r'(?:CNC[\s-]+)?PLASMA(?:[\s-]?CUT)?'),
+    'laser':('Fiber laser cut (metal)','cut',r'(?:CNC[\s-]+)?(?:FIBER[\s-]?)?LASER(?:[\s-]?CUT)?'),
+    'waterjet':('Waterjet cut','cut',r'(?:CNC[\s-]+)?WATER[\s-]?JET(?:[\s-]?CUT)?'),
+    'punch':('Punched (turret punch)','cut',r'(?:CNC[\s-]+)?PUNCH(?:ED)?'),
+    'press_brake':('Press brake (cut and bent sheet metal)','bent',r'PRESS[\s_-]?BRAKE(?:D)?|BRAKE[\s-]?FORMED|BENT'),
+    'weldment':('Weldment: cut, bent and welded, by hand','welded',r'(?:HAND[\s-]?)?WELD(?:ED|MENT|MENTS|ING)?'),
+    'fdm':('3D print, FDM / FFF','printed',r'FDM|FFF'),
+    'mjf':('3D print, MJF','printed',r'MJF|(?:HP[\s-]?)?MULTI[\s-]?JET(?:[\s-]?FUSION)?'),
+    'sls':('3D print, SLS','printed',r'SLS'),
+    'sla':('3D print, SLA resin','printed',r'SLA'),
+    'printed':('3D print, process not named','printed',r'3D[\s-]?PRINT(?:ED|ING)?|PA[\s-]?12|PRINTED'),
+    'turn':('CNC turning (lathe)','machined',r'TURN(?:ED|ING)?|LATHE'),
+    'mill':('CNC milling, 3- to 5-axis','machined',r'(?:CNC[\s-]?)?MILL(?:ED|ING)?|MULTI[\s-]?AXIS|[345][\s-]?AXIS|MACHIN(?:ED|ING)|CNC'),
+    'generic':('Generic (assemblies, anything that fits no other)','generic',r'GENERIC|ASSEMBL(?:Y|IES)'),
+}
+_PROC_RE=re.compile('|'.join(f'(?P<{k}>{v[2]})' for k,v in PROCESSES.items()).join(('(?<![A-Za-z0-9])(?:',')(?![A-Za-z0-9])')),re.I)
+# when a note names several, the block follows the strongest kind (a cut, bent and welded part is a weldment)
+_KIND_ORDER=('welded','bent','pcb','harness','printed','cut','machined','generic')
+
+def process_keys(process=None):
+    """the PROCESSES keys a process note names, in the order written, each once ([] when none)."""
+    out=[]
+    for m in _PROC_RE.finditer(str(process or '')):
+        k=m.lastgroup
+        if k not in out: out.append(k)
+    return out
+
+# a cut note that also names machining (machined, CNC, milled, turned ...) or a tube is not a flat part that is only
+# cut: it keeps the machined block. CNC right before a cutting word ('CNC PLASMA CUT', 'CNC laser', 'CNC router')
+# names a CNC cutting table, so it stays a cut (the cutting patterns take that CNC in).
+_TUBE=re.compile(r'(?<![A-Za-z0-9])TUB(?:E|ES|ING)(?![A-Za-z0-9])',re.I)
+
+def _machined_cut(process,keys):
+    kinds={PROCESSES[k][1] for k in keys}
+    return 'cut' in kinds and ('machined' in kinds or bool(_TUBE.search(str(process or ''))))
 
 def process_kind(process=None):
-    """the part type a spec `process` (a word or the whole process note) names: 'printed' when it has any of the
-    3D printing words (MJF, multi jet, FFF, FDM, SLS, SLA, 3D print / printed / printing, PA12 / PA 12 / PA-12,
-    printed: whole words, any case), 'machined' for machined / CNC / milled / turned,
-    'cut' for a cutting process (laser, plasma, waterjet / water jet, punch / punched: a flat part only cut, see
-    cut_process; a note that also says machined, CNC, milled, turned, tube or tubing is 'machined', except CNC right
-    before a cutting word, as in CNC PLASMA CUT), else the text itself, lowered (e.g. 'purchased', 'assembly'), '' when not set (DRAWING-RULES 58)."""
-    t=str(process or '').strip()
-    if _PRINTED.search(t): return 'printed'
-    if _CUT.search(t) and not _NOT_CUT_ONLY.search(t): return 'cut'
-    if _CUT.search(t) or _MACHINED.search(t): return 'machined'
-    return t.lower()
+    """the part type a spec `process` (a key, a word or the whole process note) names (DRAWING-RULES 58): 'welded',
+    'bent', 'pcb', 'harness', 'printed', 'cut', 'machined' or 'generic' (the strongest when several are named; a note
+    with only marks is 'generic'), else the text itself, lowered (e.g. 'purchased'), '' when not set."""
+    keys=process_keys(process); kinds={PROCESSES[k][1] for k in keys}
+    if _machined_cut(process,keys): kinds.discard('cut'); kinds.add('machined')
+    for k in _KIND_ORDER:
+        if k in kinds: return k
+    if 'mark' in kinds: return 'generic'
+    return str(process or '').strip().lower()
+
+_CUT_KEYS=('co2_laser','router','plasma','laser','waterjet','punch')
 
 def cut_process(process=None):
-    """the cutting process a process note names ('laser', 'plasma', 'waterjet', 'punch'), or None. A flat part that is
-    only cut (no bends) gets the sheet metal block without its bend rows (DRAWING-RULES 58, the owner's S5 a). None too
-    when the note also names machining or a tube (machined, CNC, milled, turned, tube, tubing): not a flat part only cut."""
-    m=_CUT.search(str(process or ''))
-    if not m or _NOT_CUT_ONLY.search(str(process or '')): return None
-    w=re.sub(r'[\s-]','',m.group(1).upper())
-    return _CUT_NAME.get(w,'waterjet')
+    """the cutting process a process note names ('laser', 'co2_laser', 'router', 'plasma', 'waterjet', 'punch'), or
+    None. A flat part that is only cut (no bends) gets the sheet metal block without its bend rows (DRAWING-RULES 58).
+    None too when the note also names machining or a tube: not a flat part only cut."""
+    if _machined_cut(process,process_keys(process)): return None
+    for k in process_keys(process):
+        if k in _CUT_KEYS: return k
+    return None
+
+def printed_process(process=None):
+    """the 3D printing process a note names ('fdm', 'mjf', 'sls', 'sla', 'printed' when not named), or None."""
+    for k in process_keys(process):
+        if PROCESSES[k][1]=='printed' and k!='printed': return k
+    return 'printed' if 'printed' in process_keys(process) else None
+
+# material families where accepted practice differs (DRAWING-RULES 58): machined plastics and wood hold one ISO 2768
+# class coarser than metals (Protolabs Network standard: metals f, plastics m; here metals m, plastics and wood c)
+_PLASTIC=re.compile(r'(?<![A-Za-z0-9])(PLASTIC|ABS|PLA|PETG|ASA|NYLON|PA[\s-]?\d{1,2}|POM|ACETAL|DELRIN|UHMW(?:PE)?|HDPE|LDPE|'
+                    r'POLY\w*|PTFE|TEFLON|PEEK|PEI|ULTEM|PC|ACRYLIC|PMMA|PVC|G[\s-]?10|FR[\s-]?4|GAROLITE|PHENOLIC|TPU|NORYL)(?![A-Za-z0-9])',re.I)
+_WOOD=re.compile(r'(?<![A-Za-z0-9])(WOOD|PLYWOOD|MDF|HDF|HARDBOARD|BIRCH|OAK|MAPLE|PINE|BAMBOO)(?![A-Za-z0-9])',re.I)
+
+def material_kind(material=None):
+    """'plastic', 'wood' or 'metal' (anything else named), None when no material is set."""
+    t=str(material or '').strip()
+    if not t: return None
+    if _WOOD.search(t): return 'wood'
+    if _PLASTIC.search(t): return 'plastic'
+    return 'metal'
+
+def iso2768_class(process=None,material=None):
+    """ISO 2768-1 class: 'c' for printed parts (process_kind) and for machined plastics and wood (material_kind),
+    else 'm' (machined metal parts, assemblies, anything else)."""
+    if process_kind(process)=='printed': return 'c'
+    if process_kind(process) in ('machined','') and material_kind(material) in ('plastic','wood'): return 'c'
+    return 'm'
 
 # the owner, 2026-12-22: before a part's first drawing the user is asked how it is made, so the right template and
 # tolerance block are used (DRAWING-RULES 58a). Each answer names one route; the label is the card choice.
@@ -207,6 +271,11 @@ def first_drawing(rev=None):
     r=str(rev or '').strip().upper().split('.')[0]
     return r in ('','-','A','1')
 
+def process_choices():
+    """the first-drawing question's choices: every PROCESSES key with its label, e.g. 'laser (Fiber laser cut
+    (metal))'. The answer saves the key(s) in spec 'process', several allowed ('laser, press_brake')."""
+    return [f"{k} ({v[0]})" for k,v in PROCESSES.items()]
+
 def check_process(spec,template,rev=None):
     """DRAWING-RULES 58a. Before a part's first drawing the user says how it is made (spec 'process', with
     'process_confirmed': True once the user answered), so the right template and tolerance block are used.
@@ -216,11 +285,11 @@ def check_process(spec,template,rev=None):
     Returns dict(process_route, process_confirmed) for the check report."""
     pn=spec.get('pn'); p=spec.get('process'); route=process_route(p)
     ok=bool(spec.get('process_confirmed'))
-    choices=list(PROCESS_ROUTES.values())
+    choices=process_choices()
     if not ok:
         if first_drawing(rev):
             raise ProcessQuestion(f"{pn}: how is this part made? The answer picks its template and tolerance block "
-                                  f"(process note now: {p!r}).",choices)
+                                  f"(process note now: {p!r}; save the key, several allowed, e.g. 'laser, press_brake').",choices)
         print(f"WARNING: {pn}: process not confirmed by the user (process note {p!r}); later drawing, going on "
               "(DRAWING-RULES 58a)")
         return dict(process_route=route,process_confirmed=False)
@@ -232,10 +301,6 @@ def check_process(spec,template,rev=None):
     if route=='cut' and template=='part' and not _CUT_METHOD.search(str(p)):
         raise ProcessQuestion(f"{pn}: cut only, but the process note {p!r} names no cut method.",CUT_METHODS)
     return dict(process_route=route,process_confirmed=True)
-
-def iso2768_class(process=None):
-    """ISO 2768-1 class: 'c' for printed parts (process_kind), else 'm' (machined parts, assemblies, anything else)."""
-    return ISO2768_CLASS.get(process_kind(process),'m')
 
 def _in_size(x_mm):
     """a size-band edge in inches, 2 decimals, no leading zero (.39, 15.75)."""
@@ -258,31 +323,97 @@ def iso2768_inch(cls):
     t=ISO2768[cls]
     return dict(lin=tuple(conv(r) for r in t['lin']),ang=tuple(conv(r,False) for r in t['ang']),rad=tuple(conv(r) for r in t['rad']))
 
-def tol_block(u=None,process=None):
-    """the default tolerance block for units u ('in' or 'mm') and the part type (process). Machined parts and
-    assemblies: the inch .X/.XX/.XXX rows, or ISO 2768-m on mm sheets. Printed parts: ISO 2768-c, its rows in mm or
-    converted to inches (DRAWING-RULES 43). Units not known: no unit line and no linear rows, only angles and the
-    ASME line."""
+# Shop tolerance blocks (DRAWING-RULES 58): accepted industry ranges from fabricators' published standards. No
+# standard publishes them, so the block names none (the owner, 2026-12-21: a standard is named only where its own
+# table is printed). Inch values first, then mm.
+FDM_TOL=dict(pct=0.5,floor_in=.020,floor_mm=0.5)          # FDM/FFF: ±0.5% of size, never under ±0.5 mm (±.020)
+PCB_TOL=dict(outline=(.008,0.2),vscore=(.020,0.5),hole=(.003,0.08),thin=(.004,0.1),thin_below=(.039,1.0))
+# harness wire / cable length: plus only (never short); bands: up to (in, mm), plus (in, mm); last band is a percent
+HARNESS_LEN=(((12,300),(1.0,25)),((60,1500),(2.0,50)),((120,3000),(4.0,100)),((300,7500),(6.0,150)),(None,(5,5)))
+# breakouts, labels, ties and other positions along a run: ± half the length band (same total spread)
+HARNESS_POS=(((12,300),(.50,13)),((60,1500),(1.0,25)),(None,(2.0,50)))
+ENGRAVE_POS=(.020,0.5)    # laser engraved / marked text and logos: position of the mark
+
+def _shop_num(v,k,dec=3):
+    """a shop-block value: inches with dec decimals and no leading zero (.020, .50), mm as typed (0.08, 1.0)."""
+    if k=='in': return f"{v:.{dec}f}".lstrip('0') if v<1 else f"{v:.{dec}f}"
+    s=_tol_num(v,False); return s if '.' in s else s+'.0'
+
+def _rows(title,rows,head):
+    return '\n'.join([head,title]+rows+["INTERPRET PER ASME Y14.5-2018"])
+
+def fdm_tol_block(k):
+    f=FDM_TOL
+    fl=_shop_num(f['floor_in'] if k=='in' else f['floor_mm'],k)
+    return _rows("FDM PRINT TOLERANCES:",[f"  ±{_tol_num(f['pct'],False)}% OF SIZE, NOT LESS THAN ±{fl}",
+                                           f"  ANGLES ±{_tol_num(ANGLE_TOL,False)}°"],_UNIT_HEAD[k])
+
+def pcb_tol_block(k):
+    i=0 if k=='in' else 1; n=lambda v:_shop_num(v[i],k)
+    return _rows("PCB TOLERANCES:",[f"  BOARD OUTLINE, ROUTED    ±{n(PCB_TOL['outline'])}",
+                                    f"  BOARD OUTLINE, V-SCORED  ±{n(PCB_TOL['vscore'])}",
+                                    f"  FINISHED HOLE SIZE       ±{n(PCB_TOL['hole'])}",
+                                    f"  BOARD THICKNESS ±10% (UNDER {n(PCB_TOL['thin_below'])}: ±{n(PCB_TOL['thin'])})",
+                                    "  COPPER, MASK, SILK: PER FABRICATION DATA"],_UNIT_HEAD[k])
+
+def harness_tol_block(k):
+    i=0 if k=='in' else 1; n=lambda v:f"{v:g}"; t=lambda v:_shop_num(v,k,2) if k=='in' else f"{v:g}"
+    def bands(tab,fmt):
+        out=[]; lo=0
+        for up,tol in tab:
+            band=(f"TO {n(up[i])}" if not lo else f"{n(lo)}-{n(up[i])}") if up else f"OVER {n(lo)}"
+            out.append(f"{band} {fmt(tol, up is None and tab is HARNESS_LEN)}"); lo=up[i] if up else lo
+        return out
+    ln=bands(HARNESS_LEN,lambda v,pct:f"+{v[i]:g}%/-0" if pct else f"+{t(v[i])}/-0")
+    ps=bands(HARNESS_POS,lambda v,pct:f"±{t(v[i])}")
+    return _rows("HARNESS TOLERANCES (LENGTH AND POSITION ONLY):",
+                 ["  WIRE / CABLE LENGTH (NEVER SHORT):",'    '+'  '.join(ln[:3]),'    '+'  '.join(ln[3:]),
+                  "  BREAKOUT, LABEL AND TIE POSITIONS:",'    '+'  '.join(ps)],_UNIT_HEAD[k])
+
+def engrave_line(k):
+    return f"ENGRAVED MARKS: POSITION ±{_shop_num(ENGRAVE_POS[0 if k=='in' else 1],k)}"
+
+_UNIT_HEAD={'in':"DIMENSIONS ARE IN INCHES",'mm':"DIMENSIONS ARE IN MILLIMETERS"}
+
+def with_engrave(block,process=None,u=None):
+    """add the engraved-marks line (before the ASME line) when the process note names laser engraving / marking."""
+    k=units_key(u) or UNITS
+    if k is None or 'laser_engrave' not in process_keys(process) or 'ENGRAVED MARKS' in block: return block
+    lines=block.split('\n'); at=len(lines)-1 if lines[-1].startswith('INTERPRET') else len(lines)
+    return '\n'.join(lines[:at]+[engrave_line(k)]+lines[at:])
+
+def tol_block(u=None,process=None,material=None):
+    """the default tolerance block for units u ('in' or 'mm'), the process note and the material (DRAWING-RULES 58).
+    Machined metal parts, assemblies and generic parts: the inch .X/.XX/.XXX rows, or ISO 2768-m on mm sheets.
+    Printed parts (MJF, SLS, SLA) and machined plastics or wood: ISO 2768-c, in mm or converted to inches. FDM, PCB
+    and harness: shop rows, no standard named. Laser engraving adds a mark-position line. Cut, bent and welded parts
+    get their blocks from sheetmetal (part.py, rules 77 and 92); here they fall back to the machined block. Units not
+    known: no unit line and no linear rows, only angles and the ASME line."""
     k=units_key(u) or UNITS
     if k is None:
         return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",f"  ANGLES ±{_tol_num(ANGLE_TOL,False)}°","INTERPRET PER ASME Y14.5-2018"])
+    kind=process_kind(process)
+    if kind=='pcb': return with_engrave(pcb_tol_block(k),process,k)
+    if kind=='harness': return harness_tol_block(k)
+    if kind=='printed' and printed_process(process)=='fdm': return with_engrave(fdm_tol_block(k),process,k)
+    c=iso2768_class(process,material)
     if k=='mm':
-        k=iso2768_class(process); t=ISO2768[k]
-        return '\n'.join(["DIMENSIONS ARE IN MILLIMETERS",f"GENERAL TOLERANCES ISO 2768-{k}:",
+        t=ISO2768[c]
+        return with_engrave('\n'.join(["DIMENSIONS ARE IN MILLIMETERS",f"GENERAL TOLERANCES ISO 2768-{c}:",
                           '  '+'  '.join(t['lin'][:3]),'  '+'  '.join(t['lin'][3:]),
                           'ANGLES: '+'  '.join(t['ang'][:3]),'  '+'  '.join(t['ang'][3:]),
                           'RADII, CHAMFERS: '+'  '.join(t['rad']),
-                          "INTERPRET PER ASME Y14.5-2018"])
-    if iso2768_class(process)!='m':   # printed parts: the looser ISO 2768 class, its own rows converted to inches
-        c=iso2768_class(process); t=iso2768_inch(c)
-        return '\n'.join(["DIMENSIONS ARE IN INCHES",f"GENERAL TOLERANCES ISO 2768-{c} (IN INCHES):",
+                          "INTERPRET PER ASME Y14.5-2018"]),process,k)
+    if c!='m':   # printed parts, machined plastics and wood: ISO 2768-c, its own rows converted to inches
+        t=iso2768_inch(c)
+        return with_engrave('\n'.join(["DIMENSIONS ARE IN INCHES",f"GENERAL TOLERANCES ISO 2768-{c} (IN INCHES):",
                           '  '+'  '.join(t['lin'][:3]),'  '+'  '.join(t['lin'][3:]),
                           'ANGLES: '+'  '.join(t['ang'][:3]),'  '+'  '.join(t['ang'][3:]),
                           'RADII, CHAMFERS: '+'  '.join(t['rad']),
-                          "INTERPRET PER ASME Y14.5-2018"])
+                          "INTERPRET PER ASME Y14.5-2018"]),process,k)
     rows=[('.'+'X'*d,_tol_num(v,True)) for d,v in TOL_TIERS['in']]
-    return '\n'.join(["DIMENSIONS ARE IN INCHES","TOLERANCES:"]
-                     +[f"  {p:<6}±{v}" for p,v in rows]+[f"  ANGLES ±{_tol_num(ANGLE_TOL,False)}°","INTERPRET PER ASME Y14.5-2018"])
+    return with_engrave('\n'.join(["DIMENSIONS ARE IN INCHES","TOLERANCES:"]
+                     +[f"  {p:<6}±{v}" for p,v in rows]+[f"  ANGLES ±{_tol_num(ANGLE_TOL,False)}°","INTERPRET PER ASME Y14.5-2018"]),process,k)
 
 DEFAULT_TOL=tol_block('in')   # the default block (inches); a metric drawing uses tol_block('mm', process)
 

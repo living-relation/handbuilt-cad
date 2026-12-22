@@ -77,7 +77,11 @@ ALIASES = {'steel': 'steel_hr', 'mild steel': 'steel_hr', 'hr': 'steel_hr', 'hrs
            'stainless': 'ss304', 'ss': 'ss304', '304': 'ss304', 'al': 'aluminum', 'aluminium': 'aluminum',
            '5052': 'aluminum', '5052-h32': 'aluminum', '6061': 'al6061', '6061-t6': 'al6061'}
 MATERIAL_CHOICES = tuple(MATERIALS)                        # the list the user picks from (rule 75)
-CUT_PROCESSES = {'laser': .005, 'punch': .005, 'waterjet': .010, 'plasma': .030}   # cut-feature tolerance, in (rule 77)
+CUT_PROCESSES = {'laser': .005, 'punch': .005, 'waterjet': .010, 'plasma': .030,   # cut-feature tolerance, in (rule 77)
+                 'co2_laser': .005, 'router': .005}   # CO2 laser (non-metals), CNC router (non-ferrous, plastics, wood)
+CUT_NAMES = {'co2_laser': 'CO2 LASER'}   # how the cut row names a process (else its key in capitals)
+NONMETAL_CUTS = ('router', 'co2_laser')   # their flat cut parts are often plastic or wood: block named CUT PART
+CUT_NO_THICK_FLOOR = ('router',)   # an end mill holds its tolerance through the thickness: no over-.13 floor
 STOCK_SHEETS_IN = ((48, 96), (48, 120), (60, 120))        # US standard sheets; 60 x 120 only when needed
 STOCK_SHEETS_MM = ((1000, 2000), (1250, 2500), (1500, 3000))
 THIN_LIMIT_IN = 0.13                                       # sheet tolerance rows change above this thickness
@@ -231,7 +235,7 @@ def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=
         raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
     thick = t_mm is not None and t_mm > THIN_LIMIT_IN * IN + 1e-9
     cut_t, bend, multi = (.015, .025, .040) if thick else (.005, .015, .030)
-    cut_t = max(cut_t, CUT_PROCESSES[cut])
+    cut_t = CUT_PROCESSES[cut] if cut in CUT_NO_THICK_FLOOR else max(cut_t, CUT_PROCESSES[cut])
     ang = '±2°' if long_bends else '±1°'
     if units_key(units) is None:   # units not read: no length rows, never a guessed unit (DRAWING-RULES 43, 58)
         return '\n'.join(["UNITS NOT SET: SEE MODEL", "SHEET METAL TOLERANCES:"] + ([f"  BEND ANGLES {ang}"] if bends else [])
@@ -242,10 +246,11 @@ def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=
     else:
         f = lambda v: '±' + _tol_txt(v, 'in')
         head, lim = "DIMENSIONS ARE IN INCHES", f"T ≤ .13" if not thick else "T > .13"
-    rows = [f"  CUT FEATURES ({cut.upper()})".ljust(29) + f(cut_t)]
+    rows = [f"  CUT FEATURES ({CUT_NAMES.get(cut, cut.upper())})".ljust(29) + f(cut_t)]
     if bends:
         rows += [f"  BEND TO EDGE, HOLE, BEND   {f(bend)}", f"  ACROSS 3 OR MORE BENDS     {f(multi)}", f"  BEND ANGLES {ang}"]
-    return '\n'.join([head, f"SHEET METAL TOLERANCES ({lim}):"] + rows + ["INTERPRET PER ASME Y14.5-2018"])
+    name = "CUT PART" if cut in NONMETAL_CUTS and not bends else "SHEET METAL"   # router / CO2 laser cut plastics, wood
+    return '\n'.join([head, f"{name} TOLERANCES ({lim}):"] + rows + ["INTERPRET PER ASME Y14.5-2018"])
 
 
 # ISO 13920:2023 class B (lengths, angles) and F (straightness, flatness), values in mm (rule 92)
@@ -558,7 +563,8 @@ def part_setup(spec):
     if over:
         spec['tol'] = dwg.NO_TOL_TEXT
     elif not spec.get('tol'):
-        spec['tol'] = sheet_tol_block(spec.get('units'), g['t_mm'], sm.get('long_bends', False), sm['cut'])
+        spec['tol'] = dwg.with_engrave(sheet_tol_block(spec.get('units'), g['t_mm'], sm.get('long_bends', False), sm['cut']),
+                                       spec.get('process'), spec.get('units'))
     if not spec.get('notes'):
         spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'), sm.get('bends'), override=over)
     spec['notes'] = edit_notes(spec['notes'], spec.get('notes_edit'), spec.get('notes_add'))

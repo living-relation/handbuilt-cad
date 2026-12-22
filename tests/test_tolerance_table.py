@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "drawing"))
 import dwg  # noqa: E402
 import sheetmetal as SM  # noqa: E402
 
-PRINTED = ['MJF', 'mjf', 'PROCESS: MJF, PA12', 'HP Multi Jet Fusion', 'multi-jet', 'multijet', 'FFF', 'fdm', 'SLS',
+PRINTED = ['MJF', 'mjf', 'PROCESS: MJF, PA12', 'HP Multi Jet Fusion', 'multi-jet', 'multijet', 'SLS',
            'sla resin', '3D print', '3D printed', '3d printing', '3D-printed', 'PA12', 'pa 12', 'PA-12', 'printed',
            'Printed part']
 NOT_PRINTED = ['machined', 'CNC 6061-T6', 'milled', None, '', 'assembly', 'purchased', 'MJFX', 'PA120', 'SLAB',
@@ -23,6 +23,15 @@ def test_printing_words_pick_iso2768_c(p, u):
     assert dwg.process_kind(p) == 'printed' and dwg.iso2768_class(p) == 'c'
     t = dwg.tol_block(u, p)
     assert 'ISO 2768-c' in t and t == dwg.tol_block(u, 'printed')
+
+
+@pytest.mark.parametrize('p', ['FFF', 'fdm', 'FDM PLA'])
+@pytest.mark.parametrize('u', ['in', 'mm'])
+def test_fdm_is_printed_with_its_own_shop_block(p, u):
+    """the owner's I1 a (2026-12-22): FDM gets ±0.5% of size, not ISO 2768-c (DRAWING-RULES 58)."""
+    assert dwg.process_kind(p) == 'printed'
+    t = dwg.tol_block(u, p)
+    assert 'FDM PRINT TOLERANCES' in t and 'ISO' not in t
 
 
 @pytest.mark.parametrize('p', NOT_PRINTED)

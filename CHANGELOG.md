@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-22: A tolerance block for every process
+
+- Drawings now pick the tolerance block from how the part is made: milling (3- to 5-axis), turning, CNC router, plasma, fiber laser, CO2 laser, waterjet, punch, press brake, hand welding, FDM, MJF, SLS, SLA, PCB and cable harness, with laser engraving adding one line for where marks go. Assemblies and anything that fits nothing get the general block.
+- FDM prints get ±0.5% of size (never under ±.020 in), because the old printed block was tighter than FDM can hold on small features. MJF, SLS and SLA keep ISO 2768-c.
+- Machined plastic and wood parts get the coarser ISO 2768-c block; machined metal parts keep the same block as before.
+- New blocks: PCB (board outline, hole size, thickness) and harness (wire length never short, plus breakout and label positions; nothing else).
+
 ## 2026-12-22: Optional OpenFOAM and Elmer in CAD setup
 
 - CAD setup can now also install OpenFOAM (air and fluid flow) and Elmer (heat and multiphysics) in WSL. It is off unless you ask for it, because it adds about 3 GB and Elmer takes about 15 minutes to build.
