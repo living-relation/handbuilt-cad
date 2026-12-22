@@ -138,3 +138,32 @@ def test_hook_names_the_recorded_cad_programs(tmp_path):
     (stamp_dir / "setup-id.json").write_text(json.dumps({"clone": str(tmp_path)}), encoding="utf-8")
     assert "Blender" in hook.apps_note("", {"LOCALAPPDATA": str(tmp_path / "la")}), "Windows: found through the stamp"
     assert "CAD PROGRAMS ON THIS PC" in hook.message(["x"], False, "", note)
+
+
+def test_cfd_part_is_opt_in_and_pinned():
+    assert "$OptIn = @('cfd')" in PS1
+    lock = (ROOT / "cad-tools.lock.yaml").read_text(encoding="utf-8")
+    sh = (ROOT / "sim" / "scripts" / "elmer.sh").read_text(encoding="utf-8")
+    ver = re.search(r"^VER=(\S+)", sh, re.M).group(1)
+    sha = re.search(r"^SHA=(\S+)", sh, re.M).group(1)
+    assert "elmer: { version: %s," % ver in lock and "sha256: %s" % sha in lock
+    assert "sha256sum -c" in sh and "[ -x /opt/elmer/bin/ElmerSolver ]" in sh, "pinned and safe to re-run"
+    of = (ROOT / "sim" / "scripts" / "of.sh").read_text(encoding="utf-8")
+    assert "VERSION_CODENAME" in of and "already installed" in of
+
+
+@needs_ps
+def test_cfd_only_when_named(tmp_path):
+    env = {"LOCALAPPDATA": str(tmp_path), "CI": "1"}
+    p = run_ps(SETUP, ["-WhatIf", "-NoRelocate", "-MinFreeGB", "0"], env=env)
+    assert "SKIP  cfd" in p.stdout, "not in the default"
+    p = run_ps(SETUP, ["-WhatIf", "-NoRelocate", "-MinFreeGB", "0", "-Pieces", "all"], env=env)
+    assert "SKIP  cfd" in p.stdout, "not in all"
+    p = run_ps(SETUP, ["-WhatIf", "-NoRelocate", "-MinFreeGB", "0", "-Pieces", "all,cfd"], env=env)
+    assert "WOULD cfd" in p.stdout
+    p = run_ps(SETUP, ["-WhatIf", "-NoRelocate", "-MinFreeGB", "0", "-Pieces", "cfd"], env=env)
+    assert "part cfd runs inside WSL" in p.stdout
+    (tmp_path / "handbuilt-cad").mkdir()
+    (tmp_path / "handbuilt-cad" / "setup-id.json").write_text(json.dumps({"setup_id": "x", "pieces": ["venv"]}), encoding="utf-8")
+    p = run_ps(SETUP, ["-WhatIf", "-NoRelocate"], env=env)
+    assert "switched on: freecad" in p.stdout and "cfd" not in p.stdout.split("switched on:")[1].splitlines()[0]

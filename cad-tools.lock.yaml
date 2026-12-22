@@ -13,8 +13,8 @@ upstream:
     needs: [tar]   # Windows' own tar.exe (libarchive) unpacks .7z
   pip_info: { build123d: 0.13.0, cadquery-ocp-novtk: 8.0.1.1.0, trimesh: 5.1.1, numpy: 2.5.3, open3d: 0.20.0, pyvista: 0.49.0 }  # info only; uv.lock wins
   apt: { calculix-ccx: 2.21-1build1, gmsh: 4.14.0+ds1-1build4, paraview: 6.0.1+dfsg1-7, occt-misc: 7.9.2+dfsg-4 }
-  openfoam: { version: "14", repo: http://dl.openfoam.org/ubuntu, optional: true }
-  elmer: { source: TBD, sha256: TBD, optional: true }   # sim/SIM_TOOLS.md: 26.2.1 built from ElmerCSC source
+  openfoam: { version: "14", repo: http://dl.openfoam.org/ubuntu, optional: true }   # setup.ps1 part cfd, sim/scripts/of.sh (newest openfoamNN in the repo)
+  elmer: { version: 26.2.1, source: https://github.com/ElmerCSC/elmerfem/archive/refs/tags/release-26.2.1.tar.gz, sha256: 2271444cabdc9ae6185df961d939359062d43b1940ac9a7463a2b8adf7e0009b, optional: true }   # setup.ps1 part cfd, sim/scripts/elmer.sh
   fusion360: { installer: "https://dl.appstreaming.autodesk.com/production/installers/Fusion%20Client%20Downloader.exe", per_user: true, optional: true, unpinned: "Autodesk serves only the current build; setup checks the Autodesk signature" }
 outside_dependencies:   # listed here only; never installed, built or copied by this repo
   harness-design-mcp:
@@ -28,4 +28,3 @@ outside_dependencies:   # listed here only; never installed, built or copied by 
 models_dir: "{desktop}/models"   # MODELS_DIR / [paths] models_dir; setup.sh creates it if missing. Rev retention is publish-to-models step 7.
 open_items:
   - Blender MCP add-on source and version
-  - Elmer source

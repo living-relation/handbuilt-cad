@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22: Optional OpenFOAM and Elmer in CAD setup
+
+- CAD setup can now also install OpenFOAM (air and fluid flow) and Elmer (heat and multiphysics) in WSL. It is off unless you ask for it, because it adds about 3 GB and Elmer takes about 15 minutes to build.
+- The setup notes no longer claim the simulation part installs these two; it never did.
+
 ## 2026-12-22: CAD setup installs FreeCAD and WSL, and offers Fusion
 
 - CAD setup now installs FreeCAD for you when the PC has none (no admin needed), or uses the one already there, and tells Claude where it is. PCs set up earlier get it on their next automatic setup update.
