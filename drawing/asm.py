@@ -492,7 +492,12 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
 def make_assembly(spec,out_pdf,png_prefix=None):
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
     projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
-    check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
+    # assemblies mix part types, so every assembly gets the same generic block and is never asked its process; a spec
+    # 'tol' or 'process' on an assembly is not used (DRAWING-RULES 58, the owner 2026-12-22)
+    asm_tol_ignored=bool(spec.get('tol'))
+    if asm_tol_ignored:
+        print(f"WARNING: {spec.get('pn')}: spec 'tol' is not used on an assembly; assemblies always get the generic "
+              "tolerance block (DRAWING-RULES 58)")
     import fasteners as _FA
     _FA.check(spec['pn'],spec['items'])   # fastener rows carry SR Fasteners smart part numbers (DRAWING-RULES 104), before the heavy work
     ortho_req=ortho_sheet_key(spec.get('ortho_sheet'))   # where the front / top / right size views go (DRAWING-RULES 13c)
@@ -506,7 +511,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     lviews=spec.get('label_views',[])
     info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units'),source=src,company=spec.get('company'),
               logo=spec.get('logo'),projection=spec.get('projection'),drawn=spec.get('drawn'),approved=spec.get('approved'))
-    info['tol']=spec.get('tol') or tol_block(info['units'],'assembly')   # metric: ISO 2768-m for assemblies (DRAWING-RULES 43)
+    info['tol']=tol_block(info['units'],'assembly')   # the generic block, always (DRAWING-RULES 58)
     # ---- sheet 1
     revrows,rev,revsrc=resolve_revlog(spec,spec.get('file'))
     info.update(rev=rev or '-',revlog=revrows,drawn=spec['_drawn'])
@@ -691,7 +696,8 @@ def make_assembly(spec,out_pdf,png_prefix=None):
                          sheet_refs=ref.refs,sheet_ref_problems=srp,units_source=spec.get('_units_src'),
                          units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
-                         ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**rm,**nf))
+                         ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,
+                         asm_tol_ignored=asm_tol_ignored,**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
                             f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")

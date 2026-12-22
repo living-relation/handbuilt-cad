@@ -49,7 +49,7 @@ def test_part_drawing_reads_the_process_note(tmp_path):
     from build123d import Box, Cylinder, Location, export_step
     p = Box(40, 30, 8) - Cylinder(3, 8).moved(Location((10, 0, 0)))
     f = str(tmp_path / 'p.step'); export_step(p, f)
-    part.make_part(dict(file=f, pn='T-500', title='MOUNT', material='PA12', process='PROCESS: MJF, PA12'),
+    part.make_part(dict(file=f, pn='T-500', title='MOUNT', material='PA12', process='PROCESS: MJF, PA12', process_confirmed=True),
                    str(tmp_path / 'p.pdf'))
     ck = json.load(open(tmp_path / 'p.checks.json'))
     assert ck['ok'] and 'ISO 2768-c' in ck['tol_block']
@@ -107,7 +107,7 @@ def test_plasma_cut_plate_drawing_gets_the_plasma_row(tmp_path, u):
     p = Box(150, 100, 6.35) - Cylinder(8, 6.35).moved(Location((40, 20, 0)))
     f = str(tmp_path / 'plate.step'); export_step(p, f)
     part.make_part(dict(file=f, model_units=u, pn='T-600', title='PLATE', material='A36 STEEL',
-                        process='PROCESS: PLASMA CUT, A36'), str(tmp_path / 'pl.pdf'))
+                        process='PROCESS: PLASMA CUT, A36', process_confirmed=True), str(tmp_path / 'pl.pdf'))
     ck = json.load(open(tmp_path / 'pl.checks.json'))
     assert ck['ok'] and ck['process_kind'] == 'cut'
     assert 'CUT FEATURES (PLASMA)' in ck['tol_block'] and 'BEND' not in ck['tol_block']

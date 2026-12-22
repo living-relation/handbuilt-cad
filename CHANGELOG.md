@@ -4,6 +4,13 @@
 
 - A long material name in the title block now wraps to two readable lines instead of shrinking to tiny print on one line. For example, `HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)` printed about 1.4 mm high; it now prints on two lines at 2.2 mm, the same size as the two-line sheet metal material. Short names are unchanged.
 
+## 2026-12-22: Asked how a part is made before its first drawing
+
+- Before a part's first drawing, you are asked how it is made: machined, 3D printed, cut only, cut and bent, or cut, bent and welded. Your answer picks the drawing template and the tolerance block, and it is saved with the part, so you are not asked again.
+- If the answer and the drawing don't fit (a cut-and-bent part drawn without its flat pattern, or a welded part drawn as a single part), the build stops and names the right template.
+- Assemblies are never asked. They always get the same generic tolerance block, because they mix part types; a tolerance block typed into an assembly's spec is no longer used. Parts whose process has no block of its own get that generic block too.
+- Rule: DRAWING-RULES 58a.
+
 ## 2026-12-22: CAD setup installs FreeCAD and WSL, and offers Fusion
 
 - CAD setup now installs FreeCAD for you when the PC has none (no admin needed), or uses the one already there, and tells Claude where it is. PCs set up earlier get it on their next automatic setup update.
