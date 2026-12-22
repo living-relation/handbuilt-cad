@@ -23,7 +23,8 @@ No clone is needed. `setup.ps1` copies the package into its own fixed folder, `%
 | `models` | the models folder where finished parts are filed |
 | `freecad` | uses the FreeCAD on this PC, or installs FreeCAD 1.1.4 for this user (no admin, about 2.5 GB) and records its folder |
 | `wsl` | the WSL half: installs WSL with Ubuntu when missing, links the toolkit into WSL and sets up its Python there |
-| `sim` | the WSL simulation tools (Gmsh, CalculiX, ParaView and the sim venv; Elmer and OpenFOAM are not installed by setup, see `${CLAUDE_PLUGIN_ROOT}/sim/SIM_TOOLS.md`); needs `wsl` |
+| `sim` | the WSL simulation tools (Gmsh, CalculiX, ParaView and the sim venv); needs `wsl` |
+| `cfd` | OpenFOAM (CFD) and Elmer (heat, multiphysics) in WSL, about 3 GB, Elmer builds for about 15 minutes; **off unless named** (not in `all`, never switched on by itself); needs `wsl` |
 | `cursor` | the Cursor copy of the plugin (skills and slash commands) |
 | `cleanup` | removes the extra command-line plugin copy older setups added (only where the claude.ai copy is there) |
 

@@ -6,7 +6,7 @@ Strength (FEA), heat and CFD tools. The solvers run in WSL (Ubuntu 26.04), and F
 
 ## What's installed
 
-`setup.sh` installs CalculiX, Gmsh, ParaView and OCCT tools (`apt-sim.txt`) and the sim venv by default. **Elmer and OpenFOAM are optional and not installed by setup**; the rows below record the reference machine's manual install.
+`setup.sh` installs CalculiX, Gmsh, ParaView and OCCT tools (`apt-sim.txt`) and the sim venv by default. **Elmer and OpenFOAM are optional**: the Windows `setup.ps1` installs them only with part `cfd`, which is off unless named (`-Pieces all,cfd`), through `scripts/of.sh` (openfoam.org apt repo) and `scripts/elmer.sh` (pinned ElmerCSC source, built into `/opt/elmer`, about 15 minutes); both skip what is already there. The rows below record the reference machine's install.
 
 | Tool | Use | Version | Where | Smoke test |
 |---|---|---|---|---|

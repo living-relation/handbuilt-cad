@@ -86,12 +86,15 @@ $PartText = [ordered]@{
   freecad  = 'FreeCAD: use the one on this PC, or install FreeCAD for this user when there is none (about 2.5 GB)'
   wsl      = 'WSL: install WSL with Ubuntu when missing, then the link to this toolkit, the Linux Python and CAD libraries, the parts home, CAD_HOME'
   sim      = 'simulation tools in WSL (meshing and solvers, sim venv)'
+  cfd      = 'OpenFOAM (CFD) and Elmer (heat, multiphysics) in WSL; off unless named, about 3 GB, Elmer builds for about 15 minutes'
   cursor   = 'the Cursor copy of the plugin'
   cleanup  = 'remove the extra command-line plugin copy where the claude.ai copy is already there'
 }
 # Parts offered before the stamp recorded 'offered'. A part added since is switched on for a saved choice, so the
 # automatic re-run after an update installs it too (FreeCAD: the owner wants it installed by the plugin).
 $OldOffered = @('venv', 'models', 'wsl', 'sim', 'cursor', 'shortcut', 'cleanup')
+# Parts that are never on by default: not in 'all', not switched on as new for a saved choice; only when named (X1 a).
+$OptIn = @('cfd')
 $norm = { param($x) @($x | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -and $_ -ne 'shortcut' }) }
 $fromSaved = $false
 $added = @()
@@ -101,12 +104,12 @@ else {
   $fromSaved = [bool]($oldStamp -and $oldStamp.pieces)
   if ($fromSaved) {
     $offered = if ($oldStamp.offered) { @($oldStamp.offered) } else { $OldOffered }
-    $added = @($PartText.Keys | Where-Object { $offered -notcontains $_ })
+    $added = @($PartText.Keys | Where-Object { $offered -notcontains $_ -and $OptIn -notcontains $_ })
     $want += $added
   }
   if (-not $want.Count -and -not $fromSaved) { $want = @('all') }
 }
-if ($want -contains 'all') { $want = @($PartText.Keys) }
+if ($want -contains 'all') { $want = @(@($want | Where-Object { $_ -ne 'all' }) + @($PartText.Keys | Where-Object { $OptIn -notcontains $_ })) }
 $skipList = & $norm $Skip
 if ($NoVenv) { $skipList += 'venv' }; if ($NoModels) { $skipList += 'models' }; if ($NoSim) { $skipList += 'sim' }; if ($NoWsl) { $skipList += 'wsl' }
 $bad = @(@($want) + @($skipList) | Where-Object { -not $PartText.Contains($_) })
@@ -133,6 +136,7 @@ if ($interactive) {
 $NoVenv = -not $Chosen.Contains('venv'); $NoModels = -not $Chosen.Contains('models')
 $NoWsl = -not $Chosen.Contains('wsl'); $NoSim = -not $Chosen.Contains('sim')
 if (-not $NoSim -and $NoWsl) { Write-Host 'Note: part sim runs inside WSL, so it is skipped when part wsl is not chosen.' -ForegroundColor Yellow; $NoSim = $true; [void]$Chosen.Remove('sim') }
+if ($Chosen.Contains('cfd') -and $NoWsl) { Write-Host 'Note: part cfd runs inside WSL, so it is skipped when part wsl is not chosen.' -ForegroundColor Yellow; [void]$Chosen.Remove('cfd') }
 # 0d. CAD programs (DECISIONS 2026-12-22). Finding them only reads; nothing is installed before the dry-run exit.
 #     FreeCAD pin: keep in step with cad-tools.lock.yaml (tests/test_cad_apps_setup.py checks it).
 $FcVer = '1.1.4'
@@ -218,10 +222,10 @@ function Find-Fusion {
 # Other CAD programs Claude might be able to use: found from the installed-programs list (main programs only, not
 # their add-ins), shown as "name (folder)". Only recorded, never installed or changed.
 function Find-OtherCad {
-  $pat = '^(SOLIDWORKS \d{4}( SP\d+)?|Autodesk Inventor( Professional)? \d{4}|AutoCAD( \w+)? \d{4}|Autodesk Alias \w+ \d{4}|Solid Edge \d{4}|Siemens Solid Edge.*|Rhinoceros \d+.*|Blender|KiCad \d+(\.\d+)?|OpenSCAD.*|PTC Creo.*Parametric.*|Onshape)$'
+  $pat = '^(SOLIDWORKS \d{4}( SP\d+)?|Autodesk Inventor( Professional)? \d{4}|AutoCAD( \w+)? \d{4}|(Autodesk )?Alias \w+ \d{4}|Solid Edge \d{4}|Siemens Solid Edge.*|Rhinoceros \d+.*|Blender|KiCad \d+(\.\d+)?|OpenSCAD.*|PTC Creo.*Parametric.*|Onshape)$'
   $seen = @{}
-  foreach ($r in Get-UninstallRows | Where-Object { ($_.DisplayName -replace '\s*\(current user\)', '').Trim() -match $pat -and $_.DisplayName -notmatch 'Add-In|Plug-In|HotFix|Visualize' } | Sort-Object DisplayName) {
-    $name = ($r.DisplayName -replace '\s*\(current user\)', '').Trim()
+  foreach ($r in Get-UninstallRows | Where-Object { ($_.DisplayName -replace '\s*\((current user|remove only)\)', '').Trim() -match $pat -and $_.DisplayName -notmatch 'Add-In|Plug-In|HotFix|Visualize' } | Sort-Object DisplayName) {
+    $name = ($r.DisplayName -replace '\s*\((current user|remove only)\)', '').Trim()
     if ($seen.ContainsKey($name)) { continue }
     $seen[$name] = $true
     if ($r.InstallLocation) { "$name ($($r.InstallLocation.TrimEnd('\')))" } else { $name }
@@ -364,6 +368,18 @@ function Get-HandbuiltClaudeAiLine {
         if ($val -eq $true) { return $ok }
       }
     } catch {}
+  }
+  # The claude.ai synced copy (the normal channel; part cleanup removes the old command-line entry above):
+  # <config>\plugins\synced\<account>\manifest.json lists handbuilt-cad. Any Claude config folder counts.
+  $cfgs = @(Get-ChildItem -LiteralPath $env:USERPROFILE -Directory -Filter '.claude*' -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+  if ($env:CLAUDE_CONFIG_DIR) { $cfgs += $env:CLAUDE_CONFIG_DIR }
+  foreach ($cfg in $cfgs) {
+    foreach ($m in @(Get-ChildItem -LiteralPath (Join-Path $cfg (Join-Path 'plugins' 'synced')) -Directory -ErrorAction SilentlyContinue)) {
+      try {
+        $man = Get-Content -LiteralPath (Join-Path $m.FullName 'manifest.json') -Raw -ErrorAction Stop | ConvertFrom-Json
+        if (@($man.plugins | Where-Object { $_.name -eq 'handbuilt-cad' }).Count) { return $ok }
+      } catch {}
+    }
   }
   return $missing
 }
@@ -534,6 +550,17 @@ else {
   $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("exec </dev/null; $cmd"))
   & wsl.exe -d $WslDistro -- bash -lc "echo $b64 | base64 -d | bash"
   if ($LASTEXITCODE -ne 0) { throw "WSL setup: failed in $WslDistro (exit $LASTEXITCODE). Fix the error above and re-run, or use -NoWsl." }
+  # Part cfd (opt-in, X1 a, 2026-12-22): OpenFOAM from the openfoam.org apt repo and Elmer built from its pinned source,
+  # as root through wsl.exe (no WSL password). Both scripts skip what is already installed. Never removed by uninstall.
+  if ($Chosen.Contains('cfd')) {
+    foreach ($cfdScript in 'of.sh', 'elmer.sh') {
+      Write-Host "WSL cfd (as root): sim/scripts/$cfdScript"
+      $cfdCmd = "set -e; tr -d '\r' < `"`$(wslpath -u $(& $sq $Root))/sim/scripts/$cfdScript`" | bash"
+      $cfdB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($cfdCmd))
+      & wsl.exe -d $WslDistro -u root -- bash -c "echo $cfdB64 | base64 -d | bash"
+      if ($LASTEXITCODE -ne 0) { throw "WSL cfd: $cfdScript failed in $WslDistro (exit $LASTEXITCODE). Fix the error above and re-run, or skip part cfd." }
+    }
+  }
 }
 # 7. Cursor copy (part cursor): install-plugins.ps1 copies .cursor-plugin, skills and commands to
 #    ~/.cursor/plugins/local/handbuilt-cad. It cannot add the claude.ai plugin.
