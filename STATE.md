@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: b1f3001
-Updated: 2026-12-22 -- Claude (tolerance rows: matching decimals, inch = mm per row, real basis)
+Updated: 2026-12-22 -- Claude (tolerance .X row names its real basis; rows: matching decimals, inch = mm)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.

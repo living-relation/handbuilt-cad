@@ -143,7 +143,7 @@ agent making the drawing follows it. Engine spec keys are in `drawing/part.py` (
 
     | Process (spec `process` key) | Inch .X / .XX / .XXX | mm X / X.X / X.XX | What the rows round to |
     |---|---|---|---|
-    | `generic` (every assembly, anything that names no process); `mill`, `turn` in metal | ±.1 / ±.01 / ±.005 | ±3 / ±0.3 / ±0.13 | .XX: ISO 2768-m, 30-120 mm (±0.3). .XXX: ISO 2768-m up to 6 mm (±0.1) and the usual CNC shop default ±.005. .X: the owner's own block |
+    | `generic` (every assembly, anything that names no process); `mill`, `turn` in metal | ±.1 / ±.01 / ±.005 | ±3 / ±0.3 / ±0.13 | .XX: ISO 2768-m, 30-120 mm (±0.3). .XXX: ISO 2768-m up to 6 mm (±0.1) and the usual CNC shop default ±.005. .X: ISO 2768-v, 120-400 mm (±2.5 mm = ±.098 in) |
     | `router`, `laser` (fiber), `co2_laser`, `punch` | ±.1 / ±.01 / ±.005 | ±3 / ±0.3 / ±0.13 | .XXX: fabricators' published cut tolerance ±.005 |
     | `pcb` | ±.1 / ±.01 / ±.008 | ±3 / ±0.3 / ±0.20 | .XXX: board makers' routed outline ±0.2 mm |
     | `waterjet` | ±.1 / ±.02 / ±.010 | ±3 / ±0.5 / ±0.25 | .XXX: fabricators' published cut tolerance ±.010 |

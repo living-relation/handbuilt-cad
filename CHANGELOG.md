@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-22: The `.X ±.1` row names its real basis
+
+- DRAWING-RULES 58 said the `.X ±.1` row came from "the owner's own block". That block was the toolkit's original default, not something the owner wrote. The row now names what it rounds to: ISO 2768-v, 120-400 mm (±2.5 mm = ±.098 in). No tolerance value changed.
+
 ## 2026-12-22: Tolerance rows: matching decimals, equal inch and mm, real basis
 
 - A row's tolerance now always has the same number of decimals as the row: `.XX ±.01`, `.XXX ±.005`, `X.X ±0.3`, `X.XX ±0.13`. No two rows in a block share a value.
