@@ -1,7 +1,7 @@
 """2D drawing engine: HLR views (build123d/OCCT) -> 11x17 ANSI B sheets -> PDF (+DXF)."""
 import math, datetime, os, re, sys, json, hashlib, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from settings import title_info
+from settings import title_info, company_text
 from build123d import *
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -251,7 +251,9 @@ def dlen(x_mm,dec=2,u=None):
     return s if '.' in s else s+'.0'
 
 class Sheet:
-    def __init__(s): s.items=[]; s.rects=[]; s.anch=dict(balloon={},bom={},note={},view={})   # anch: where things are, for revmarks
+    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.anch=dict(balloon={},bom={},note={},view={})
+    # anch: where things are, for revmarks; tables: outer rects of tables (BOM, cut list, bend / weld tables) - solid
+    # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33)
     def pl(s,pts,sty='thin',closed=False): s.items.append(('pl',np.asarray(pts,float),sty,closed))
     def line(s,a,b,sty='thin'): s.pl([a,b],sty)
     def circle(s,c,r,sty='thin',n=72):
@@ -527,6 +529,94 @@ def _soft_split(lines,tree,buf,kind):
         keep.append(p)
     return keep,tan,dropped
 
+class _NearestFace:
+    """the nearest face of `shape` along the view direction through a view-plane point (exact B-rep ray casts). Only the
+    faces whose projected box holds the point are tried (an STRtree of the faces' projected boxes)."""
+    def __init__(s,shape,c,r,u):
+        from OCP.TopExp import TopExp_Explorer
+        from OCP.TopAbs import TopAbs_FACE
+        from OCP.TopoDS import TopoDS
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+        from shapely.geometry import box as _box
+        from shapely.strtree import STRtree
+        s.c,s.r,s.u=c,r,u
+        s.faces=[]; boxes=[]; hi=-1e18
+        ex=TopExp_Explorer(shape.wrapped,TopAbs_FACE)
+        add=_ocp(BRepBndLib,'Add_s','Add'); cast=_ocp(TopoDS,'Face_s','Face')
+        while ex.More():
+            f=cast(ex.Current()); bb=Bnd_Box(); add(f,bb,True)
+            if not bb.IsVoid():
+                m0,m1=bb.CornerMin(),bb.CornerMax(); x0,y0,z0,x1,y1,z1=m0.X(),m0.Y(),m0.Z(),m1.X(),m1.Y(),m1.Z()
+                P=np.array([(x,y,z) for x in (x0,x1) for y in (y0,y1) for z in (z0,z1)])
+                a_,b_=P@r,P@u; hi=max(hi,float((P@c).max()))
+                s.faces.append(f); boxes.append(_box(a_.min()-1e-3,b_.min()-1e-3,a_.max()+1e-3,b_.max()+1e-3))
+            ex.Next()
+        s.tree=STRtree(boxes) if boxes else None; s.ix={}; s.top=hi+10.0
+    def __call__(s,a,b):
+        from OCP.IntCurvesFace import IntCurvesFace_Intersector
+        from OCP.gp import gp_Lin,gp_Pnt,gp_Dir
+        from shapely.geometry import Point as _P
+        if s.tree is None: return None
+        o=a*s.r+b*s.u+s.top*s.c
+        L=gp_Lin(gp_Pnt(*map(float,o)),gp_Dir(*map(float,-s.c)))
+        best=None; bw=1e300
+        for k in s.tree.query(_P(a,b)):
+            k=int(k); ix=s.ix.get(k)
+            if ix is None: ix=s.ix[k]=IntCurvesFace_Intersector(s.faces[k],1e-6)
+            ix.Perform(L,-1e-9,1e12)
+            if not ix.IsDone(): continue
+            for i in range(1,ix.NbPnt()+1):
+                w=ix.WParameter(i)
+                if w<bw: bw=w; best=s.faces[k]
+        return best
+
+def _same_face(f1,f2):
+    return f1 is not None and f2 is not None and f1.IsSame(f2)
+
+def drop_covered(vis,shape,c,r,u,tol=1e-3,eps=0.05,min_len=0.05):
+    """(kept lines, n pieces dropped). OCCT HLR can call an edge visible where it lines up exactly, in the view, with a
+    visible edge nearer the viewer (custom-pdm CPDM-ENC-100-F1, 2026-12-22: an input-board edge under a lid slot side
+    drew a solid line on past the slot, across the lid). Every visible line is checked with exact ray casts along the
+    view direction, just either side of it: when both rays hit the same face first, the line runs across the inside of
+    a face nearer the viewer, so it is hidden there and is dropped. A line that partly lines up with another visible
+    line is checked part by part (only its parts that line up with nothing). Real edges always have a different face
+    (or nothing) on one side, so they stay. Exact B-rep ray casts, never a mesh."""
+    from shapely.geometry import LineString as _L
+    from shapely.strtree import STRtree
+    from shapely.ops import unary_union
+    L=[_L(p) if len(p)>=2 else None for p in vis]
+    idx=[i for i,g in enumerate(L) if g is not None and g.length>tol]
+    if not idx: return vis,0
+    tree=STRtree([L[i] for i in idx]); buf={}
+    out=[]; dropped=0; nf=_NearestFace(shape,c,r,u)
+    def hidden(q):
+        for t in (0.5,0.25,0.75):
+            d=q.length*t; a=np.array(q.interpolate(d).coords[0])
+            a0=np.array(q.interpolate(max(0,d-0.01)).coords[0]); a1=np.array(q.interpolate(min(q.length,d+0.01)).coords[0])
+            tv=a1-a0; n=np.linalg.norm(tv)
+            if n<1e-12: return False
+            nv=np.array([-tv[1],tv[0]])/n*eps
+            if not _same_face(nf(*(a+nv)),nf(*(a-nv))): return False
+        return True
+    for i,p in enumerate(vis):
+        g=L[i]
+        if g is None or g.length<=tol: out.append(p); continue
+        near=[idx[k] for k in tree.query(g.buffer(tol)) if idx[k]!=i]
+        cover=unary_union([buf.setdefault(j,L[j].buffer(tol)) for j in near]) if near else None
+        if cover is not None and g.intersection(cover).length>=min_len:
+            rest=g.difference(cover)
+            pieces=[q for q in (rest.geoms if hasattr(rest,'geoms') else [rest]) if isinstance(q,_L) and q.length>=min_len]
+        else: pieces=[g]
+        bad=[q for q in pieces if hidden(q)]
+        if not bad: out.append(p); continue
+        dropped+=len(bad)
+        if len(bad)==1 and bad[0] is g: continue
+        keep=g.difference(unary_union([q.buffer(tol*0.5) for q in bad]))
+        for q in (keep.geoms if hasattr(keep,'geoms') else [keep]):
+            if isinstance(q,_L) and q.length>tol: out.append(np.asarray(q.coords))
+    return out,dropped
+
 def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,return_tangent=False,mode=None):
     """Exact B-rep hidden-line removal (OCCT HLR) - never a mesh. The view's display mode (view_mode) decides the
     hidden lines: only 'hlv' and 'wire' return them; the `hidden` argument is ignored (hidden lines never come on
@@ -563,10 +653,14 @@ def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,return_tang
         hid,htan,d2=_soft_split(hid,tree,buf,kind)
         tan+=htan; dropped=d1+d2
     vis,out_v=lines_in_box(vis,shape,r,u); tan,out_t=lines_in_box(tan,shape,r,u); hid,out_h=lines_in_box(hid,shape,r,u)
+    try: vis,covered=drop_covered(vis,shape,c,r,u)
+    except Exception as e:      # never lose a view over the check itself
+        print(f"WARNING: covered-line check skipped in view {view}: {e}"); covered=0
+    if covered: print(f"NOTE: {covered} visible line piece(s) under a nearer face dropped in view {view} (HLR coincident-edge fix)")
     if out_v+out_t+out_h: print(f"WARNING: {out_v+out_t+out_h} projected line(s) outside the part's own box dropped in view {view} (HLR artifact)")
     LAST_PROJECT_STATS.clear()
     LAST_PROJECT_STATS.update(view=view,mode=mode,visible=len(vis),hidden=len(hid),soft_3d=nsoft,planar_facets=nfacet,dropped=dropped,
-                              tangent=len(tan),outside_box=out_v+out_t+out_h)
+                              tangent=len(tan),outside_box=out_v+out_t+out_h,covered=covered)
     if return_tangent: return vis,hid,(c,r,u),tan
     return vis+tan,hid,(c,r,u)
 
@@ -900,8 +994,8 @@ def company_box(sh,a,b,c,d,info,fit,label=True):
         top=d-(2.6 if label else 0.6); sh.image(lg,a+14 if label else a+1,b+0.6,c-14 if label else c-1,top)
         sh.rects.append((a,b,c,d))
     else:
-        nm=str(info.get('company') or '')
-        sh.txt((a+c)/2,(b+d)/2-(1.2 if label else 0),nm,h=fit(nm,c-a),bold=True)
+        nm=company_text(info)   # '' = blank on purpose (company False) - the cell stays empty
+        if nm: sh.txt((a+c)/2,(b+d)/2-(1.2 if label else 0),nm,h=fit(nm,c-a),bold=True)
 
 def frame(sh,info,sheet_no,n_sheets,proj=True):
     info=title_info(info)   # company / logo: spec, then DRAWING_* env, then local.toml [drawing], then neutral defaults
@@ -996,7 +1090,7 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
     if info.get('draft'): first,lab1=(DRAFT_STAMP,True),'STATUS: NOTES ON SHEET 1'          # DRAWING-RULES 99
     elif info.get('tol')==NO_TOL_TEXT: first,lab1=('NONE: DRAWN AS MODELED',False),'TOLERANCES: NOTES ON SHEET 1'
     vals={'UNLESS OTHERWISE SPECIFIED':first,
-          'COMPANY':(info.get('company') or '',True),'PART / DWG NO.':(info['pn'],True),
+          'COMPANY':(company_text(info),True),'PART / DWG NO.':(info['pn'],True),
           'REV':(info.get('rev','1'),True),'SIZE':('B',True),'SCALE':(info.get('scale','-'),False),
           'UNITS':(units_label(info.get('units')),False),'SHEET':(f"{sheet_no} OF {n_sheets}",False)}
     x=x0
@@ -1201,6 +1295,9 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     if d.get('sheet_ref_problems'):
         d['ok']=False
         print(f"WARNING: {pn}: sheet references (DRAWING-RULES 13b): {d['sheet_ref_problems'][:5]}")
+    if d.get('rev_marks_in_table'):
+        d['ok']=False
+        print(f"WARNING: {pn}: revision triangle inside a table (DRAWING-RULES 33): {d['rev_marks_in_table'][:5]}")
     if d.get('rev_marks_missing') or d.get('revlog_date_problems'):
         d['ok']=False
         print(f"WARNING: {pn}: revision record (DRAWING-RULES 33, 12): no triangle for rev {d.get('rev_marks_missing')}; "

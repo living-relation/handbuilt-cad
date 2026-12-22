@@ -22,10 +22,13 @@ Old triangles accumulate by default (owner decision N42 = B): when Rev C comes o
 newer than the drawing's rev are ignored.
 
 Placement: the triangle goes in the nearest free spot round its anchor (preferred side first), where it touches no line, text, other
-triangle, the frame or the title block. A mark that finds no free spot is reported in `unplaced`, never drawn on top of something.
+triangle, the frame, the title block or any table (BOM, cut list, hole / bend / weld tables: the whole table is solid, empty cell
+space included, so a triangle never lands in a cell). A BOM-row mark goes in the margin beside its own row, at the row's height:
+left of the table first, then right; several marks on one row stack outward side by side. Only when that row line has no room does
+it fall back to the nearest free spot. A mark that finds no free spot is reported in `unplaced`, never drawn on top of something.
 `apply()` returns the report that goes into `<pdf>.checks.json`: `rev_marks` {letter: placed count}, `rev_marks_unplaced`,
-`rev_marks_accumulate`. `check()` adds `rev_marks_missing`: the drawing's letter and (accumulate on) every older logged full letter
-after A and after `rev_marks_exempt_through` that has no triangle. Any miss, or a rev-log date that differs from its release record
+`rev_marks_accumulate`, `rev_marks_in_table` (triangles inside a table: always empty unless placement broke). `check()` adds `rev_marks_missing`: the drawing's letter and (accumulate on) every older logged full letter
+after A and after `rev_marks_exempt_through` that has no triangle. Any miss, a triangle inside a table, or a rev-log date that differs from its release record
 (`revlog_date_problems`), makes `ok` false and the build raises RevRecordError.
 """
 import json
@@ -109,6 +112,8 @@ class _Obstacles:
                 geoms.append(Polygon([tuple(q) for q in it[1]]))
         for _, r in getattr(sh, 'keepout', []):        # title block, tolerance block, rev log: solid, not just their lines
             geoms.append(sbox(*r))
+        for r in getattr(sh, 'tables', []):            # BOM, cut list, hole / bend / weld tables: solid, cells included
+            geoms.append(sbox(*r))
         self.geoms = geoms
         self.tree = STRtree(geoms) if geoms else None
         self.placed = []
@@ -161,6 +166,31 @@ def _find_spot(obs, anchor_rect, pref):
     return None
 
 
+def _beside_row(obs, row_rect, table_rect=None):
+    """A BOM-row mark: the nearest free spot on the row's own line, in the margin left of the table first, then right.
+    Marks already placed on the row push the next one further out, so several letters stack side by side."""
+    x0, y0, x1, y1 = table_rect or row_rect
+    cy = (row_rect[1] + row_rect[3]) / 2
+    half = TRI / 2 + GAP
+    for lo, hi in ((0.0, 20.0), (20.0, 60.0)):       # near the table: left, then right; only then further out
+        for side in (-1, 1):
+            for d in np.arange(lo, hi, 0.5):
+                px = x0 - half - d if side < 0 else x1 + half + d
+                poly = _tri_poly(px, cy)
+                if obs.free(poly):
+                    return px, cy, poly
+    return None
+
+
+def _table_of(sh, rect):
+    """the table rect (sh.tables) that holds a BOM row rect, else None."""
+    cx, cy = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
+    for t in getattr(sh, 'tables', []):
+        if t[0] - 1e-6 <= cx <= t[2] + 1e-6 and t[1] - 1e-6 <= cy <= t[3] + 1e-6:
+            return t
+    return None
+
+
 def _anchor(sh, m, views):
     """(anchor_rect, preferred side) of a mark on a sheet, or None when the item is not there."""
     an = getattr(sh, 'anch', {})
@@ -188,6 +218,9 @@ def _anchor(sh, m, views):
 
 
 def _draw(sh, poly, letter):
+    if not hasattr(sh, 'revtris'):
+        sh.revtris = []
+    sh.revtris.append((letter, poly))                  # what in_tables() checks
     pts = [tuple(q) for q in list(poly.exterior.coords)[:-1]]
     sh.pl(pts, 'dim', closed=True)
     c = poly.centroid
@@ -242,14 +275,30 @@ def apply(spec, sheets, rev, revlog_path=None, PW=431.8, PH=279.4, anchors=None)
         if a is None:
             rep['rev_marks_unplaced'].append(dict(m, why='anchor not on the sheet'))
             continue
-        spot = _find_spot(ob, *a)
+        spot = _beside_row(ob, a[0], _table_of(sh, a[0])) if 'bom' in m else None
+        if spot is None:
+            spot = _find_spot(ob, *a)
         if spot is None:
             rep['rev_marks_unplaced'].append(dict(m, why='no free spot'))
             continue
         _draw(sh, spot[2], str(m['rev']).upper())
         ob.placed.append(spot[2])
         rep['rev_marks'][str(m['rev']).upper()] = rep['rev_marks'].get(str(m['rev']).upper(), 0) + 1
+    rep['rev_marks_in_table'] = in_tables(sheets)
     return rep
+
+
+def in_tables(sheets):
+    """Revision triangles drawn inside a table (BOM, cut list, hole / bend / weld table), any sheet: [{sheet, rev, at}].
+    Placement never puts one there; this is the check that proves it (a hit makes `ok` false and fails the build)."""
+    out = []
+    for i, sh in enumerate(sheets):
+        tabs = [sbox(*r) for r in getattr(sh, 'tables', [])]
+        for letter, poly in getattr(sh, 'revtris', []):
+            if any(poly.intersects(t) for t in tabs):
+                c = poly.centroid
+                out.append(dict(sheet=i + 1, rev=letter, at=[round(c.x, 1), round(c.y, 1)]))
+    return out
 
 
 class RevRecordError(ValueError):
@@ -299,9 +348,12 @@ def check(spec, rev, rep, revlog_path=None):
 def raise_if_problems(pn, ck):
     """Fail the build (after checks.json is written) when the revision record is incomplete."""
     miss, dates = ck.get('rev_marks_missing') or [], ck.get('revlog_date_problems') or []
-    if not miss and not dates:
+    intab = ck.get('rev_marks_in_table') or []
+    if not miss and not dates and not intab:
         return
     parts = []
+    if intab:
+        parts.append(f"revision triangle inside a table {intab} (DRAWING-RULES 33): it goes in the margin beside its row")
     if miss:
         parts.append(f"no revision triangle for rev {', '.join(miss)} (DRAWING-RULES 33): add rev_marks for what changed")
     if dates:

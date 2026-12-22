@@ -400,7 +400,7 @@ def table(sh, x0, ytop, cols, header, rows, title=None, h=2.2, rh=4.6):
     for a in xs[1:-1]:
         sh.line((a, ytop - (rh if title else 0)), (a, y), 'thin')
     sh.pl([(x0, ytop), (x0 + W, ytop), (x0 + W, y), (x0, y)], 'tb', closed=True)
-    sh.rects.append((x0, y, x0 + W, ytop))
+    sh.rects.append((x0, y, x0 + W, ytop)); sh.tables.append((x0, y, x0 + W, ytop))
     return y
 
 
