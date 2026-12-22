@@ -46,3 +46,60 @@ def test_company_false_is_an_explicit_blank(tmp_path):
     assert S.title_info({}, str(tmp_path), environ={})['company'] is False
     assert S.title_info({}, str(tmp_path), environ=env)['company'] == 'ENVCO'                   # env still beats local.toml
     assert S.company_text({'company': False}) == '' and S.company_text({'company': 'ACME'}) == 'ACME'
+
+
+def _logo(tmp_path, name='logo.png'):
+    p = tmp_path / name
+    p.write_bytes(b'\x89PNG\r\n\x1a\n')        # only the name and the file's presence are checked here
+    return str(p)
+
+
+def test_owner_design_is_locked_to_this_pcs_company_and_logo(tmp_path):
+    """The owner 2026-12-22: "Title block logo needs to be locked in for spark owned designs". No `customer` = the
+    owner's design: a spec company or logo does not win over local.toml, and the ignored value is reported."""
+    logo = _logo(tmp_path)
+    (tmp_path / 'local.toml').write_text(f'[drawing]\ncompany = "SPARK ROBOTIC"\nlogo = "{os.path.basename(logo)}"\n')
+    r = S.company_row({'company': 'OTHER CO', 'logo': '/elsewhere/other.png'}, str(tmp_path), environ={})
+    assert r['company'] == 'SPARK ROBOTIC' and r['logo'] == logo
+    rep = r['report']
+    assert rep['owner'] == 'spark' and rep['problems'] == []
+    assert any("'OTHER CO' ignored" in x for x in rep['ignored']) and any('other.png' in x for x in rep['ignored'])
+    # the frame's own lookup keeps the locked values
+    i = S.title_info({'company': r['company'], 'logo': r['logo']}, str(tmp_path), environ={})
+    assert i['company'] == 'SPARK ROBOTIC' and i['logo'] == logo
+    # a spec company False (the old blank box) is ignored on an owner's design too
+    rep = S.company_row({'company': False}, str(tmp_path), environ={})['report']
+    assert rep['owner'] == 'spark' and rep['ignored']
+    # the same value as the lock is not "ignored"
+    assert S.company_row({'company': 'SPARK ROBOTIC'}, str(tmp_path), environ={})['report']['ignored'] == []
+
+
+def test_owner_design_without_a_logo_on_this_pc_prints_the_name_and_says_so(tmp_path):
+    (tmp_path / 'local.toml').write_text('[drawing]\ncompany = "SPARK ROBOTIC"\n')
+    r = S.company_row({}, str(tmp_path), environ={})
+    assert r['company'] == 'SPARK ROBOTIC' and r['logo'] is False
+    assert any('logo not set on this PC' in x for x in r['report']['problems'])
+    assert S.title_info({'company': r['company'], 'logo': r['logo']}, str(tmp_path), environ={})['logo'] is False
+    (tmp_path / 'local.toml').write_text('[drawing]\ncompany = "SPARK ROBOTIC"\nlogo = "missing.png"\n')
+    assert any('logo not found on this PC' in x for x in S.company_row({}, str(tmp_path), environ={})['report']['problems'])
+
+
+def test_customer_design_prints_the_customer(tmp_path):
+    logo = _logo(tmp_path)
+    (tmp_path / 'local.toml').write_text(f'[drawing]\ncompany = "SPARK ROBOTIC"\nlogo = "{os.path.basename(logo)}"\n')
+    r = S.company_row({'customer': 'ACME INC', 'company': 'SPARK ROBOTIC'}, str(tmp_path), environ={})
+    assert r['company'] == 'ACME INC' and r['logo'] is False                  # never this PC's logo
+    assert r['report']['owner'] == 'customer' and r['report']['ignored']
+    i = S.title_info({'company': r['company'], 'logo': r['logo']}, str(tmp_path), environ={})
+    assert i['company'] == 'ACME INC' and i['logo'] is False
+    cl = _logo(tmp_path, 'acme.png')
+    r = S.company_row({'customer': 'ACME INC', 'logo': cl}, str(tmp_path), environ={})
+    assert r['company'] == 'ACME INC' and r['logo'] == cl and r['report']['problems'] == []
+
+
+def test_customer_false_is_a_blank_box(tmp_path):
+    """Keeps PR 152's blank company box for work that is neither the owner's nor a named customer's."""
+    (tmp_path / 'local.toml').write_text('[drawing]\ncompany = "SPARK ROBOTIC"\nlogo = "x.png"\n')
+    r = S.company_row({'customer': False}, str(tmp_path), environ={})
+    assert r['company'] is False and r['logo'] is False and r['report']['owner'] == 'none'
+    assert S.company_text(S.title_info({'company': r['company'], 'logo': r['logo']}, str(tmp_path), environ={})) == ''

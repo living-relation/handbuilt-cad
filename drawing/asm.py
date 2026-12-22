@@ -509,8 +509,9 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     bb=comp.bounding_box()
     sheets=[]; log=BalloonLog()
     lviews=spec.get('label_views',[])
-    info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units'),source=src,company=spec.get('company'),
-              logo=spec.get('logo'),projection=spec.get('projection'),drawn=spec.get('drawn'),approved=spec.get('approved'))
+    cr=company_row(spec)   # whose design: locked to this PC's company and logo unless the spec names a customer (DRAWING-RULES 43)
+    info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units'),source=src,company=cr['company'],
+              logo=cr['logo'],projection=spec.get('projection'),drawn=spec.get('drawn'),approved=spec.get('approved'))
     info['tol']=tol_block(info['units'],'assembly')   # the generic block, always (DRAWING-RULES 58)
     # ---- sheet 1
     revrows,rev,revsrc=resolve_revlog(spec,spec.get('file'))
@@ -692,7 +693,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     nb=[i for i in want if i not in log.ballooned]
     sord=[dict(sheet=no_,kind=k,**{a:b for a,b in inf.items() if b is not None}) for no_,k,inf in order]
     ck=write_checks(out_pdf,spec['pn'],log,spec.get('notes'),info.get('tol'),
-                    dict(not_ballooned=nb,sheets=len(sheets),sheet_order=sord,bom_sheets=bom_sheets,layout_overlaps=lay,
+                    dict(not_ballooned=nb,company_row=cr['report'],sheets=len(sheets),sheet_order=sord,bom_sheets=bom_sheets,layout_overlaps=lay,
                          sheet_refs=ref.refs,sheet_ref_problems=srp,units_source=spec.get('_units_src'),
                          units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),

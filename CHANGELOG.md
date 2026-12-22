@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-22: Your company logo is locked on your own designs
+
+- A design is yours unless its spec names a `customer`. Your designs always show this PC's company name and logo (set in local.toml), on sheet 1 and every later sheet. A different company or logo typed in a spec no longer wins: it is ignored and the drawing's check report says so.
+- If this PC has no logo set, the company name prints and the check report says "logo not set on this PC".
+- A customer's design (`customer: ACME`) shows the customer's name, or their logo when the spec gives one, never yours.
+- A blank company box is now `customer: False`. The old `company: False` in a spec is ignored on your own designs.
+
 ## 2026-12-22: A tolerance block for every process
 
 - Drawings now pick the tolerance block from how the part is made: milling (3- to 5-axis), turning, CNC router, plasma, fiber laser, CO2 laser, waterjet, punch, press brake, hand welding, FDM, MJF, SLS, SLA, PCB and cable harness, with laser engraving adding one line for where marks go. Assemblies and anything that fits nothing get the general block.

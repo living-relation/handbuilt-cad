@@ -12,6 +12,16 @@ A blank company box on purpose: company = False (spec `company: False`, JSON fal
 stops the lookup and leaves the cell empty; an empty string or None still means "not set" and falls through to the next
 source.
 
+Whose design it is (the owner, 2026-12-22: "Title block logo needs to be locked in for spark owned designs"; DRAWING-RULES
+43). `company_row(spec)` decides the row for the part, assembly and weldment drawings:
+  - no `customer` in the spec: the owner's design (Spark). The row is LOCKED to this PC's company and logo (DRAWING_* env,
+    else local.toml [drawing]). A spec `company` or `logo` is ignored and listed in the checks report; no logo on this PC
+    prints the company name and lists "logo not set on this PC".
+  - `customer: "<name>"`: a customer's design. The row shows the spec `logo` when given, else the customer's name; never
+    this PC's logo.
+  - `customer: False`: not the owner's design and no customer named: a blank company box (replaces spec `company: False`,
+    which the lock now ignores).
+
 Initials (DRAWN in the title block, BY in the rev log). The rule:
   - DRAWN = the initials on Rev A of that drawing's rev log. It never changes after Rev A.
   - BY    = the initials of the PERSON WHO REQUESTED that change. Never an agent or tool name.
@@ -154,11 +164,59 @@ def title_info(info, root=ROOT, environ=None):
     d = title_defaults(root, environ)
     out = dict(info)
     for k in DEFAULTS:
-        if k == 'company' and out.get(k) is False:
+        if out.get(k) is False:                             # company False = blank box, logo False = no logo (company_row)
             continue
         if not out.get(k):
             out[k] = d[k]
     return out
+
+
+LOGO_EXT = ('.png', '.jpg', '.jpeg')
+
+
+def _logo_ok(path):
+    return bool(path) and os.path.isfile(str(path)) and str(path).lower().endswith(LOGO_EXT)
+
+
+def _blank(v):
+    return v is None or (isinstance(v, str) and not v.strip())
+
+
+def company_row(spec, root=ROOT, environ=None):
+    """The company row for one drawing (DRAWING-RULES 43, the owner 2026-12-22). Returns {'company', 'logo', 'report'}:
+    company is a name or False (blank box), logo a path or False (none), so title_info never fills them again.
+    report goes into <pdf>.checks.json as 'company_row': owner ('spark' | 'customer' | 'none'), company, logo,
+    ignored (spec values the lock did not use) and problems (e.g. 'logo not set on this PC')."""
+    spec = spec or {}
+    sc, sl, cust = spec.get('company'), spec.get('logo'), spec.get('customer')
+    ignored, problems = [], []
+    if cust is False:                                       # not the owner's design, no customer named: blank box
+        company, logo, owner = False, False, 'none'
+        if not _blank(sl):
+            logo, owner = sl, 'customer'
+        if sc not in (None, False, '') and not (isinstance(sc, str) and not sc.strip()):
+            ignored.append(f"spec company {sc!r} ignored: customer False prints a blank box")
+    elif not _blank(cust):                                  # a customer's design: their logo, else their name
+        company, logo, owner = str(cust).strip(), (False if _blank(sl) else sl), 'customer'
+        if not _blank(sc) and sc is not False and str(sc).strip() != company:
+            ignored.append(f"spec company {sc!r} ignored: customer {company!r} is printed")
+        if logo and not _logo_ok(logo):
+            problems.append(f"customer logo {logo!r} not found or not PNG/JPG: customer name printed")
+    else:                                                   # the owner's design: locked to this PC's company and logo
+        d = title_defaults(root, environ)
+        company, logo, owner = d['company'], d['logo'] or False, 'spark'
+        if (sc is False or not _blank(sc)) and sc != company:
+                ignored.append(f"spec company {sc!r} ignored: the company row is locked for the owner's designs "
+                               f"(add customer: <name> for a customer's design, customer: False for a blank box)")
+        if not _blank(sl) and os.path.abspath(str(sl)) != os.path.abspath(str(logo or '')):
+            ignored.append(f"spec logo {sl!r} ignored: the company row is locked for the owner's designs")
+        if company is not False:
+            if not logo:
+                problems.append('logo not set on this PC (local.toml [drawing] logo): company name printed')
+            elif not _logo_ok(logo):
+                problems.append(f"logo not found on this PC: {logo!r} (local.toml [drawing] logo): company name printed")
+    report = dict(owner=owner, company=company, logo=logo or None, ignored=ignored, problems=problems)
+    return dict(company=company, logo=logo, report=report)
 
 
 def company_text(info):

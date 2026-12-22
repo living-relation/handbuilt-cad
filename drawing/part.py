@@ -265,8 +265,9 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     import asm as _A0
     nst=_A0.stage_sheet_count(groups)
     n=1+len(extra)+nst+(1 if sm else 0)
+    cr=company_row(spec)   # whose design: locked to this PC's company and logo unless the spec names a customer (DRAWING-RULES 43)
     info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],units=spec.get('units'),source=src,rev=rev or '-',
-              revlog=revrows,company=spec.get('company'),logo=spec.get('logo'),projection=spec.get('projection'),
+              revlog=revrows,company=cr['company'],logo=cr['logo'],projection=spec.get('projection'),
               drawn=spec['_drawn'],approved=spec.get('approved'),process=proc)
     if sm and sm.get('_mode')=='draft': info['draft']=True   # stamp on sheet 1, DRAFT in the sheets 2+ strip (DRAWING-RULES 99)
     info['tol']=spec.get('tol') or tol_block(info['units'],spec.get('process') if pkind not in ('cut','bent','welded') else proc,spec.get('material'))   # by process and material (DRAWING-RULES 58)
@@ -326,7 +327,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra_ck=dict(process_kind=pkind,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,
                   htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,**rm,**nf)
-    extra_ck.update(sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
+    extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
     if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
     rep={k:v for k,v in shown.items() if len(v)>1}
