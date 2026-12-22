@@ -13,7 +13,8 @@ writes OUT.pdf: the old (issued) drawing with light hand-style marks on ONLY the
 print: each --item text is struck and ringed, with the proposed new text (after "=>") in a small note beside it; each --at
 "SHEET:X:Y:NOTE" (page mm from the sheet's bottom-left, the engine's own coordinates) is a small ring with an arrow to its
 note. Never clouds round whole views, never the border, title block, tolerance block or rev log: text found only there is
-refused. A --item that is not found on any sheet stops the run.
+refused. Items match whole words; an item found on no sheet, or more than once, stops the run (give more of its text, or
+the sheet as "N|TEXT=>NEW").
 
 Agent-only check (never sent to the owner):
 
@@ -34,6 +35,7 @@ st185-link-ecu-config cad/drawings/redline.py (Claude Code, 2026-12-17), moved i
 """
 import argparse
 import os
+import re
 import sys
 
 import numpy as np
@@ -469,9 +471,25 @@ def _note(page, sh, ink, f, r, text, busy, texts):
     _label(page, sh, ink, f, r, text, busy, texts, fs=7.0, light=True)
 
 
+def find_text(page, text):
+    """rects of whole-word matches of text (one or more words on one line) on the page; '0.0' never matches inside '10.0'."""
+    toks = text.split()
+    if not toks:
+        return []
+    ws = page.get_text('words')
+    out = []
+    for k in range(len(ws) - len(toks) + 1):
+        run = ws[k:k + len(toks)]
+        if any(w[4] != t and w[4].rstrip('.,;:') != t for w, t in zip(run, toks)) or len({(w[5], w[6]) for w in run}) != 1:
+            continue
+        out.append((min(w[0] for w in run), min(w[1] for w in run), max(w[2] for w in run), max(w[3] for w in run)))
+    return out
+
+
 def propose(old_pdf, out_pdf, items=(), at=(), notes=(), png_prefix=None):
     """the proposal markup (DRAWING-RULES 61): the OLD drawing with light marks on only the given items.
-    items: 'OLD TEXT' or 'OLD TEXT=>NEW TEXT' (struck and ringed, new text in a note beside it);
+    items: 'OLD TEXT' or 'OLD TEXT=>NEW TEXT' (struck and ringed, new text in a note beside it), optionally 'N|...' to look
+    on sheet N only; whole words only, and text found more than once stops the run (name it more exactly);
     at: (sheet, x_mm, y_mm, note) rings at a page point (page mm from the bottom-left) with the note.
     Returns one line per mark. Raises ValueError for an item that is not on any sheet outside the frame's blocks."""
     old = pymupdf.open(old_pdf)
@@ -480,21 +498,32 @@ def propose(old_pdf, out_pdf, items=(), at=(), notes=(), png_prefix=None):
     rows, missing, refused = [], [], []
     marks = {i: [] for i in range(out.page_count)}
     for it in items:
-        old_t, _, new_t = str(it).partition('=>')
+        raw = str(it)
+        only = None
+        m = re.match(r'^\s*(\d+)\|(.*)$', raw)               # "2|TEXT=>NEW": look on sheet 2 only
+        if m:
+            only, raw = int(m.group(1)) - 1, m.group(2)
+        old_t, _, new_t = raw.partition('=>')
         old_t, new_t = old_t.strip(), new_t.strip()
-        hit = False
+        found = []
         for i in range(out.page_count):
+            if only is not None and i != only:
+                continue
             pg = out[i]
             prot, border = protected_rects(i, pg)
-            for q in pg.search_for(old_t):
-                r = (q.x0, q.y0, q.x1, q.y1)
+            for r in find_text(pg, old_t):
                 if any(_inside(r, p) for p in prot) or not (r[0] >= border[0] and r[2] <= border[2] and r[1] >= border[1] and r[3] <= border[3]):
                     refused.append('%s (sheet %d)' % (old_t, i + 1))
                     continue
-                hit = True
-                marks[i].append(('item', r, old_t, new_t))
-        if not hit:
+                found.append((i, r))
+        if not found:
             missing.append(old_t)
+        elif len(found) > 1:
+            raise ValueError('%r is on the drawing %d times (%s): give more of its text, or the sheet as "N|%s"' % (
+                old_t, len(found), ', '.join('sheet %d zone %s' % (i + 1, zone(out[i], r)) for i, r in found[:8]), raw.strip()))
+        else:
+            i, r = found[0]
+            marks[i].append(('item', r, old_t, new_t))
     for sheet, x, y, note in at:
         i = int(sheet) - 1
         if not 0 <= i < out.page_count:

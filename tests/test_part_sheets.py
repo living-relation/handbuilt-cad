@@ -184,6 +184,9 @@ def test_redline_proposal_marks_only_the_named_items(tmp_path):
         redline.propose(old, str(tmp_path / 'tb.pdf'), items=['PLATE'])
     with pytest.raises(ValueError):                         # an item that is not on the drawing stops the run
         redline.propose(old, str(tmp_path / 'x.pdf'), items=['NOT ON THIS DRAWING'])
+    with pytest.raises(ValueError, match='times'):          # whole words, and more than one hit is refused
+        redline.propose(old, str(tmp_path / 'y.pdf'), items=['10.0'])
+    assert not redline.find_text(pymupdf.open(old)[0], 'EBURR')
 
 
 def test_hole_table_size_column_from_row_and_size_of(tmp_path, capture):
