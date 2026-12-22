@@ -1066,6 +1066,29 @@ def logo_ok(path):
     """True when the logo picture exists and is a PNG or JPG the engine can place."""
     return bool(path) and os.path.isfile(str(path)) and str(path).lower().endswith(('.png','.jpg','.jpeg'))
 
+MAT2_H=2.2   # a two-line MATERIAL value prints this size (DRAWING-RULES 43, 76)
+
+def material_value(mat,w):
+    """the title-block MATERIAL text and its size for a box w mm wide (DRAWING-RULES 43). A value that fits on one line
+    at the standard size prints as is. A one-line value too long for that is wrapped at a space into two lines before
+    it is shrunk (the split that leaves the larger text; of equal ones the shortest first line, which keeps it clear
+    of the MATERIAL label), so 'HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D
+    Printer)' prints on two lines at 2.2 mm, not one line at 1.4 mm. A value the user broke into lines keeps their
+    breaks and prints at the two-line size (or smaller when a line is still too long). Returns (text, height)."""
+    fit=lambda v,h: min(h,h*(w-2)/max(1e-9,_tw(str(v),h)))
+    mat=str(mat)
+    if '\n' in mat: return mat,min(fit(mat,VALUE_H),MAT2_H)
+    one=fit(mat,VALUE_H)
+    if one>=VALUE_H: return mat,one
+    best,bh=mat,one
+    words=mat.split(' ')
+    for i in range(1,len(words)):
+        a=' '.join(words[:i]).strip(); b=' '.join(words[i:]).strip()
+        if not a or not b: continue
+        t=a+'\n'+b; h=min(fit(t,VALUE_H),MAT2_H)
+        if h>bh+1e-9: best,bh=t,h
+    return best,bh
+
 def company_box(sh,a,b,c,d,info,fit,label=True):
     """the company cell: the logo picture when set and readable, else the company name in bold (DRAWING-RULES 43)."""
     lg=info.get('logo')
@@ -1112,9 +1135,10 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     box(x0,y1-24,x1,y1-10,'DESCRIPTION',desc,min(TITLE_H if len(desc)<38 else 3.6,fit(desc,TB_W,TITLE_H)),True)
     box(x0,y1-34,x0+90,y1-24,'PART / DWG NO.',info['pn'],fit(info['pn'],90),True)   # part number: always bold
     box(x0+90,y1-34,x0+110,y1-24,'REV',info.get('rev','1'),fit(info.get('rev','1'),20),True)
-    mat=str(info.get('material','-'))
-    # a two-line MATERIAL (sheet metal: gauge, thickness and tolerance, then the spec; DRAWING-RULES 76) sits a size smaller
-    box(x0+110,y1-34,x1,y1-24,'MATERIAL',mat,min(fit(mat,TB_W-110),2.2) if '\n' in mat else fit(mat,TB_W-110),dy=-1.0 if '\n' in mat else -1.2)
+    # a two-line MATERIAL (sheet metal: gauge, thickness and tolerance, then the spec, DRAWING-RULES 76; or a long name
+    # wrapped at a space before it would shrink, rule 43) sits a size smaller
+    mat,mh=material_value(info.get('material','-'),TB_W-110)
+    box(x0+110,y1-34,x1,y1-24,'MATERIAL',mat,mh,dy=-1.0 if '\n' in mat else -1.2)
     # one standard value size (VALUE_H) in every box; the title larger, the source file name smaller; part number bold
     box(x0,y0+8,x0+30,y1-34,'SCALE',info.get('scale','-'),fit(info.get('scale','-'),30))
     box(x0+30,y0+8,x0+50,y1-34,'UNITS',units_label(info.get('units')),fit(units_label(info.get('units')),20))
