@@ -254,7 +254,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
     src=source_name(spec.get('source') or spec['file'])   # SOURCE box: model file name and extension only
     pkind=process_kind(spec['process'])   # 'printed' / 'cut' from the process note's words (MJF, PA12, plasma ...), DRAWING-RULES 58
-    proc='machined' if pkind=='cut' else pkind   # a cut-only flat part is dimensioned like a machined one; only its tolerance block differs
+    proc='machined' if pkind in ('cut','bent','welded') else pkind   # a cut-only flat part is dimensioned like a machined one; only its tolerance block differs
     revrows,rev,revsrc=resolve_revlog(spec,spec['file'])   # model drives the letter; drawing must match
     extra=list(spec.get('extra_sheets') or [])
     groups=spec.get('stage_sheets') or []      # step sheets (install steps) after the part sheets: DRAWING-RULES 31
@@ -265,11 +265,11 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
               revlog=revrows,company=spec.get('company'),logo=spec.get('logo'),projection=spec.get('projection'),
               drawn=spec['_drawn'],approved=spec.get('approved'),process=proc)
     if sm and sm.get('_mode')=='draft': info['draft']=True   # stamp on sheet 1, DRAFT in the sheets 2+ strip (DRAWING-RULES 99)
-    info['tol']=spec.get('tol') or tol_block(info['units'],proc)   # metric: ISO 2768-m machined, -c printed (DRAWING-RULES 43)
+    info['tol']=spec.get('tol') or tol_block(info['units'],spec['process'] if pkind not in ('cut','bent','welded') else proc,spec.get('material'))   # by process and material (DRAWING-RULES 58)
     if pkind=='cut' and not sm and not spec.get('tol'):   # flat part, only cut: sheet metal block without bend rows (rule 58)
         import sheetmetal as _SM
         bb=_load_solid(dict(spec)).bounding_box(); t_mm=min(bb.size.X,bb.size.Y,bb.size.Z)
-        info['tol']=_SM.sheet_tol_block(info['units'],t_mm,cut=cut_process(spec['process']),bends=False)
+        info['tol']=with_engrave(_SM.sheet_tol_block(info['units'],t_mm,cut=cut_process(spec['process']),bends=False),spec['process'],info['units'])
     sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
     for i,ov in enumerate([None]+extra):
         no=i+1

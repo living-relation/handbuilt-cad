@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-22: A tolerance block for every process
+
+- Drawings now pick the tolerance block from how the part is made: milling (3- to 5-axis), turning, CNC router, plasma, fiber laser, CO2 laser, waterjet, punch, press brake, hand welding, FDM, MJF, SLS, SLA, PCB and cable harness, with laser engraving adding one line for where marks go. Assemblies and anything that fits nothing get the general block.
+- FDM prints get ±0.5% of size (never under ±.020 in), because the old printed block was tighter than FDM can hold on small features. MJF, SLS and SLA keep ISO 2768-c.
+- Machined plastic and wood parts get the coarser ISO 2768-c block; machined metal parts keep the same block as before.
+- New blocks: PCB (board outline, hole size, thickness) and harness (wire length never short, plus breakout and label positions; nothing else).
+
 ## 2026-12-22: CAD setup updates itself
 
 - When a PC's CAD setup falls behind the plugin, the agent now re-runs it right away with the same parts as last time and tells you in one line, instead of asking first. A PC that never had the CAD setup is still never set up this way, and the small laptop stays blocked.
