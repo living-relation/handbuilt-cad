@@ -187,7 +187,7 @@ def problem_note(rules):
 
 def update_note():
     return (' PLUGIN UPDATES: when the plugin update hook says handbuilt-cad changed during this session, end your next '
-            'reply with its one plain line, once per change: "HB updated from <old> to <new>: <one-line summary>".')
+            'reply with its one plain line, once per change: "HB updated: <what changed>".')
 
 
 def is_cursor(payload):
