@@ -14,7 +14,7 @@ DOCTOR = ROOT / 'scripts' / 'doctor.py'
 
 
 def env(home, local=None, **extra):
-    e = {k: v for k, v in os.environ.items() if k not in ('LOCALAPPDATA', 'HBCAD_SETUP_CHECK', 'HOME', 'USERPROFILE')}
+    e = {k: v for k, v in os.environ.items() if k not in ('LOCALAPPDATA', 'HBCAD_SETUP_CHECK', 'HOME', 'USERPROFILE', 'CURSOR_VERSION')}
     e['HOME'] = str(home)
     e['USERPROFILE'] = str(home)
     if local is not None:
@@ -23,8 +23,9 @@ def env(home, local=None, **extra):
     return e
 
 
-def hook(home, local=None, **extra):
-    p = subprocess.run([sys.executable, str(HOOK)], capture_output=True, text=True, env=env(home, local, **extra), timeout=30)
+def hook(home, local=None, payload=None, **extra):
+    p = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload) if payload else '', capture_output=True,
+                       text=True, env=env(home, local, **extra), timeout=30)
     assert p.returncode == 0, p.stderr
     return json.loads(p.stdout) if p.stdout.strip() else None
 
@@ -79,6 +80,15 @@ def test_behind_stamp_speaks_on_windows_side(tmp_path):
     stamp(local / 'handbuilt-cad' / 'setup-id.json', 'old', 'C:\\hb')
     text = hook(tmp_path, local)['systemMessage']
     assert 'setup.ps1' in text and 'C:\\hb' in text and '-Pieces' in text and '-WhatIf' not in text
+
+
+def test_cursor_gets_additional_context(tmp_path):
+    stamp(tmp_path / '.config' / 'handbuilt-cad' / 'setup-id.json', 'old', '/c/clone')
+    for out in (hook(tmp_path, CURSOR_VERSION='1.7'), hook(tmp_path, payload={'cursor_version': '1.7'}),
+                hook(tmp_path, payload={'conversation_id': 'c1'})):
+        assert set(out) == {'additional_context'}
+        assert 'PC setup is behind' in out['additional_context']
+    assert 'systemMessage' in hook(tmp_path, payload={'cwd': str(tmp_path)})
 
 
 def test_off_switch(tmp_path):

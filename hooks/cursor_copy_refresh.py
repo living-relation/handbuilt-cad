@@ -14,8 +14,11 @@ HBCAD_CURSOR_REFRESH_MINUTES (default 30) per PC.
 The pass reads main's newest commit (`git ls-remote <repo> HEAD`) and the commit the copy was made from
 (`.source-commit` in the copy; none counts as stale). When they differ it shallow-clones main into
 %LOCALAPPDATA%\\handbuilt-cad\\cursor-refresh-tmp, replaces the folders install-plugins copies (.cursor-plugin, skills,
-commands, hooks) with the clone's, writes `.source-commit`, and deletes the temp clone. It touches only this plugin's
-own copy: no other plugin, no Cursor settings, nothing outside that folder and the temp folder.
+commands, hooks) with the clone's, copies the single files the Cursor hooks read (FILES: the CAD rules, the setup id,
+the drawing rules, template log and copy list), writes `.source-commit`, and deletes the temp clone. A copy whose
+commit is current but which lacks one of those files (made by an older version of this script) is refreshed once
+more. It touches only this plugin's own copy: no other plugin, no Cursor settings, nothing outside that folder and
+the temp folder.
 
 Silent and does nothing without %LOCALAPPDATA%\\handbuilt-cad (cloud, or a PC where setup never ran) or without git
 on PATH. Fails open: any error is exit 0. Files in %LOCALAPPDATA%\\handbuilt-cad: cursor-copy-refresh.json (last pass,
@@ -36,6 +39,13 @@ from pathlib import Path
 PLUGIN = Path(__file__).resolve().parents[1]
 REPO = "https://github.com/living-relation/handbuilt-cad"
 INCLUDE = (".cursor-plugin", "skills", "commands", "hooks")  # the same list as install-plugins.ps1 / .sh
+# Single files the Cursor hooks read from the plugin folder: the CAD rules the pointer hook names, the setup id
+# the setup check compares, and the drawing template log and copy list the drawing copy check reads. Without
+# them those hooks have nothing to say in Cursor. Only this refresh brings them: install-plugins makes the base
+# copy with no commit stamp, so the first Cursor session's pass adds them. (Adding them to install-plugins.ps1
+# would change SETUP-ID and make every PC re-run setup for nothing.)
+FILES = ("CAD-RULES.md", "SETUP-ID", "drawing/DRAWING-RULES.md", "drawing/TEMPLATE-LOG.md",
+         "drawing/template-copies.json")
 STAMP = ".source-commit"
 STATE_NAME = "cursor-copy-refresh.json"
 LOCK_NAME = "cursor-copy-refresh.lock"
@@ -144,8 +154,20 @@ def sync(src: Path, dest: Path, commit: str) -> int:
         else:
             shutil.copy2(s, d)
         n += 1
+    for name in FILES:
+        s, d = src / name, dest / name
+        if d.exists() or d.is_symlink():
+            _rm(d)
+        if s.is_file():  # a file main no longer has is dropped from the copy, never an error
+            d.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(s, d)
     (dest / STAMP).write_text(commit + "\n", encoding="utf-8")
     return n
+
+
+def missing_files(dest: Path) -> list[str]:
+    """The FILES this copy lacks (a copy made before they were carried)."""
+    return [name for name in FILES if not (dest / name).is_file()]
 
 
 def _log(folder: Path, line: str) -> None:
@@ -163,7 +185,7 @@ def background_pass(folder: Path, dest: Path, dry_run: bool = False, head_of=rem
     have = copy_commit(dest)
     if not want:
         result = {"status": "skipped", "detail": "could not read main's newest commit (offline?)"}
-    elif want == have:
+    elif want == have and not (missing_files(dest) and _json(folder / STATE_NAME).get("files_at") != want):
         result = {"status": "current", "detail": want[:7]}
     elif dry_run:
         print("would refresh %s: %s -> %s" % (dest, have[:7] or "unknown", want[:7]))
@@ -183,6 +205,8 @@ def background_pass(folder: Path, dest: Path, dry_run: bool = False, head_of=rem
         print("nothing to refresh (%s)" % result["detail"])
         return result
     state = dict(result, last_run=_iso(), dest=str(dest), reported=result["status"] not in ("refreshed", "failed"))
+    # The commit whose single files were copied last: a file main does not have is tried once, not every pass.
+    state["files_at"] = want if result["status"] == "refreshed" else _json(folder / STATE_NAME).get("files_at", "")
     _log(folder, "%s %s %s" % (result["status"].upper(), dest, result["detail"]))
     try:
         (folder / STATE_NAME).write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-22: Cursor sessions get the CAD rules pointer and the setup check
+
+- In Cursor, a new chat is now pointed at the CAD and drawing rules, the same way a Claude Code chat is. Before, Cursor chats got no pointer at all.
+- Cursor is also told when this PC's CAD setup is behind the plugin, and when a repo's copy of the drawing template is behind HB.
+- The Cursor copy of the plugin now carries the rule files those notices read (the CAD rules, the drawing rules, the template log, the setup id). It still does not carry the tools or the drawing engine.
+- Nothing to do on a PC: the Cursor copy picks this up by itself at the next Cursor start. Setup does not re-run.
+
 ## 2026-12-22: Every tolerance row is read from a standard, and locked
 
 - Every row of every tolerance block is now a value from a general-tolerance standard's own table (DRAWING-RULES 58): ISO 2768-m for assemblies, machining, router, laser, punch and PCB; ISO 2768-c for waterjet, press brake, MJF / SLS / SLA, machined plastic or wood and thick metal cuts; ISO 2768-v for FDM and plasma; ISO 13920-B for weldments. The mm block prints the standard's values, the inch block prints them converted.
