@@ -2,7 +2,7 @@
 
 [← Home](../../README.md) · back: [Setup](Setup.md)
 
-> **For the agent.** You (the person) don't need to run anything on this page. Your AI agent reads it and runs the commands. Your part is the 3 steps on the [home page](../../README.md#start-here-you-dont-run-any-of-this-yourself).
+> **For the agent.** You (the person) don't need to run anything on this page. Your AI agent reads it and runs the commands. Your part is the [3 steps on the Install page](Install.md#the-whole-thing-in-3-steps).
 
 **What to tell your agent** (copy, then change the details):
 
@@ -135,7 +135,7 @@ Rename things, change the shape and sizes, and update `spec.json` with the holes
 | `.venv/bin/python tools/blend.py pair A.step B.step --r 6 [--base body.step] [-o OUT] [--path crease.step]` | Rolling-ball blend (fillet) between two solids where `fillet()` fails; fuses it and checks valid, one solid, STEP re-import and fillet volume (the gain is measured locally as pieces minus base, never as the difference of two big part volumes; exit 1 on a miss). `demo --angle 45` and `compare` show it on a tilted cylinder |
 | `.venv/bin/python tools/chamfer_batch.py in.step out.step [--size 0.8] [--min-angle 25] [--time 600]` | 45° edge-break chamfer, **only when the user explicitly asks to model breaks** (never auto-run): every sharp convex edge, all at once, then halves, then one by one; an edge that will not chamfer is skipped and listed (`WARNING` lines, `out.step.chamfer.json`) |
 | `from sketch_blend import capsule, round_outline, plan_union, poly_face, prism, skirt, strict_fuse, strict_cut, round_edges` | Helpers for clean CNC sketch bodies: true line + arc outlines, rounded plan outlines, concave blend skirts, and joins / cuts / edge rounds that fail loudly instead of silently skipping (tests: `tests/test_sketch_tools.py`) |
-| `bash setup.sh --check` | What's installed |
+| `bash scripts/verify-install.sh [--no-sim]` | What's installed (prints MISSING for anything that isn't) |
 
 Units everywhere: **millimetres, newtons, MPa, degrees, kilograms**.
 
@@ -143,7 +143,7 @@ Units everywhere: **millimetres, newtons, MPa, degrees, kilograms**.
 
 | You see | Do this |
 |---|---|
-| `ModuleNotFoundError: build123d` | Use `.venv/bin/python`, not plain `python`. |
+| `ModuleNotFoundError: build123d` | Use `$CAD_PY` (`.venv/bin/python`, or `~/.venvs/handbuilt-cad/bin/python` in WSL), not plain `python`. |
 | `ModuleNotFoundError: gmsh` | Use `$SIM_VENV/bin/python` for `quick_fea.py` (run `source sim/env.sh` first). |
 | `no nodes found for x:max` | No mesh nodes sit exactly on that plane (e.g. a rounded end). Pick a flat face, or add `--tol 0.5`. |
 | Safety factor looks crazy high/low | Check the force direction and units (N), and that `--fix` is a big flat face. A quick check is not a full analysis. |
@@ -155,11 +155,11 @@ Units everywhere: **millimetres, newtons, MPa, degrees, kilograms**.
 
 If you're an AI helping someone with this repo:
 
-1. Read `README.md`, this page, and [Conventions](Conventions.md). Run `bash setup.sh --check` before anything else.
+1. Read `README.md`, this page, and [Conventions](Conventions.md). Run `bash scripts/verify-install.sh` before anything else.
 2. New parts go in a new folder in the working project repo (else `cad/<job>/`), copied from `examples/bracket/`. Keep every size as a named number at the top.
 3. After every change: rebuild, run `tools/features.py --spec` and `tools/cnc_check.py` (with the minimum wall the owner gave). Run `tools/quick_fea.py` only after the owner approves the geometry, unless they ask for early tests. Report the numbers (mass, PASS/FAIL, safety factor once run), not just "done".
 4. Never scale scan data, never commit scans, secrets or big solver output, and never force-push. Keep personal part designs out of the public repo unless the owner says to share them.
-5. Use `.venv/bin/python` for CAD, `$SIM_VENV/bin/python` for meshing/FEA, and run heavy simulations in `~/sim-runs/`, not on `/mnt/c`.
+5. Use `$CAD_PY` for CAD, `$SIM_VENV/bin/python` for meshing/FEA, and run heavy simulations in the parts home (`~/cad-parts/<job>/runs/<stamp>/`), not on `/mnt/c`.
 More detail: [For AI agents](AI-agents.md).
 
 ## Helpers: Fairsolid runs and new revs

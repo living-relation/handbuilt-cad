@@ -23,7 +23,7 @@ Strength (FEA), heat and CFD tools. The solvers run in WSL (Ubuntu 26.04), and F
 Inside WSL, load everything first:
 
 ```bash
-source sim/wsl-env.sh   # from the repo root: OpenFOAM env + simvenv + $SIM
+source sim/env.sh       # from the repo root: OpenFOAM env + simvenv + $SIM
 ```
 
 - **CalculiX:** `ccx -i job` (reads `job.inp`, writes `job.frd` / `job.dat`). Convert for ParaView with `ccx2paraview job.frd vtu`.

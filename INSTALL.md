@@ -160,41 +160,7 @@ Updates arrive automatically after merges to main.
 
 ### Cursor
 
-Skip this if you don't use Cursor.
-
-Open a Cursor agent chat in any folder and paste this:
-
-```text
-Install the handbuilt-cad Cursor plugin from https://github.com/living-relation/handbuilt-cad: if it is not cloned yet, clone it into my projects folder; then from the clone run install-plugins (Windows: powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1; Linux: bash install-plugins.sh), which copies .cursor-plugin, skills, commands and hooks to ~/.cursor/plugins/local/handbuilt-cad and replaces any old copy. Tell me when done so I can fully quit and reopen Cursor.
-```
-
-Manual fallback. Windows PowerShell 5.1, normal window, not admin. `<projects-folder>` is the folder where you keep clones, for example `C:\Users\<you>\projects`.
-
-1. `cd <projects-folder>`
-
-```powershell
-cd <projects-folder>
-```
-
-2. Clone if needed: `git clone https://github.com/living-relation/handbuilt-cad`
-
-```powershell
-git clone https://github.com/living-relation/handbuilt-cad
-```
-
-3. `cd <projects-folder>\handbuilt-cad`
-
-```powershell
-cd <projects-folder>\handbuilt-cad
-```
-
-4. Copy the Cursor plugin. This does not open a browser.
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1
-```
-
-5. Fully quit and reopen Cursor.
+Skip this if you don't use Cursor. The paste-in prompt and the manual fallback are under [Cursor copy](#cursor-copy) in section 2. Fully quit and reopen Cursor after the copy.
 
 ## Remove the toolkit
 

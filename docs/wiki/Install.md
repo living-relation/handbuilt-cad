@@ -24,7 +24,9 @@ Or start from an idea instead of a scan:
 
 **What you get:** a folder of tools that turn measurements into clean CAD parts (STEP files) for CNC machining, and check them (fit, strength, pictures). It runs on **Linux**. On Windows it runs inside **WSL** (a small Linux that lives inside Windows).
 
-You need: internet, about **5 GB** free disk, and your login password (for installing programs).
+You need: internet, at least **20 GB** free on the drive for a first setup (setup stops below that), and your login password (for installing programs).
+
+**Windows: no clone needed.** Ask Claude "set up this PC for CAD" (skill `handbuilt-cad:cad-setup`), or paste the one line under "PC setup without a clone" in [INSTALL.md](../../INSTALL.md). Setup installs WSL with Ubuntu itself when it is missing. Steps A and B below are the clone route, only for changing this repo.
 
 ## A. Windows PC (do this once)
 
@@ -98,4 +100,4 @@ To see the files from Windows: in the Ubuntu window type `explorer.exe .` (with 
 | Very slow when working in `/mnt/c/...` | Expected with the one-clone layout: the repo lives on the Windows drive and WSL reaches it through `~/projects/handbuilt-cad`. Keep heavy run outputs in the parts home (`~/cad-parts`, Linux side) and the venv in `~/.venvs/handbuilt-cad` (both already set up that way). |
 | Using a Mac | Not tested. Use a Linux virtual machine, or install Docker/Ubuntu. |
 
-To update later: on Windows, `git pull --ff-only` in the one clone (PowerShell), then `bash setup.sh` in WSL from `~/projects/handbuilt-cad`; on plain Linux, `cd ~/projects/handbuilt-cad && git pull --ff-only && bash setup.sh`.
+To update later: on Windows, double-click **handbuilt-cad setup** on the Desktop (a clone PC: `git pull --ff-only` in the clone, then run its `setup.ps1` again); on plain Linux, `cd ~/projects/handbuilt-cad && git pull --ff-only && bash setup.sh`.

@@ -22,7 +22,7 @@ Project memory: <Projects>\_claude\Claude Projects\Working Memory\memory\handbui
 | Router | `AGENTS.md` (this file) | every session, first |
 | Decisions (why) | `DECISIONS.md` | every session, and before changing behavior |
 | Rules (how) | `.claude/rules/` (Cursor copies generated), `CONTRIBUTING.md` (working on this plugin), `CAD-RULES.md` and `drawing/DRAWING-RULES.md` (what the plugin gives projects) | before any edit or commit |
-| SPEC (done criteria) | none | - |
+| SPEC (done criteria) | `pipelines/fairsolid/docs/SURFACE_FIT_PLAN.md` (Fairsolid pipeline only; the rest of the repo has none) | before changing Fairsolid |
 | Data (values) | `cad-tools.lock.yaml` (tool pins) | before changing a pinned tool |
 | Live state | `STATE.md` (trunk), `STATE-<slug>.md` (committed on its branch), `archives/` | every session; `archives/` only for history |
 | Backlog | `BACKLOG.md` | picking the next task, or recording an after-merge step |
