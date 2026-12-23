@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: e6ec2ab
+Last_Verified_SHA: 319be24
 Updated: 2026-12-23 -- Claude (title block text wraps or shrinks only when too long)
 
 ## Current Goal
@@ -18,4 +18,6 @@ Updated: 2026-12-23 -- Claude (title block text wraps or shrinks only when too l
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-23 Title block and strip text changes if and only if it is too long for its box; 2026-12-23 Claude Code also refreshes this PC's Cursor copy; 2026-12-23 Cursor chats on a cloud machine read the plugin from GitHub (DECISIONS.md)
+- Latest_ADR: 2026-12-23 Title block and strip text changes if and only if it is too long for its box; 2026-12-23 Tests close the windows they opened; 2026-12-23 Claude Code also refreshes this PC's Cursor copy (DECISIONS.md)
+- Kept_Branches: none
+- Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

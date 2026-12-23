@@ -86,6 +86,13 @@ Two desktop apps have a per-PC lock, so only one agent drives each at a time: lo
 - **Release** when done: `... app-lock.ps1 release -Name <name> -Holder <your name>`
 - **Stale locks:** `... app-lock.ps1 check -Name <name>` clears a lock only when the last check-in was 15+ minutes ago AND the app is idle (`Fusion360.exe` not running; `harness.design.exe` with no open editor). Otherwise it says to ask the owner. `status` shows who holds it.
 
+## Test windows (close what a test opened)
+When a test on the desktop or in a browser ends (a drawing editor, a viewer, a CAD program, a page), the session closes every window, tab and terminal it opened, unless the user still needs it; then it says so in the reply. The `window_cleanup.py` hook holds the turn while one is still open and prints the close and keep commands.
+- Close the window first, then stop its server. A window opened with `msedge --app=...` belongs to the Edge the user browses with, so stopping the server leaves it open, and ending Edge closes the user's own pages.
+- Never close a window you can't tie to your own test, and never end a browser, Fusion or a terminal by name.
+- Run tests with no window where you can. On a PC, also through a remote tool, start the others with `python "$env:LOCALAPPDATA\agent-window-cleanup\window_cleanup.py" run <name> -- <command>`: it closes what it opened when the command ends (`--hold` keeps it up until `end-run <name>`, 10 minutes unless `--for` says more).
+- Windows opened from inside Fusion or another app are listed as "not proven": close them yourself while you still hold the app lock.
+
 ## Electrical and design plans
 1. **Plan document.** Every design with electronics includes a plan document with wiring tables, a schematic, and an electronics BOM.
 2. **Wiring tables.** List every required wire for each device signal. If GPIO/PCB pins can't be planned yet, leave the pin as TBA instead of assigning one.
