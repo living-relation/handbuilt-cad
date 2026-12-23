@@ -8,7 +8,8 @@ Silent when they match, and silent on a machine where setup never ran (no stamp)
 purpose or not yet, and this check never suggests installing there. It reads two small files, runs nothing, and never
 installs itself. The agent is told to update it at once, without asking (the owner, 2026-12-22: out-of-date plugin pieces
 are updated automatically), with the parts chosen last time, and to say so in one line. Fails open (exit 0). Off switch:
-HBCAD_SETUP_CHECK=off.
+HBCAD_SETUP_CHECK=off. Runs in Claude Code (SessionStart) and in Cursor (sessionStart, additional_context; the Cursor
+copy carries SETUP-ID).
 """
 from __future__ import annotations
 
@@ -72,6 +73,18 @@ def finding() -> str:
     return ""
 
 
+def is_cursor() -> bool:
+    """Cursor sets CURSOR_VERSION for its hooks; its payload on stdin also names cursor_version."""
+    if os.environ.get("CURSOR_VERSION"):
+        return True
+    try:
+        raw = "" if sys.stdin is None or sys.stdin.isatty() else sys.stdin.read()
+        payload = json.loads(raw) if raw.strip() else {}
+    except (ValueError, OSError):
+        return False
+    return isinstance(payload, dict) and ("cursor_version" in payload or "conversation_id" in payload)
+
+
 def main() -> int:
     if os.environ.get("HBCAD_SETUP_CHECK", "").lower() == "off":
         return 0
@@ -80,8 +93,12 @@ def main() -> int:
     except Exception:
         return 0
     if text:
-        sys.stdout.write(json.dumps({"systemMessage": text, "hookSpecificOutput": {
-            "hookEventName": "SessionStart", "additionalContext": text}}) + "\n")
+        if is_cursor():
+            out = {"additional_context": text}
+        else:
+            out = {"systemMessage": text, "hookSpecificOutput": {"hookEventName": "SessionStart",
+                                                                 "additionalContext": text}}
+        sys.stdout.write(json.dumps(out) + "\n")
     return 0
 
 
