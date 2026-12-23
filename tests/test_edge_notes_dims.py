@@ -78,6 +78,37 @@ def test_edge_notes_are_never_added(tmp_path, capture):
     assert json.load(open(tmp_path / 'b.checks.json'))['notes_refused'] == ['BREAK ALL EDGES .02']
 
 
+def test_only_the_edge_sentence_leaves_a_note(tmp_path, capture):
+    """The owner's 2026-12-22 report: FB-114's note lost 'DO NOT REMOVE THE TIN' with its deburr sentence. Only the
+    sentence or step that names the edge work is left off; every other instruction stays, in the user's words."""
+    note = 'SAW TO LENGTH, DRILL. DEBURR EVERY HOLE AND EDGE. DO NOT REMOVE THE TIN.'
+    part.make_part(_spec(_bracket(tmp_path), notes=[note, 'ANODIZE CLEAR.']), str(tmp_path / 'a.pdf'))
+    ck = json.load(open(tmp_path / 'a.checks.json'))
+    assert ck['notes_refused'] == ['DEBURR EVERY HOLE AND EDGE.']
+    assert ck['notes_trimmed'] == [dict(note=note, left_off=['DEBURR EVERY HOLE AND EDGE.'],
+                                        kept='SAW TO LENGTH, DRILL. DO NOT REMOVE THE TIN.')]
+    t = ' '.join(_texts(capture[0]))
+    assert 'DO NOT REMOVE' in t and 'SAW TO LENGTH, DRILL.' in t and 'DEBURR' not in t and 'ANODIZE CLEAR.' in t
+
+
+@pytest.mark.parametrize('note,kept,off', [
+    ('SAW TO LENGTH, DEBURR, DRILL.', 'SAW TO LENGTH, DRILL.', ['DEBURR']),
+    ('DEBURR AND PAINT BLACK.', 'PAINT BLACK.', ['DEBURR']),
+    ('PAINT BLACK AND DEBURR.', 'PAINT BLACK.', ['DEBURR.']),
+    ('BREAK EDGES .02 MAX. DO NOT REMOVE THE TIN.', 'DO NOT REMOVE THE TIN.', ['BREAK EDGES .02 MAX.']),
+    ('BREAK EDGES .02 MAX. TYP.', '', ['BREAK EDGES .02 MAX. TYP.']),           # a tail stays with its step
+    ('BREAK ALL EDGES, .010 MAX', '', ['BREAK ALL EDGES, .010 MAX']),
+    ('BREAK ALL EDGES R.5 TYP. ALL HOLES THRU.', 'ALL HOLES THRU.', ['BREAK ALL EDGES R.5 TYP.']),
+    ('REMOVE ALL BURRS; MASK THREADS', 'MASK THREADS', ['REMOVE ALL BURRS;']),
+    ('DEBURR\nDO NOT REMOVE THE TIN', 'DO NOT REMOVE THE TIN', ['DEBURR']),
+    ('1. DEBURR. 2. PAINT', '2. PAINT', ['1. DEBURR.']),
+    ('BREAK THE SEAL. CLEAN EDGES.', 'BREAK THE SEAL. CLEAN EDGES.', []),     # no sentence is edge work on its own
+    ('DEBURR EVERY HOLE AND EDGE.', '', ['DEBURR EVERY HOLE AND EDGE.']),     # AND EDGE is not a new step
+])
+def test_trim_edge_note(note, kept, off):
+    assert part.trim_edge_note(note) == (kept, off)
+
+
 def test_modeled_chamfers_are_dimensioned_or_one_approved_note(tmp_path, capture):
     f = _chamfered(tmp_path)
     part.make_part(_spec(f, pn='T-1', title='T-1 PLATE'), str(tmp_path / 'a.pdf'))

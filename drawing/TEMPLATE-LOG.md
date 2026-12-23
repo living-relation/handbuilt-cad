@@ -20,6 +20,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- c4785668d075 2026-12-22: Only the edge sentence or step leaves a note; the rest stays, and trimmed notes are listed (DRAWING-RULES 19). A repo marked once as the owner's personal project prints no company logo (DRAWING-RULES 43)
 - 2560d88038fb 2026-12-22: Every tolerance block row is now a value from a standard's own table, and locked. ISO 2768-m (assemblies, machining, router, laser, punch, PCB): .1 / .01 / .008, mm 2 / 0.3 / 0.20. ISO 2768-c (waterjet, press brake, MJF / SLS / SLA, machined plastic or wood, thick cuts): .2 / .03 / .020, mm 4 / 0.8 / 0.50. ISO 2768-v (FDM, plasma): .3 / .06 / .039, mm 8 / 1.5 / 1.00. ISO 13920-B (weldments): .2 / .08 / .039, mm 6 / 2.0 / 1.00. The mm rows are the table values; the inch rows are those converted (DRAWING-RULES 43, 50a, 58, 77, 92) (PR 177)
 - 56751870423f 2026-12-22: The rules' opening paragraph now says each template change gets a line in this log, and repos that keep a copy keep a stamp and are told when HB is newer (no copy change) (PR 175)
 - 681b9431f576 2026-12-22: The tolerance block is the loose, general tolerance: a tighter one is written beside the dimension that needs it, never in the block. The `.X ±.1` row names its real basis (ISO 2768-v, 120-400 mm); no tolerance value changed (DRAWING-RULES 58) (PR 174)

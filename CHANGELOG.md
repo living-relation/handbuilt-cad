@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22: Notes keep everything but the edge work, and personal projects drop the company logo
+
+- A part drawing note that mixes edge work with other steps now loses only the edge sentence. Before, the whole note went: FB-114's "SAW TO LENGTH, DRILL. DEBURR EVERY HOLE AND EDGE. DO NOT REMOVE THE TIN." printed nothing; now it prints "SAW TO LENGTH, DRILL. DO NOT REMOVE THE TIN."
+- Steps joined by a comma or AND are split too, when the next words start a new instruction ("DEBURR AND PAINT BLACK" keeps "PAINT BLACK"). Sizes and "TYP." stay with the edge step they belong to.
+- The drawing's check report now lists every note that lost part of itself, with what was left off and what was kept, so it is not only a line in the log.
+- A project can be marked once as the owner's personal project with a small settings file in that project's repo. Its drawings then show no Spark Robotic logo or name: a blank company box, or this PC's personal name and logo if those are set. A customer named on a drawing still wins.
+- Nothing to do on a PC. To mark a personal project, its repo gets the settings file in its own pull request.
+
 ## 2026-12-23: Install guide and wiki pages brought up to date
 
 - The front page is shorter: the PC setup details and the five-step Cursor fallback now live only in the install guide, with a link from the front page, so the two pages can no longer disagree. The install guide no longer repeats its Cursor steps twice.

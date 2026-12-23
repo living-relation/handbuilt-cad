@@ -238,25 +238,99 @@ def _sheet_spec(spec,ov,no):
     return sp
 
 import re as _re
-EDGE_NOTE=_re.compile(r"\b(BREAK\b.*\bEDGES?|EDGES?\b.*\bBREAK|SHARP\s+EDGES?|DEBURR|DE-BURR|CHAMFER\s+ALL|ALL\s+EDGES)",_re.I)
+EDGE_NOTE=_re.compile(r"\b(BREAK\b.*\bEDGES?|EDGES?\b.*\bBREAK|SHARP\s+EDGES?|DEBURR|DE-BURR|CHAMFER\s+ALL|ALL\s+EDGES|BURRS?\b)",_re.I)
+# A note is cut into sentences (. ! ? ; or a line break), and a sentence into steps at a comma, AND, THEN or & that
+# starts a new shop instruction (one of these verbs), so only the edge step is left off (DRAWING-RULES 19).
+NOTE_VERBS=frozenset('''SAW CUT DRILL TAP REAM BORE MILL TURN BEND FORM FOLD ROLL WELD GRIND SAND POLISH BUFF PAINT PRIME
+    COAT POWDER ANODIZE PLATE TIN SOLDER CLEAN DEGREASE WASH MASK REMOVE KEEP LEAVE DO DON'T PROTECT MARK ENGRAVE LABEL
+    STAMP ETCH INSPECT CHECK MEASURE VERIFY ASSEMBLE INSTALL PRESS INSERT FIT BOND GLUE EPOXY PACK BAG TAG BOX SHIP HEAT
+    TREAT HARDEN TEMPER ANNEAL PASSIVATE BLACKEN ALODINE CHROMATE ZINC GALVANIZE APPLY USE FINISH TUMBLE BLAST ROUTE
+    LASER PUNCH SHEAR STRAIGHTEN FLATTEN TRIM SPOTFACE COUNTERSINK COUNTERBORE THREAD BREAK DEBURR DE-BURR CHAMFER
+    NO NEVER'''.split())
+# words that only finish the step before them ('BREAK EDGES .02 MAX. TYP.'): such a piece stays with that step
+NOTE_TAIL=frozenset('TYP TYPICAL MAX MIN REF NOM APPROX ALL OVER AROUND PL PLS PLCS PLACES BOTH SIDES SIDE UOS UNO'.split())
+_NOTE_SENT=_re.compile(r'(?<=[.!?;])\s+|\s*\n\s*')
+_NOTE_STEP=_re.compile(r"\s*,\s*(?:(?:AND|THEN)\s+)?|\s+(?:AND|THEN|&)\s+",_re.I)
+_NOTE_WORD=_re.compile(r"[A-Z][A-Z'\-]*",_re.I)
+
+def _tail_piece(p):
+    """a piece that only finishes the one before it: tolerance words, sizes and counts ('MAX.', 'TYP.', '.02', '4X')"""
+    ws=[w.strip('.,;:!?()') for w in p.split()]
+    return bool(ws) and all(not w or w.upper() in NOTE_TAIL or _re.fullmatch(r"(?:R|Ø|⌀)?[\d.,/°'\"±+\-]+(?:MM|IN)?|\d+X",w,_re.I)
+                            for w in ws)
+
+def _sentences(text):
+    """[(sentence, separator after it)]; a number-only start ('1.') joins the next sentence, a tail joins the last"""
+    out=[]; pos=0; lead=''
+    for m in list(_NOTE_SENT.finditer(text))+[None]:
+        s=text[pos:m.start() if m else len(text)]; sep=m.group(0) if m else ''
+        pos=m.end() if m else len(text)
+        if not s.strip(): continue
+        if _re.fullmatch(r'\(?\d+[.)]',s.strip()) and m:   # a list number: it belongs to the next sentence
+            lead+=s+sep; continue
+        if out and not lead and _tail_piece(s):
+            out[-1]=(out[-1][0]+out[-1][1]+s,sep)
+        else: out.append((lead+s,sep)); lead=''
+    return out
+
+def _steps(sentence):
+    """[(separator before it, step)]: cut only where the next word starts a new shop instruction (NOTE_VERBS)"""
+    out=[]; pos=0; sep0=''
+    for m in _NOTE_STEP.finditer(sentence):
+        w=_NOTE_WORD.match(sentence,m.end())
+        if not w or w.group(0).upper() not in NOTE_VERBS: continue
+        out.append((sep0,sentence[pos:m.start()])); sep0=m.group(0); pos=m.end()
+    out.append((sep0,sentence[pos:]))
+    return out
+
+def trim_edge_note(note):
+    """(the note with every edge step left off, [the steps left off]). Everything that is not about edges stays, in
+    the user's own words (the owner's 2026-12-22 report: FB-114 lost 'DO NOT REMOVE THE TIN' with its deburr
+    sentence). The kept text is '' when the whole note was edge work."""
+    text=str(note)
+    if not EDGE_NOTE.search(text): return note,[]
+    kept=[]; off=[]
+    for s,sep in _sentences(text):
+        body=s.rstrip(); end=''
+        while body and body[-1] in '.!?;': end=body[-1]+end; body=body[:-1]
+        if not EDGE_NOTE.search(body): kept.append((s,sep)); continue
+        steps=_steps(body)
+        ks=[(sp,t) for sp,t in steps if not EDGE_NOTE.search(t)]
+        if ks and any(_NOTE_WORD.search(t) and not _tail_piece(t) for _,t in ks):
+            off+=[t.strip()+(end if i==len(steps)-1 else '') for i,(sp,t) in enumerate(steps) if EDGE_NOTE.search(t)]
+            kept.append((''.join((sp if j else '')+t for j,(sp,t) in enumerate(ks)).strip()+end,sep))
+        else:                         # all edge work, or what is left is only a size or 'TYP.' of the edge step
+            off.append(s.strip())
+    out=''.join(s+sep for s,sep in kept).strip()
+    return out,off
 
 def edge_notes(spec):
     """notes about edges or features the model may not carry are never added on their own (DRAWING-RULES 19, the owner
-    2026-12-22: "never auto apply such a note ... do not annotate things that are not modeled"): a general note that
-    breaks, deburrs or chamfers edges is taken off and listed. The one way in is spec 'break_edges', the user's own
-    answer that the modeled chamfers are a break-all-edges callout; it is used only when the model has chamfers.
-    Returns (notes kept, notes refused)."""
-    keep=[]; refused=[]
+    2026-12-22: "never auto apply such a note ... do not annotate things that are not modeled"): the sentence or step
+    of a general note that breaks, deburrs or chamfers edges is taken off and listed; the rest of that note stays.
+    The one way in is spec 'break_edges', the user's own answer that the modeled chamfers are a break-all-edges
+    callout; it is used only when the model has chamfers.
+    Returns (notes kept, parts refused, notes trimmed [{note, left_off, kept}])."""
+    keep=[]; refused=[]; trimmed=[]
     for n in spec.get('notes') or []:
-        (refused if EDGE_NOTE.search(str(n)) else keep).append(n)
+        k,off=trim_edge_note(n)
+        refused+=off
+        if k: keep.append(k)
+        if off and k:
+            trimmed.append(dict(note=str(n),left_off=off,kept=k))
+            print(f"WARNING: {spec.get('pn','')}: from note {n!r} only {off!r} left off (edge work); kept {k!r} "
+                  "(DRAWING-RULES 19)")
+        elif off:
+            print(f"WARNING: {spec.get('pn','')}: note {n!r} left off: edge notes are never added on their own; modeled "
+                  "chamfers are dimensioned, unmodeled edges get no note (DRAWING-RULES 19)")
     be=spec.get('break_edges')
     if be:
         if feat.chamfers(_load_solid(dict(spec)),spec.get('chamfer_max',6.0)): keep.append(str(be))
-        else: refused.append(str(be))
-    for n in refused:
-        print(f"WARNING: {spec.get('pn','')}: note {n!r} left off: edge notes are never added on their own; modeled "
-              "chamfers are dimensioned, unmodeled edges get no note (DRAWING-RULES 19)")
-    return keep,refused
+        else:
+            refused.append(str(be))
+            print(f"WARNING: {spec.get('pn','')}: break_edges {be!r} left off: the model has no chamfers "
+                  "(DRAWING-RULES 19)")
+    return keep,refused,trimmed
 
 def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     """Part drawing, inch values to 2 places (.XX) except tight-fit holes (DRAWING-RULES 50a); sheet metal keeps 3
@@ -288,7 +362,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         _SM.part_setup(spec)
     if spec.get('notes_edit') or spec.get('notes_add'):   # the user's typing on the generated notes (DRAWING-RULES 100)
         spec['notes']=edit_notes(list(spec.get('notes') or []),spec.pop('notes_edit',None),spec.pop('notes_add',None))
-    spec['notes'],notes_refused=edge_notes(spec)
+    spec['notes'],notes_refused,notes_trimmed=edge_notes(spec)
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
     src=source_name(spec.get('source') or spec['file'])   # SOURCE box: model file name and extension only
     pkind=process_kind(spec.get('process'))   # 'printed' / 'cut' from the process note's words (MJF, PA12, plasma ...), DRAWING-RULES 58
@@ -359,7 +433,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     dcx=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'dim_crossings',[])]   # DRAWING-RULES 62
     per=lambda a:[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,a,[])]
     szm=sizes_missing(spec,_load_solid(dict(spec)),sheets) if not sm and getattr(sheets[0],'size_ord',False) else []
-    edge_ck=dict(notes_refused=notes_refused,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),
+    edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),
                  dims_made_ordinate=per('converted_dims'),sizes_missing=szm)
     npart=1+len(extra)+(1 if sm else 0)   # part sheets and the flat pattern; install-step sheets name other parts on purpose
     nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
