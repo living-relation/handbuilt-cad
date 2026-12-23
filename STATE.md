@@ -18,6 +18,6 @@ Updated: 2026-12-23 -- Claude (tests use Chrome, never Edge, one window for ever
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-23 Tests use Chrome, never Edge; 2026-12-23 Sheet 1's SIZE box prints just B; 2026-12-23 Title block and strip text changes if and only if it is too long for its box (DECISIONS.md)
+- Latest_ADR: 2026-12-23 Tests use Chrome and never Edge; 2026-12-23 Sheet 1's SIZE box prints just B; 2026-12-23 Title block and strip text changes if and only if it is too long for its box (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
