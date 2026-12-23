@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23: Tests close the windows they opened
+
+- When a session tests something on your PC, it now has to close the windows, tabs and terminals that test opened before it finishes, unless you still need them. If it forgets, the plugin closes the ones it can prove are the test's.
+- Your own windows, other sessions' windows and your browser itself are never closed. A window it can't tie to a test is only listed for the agent to check.
+- Tests started on your PC from a cloud chat now run through a small helper that closes everything they opened, with a time limit.
+- Nothing to do on a PC.
+
 ## 2026-12-23: Cursor cloud, web and phone chats can use the plugin
 
 - Those chats run on Cursor's machines and never load the plugin copy on your PC. INSTALL.md now has a short text to paste once into Cursor's User Rules. It tells the chat to read handbuilt-cad from GitHub.
