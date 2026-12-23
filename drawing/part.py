@@ -116,6 +116,10 @@ def hole_callouts(solid,process,spec):
                         flags.append(dict(kind='thread_under_1_5D',thread=tn,thread_depth=tdep,major=D,min=1.5*D,axis=ax))
         else:
             lines.append(f"⌀{dlen(d0,2,ip=ipl)} " + ("THRU" if h['through'] else f"↧{dlen(depth,1)}"))
+        hw=(spec.get('sheet_metal') or {}).get('_hardware')     # clinch hardware holes read as on the flat pattern (DRAWING-RULES 86b)
+        if hw and h['through'] and not thr:
+            import sheetmetal as _SM
+            lines=[_SM.hardware_callout(hw,d0,spec.get('units')) or lines[0]]
         if cb: lines.append(f"⌴ ⌀{dlen(cb[0],2)} ↧{dlen(cb[1],1)}")
         if fcb: lines.append(f"⌴ ⌀{dlen(fcb[0],2)} ↧{dlen(fcb[1],1)} FAR SIDE")
         if csk: lines.append(f"⌵ ⌀{dlen(csk[0],1)} X {fmt(csk[1],0)}°")
@@ -434,6 +438,10 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                    accepted_unused=list(sm.get('_unused') or []),
                    mode=sm.get('_mode') or 'standard',draft=sm.get('_mode')=='draft',
                    release_ok=not sm.get('_problems'))   # a draft or override drawing is never a release drawing (DRAWING-RULES 99)
+        sm_ck['unfold']=uf=sm['_unfold']      # where the blank came from, and what the model says about it (DRAWING-RULES 86a)
+        if uf['reason']: print(f"WARNING: {spec['pn']}: the supplied flat pattern was used and not checked: the model could not be unfolded: {uf['reason']} (DRAWING-RULES 86a)")
+        for w in uf['warnings']: print(f"WARNING: {spec['pn']}: unfolding the model: {w} (DRAWING-RULES 86a)")
+        for w in uf['differences']: print(f"WARNING: {spec['pn']}: the supplied flat pattern does not match the model: {w} (DRAWING-RULES 86a)")
         for w in sm_ck['stock_warnings']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 75)")
         for p in sm_ck['accepted']: print(f"NOTE: {spec['pn']}: accepted as designed by {p['by']} {p['date']}: {p['text']} (DRAWING-RULES 99)")
         for a in sm_ck['accepted_unused']: print(f"WARNING: {spec['pn']}: accepted problem not found as written, so not used: {a['check']} (DRAWING-RULES 99)")
@@ -831,7 +839,9 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         sh.faceted_edges=[dict(view=VIEW_FOR_AXIS[a],facets=k) for a,k in sorted(Counter(c['axis'] for c in facets).items())]
         for r in sh.faceted_edges:
             print(f"NOTE: {spec.get('pn')}: {r['facets']} short flats along curved edges ({r['view']} view) are not chamfers: no callouts")
+        t_sm=((spec.get('sheet_metal') or {}).get('_g') or {}).get('t_mm')   # sheet metal: the cut edge of a slanted flange is no chamfer
         for c in chs:
+            if t_sm and c['w']>.9*t_sm: continue
             l1,l2=sorted(c['legs'].values())
             t=f"{dlen(l1,2)} X 45°" if abs(l1-l2)<0.01 else f"{dlen(l1,2)} X {dlen(l2,2)}"
             cg[(c['axis'],t)].append(c)

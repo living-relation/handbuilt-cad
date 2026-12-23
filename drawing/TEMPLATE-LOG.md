@@ -20,7 +20,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 402aab81a909 2026-12-23: Faceted curves are not chamfers; warnings for text over text and lines through text (DRAWING-RULES 13a, 19, 109) (PR 199)
+- feccabf6836b 2026-12-23: Faceted curves are not chamfers; warnings for text over text and lines through text (DRAWING-RULES 13a, 19, 109) (PR 199)
+- d3399987f003 2026-12-23: The blank and bend list are unfolded from the formed model when no flat pattern is supplied; a slanted bend line is placed by both ends; clinch hardware (PEM) callouts and table on the flat pattern sheet, checked against the maker's limits (DRAWING-RULES 81, 83, 86a, 86b, 99) (PR 197)
 - aeb2727eedfa 2026-12-23: Drafting-practice check on part drawings, inside and outside radii as two callouts, edge wording off assembly and weldment notes, stainless fasteners by default (DRAWING-RULES 19, 47-50, 53-55, 62-64, 72, 104, 107, 109) (PR 198)
 - 4400b5550496 2026-12-23: Sheet 1 SIZE box prints just B, as on the strip (DRAWING-RULES 43) (PR 193)
 - 8f641a52149f 2026-12-23: Title block and strip text: one size and font on every template; wraps or shrinks only when too long for its box; boxes fixed; strip SCALE 27, UNITS 18, PART / DWG NO. 45 mm (DRAWING-RULES 43, 98) (PR 191)

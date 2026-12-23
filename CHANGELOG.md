@@ -7,6 +7,19 @@
 - Part drawings now also warn when text sits on other text or a line runs through a text.
 - Nothing to do on a PC.
 
+## 2026-12-23: Clinch nuts and studs on sheet metal drawings
+
+- PEM and other press-in hardware is now called out: its holes carry the maker's size and tolerance and a tag (H1, H2 ...), and a CLINCH HARDWARE table lists the count, part number, description, hole and which face it is pressed into.
+- The model is checked against the maker's limits: hole size, thinnest sheet, and how close a hole may be to an edge.
+- No sizes are stored or guessed. Each number must be read from the maker's data sheet, and the drawing stops if one is missing.
+
+## 2026-12-23: Sheet metal parts unfold by themselves
+
+- A sheet metal drawing no longer needs a hand-made flat pattern or bend list. The blank, its holes, every bend line and the bend table are worked out from the formed model.
+- Bend reliefs, hole spacing and flange lengths are now checked on the formed model itself, so a missing relief is caught even when nobody made a flat pattern.
+- If a part can't be unfolded safely (a sharp corner instead of a bend, an emboss, a stud fused to the sheet, a tube), it says why and asks for a flat pattern instead of guessing. A flat pattern you supply is still used as it is, and is now compared with the model: a different size, hole, bend or relief gives a warning.
+- A bend at an angle gets both of its ends dimensioned on the flat, and the cut edge of a slanted flange is no longer called out as a chamfer.
+
 ## 2026-12-23: Drawings check more of your drafting rules by themselves
 
 - Every part drawing is now tested for things only a person could spot before: a dimension line that cuts across the view, a dimension on the far side of its feature, a leader that points at nothing or at the wrong size, the same size given twice, a slot with no width or location, two sizes too close to tell apart, and text sitting on the part. Each one is listed with the fix, and the agent clears the list before you see the drawing. Nothing stops a drawing from being made.

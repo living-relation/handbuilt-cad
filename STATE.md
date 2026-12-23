@@ -18,6 +18,6 @@ Updated: 2026-12-23 -- Claude (faceted curves get no chamfer callouts; warnings 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-23 Short flats of a faceted curve are never chamfers; 2026-12-23 Stainless steel is the default finish for every fastener; 2026-12-23 Drafting-practice rules tested on every part drawing (DECISIONS.md)
+- Latest_ADR: 2026-12-23 Short flats of a faceted curve are never chamfers; 2026-12-23 The flat pattern is unfolded from the formed model by default; 2026-12-23 Clinch hardware sizes are given per part number with their source (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
