@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 
 import numpy as np
 import trimesh
@@ -111,6 +112,11 @@ class Net:
     tol: float
     edge_mm: float                       # typical scan edge length
     log: dict = field(default_factory=dict)
+
+    @cached_property
+    def scan_tree(self):
+        from scipy.spatial import cKDTree
+        return cKDTree(np.asarray(self.mesh.vertices))
 
     def region_ids(self) -> list[int]:
         return [int(x) for x in np.unique(self.lab)]

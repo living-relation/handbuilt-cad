@@ -41,6 +41,7 @@ PATCH_MM = 14.0
 REFINE_ROUNDS = 2
 CALM_NEW_MM = 1.0
 MAX_TURN_DEG = 60.0
+BULGE_TOL = 4.0
 # At a tight corner three borders can ask for more than one smooth surface can do.
 # A crumple smaller than this is kept and listed; a bigger one is refused.
 MAX_FOLD_MM2 = 0.25
@@ -122,6 +123,16 @@ def _outline_ok(loops_uv) -> bool:
     return bool(p.is_valid and p.exterior.is_ccw)
 
 
+def _inside(outline, step: float) -> np.ndarray:
+    """Layout points on an even grid inside an outline."""
+    from shapely import contains_xy
+    from shapely.geometry import Polygon
+    lo, hi = outline.min(0), outline.max(0)
+    step = max(step, float((hi - lo).max()) / 200)
+    g = np.stack(np.meshgrid(*(np.arange(a + step / 2, b, step) for a, b in zip(lo, hi))), -1).reshape(-1, 2)
+    return g[contains_xy(Polygon(outline), *g.T)]
+
+
 def _folded_area(surface, trial, outline, at) -> float:
     """Area (mm2) round one layout point where the surface faces the wrong way."""
     from shapely import contains_xy
@@ -196,6 +207,13 @@ def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=
     lean = np.einsum("ij,ij->i", probe[flat.F[:, 0]], n)
     if float(np.abs(lean[lean < 0]).sum()) > 0.05 * float(np.abs(lean).sum()):
         raise FillError("the surface folds over itself")
+    # The scan's points say nothing about a stretch that has none.
+    room = BULGE_TOL * net.tol + 2 * net.edge_mm
+    P = got.surface.at(_inside(np.vstack([u[:-1] for u in outline]), 2 * net.edge_mm))
+    if len(P):
+        away = net.scan_tree.query(P)[0]
+        if away.max() > room:
+            raise FillError("the surface bulges away from the scan", P[int(away.argmax())])
     # A smoothed border cuts across the scan's zigzag; points it leaves outside
     # belong to the patch next door.
     from shapely import contains_xy
