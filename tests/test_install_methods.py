@@ -326,6 +326,7 @@ PROJECT_LAYER = [
     "AGENTS.md", "DECISIONS.md", "BACKLOG.md", "STATE.md", "STATE-*.md", "archives/", "automation.yml",
     "repo-profile.json", ".claude/rules/", ".cursor/rules/00-state-protocol.mdc", ".github/state-check.sh",
     ".github/state-files-gate.sh", ".github/state-fresh.sh", ".github/workflows/state-fresh.yml",
+    ".github/pr-closeout-check.py", ".github/workflows/pr-closeout.yml",
     ".github/registry-check.py", ".github/workflows/state-check.yml",
     ".github/workflows/state-files-gate.yml", ".github/workflows/no-claude-md.yml", "scripts/check_no_claude_md.py",
     "scripts/test_check_no_claude_md.py", "scripts/fetch-gitleaks.sh", "scripts/run-gitleaks.sh", ".gitleaks.toml",
