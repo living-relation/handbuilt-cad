@@ -5,6 +5,7 @@
 - Fixed: on sheets 2 and later, `AS SHOWN` ran over both lines of the SCALE box in the bottom strip (install-step sheets of an assembly drawing). The engine was guessing text widths, and the guess ran up to 20% short on capital letters. It now reads the real character widths from the font, bold included, everywhere it sizes text.
 - The strip's SCALE box is wider (24 mm, was 18), so `AS SHOWN` prints near the standard size. The room came from the first box of the strip.
 - Every title block and strip value now keeps 1 mm clear of each side of its box, and the layout check fails the build when a value or a label leaves its box (`layout_overlaps`, hit `its own box`). Before, the check said nothing.
+- Fixed: a long first line of a two-line MATERIAL (for example `3.00 x 15.00 COPPER C110 FLAT BAR`) printed over the word MATERIAL. The value now moves under the label and shrinks to fit, and the layout check fails on any value that prints over its own label (hit `its own label`).
 - Nothing to do on a PC. Regenerate a drawing to get the fix.
 
 ## 2026-12-22: Drawings for parts bent from flat bar, copper included

@@ -512,6 +512,20 @@ def _adv(c,bold):
     return _ADV[k]
 
 CELL_PAD=2.0   # a title block / strip value keeps 1 mm clear of each side of its box
+LABEL_ROOM=3.9 # a box's label (1.8 mm capitals, drawn from 1.4 to 3.6 mm under the box's top line) and 0.3 mm clear under it
+
+def _th(t,h):
+    """height (mm) of text t as drawn at height h: capitals h high, lines 1.74 x h apart (linespacing 1.25 at h / 0.72
+    per em), plus 0.15 x h for marks above and below."""
+    return ((str(t).count('\n'))*1.736+1.15)*h
+
+def _on_label(label,rect,val,vh,bold,cy):
+    """True when a centered box value's top line reaches both down-left corner of its label: the top of the value is
+    above the label's underside and its first line starts left of the label's end."""
+    a,b,c,d=rect
+    if not str(val).strip() or not str(label).strip(): return False
+    top=cy+_th(val,vh)/2
+    return top>d-LABEL_ROOM+1e-6 and (a+c)/2-_tw(str(val).split('\n')[0],vh,bold)/2<a+1+_tw(label,1.8)+0.5
 
 def _tw(t,h,bold=False):
     """width (mm) of text t at height h as the sheet draws it: the font's own advance widths (text is drawn at
@@ -1366,7 +1380,7 @@ def company_box(sh,a,b,c,d,info,fit,label=True):
         nm=company_text(info)   # '' = blank on purpose (company False) - the cell stays empty
         if nm:
             nh=fit(nm,c-a,VALUE_H,True); sh.txt((a+c)/2,(b+d)/2-(1.2 if label else 0),nm,h=nh,bold=True)
-            if hasattr(sh,'cells'): sh.cells.append(('COMPANY',(a,b,c,d),nm,nh,True))
+            if hasattr(sh,'cells'): sh.cells.append(('COMPANY' if label else '',(a,b,c,d),nm,nh,True,(b+d)/2-(1.2 if label else 0)))
 
 def frame(sh,info,sheet_no,n_sheets,proj=True):
     info=title_info(info)   # company / logo: the caller's company_row (DRAWING-RULES 43), else DRAWING_* env, local.toml [drawing], neutral defaults
@@ -1386,10 +1400,15 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     sh.cells=[]   # every labelled box of the title block or strip: (label, (a,b,c,d), value, value height, bold), for cell_problems
     def box(a,b,c,d,label,val,vh=3.2,bold=False,dy=-1.2):
         val=str(val); vh=min(vh,fit(val,c-a,vh,bold))   # a value never leaves its box: shrunk to the box's width less CELL_PAD
+        vh=min(vh,(d-b-1.2)/_th(val,1.0))               # nor its height (a value of several lines)
+        cy=max((b+d)/2+dy,b+0.6+_th(val,vh)/2)
+        if _on_label(label,(a,b,c,d),val,vh,bold,cy):   # a long top line would print over the label: the value moves
+            lo,hi=b+0.6,d-LABEL_ROOM                       # into the room under the label and shrinks to it
+            cy=(lo+hi)/2; vh=min(vh,(hi-lo)/_th(val,1.0))
         sh.pl([(a,b),(c,b),(c,d),(a,d)],'thin',closed=True)
         sh.txt(a+1,d-1,label,h=1.8,ha='left',va='top')
-        sh.txt((a+c)/2,(b+d)/2+dy,val,h=vh,bold=bold)
-        sh.cells.append((label,(a,b,c,d),val,vh,bold))
+        sh.txt((a+c)/2,cy,val,h=vh,bold=bold)
+        sh.cells.append((label,(a,b,c,d),val,vh,bold,cy))
     # standard size, shrunk only when it would not fit (real font widths, bold counted)
     fit=lambda v,w,h=VALUE_H,bold=False:min(h,h*(w-CELL_PAD)/max(1e-9,_tw(str(v),h,bold)))
     if sheet_no!=1:
@@ -1585,10 +1604,17 @@ def _text_box(it):
 
 def cell_problems(sh,sheet_no=None,tol=0.05):
     """title block and sheet 2+ strip text that leaves its own box (frame() records every labelled box in sh.cells):
-    a value wider than its box less CELL_PAD, or a label wider than its box. Same row shape as layout_problems, so the
+    a value wider than its box less CELL_PAD, a label wider than its box, or a value whose top line prints over
+    its own label. Same row shape as layout_problems, so the
     build fails on it the same way (hits: 'its own box'). Widths are the font's own (_tw)."""
     sn=sheet_no if sheet_no is not None else getattr(sh,'sheet_no',None); out=[]
-    for label,(a,b,c,d),val,vh,bold in getattr(sh,'cells',[]):
+    for label,(a,b,c,d),val,vh,bold,cy in getattr(sh,'cells',[]):
+        if val.strip() and (cy-_th(val,vh)/2<b+0.3-tol or cy+_th(val,vh)/2>d-0.3+tol):
+            out.append(dict(sheet=sn,kind='title text',what=f"{label}: {val}"[:60].replace('\n',' / '),
+                            bbox=[round(float(v),1) for v in (a,b,c,d)],hits=['its own box']))
+        if _on_label(label,(a,b,c,d),val,vh,bold,cy):
+            out.append(dict(sheet=sn,kind='title text',what=f"{label}: {val}"[:60].replace('\n',' / '),
+                            bbox=[round(float(v),1) for v in (a,b,c,d)],hits=['its own label']))
         for what,w,room in ((val,_tw(val,vh,bold),c-a-CELL_PAD),(label,_tw(label,1.8),c-a-1.0)):
             if what.strip() and w>room+tol:
                 out.append(dict(sheet=sn,kind='title text',what=f"{label}: {what}"[:60] if what is val else what[:60],

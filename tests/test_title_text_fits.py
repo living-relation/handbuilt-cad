@@ -38,14 +38,14 @@ def test_width_estimate_matches_the_drawn_text(t, bold):
 def test_every_title_and_strip_value_fits_its_box(info, sheet_no):
     sh = dwg.Sheet(); dwg.frame(sh, dict(info), sheet_no, 14)
     assert sh.cells and dwg.cell_problems(sh) == [] and dwg.layout_problems(sh, sheet_no) == []
-    for label, (a, b, c, d), val, vh, bold in sh.cells:
+    for label, (a, b, c, d), val, vh, bold, cy in sh.cells:
         assert dwg._tw(val, vh, bold) <= c - a - dwg.CELL_PAD + 1e-6, (label, val)
         assert dwg._tw(label, 1.8) <= c - a - 1.0, label
 
 
 def test_usual_strip_values_print_near_the_standard_size():
     sh = dwg.Sheet(); dwg.frame(sh, dict(USUAL), 2, 6)
-    h = {label: vh for label, _r, _v, vh, _b in sh.cells}
+    h = {c[0]: c[3] for c in sh.cells}
     assert h['SCALE'] >= 2.8 and h['PART / DWG NO.'] == dwg.VALUE_H and h['SHEET'] == dwg.VALUE_H
     assert sum(w for _l, w in dwg.CONT_COLS) == pytest.approx(dwg.TOL_W + dwg.TB_W)
 
@@ -53,8 +53,23 @@ def test_usual_strip_values_print_near_the_standard_size():
 def test_layout_check_fails_on_text_that_leaves_its_box():
     sh = dwg.Sheet(); dwg.frame(sh, dict(USUAL), 2, 6)
     i = next(k for k, c in enumerate(sh.cells) if c[0] == 'SCALE')
-    label, rect, val, vh, bold = sh.cells[i]
-    sh.cells[i] = (label, rect, val, dwg.VALUE_H * 1.2, bold)      # the text as the old estimate let it print, and larger
+    label, rect, val, vh, bold, cy = sh.cells[i]
+    sh.cells[i] = (label, rect, val, dwg.VALUE_H * 1.2, bold, cy)      # the text as the old estimate let it print, and larger
     p = dwg.layout_problems(sh, 2)
     assert len(p) == 1 and p[0]['kind'] == 'title text' and p[0]['hits'] == ['its own box'] and 'AS SHOWN' in p[0]['what']
     assert p[0]['width'] > p[0]['room']
+
+
+@pytest.mark.parametrize('mat', ['3.00 x 15.00 COPPER C110 FLAT BAR\nASTM B187', '16 GA (.060 ±.005) STEEL\nHR, ASTM A1011 CS TYPE B, PICKLED AND OILED',
+                                 '11 GA (.120) STEEL\nHR, ASTM A1011\nCS TYPE B', 'A VERY LONG MATERIAL NAME ON ONE LINE THAT HAS TO SHRINK'])
+def test_a_value_never_prints_over_its_own_label(mat):
+    """ST185, 2026-12-23: a long first line of a two-line MATERIAL printed over the word MATERIAL."""
+    sh = dwg.Sheet(); dwg.frame(sh, dict(USUAL, material=mat), 1, 1)
+    label, (a, b, c, d), val, vh, bold, cy = next(x for x in sh.cells if x[0] == 'MATERIAL')
+    assert dwg.cell_problems(sh) == []
+    top, bottom = cy + dwg._th(val, vh) / 2, cy - dwg._th(val, vh) / 2
+    left = (a + c) / 2 - dwg._tw(val.split('\n')[0], vh, bold) / 2
+    assert bottom >= b + 0.5 and (top <= d - dwg.LABEL_ROOM + 1e-6 or left >= a + 1 + dwg._tw(label, 1.8) + 0.5)
+    sh.cells = [(l, r, v, 2.6, bo, (r[1] + r[3]) / 2) if l == 'MATERIAL' and '\n' in v else (l, r, v, h, bo, y) for l, r, v, h, bo, y in sh.cells]
+    if '\n' in val and left < a + 1 + dwg._tw(label, 1.8) + 0.5:
+        assert [p['hits'] for p in dwg.cell_problems(sh)][:1] == [['its own label']]
