@@ -56,7 +56,8 @@ done
 #     reference machine's; setup.ps1 installs them first as root via wsl.exe, so no password), then the sim venv
 #     ($SIM_VENV, default ~/simvenv, used by tools/quick_fea.py and examples/bracket) from requirements-sim.txt with
 #     the pinned uv on the repo Python (.python-version; never the 3.14 system Python). A venv on another Python
-#     (e.g. 3.12) is moved aside, not deleted.
+#     (e.g. 3.12) is deleted and built again when setup made it (the .handbuilt-cad-owned marker); any other one is
+#     never touched: setup stops and names it. Nothing is set aside.
 SIM_VENV="${SIM_VENV:-$HOME/simvenv}"; APT_CMD=""
 if [ "$SIM" = 1 ]; then
   # sim_apt_missing: apt-sim.txt package names that dpkg does not list as installed
@@ -84,8 +85,15 @@ if [ "$SIM" = 1 ]; then
   fi
   SIM_PY="${SIM_PYTHON:-$(cat .python-version)}"
   if [ -x "$SIM_VENV/bin/python" ] && ! "$SIM_VENV/bin/python" -c "import sys; v='$SIM_PY'.split('.'); sys.exit(sys.version_info[:2] != (int(v[0]), int(v[1])))" 2>/dev/null; then
-    old="$SIM_VENV.old-$(date +%Y%m%d-%H%M%S)"; mv "$SIM_VENV" "$old"; echo "sim venv: wrong Python, moved to $old (not deleted)"
+    if [ -f "$SIM_VENV/.handbuilt-cad-owned" ] && [ ! -L "$SIM_VENV" ]; then
+      rm -rf -- "$SIM_VENV"; echo "sim venv: $SIM_VENV was made by setup with another Python; deleted, building it again on $SIM_PY"
+    else
+      echo "sim venv: STOP: $SIM_VENV uses another Python than $SIM_PY and was not made by this setup (no .handbuilt-cad-owned marker, or it is a link). Nothing in it was changed." >&2
+      echo "  Rename or remove it yourself, or set SIM_VENV to another folder, then re-run. --no-sim skips the sim tools." >&2
+      exit 4
+    fi
   fi
+  # end sim venv check
   if [ ! -x "$SIM_VENV/bin/python" ]; then
     env -u UV_PROJECT_ENVIRONMENT "$UV" venv "$SIM_VENV" --python "$SIM_PY" && : > "$SIM_VENV/.handbuilt-cad-owned"
   elif [ "$SIM_VENV" = "$HOME/simvenv" ]; then : > "$SIM_VENV/.handbuilt-cad-owned"; fi

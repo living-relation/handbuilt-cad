@@ -7,6 +7,14 @@
 - If a part can't be unfolded safely (a sharp corner instead of a bend, an emboss, a stud fused to the sheet, a tube), it says why and asks for a flat pattern instead of guessing. A flat pattern you supply is still used as it is, and is now compared with the model: a different size, hole, bend or relief gives a warning.
 - A bend at an angle gets both of its ends dimensioned on the flat, and the cut edge of a slanted flange is no longer called out as a chamfer.
 
+## 2026-12-23: FreeCAD stays at 1.1.4, and setup keeps no old simulation copies
+
+- FreeCAD 26.3 was tried on a separate copy. Its meshing program does not start on Windows (a known FreeCAD bug), so strength checks inside FreeCAD would fail. Setup keeps installing 1.1.4 until FreeCAD fixes it.
+- The FreeCAD check now meshes and solves a small steel beam. The old check only looked whether FreeCAD's strength tools load, and 26.3 passed that.
+- When the simulation environment is on an old Python, setup used to move it aside and leave about 2 GB behind. Now it deletes the one it made itself and builds it again. One it did not make is never touched: setup stops and tells you which folder it is.
+- Setup can unpack FreeCAD when it is started from Git Bash too.
+- PC setup re-runs by itself once on each PC.
+
 ## 2026-12-23: Background jobs open no terminal windows
 
 - Refreshing the Cursor copy in the background and running a long CAD job no longer put a terminal window on your screen. The jobs run the same as before; a long job's progress is still in its log file.

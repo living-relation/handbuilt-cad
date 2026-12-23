@@ -16,7 +16,7 @@ Strength (FEA), heat and CFD tools. The solvers run in WSL (Ubuntu 26.04), and F
 | Gmsh | Meshing | 4.14.0 (apt) in WSL; 4.15.2 Python module in the venv | WSL `/usr/bin/gmsh` | Meshed `pcv_adapter.step`: 4114 nodes, 13295 tets. `smoke/gmsh/` |
 | ParaView | Post-processing, `pvpython` | 6.0.1 (apt) | WSL `/usr/bin/paraview`, `pvpython` | Rendered the beam result to `smoke/paraview/beam_displacement_x50.png` (headless with `xvfb-run`) |
 | Python venv | meshio 5.3.5, gmsh 4.15.2, pygmsh 7.1.17, numpy 2.5.3, matplotlib 3.11.2, vtk 9.7.1, ccx2paraview 3.2.0 | repo Python (`.python-version`) | WSL `~/simvenv` (`$SIM_VENV`) | Used by the smoke tests |
-| FreeCAD | CAD and FEM front end | 1.1.4 portable (official 7z, SHA256 checked) | Windows `<freecad_dir>` (kept on Windows), start with `<freecad_dir>\FreeCAD.bat` | FEM workbench imports OK (`smoke/freecad_check_result.txt`) |
+| FreeCAD | CAD and FEM front end | 1.1.4 portable (official 7z, SHA256 checked) | Windows `<freecad_dir>` (kept on Windows), start with `<freecad_dir>\FreeCAD.bat` | Meshes and solves a steel beam with its own Gmsh and CalculiX: tip 0.1906 mm vs 0.1920 mm hand calc (`smoke/freecad_check_result.txt`) |
 
 ## How to run
 
@@ -44,6 +44,8 @@ FreeCAD 1.1.4 comes with its own Windows `ccx.exe` and `gmsh.exe` in `<freecad_d
 FreeCAD's Elmer and OpenFOAM (CfdOF add-on) links expect Windows builds. For those, set up the case in FreeCAD, export it, and run it in WSL.
 
 ## Known quirk
+
+Do not move to the FreeCAD 26.3 Windows download: its Gmsh does not start (a missing `libomp140.x86_64.dll`, [FreeCAD issue 34747](https://github.com/FreeCAD/FreeCAD/issues/34747)), so FEM meshing fails. Checked 2026-12-23 with `smoke/run_freecad_check.py`; 1.1.4 passes.
 
 `ccx2paraview` 3.2.0 crashes on stress results with numpy 2.x (it sorts complex eigenvalues). Displacement and temperature convert fine. For stress, load the `.frd` in FreeCAD, or convert a copy with only `*NODE FILE` output.
 

@@ -418,7 +418,7 @@ if ($Chosen.Contains('freecad')) {
       if ($h -ne $FcSha) { throw "the download's sha256 is $h, not the pinned $FcSha" }
       if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Recurse -Force }
       New-Item -ItemType Directory -Force $part | Out-Null
-      & tar.exe -xf $fz -C $part
+      & (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $fz -C $part   # by full path: a Git Bash tar earlier on PATH can't read .7z
       if ($LASTEXITCODE -ne 0) { throw "tar could not unpack it (exit $LASTEXITCODE)" }
       $inner = if (Test-FreeCADDir $part) { $part } else { Get-ChildItem -LiteralPath $part -Directory | Where-Object { Test-FreeCADDir $_.FullName } | Select-Object -First 1 -ExpandProperty FullName }
       if (-not $inner) { throw 'no bin\freecad.exe in the unpacked files' }
