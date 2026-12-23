@@ -1,0 +1,46 @@
+# Drawing template log
+
+Newest first. One line for every change to HB's drawing template (`DRAWING-RULES.md` in this folder): the template id
+after the change, the date (ET), what changed in plain words with the rule numbers, and the PR. A line that ends in
+`(no copy change)` changes nothing a copy has to follow (wording, a note about process).
+
+Repos that keep their own copy of the template (SR Drawing in `sr-tools`, listed in `template-copies.json`) keep a
+stamp file named `hb-drawing-template.json` next to their copy:
+
+```json
+{"template_id": "<id from this log>", "matched": "YYYY-MM-DD", "copy": "<folder of the copy>", "kept_differences": []}
+```
+
+At each session start, and when HB changes during a session, the handbuilt-cad plugin compares the stamp with the
+newest id here. When HB is newer it tells that session what changed since the stamp, and the session brings its copy up
+to date through that repo's own PR and checks, without asking the owner (DECISIONS 2026-12-22, copies follow HB).
+`kept_differences` lists deliberate differences that repo's own decisions record.
+
+Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing-log "<what changed> (DRAWING-RULES <n>)"`.
+`tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
+when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
+
+- 56751870423f 2026-12-22: The rules' opening paragraph now says each template change gets a line in this log, and repos that keep a copy keep a stamp and are told when HB is newer (no copy change) (PR 175)
+- 681b9431f576 2026-12-22: The tolerance block is the loose, general tolerance: a tighter one is written beside the dimension that needs it, never in the block. The `.X ±.1` row names its real basis (ISO 2768-v, 120-400 mm); no tolerance value changed (DRAWING-RULES 58) (PR 174)
+- 6021cab64b35 2026-12-22: Tolerance rows: each value has the same decimals as its row and no two rows share a value; the mm block is the inch block converted row for row; every value rounds to a standard or published shop number (basis column). Changed values: press brake .XX ±.03, FDM .XX ±.03, plasma .XX ±.04, weldment .XX ±.08 and .XXX ±.040 (DRAWING-RULES 58; wording in 43, 77, 92) (PR 173)
+- 6992d84cad10 2026-12-22: No captions under standard assembly views, missing-size check (PR 172)
+- f953ce841ded 2026-12-22: No edge notes, radius on a drawn corner, ordinates only, 2-place inches, BOM on the title block (PR 170)
+- b7babb6e98b2 2026-12-22: Dimension style (value in a broken line, 1 mm extension gaps), balloons off the first 3D view, DATE last in the bottom row, projection box (DRAWING-RULES 26, 43, 46, 62) (PR 168)
+- c99b04db2bad 2026-12-22: One simple tolerance block for every process, replacing the ISO 2768 / ISO 13920 tables (DRAWING-RULES 58) (PR 169)
+- 2f9954933517 2026-12-22: Rule 13 matches 13a: an overlap fails the build (DRAWING-RULES 13) (PR 167)
+- c74b56ea039d 2026-12-22: Company logo locked on the owner's designs; `customer` key for others (DRAWING-RULES 43) (PR 165)
+- 3b848464171f 2026-12-22: A tolerance block for every process (DRAWING-RULES 58) (PR 162)
+- 3d48388d12a7 2026-12-22: Dimensions only where the feature is clearly seen (DRAWING-RULES 49, 51) (PR 164)
+- 5a000385bc0d 2026-12-22: No false countersink from a boss chamfer; cut-only block only for plain cut notes (PR 159)
+- 0d43919170f0 2026-12-22: Long title-block material names wrap to two lines (PR 157)
+- c03a84045e81 2026-12-22: Ask how a part is made before its first drawing (DRAWING-RULES 58, 58a) (PR 160)
+- 8ce1c49c8fb6 2026-12-22: Part drawing features named by their shape (DRAWING-RULES 105-107) (PR 156)
+- b11811a56ca3 2026-12-22: BOM fastener rows must carry SR Fasteners smart part numbers (DRAWING-RULES 104) (PR 155)
+- 68401c57a64e 2026-12-22: Proposal redlines only, face compare before a new letter, hole table SIZE column, layout check on every sheet, approved drawings keep their template (DRAWING-RULES 6, 7a, 13a, 52, 61, 68, 69) (PR 153)
+- 347c35da89b6 2026-12-22: Rev triangles out of tables, covered hidden-line-removal lines dropped, blank company box (PR 152)
+- 70331a34c370 2026-12-21: Weldments: weld table with W1, W2 tags, groove angle and root gap (PR 151)
+- 5d7443d8789d 2026-12-21: Assembly drawings: size views can go on the first BOM sheet (PR 150)
+- c392347595c9 2026-12-21: Tolerance blocks: one table per part type (DRAWING-RULES 43, 58, 77, 92) (PR 149)
+- 5b382ecf3b22 2026-12-21: Inch printed parts get ISO 2768-c in inches (DRAWING-RULES 43, 58) (PR 148)
+- bf872972204f 2026-12-21: Small center marks inside the circle; no per-view tangent switch; weldments take first angle; inch weldment block prints all 5 rows (DRAWING-RULES 15, 16a, 46, 92) (PR 147)
+- e25d57a6c037 2026-12-21: HB becomes the one drawing template: units from the model, company row, DESCRIPTION, view modes, BOM MFR P/N, note flags, first angle (PR 146)

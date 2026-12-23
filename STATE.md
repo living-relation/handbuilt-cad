@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: b1f3001
+Last_Verified_SHA: 192ef45
 Updated: 2026-12-22 -- Claude (close-out check on every PR; upkeep)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-22 -- Claude (close-out check on every PR; upkeep)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-22 Close-out check on every PR; 2026-12-22 Tolerance block is the loose general tolerance; 2026-12-22 Tolerance rows follow three rules (DECISIONS.md)
+- Latest_ADR: 2026-12-22 Close-out check on every PR; 2026-12-22 Copies of the drawing template follow HB; 2026-12-22 Tolerance block is the loose general tolerance (DECISIONS.md)
 - Kept_Branches: none
-- Last_Cleanup: 2026-12-22 @ 6eb5d9d (GitHub and both PCs: only main, no leftover branches, worktrees or stashes)
+- Last_Cleanup: 2026-12-22 @ 192ef45 (GitHub and both PCs: only main, no leftover branches, worktrees or stashes)
