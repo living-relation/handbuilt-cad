@@ -9,14 +9,16 @@ Plugin copies update by themselves while a chat is open (claude.ai sync swaps th
 refreshes, the command-line copy updates in the background). Nothing told the owner. This hook reads the version
 of the copy it runs from and compares it with the last version this session saw:
   - first run in a session: only records the version, says nothing;
+  - changed between the session's start and its first prompt (the plugins sync while it starts): records it, says
+    nothing, because a new session has nothing to be told (DECISIONS.md 2026-12-23: short update line);
   - unchanged version: says nothing;
   - changed version: tells the agent to end its next reply with one plain line, once per change:
-        "HB updated from <old> to <new>: <one-line summary>"
-    and records the new version.
-Version label, first found: the claude.ai synced copy's counter (manifest.json beside the copy, e.g. 0106), the
-Cursor copy's .source-commit, the command-line copy's install commit (installed_plugins.json), a clone's git HEAD,
-else the SETUP-ID. A change is any change of that label or of plugin.json, SETUP-ID, DECISIONS.md or CHANGELOG.md. The summary
-is one plain item plus "(+N more)": the newest changelog title when the update has changelog entries (written for the owner,
+        "HB updated: <what changed>"
+    and records the new version. The line never shows a version, an ID or a commit.
+Version label (kept in the record only, to notice a change), first found: the claude.ai synced copy's counter
+(manifest.json beside the copy, e.g. 0106), the Cursor copy's .source-commit, the command-line copy's install commit
+(installed_plugins.json), a clone's git HEAD, else the SETUP-ID (the Claude desktop app's own copy). A change is any change of that label or of plugin.json, SETUP-ID, DECISIONS.md or CHANGELOG.md. The line
+is one plain item, cut to 70 characters, plus "(+N more)": the newest changelog title when the update has changelog entries (written for the owner,
 no file or tool names), else the newest decision title; a title that repeats another is dropped. A change seen at session
 start and again at the first prompt is one line, from the oldest version to the newest (the owner's handoff, 2026-12-22).
 
@@ -41,7 +43,8 @@ NAME = "handbuilt-cad"
 ID_FILES = ("SETUP-ID",)
 NOTE_FILES = ("DECISIONS.md", "CHANGELOG.md")
 KEEP_DAYS = 14
-MAX_TITLE = 90
+MAX_TITLE = 70
+MIN_CUT = 25
 
 D_HEAD = re.compile(r"^##\s+(D-\d{4}-\d{2}-\d{2}-[\w-]+)\s*:\s*(.+?)\s*$")
 DATED = re.compile(r"^-\s+(\d{4}-\d{2}-\d{2})\s*:\s*(.+?)\s*$")
@@ -160,9 +163,20 @@ def fingerprint(root: Path, label: str) -> str:
     return h.hexdigest()[:16]
 
 
+def _clean(text: str) -> str:
+    return re.sub(r"[`*_]", "", text).strip().rstrip(".")
+
+
 def _clip(text: str) -> str:
-    text = re.sub(r"[`*_]", "", text).strip().rstrip(".")
-    return text if len(text) <= MAX_TITLE else text[: MAX_TITLE - 3].rstrip() + "..."
+    """At most MAX_TITLE characters: cut at the last comma, colon, semicolon or bracket that leaves a readable part,
+    else at a word with "..."."""
+    if len(text) <= MAX_TITLE:
+        return text
+    head = text[: MAX_TITLE - 2]
+    cut = max(head.rfind(mark) for mark in (", ", "; ", ": ", " ("))
+    if cut >= MIN_CUT:
+        return text[:cut]
+    return head.rsplit(" ", 1)[0].rstrip(" ,;:(") + "..."
 
 
 def entries(root: Path) -> list[tuple[str, str]]:
@@ -171,17 +185,17 @@ def entries(root: Path) -> list[tuple[str, str]]:
     for line in _read(root / "CHANGELOG.md").splitlines():  # newest at the top
         m = LOG_HEAD.match(line)
         if m:
-            out.append((f"log:{m.group(1)}:{m.group(2)[:60]}", _clip(m.group(2))))
+            out.append((f"log:{m.group(1)}:{m.group(2)[:60]}", _clean(m.group(2))))
     dec: list[tuple[str, str]] = []
     for line in _read(root / "DECISIONS.md").splitlines():  # newest at the bottom
         m = D_HEAD.match(line)
         if m:
-            dec.append((m.group(1), _clip(m.group(2))))
+            dec.append((m.group(1), _clean(m.group(2))))
             continue
         m = DATED.match(line)
         if m:
             title = re.split(r"\s\(|\.\s", m.group(2), maxsplit=1)[0]
-            dec.append((f"dec:{m.group(1)}:{m.group(2)[:60]}", _clip(title)))
+            dec.append((f"dec:{m.group(1)}:{m.group(2)[:60]}", _clean(title)))
     out.extend(reversed(dec))
     return out
 
@@ -196,7 +210,7 @@ def summary(old_keys: list[str], now: list[tuple[str, str]]) -> str:
     seen = set(old_keys)
     new = [(k, t) for k, t in now if k not in seen]
     if not new:
-        return "no new decision or changelog entry (small fixes; see the plugin repo's history)"
+        return "small fixes"
     logs = [t for k, t in new if k.startswith("log:")]
     titles = logs or [t for _, t in new]
     kept: list[str] = []
@@ -205,7 +219,7 @@ def summary(old_keys: list[str], now: list[tuple[str, str]]) -> str:
         if not n or any(n == _norm(k) or _norm(k).startswith(n) or n.startswith(_norm(k)) for k in kept):
             continue
         kept.append(t)
-    text = kept[0]
+    text = _clip(kept[0])
     if len(kept) > 1:
         text += f" (+{len(kept) - 1} more)"
     return text
@@ -250,31 +264,32 @@ def check(payload: dict, root: Path) -> str | None:
     except (OSError, ValueError):
         old = None
     event = str(payload.get("hook_event_name") or "")
-    record = {"label": label, "fingerprint": fp, "entries": [k for k, _ in now], "updated": int(time.time())}
+    # Records made before 2026-12-23 have no "prompted": those sessions were already in use.
+    new_session = not cursor and bool(old) and old.get("prompted", True) is False
+    prompted = bool(old and not new_session) or event != "SessionStart"
+    record = {"label": label, "fingerprint": fp, "entries": [k for k, _ in now], "prompted": prompted,
+              "updated": int(time.time())}
     # A line given at session start is answered in the reply to the first prompt, so a change seen again at that prompt
     # would add a second line to the same reply: keep the start's base as "pending" and merge, oldest to newest.
     pending = (old or {}).get("pending") if not cursor else None
     if old and old.get("fingerprint") == fp:
-        if pending and event == "UserPromptSubmit":
+        if (pending or new_session) and event == "UserPromptSubmit":
             folder.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(record), encoding="utf-8")
         return None
     base = pending or old
-    if base and not cursor and event.startswith("SessionStart"):
+    if base and not cursor and not new_session and event.startswith("SessionStart"):
         record["pending"] = {k: base.get(k) for k in ("label", "fingerprint", "entries")}
     folder.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record), encoding="utf-8")
     prune(folder)
-    if not old:
+    if not old or new_session:
         return None
-    before, after = str(base.get("label") or "unknown"), label
-    if before == after:
-        before, after = f"{before} ({str(base.get('fingerprint') or '')[:7]})", f"{after} ({fp[:7]})"
-    line = f"{SHORT} updated from {before} to {after}: {summary(base.get('entries') or [], now)}"
+    line = f"{SHORT} updated: {summary(base.get('entries') or [], now)}"
     again = " This line replaces the earlier HB update line, which is not shown yet." if pending else ""
     return (f"Plugin update ({NAME}, DECISIONS.md 2026-12-19): this plugin changed since this "
             f"{'Cursor chat last started' if cursor else 'session last checked'}. End your next reply to the owner "
-            f"with this one plain line, once:{again}\n{line}")
+            f"with this one plain line, once, exactly as written (add no version, ID or commit):{again}\n{line}")
 
 
 def main() -> int:

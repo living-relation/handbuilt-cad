@@ -65,6 +65,7 @@ class Announce(Base):
 
     def test_change_announced_once_with_summary(self):
         self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart"})
+        self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"})
         # claude.ai sync swaps the folder for a ~g2 copy with a new counter and a new decision
         new_root = self.synced / "handbuilt-cad~g2"
         self.make_copy(new_root, "0106", ["D-2026-12-18-a: first thing", "D-2026-12-19-b: new repos start complete"])
@@ -72,7 +73,7 @@ class Announce(Base):
         data = json.loads(out)
         ctx = data["hookSpecificOutput"]["additionalContext"]
         self.assertEqual(data["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
-        self.assertIn("HB updated from 0105 to 0106: new repos start complete", ctx)
+        self.assertIn("\nHB updated: new repos start complete", ctx)
         self.assertNotIn("first thing", ctx)
         self.assertEqual(self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}, new_root), "")
 
@@ -80,28 +81,62 @@ class Announce(Base):
         self.run_hook({"session_id": "s1"})
         self.make_copy(self.root, "0106", ["D-2026-12-18-a: first thing"])
         self.assertEqual(self.run_hook({"session_id": "s2"}), "")  # new session: records only
-        self.assertIn("from 0105 to 0106", self.run_hook({"session_id": "s1"}))
+        self.assertIn("HB updated: small fixes", self.run_hook({"session_id": "s1"}))
 
     def test_resume_announces_change_while_away(self):
         self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart", "source": "startup"})
+        self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"})
         self.make_copy(self.root, "0107", ["D-2026-12-18-a: first thing"], template_id="bbb222")
         out = json.loads(self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart", "source": "resume"}))
         self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "SessionStart")
-        self.assertIn("HB updated from 0105 to 0107: no new decision", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("HB updated: small fixes", out["hookSpecificOutput"]["additionalContext"])
 
-    def test_same_label_shows_fingerprints(self):
-        (self.synced / "manifest.json").unlink()  # no counter: label falls back to SETUP-ID
-        self.run_hook({"session_id": "s1"})
-        write(self.root / "DECISIONS.md", "## D-2026-12-20-c: something new\n")
-        ctx = json.loads(self.run_hook({"session_id": "s1"}))["hookSpecificOutput"]["additionalContext"]
-        self.assertRegex(ctx, r"HB updated from SETUP-ID aaa111 \(\w{7}\) to SETUP-ID aaa111 \(\w{7}\): something new")
+    def test_line_never_shows_an_id(self):
+        """The Claude desktop app keeps its copy in a folder named by the plugin's id, so no counter is found and the
+        label falls back to the SETUP-ID (the owner's screenshot, 2026-12-23)."""
+        root = self.tmp / "rpm" / "plugin_01ABC"
+        self.make_copy(root, "0105", ["D-2026-12-18-a: first thing"])
+        self.assertEqual(pa.version_label(root), "SETUP-ID aaa111")
+        self.run_hook({"session_id": "s1"}, root)
+        write(root / "DECISIONS.md", "## D-2026-12-20-c: something new\n")
+        ctx = json.loads(self.run_hook({"session_id": "s1"}, root))["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(ctx.splitlines()[-1], "HB updated: something new")
+        self.assertNotIn("aaa111", ctx)
+
+    def test_new_session_says_nothing_when_the_copy_changes_before_its_first_prompt(self):
+        self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart", "source": "startup"})
+        self.make_copy(self.root, "0106", ["D-2026-12-18-a: first thing", "D-2026-12-19-b: second"])
+        self.assertEqual(self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}), "")
+        # in use from here on: the next change is told, and only that one
+        self.make_copy(self.root, "0107", ["D-2026-12-18-a: first thing", "D-2026-12-19-b: second",
+                                           "D-2026-12-20-c: third"])
+        ctx = json.loads(self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}))[
+            "hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(ctx.splitlines()[-1], "HB updated: third")
+
+    def test_record_from_before_the_short_line_still_announces(self):
+        self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart"})
+        path = self.cfg / "plugin-update-seen" / f"s1.{pa.NAME}.json"
+        old = json.loads(path.read_text(encoding="utf-8"))
+        del old["prompted"]
+        path.write_text(json.dumps(old), encoding="utf-8")
+        self.make_copy(self.root, "0106", ["D-2026-12-18-a: first thing", "D-2026-12-19-b: second"])
+        self.assertIn("HB updated: second", self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}))
+
+    def test_long_title_is_cut_short(self):
+        cut = pa.summary([], [("a", "a copy of the board's link lives in each repo, so a session on a PC finds the board"),
+                              ("b", "B")])
+        self.assertEqual(cut, "a copy of the board's link lives in each repo (+1 more)")
+        cut = pa.summary([], [("a", "sessions in this repo start from a short decision list and open the full entry")])
+        self.assertEqual(cut, "sessions in this repo start from a short decision list and open the...")
+        self.assertLessEqual(len(cut), pa.MAX_TITLE)
 
     def test_cursor_uses_additional_context(self):
         p = {"conversation_id": "c1", "hook_event_name": "sessionStart"}
         self.assertEqual(self.run_hook(p), "")
         self.make_copy(self.root, "0106", ["D-2026-12-18-a: first thing"])
         out = json.loads(self.run_hook({"conversation_id": "c2", "hook_event_name": "sessionStart"}))
-        self.assertIn("HB updated from 0105 to 0106", out["additional_context"])
+        self.assertIn("HB updated: small fixes", out["additional_context"])
 
     def test_no_session_id_or_bad_input_is_silent(self):
         self.assertEqual(self.run_hook({}), "")
@@ -164,17 +199,18 @@ class Labels(Base):
     def test_start_and_first_prompt_make_one_line(self):
         """a change seen at session start and another at the first prompt: one merged line, oldest to newest."""
         self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart", "source": "startup"})
+        self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"})
         self.make_copy(self.root, "0106", ["D-2026-12-18-a: first thing", "D-2026-12-19-b: second"])
-        self.assertIn("from 0105 to 0106", self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart", "source": "resume"}))
+        self.assertIn("HB updated: second", self.run_hook({"session_id": "s1", "hook_event_name": "SessionStart", "source": "resume"}))
         self.make_copy(self.root, "0107", ["D-2026-12-18-a: first thing", "D-2026-12-19-b: second", "D-2026-12-20-c: third"])
         ctx = json.loads(self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}))
         ctx = ctx["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("HB updated from 0105 to 0107: third (+1 more)", ctx)
+        self.assertIn("HB updated: third (+1 more)", ctx)
         self.assertIn("replaces the earlier HB update line", ctx)
-        # the next prompt starts fresh: a later change is announced from 0107
+        # the next prompt starts fresh: a later change is announced on its own
         self.assertEqual(self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}), "")
         self.make_copy(self.root, "0108", ["D-2026-12-18-a: first thing", "D-2026-12-19-b: second", "D-2026-12-20-c: third"])
-        self.assertIn("from 0107 to 0108", self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}))
+        self.assertIn("HB updated: small fixes", self.run_hook({"session_id": "s1", "hook_event_name": "UserPromptSubmit"}))
 
 
 class Wiring(unittest.TestCase):
@@ -194,7 +230,7 @@ class Wiring(unittest.TestCase):
         r = subprocess.run([sys.executable, str(ROOT / "hooks" / "cad_rules_pointer.py"), str(ROOT.parent)],
                            input="", capture_output=True, text=True, timeout=30)
         ctx = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("HB updated from <old> to <new>: <one-line summary>", ctx)
+        self.assertIn("HB updated: <what changed>", ctx)
 
 
 if __name__ == "__main__":
