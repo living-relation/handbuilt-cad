@@ -3,6 +3,7 @@
 ## 2026-12-23: Cursor cloud, web and phone chats can use the plugin
 
 - Those chats run on Cursor's machines and never load the plugin copy on your PC. INSTALL.md now has a short text to paste once into Cursor's User Rules. It tells the chat to read handbuilt-cad from GitHub.
+- Chats on a Cursor worker on your PC do load the copy, if the worker was started on Cursor CLI 2026.11.19 or later (run `agent update`, then restart the worker). Those chats could not keep the copy current, so Claude Code now refreshes it too when a session starts.
 - The CAD tools still need your PC, so those chats can read the rules and skills but not run the checks.
 - To do: paste that text once, only if you use Cursor on the web or phone.
 

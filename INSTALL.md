@@ -127,6 +127,8 @@ The Cursor copy only reaches chats that run on that PC. A chat on one of Cursor'
 CAD work (models, drawings, BOMs, fasteners, scans) uses my handbuilt-cad plugin. If its skills are not in your skill list, load it yourself first: read ~/.cursor/plugins/local/handbuilt-cad if this machine has it; else run git clone --depth 1 https://github.com/living-relation/handbuilt-cad in the system temp folder; else, with no terminal, read the same files under https://raw.githubusercontent.com/living-relation/handbuilt-cad/main/. Read CAD-RULES.md and drawing/DRAWING-RULES.md there, and the skills/<name>/SKILL.md that fits. Only read there: never edit, commit or push it. The CAD tools need my PC: say so when a step needs them, never skip a check silently. Start your reply with one line that says where you loaded handbuilt-cad from.
 ```
 
+A Cursor worker on your PC (My Machines) does load the copy, when it was started on Cursor CLI 2026.11.19 or later. A running worker never updates itself: run `agent update`, then stop and start the worker.
+
 Do not also add this repo under Cursor's **Customize** page for this: the editor on the PC would then load the plugin twice.
 
 ## 3. Agent prompt
