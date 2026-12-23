@@ -138,6 +138,17 @@ automations:
     enabled: true
     run_cmd: bash .github/state-fresh.sh origin/main HEAD
     owner: maintainer
+  - id: pr-closeout
+    script: .github/workflows/pr-closeout.yml
+    helpers: [.github/pr-closeout-check.py]
+    trigger: pull-request
+    reads: [the PR event (body, labels, branch), PR diff against the base, .state-check-paths]
+    writes: []
+    committed: no
+    auto_commit: false
+    enabled: true
+    run_cmd: python3 .github/pr-closeout-check.py --repo living-relation/handbuilt-cad --pr <n>
+    owner: maintainer
   - id: pages
     script: .github/workflows/pages.yml
     trigger: push to main and workflow_dispatch
