@@ -22,13 +22,19 @@ Tests on a PC, also through a remote tool (Remote Desktop Commander), in one cal
                   runs the command, then closes every window and process it opened. Ends when the command ends;
                   with --hold it stays up for clicking through until `end-run <name>` or the time limit
                   (default 600 s, at most 3600 s), so nothing is left when the session dies.
+        --hidden  pages the command opens load in a Chrome nobody sees (no window needed)
+        --again   the next try of a run that is still up: stops its command, starts this one, keeps its browser window
+    open <address> --run <name>              show a page in that run's one browser window (a new tab in it)
     end-run <name>
+
+The browser is Chrome with a throwaway profile, never Edge (the owner, 2026-12-23). No Chrome on the PC: it says so and
+opens nothing. A command that starts Edge is refused; an Edge window that a program opens by itself is still closed.
 
 What counts as the session's own (proof, never a guess from a title):
   - the window's process carries this session's mark in its environment (CLAUDE_CODE_SESSION_ID, which Claude Code
     gives every command and which child processes inherit, or the mark `run` sets); or
   - it is a browser window whose page comes from a local address served by such a process. This is the common
-    leftover: a test opens an app window with `msedge --app=http://127.0.0.1:<port>`, the browser that is already
+    leftover: a test opens an app window with `chrome --app=http://127.0.0.1:<port>`, the browser that is already
     running shows it, the test server stops, and the window stays. The browser process is the owner's, so only
     that one window is closed, never the process, and not when it holds other tabs too.
 A program people keep one copy of (browsers, Office, editors, terminals, CAD) is never closed on the first test alone.
@@ -59,10 +65,11 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-VERSION = 1  # raise with every change: the newest copy wins the shared folder
+VERSION = 2  # raise with every change: the newest copy wins the shared folder
 WIN = sys.platform == "win32"
 SESSION_VAR = "CLAUDE_CODE_SESSION_ID"
 RUN_VAR = "AGENT_WINDOW_RUN"
+HIDE_VAR = "AGENT_WINDOW_HIDDEN"
 SHARED_NAME = "window_cleanup.py"
 KEEP_DAYS = 7
 SETTLE_S = 60  # a page may need this long to load before its address can be read
@@ -74,12 +81,24 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
 
 _B = r"(?:msedge|chrome|firefox|brave|chromium)(?:\.exe)?"
 _CMD = r"(?:^|[;&|\n({]\s*|\bstart(?:-process)?\s+(?:-filepath\s+)?(?:\"\"\s+)?)"
+
+
+def _program(b: str) -> str:
+    """One of the programs `b`, with or without its folder and quotes."""
+    return (r"(?:\"(?:[^\"\n]*[\\/])?" + b + r"\"|'(?:[^'\n]*[\\/])?" + b + r"'|(?:[^\s\"';|&]*[\\/])?" + b + r"(?=[\s\"']|$))")
+
+
 OPENS = re.compile(
-    _CMD + r"(?:\"(?:[^\"\n]*[\\/])?" + _B + r"\"|'(?:[^'\n]*[\\/])?" + _B + r"'|(?:[^\s\"';|&]*[\\/])?" + _B + r"(?=\s|$))"
+    _CMD + _program(_B) +
     r"|\bstart(?:-process)?\s+(?:-filepath\s+)?(?:\"\"\s+)?[\"']?https?://"
     r"|\bexplorer(?:\.exe)?\s+[\"']?https?://"
     r"|\bwebbrowser\.open|-m\s+webbrowser\b|\s--app=[\"']?https?:|\s--headed\b|\bheadless\s*[=:]\s*false\b"
     r"|\b(?:python\S*|py|node|npm|npx|pnpm|yarn|vite|\S+\.(?:py|cmd|bat|exe|js))\s[^\n;|&]*\s--open\b", re.I)
+EDGE = re.compile(
+    r"(?:" + _CMD + r"|\s--\s+|--ps\s+[\"'](?:&\s*)?|\$\w+\s*=\s*|\b(?:popen|run|call|spawn|execfile|startfile)\(\s*\[?\s*r?)"
+    + _program(r"msedge(?:\.exe)?") +
+    r"|\bmicrosoft-edge:|\bchannel[\"']?\s*[:=]\s*[\"']?msedge|--(?:browser|channel)[=\s][\"']?(?:ms)?edge\b", re.I)
+EDGE_ASKED = re.compile(r"\bowner asked for edge\b|\s--edge\b", re.I)
 RUNNERS = re.compile(r"\b(?:pytest|unittest|playwright\s+test|cypress|vitest|jest|npm\s+(?:run\s+)?(?:test|e2e)\b"
                      r"|dotnet\s+test|cargo\s+test)\b", re.I)
 SAFE = re.compile(r"window[_-]cleanup|--headless\b|\bheadless\s*[=:]\s*[\"']?(?:true|new)|\bfor the owner\b|\bno[- ]window\b|\bcloses its own\b", re.I)
@@ -588,7 +607,15 @@ def helper(remote: bool) -> str:
 
 def refuse(command: str, remote: bool) -> str:
     """Why this command may not run as it is, or ''."""
-    if not command or SAFE.search(command) or re.match(r"\s*(?:git|gh)\s", command):
+    if not command or re.match(r"\s*(?:git|gh)\s", command):
+        return ""
+    if EDGE.search(command) and not EDGE_ASKED.search(command):
+        return ("window-cleanup: this command starts Microsoft Edge. Tests use Chrome, never Edge. Nobody has to look at it: "
+                "`chrome --headless=new ...`. Someone does: `%s run <short name> --hold -- <command>`, then `open <address> --run "
+                "<short name>` for each page; it uses one Chrome window with its own throwaway profile. Chrome is not on that "
+                "PC: tell the owner, do not switch to Edge. Only when the owner asked for a test in Edge: add the comment "
+                "`# owner asked for edge`." % helper(remote))
+    if SAFE.search(command):
         return ""
     if not remote and OWN_PROFILE.search(command):
         return ""
@@ -601,7 +628,8 @@ def refuse(command: str, remote: bool) -> str:
     return ("window-cleanup: this command %s, and nothing would close it afterwards. Send it again through the helper, "
             "which closes everything it opened:\n    %s run <short name> -- <the same command>\n"
             "(PowerShell text: --ps \"<text>\" in place of -- <command>. To click through it in later calls add --hold, then "
-            "`end-run <short name>`; time limit --for SECONDS, default 600.) Better still, run the test headless. If the owner "
+            "`end-run <short name>`; time limit --for SECONDS, default 600. Next try: the same with --again, it keeps the one window.) "
+            "If nobody has to look at it, run it headless instead (`run` has --hidden for a page the program opens). If the owner "
             "asked you to open it for them to look at, add the comment `# for the owner`; if it cannot open a window, `# no "
             "window`.%s" % (what, helper(remote),
                             " If that PC has no such file yet: close what it opens in the same call and add `# closes its own`." if remote else ""))
@@ -620,7 +648,7 @@ def on_pre(p: dict) -> dict | None:
     remote = REMOTE_TOOL.match(tool)
     why = ""
     if remote:
-        why = refuse(command, True) if remote.group(1) == "start_process" or OPENS.search(command) else ""
+        why = refuse(command, True) if remote.group(1) == "start_process" or OPENS.search(command) or EDGE.search(command) else ""
     elif SHELL_TOOL.match(tool) and on_a_desktop():
         why = refuse(command, False)
     if why:
@@ -700,6 +728,8 @@ def on_stop(p: dict) -> dict | None:
     if any(i["kind"] == "window" for i in due.values()):
         lines.append("Close its windows now: %s close %s   (proven ones; for a NOT PROVEN one that is surely from your test "
                      "add its id and --sure. If it may be the owner's, leave it: `keep` it with that reason.)" % (cmd, session))
+    if any(i.get("exe") == "msedge" and i["proven"] for i in due.values()):
+        lines.append("One of them is Edge. Tests use Chrome, never Edge: change how that program opens its page.")
     if any(i["kind"] != "window" for i in due.values()):
         lines.append("Close each tab with the browser tool's own close call, and an app only if it was not open before you. "
                      "Closed another way: %s done %s <id>" % (cmd, session))
@@ -819,51 +849,107 @@ def cmd_items(a) -> int:
     return 0
 
 
+def chrome() -> str:
+    """Path of Google Chrome on this PC, '' when it is not installed."""
+    for var in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        exe = Path(os.environ.get(var, "")) / "Google/Chrome/Application/chrome.exe"
+        if os.environ.get(var) and exe.is_file():
+            return str(exe)
+    return ""
+
+
+NO_CHROME = "window-cleanup: Chrome is not installed on this PC, so %s. Tell the owner; do not use Edge instead."
+
+
+def run_file(name: str) -> Path:
+    return home() / "runs" / (_safe(name) + ".json")
+
+
+def going(name: str) -> dict:
+    """{run, pid, born} of the run with this name when it is still up, else {}."""
+    try:
+        r = json.loads(run_file(name).read_text(encoding="utf-8"))
+        return r if r["born"] and DESK.born(r["pid"]) == r["born"] else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def profile_of(run: str) -> Path:
+    return home() / "profiles" / _safe(run)
+
+
 def cmd_open(a) -> int:
-    """`run` points the BROWSER setting here: show a page in a browser window with a throwaway profile of its own."""
-    run = os.environ.get(RUN_VAR, "")
-    for var, rest in (("ProgramFiles(x86)", "Microsoft/Edge/Application/msedge.exe"),
-                      ("ProgramFiles", "Microsoft/Edge/Application/msedge.exe"),
-                      ("ProgramFiles", "Google/Chrome/Application/chrome.exe")):
-        exe = Path(os.environ.get(var, "")) / rest
-        if run and os.environ.get(var) and exe.is_file():
-            subprocess.Popen([str(exe), "--user-data-dir=%s" % (home() / "profiles" / _safe(run)), "--no-first-run",
-                              "--no-default-browser-check", "--new-window", a.url])
-            return 0
-    print("No browser found for %s" % a.url)
-    return 1
+    """Show a page in the run's own Chrome. `run` points the BROWSER setting here. The same profile every time, so the
+    first page opens the window and every later one is a tab in it."""
+    run = going(a.run).get("run", "") if a.run else os.environ.get(RUN_VAR, "")
+    if not run:
+        print("window-cleanup: no run %sis going, so nothing was opened. Start one: run <name> --hold -- <command>"
+              % ("named %s " % a.run if a.run else ""))
+        return 1
+    exe = chrome()
+    if not exe:
+        print(NO_CHROME % ("%s was not opened" % a.url))
+        return 1
+    env = dict(os.environ, **{RUN_VAR: run})
+    env.pop(SESSION_VAR, None)
+    subprocess.Popen([exe, "--user-data-dir=%s" % profile_of(run), "--no-first-run", "--no-default-browser-check",
+                      *(["--headless=new"] if os.environ.get(HIDE_VAR) else []), a.url], env=env)
+    return 0
 
 
 def cmd_run(a) -> int:
     if not (a.ps or a.command):
         print("Nothing to run: give -- <command> or --ps \"<text>\".")
         return 2
-    run = "%s-%d-%d" % (_safe(a.name), os.getpid(), int(time.time()))
-    owner, flag = Owner(RUN_VAR, run), home() / "runs" / (_safe(a.name) + ".end")
+    text = a.ps or subprocess.list2cmdline(a.command)
+    if EDGE.search(text) and not a.edge:
+        print("window-cleanup: not started, the command opens Microsoft Edge. Tests use Chrome (--edge only when the owner asked).")
+        return 2
+    flag = home() / "runs" / (_safe(a.name) + ".end")
     flag.parent.mkdir(parents=True, exist_ok=True)
+    before = going(a.name)
+    if before and not a.again:
+        print("window-cleanup: a run named %s is still up. Next try of the same test: add --again. Another test: another "
+              "name." % a.name)
+        return 2
+    if before:
+        flag.write_text("again", encoding="utf-8")
+        stop = time.time() + 30
+        while flag.exists() and going(a.name) and time.time() < stop:
+            time.sleep(0.2)
     if flag.exists():
         flag.unlink()
+    run = before.get("run") or "%s-%d-%d" % (_safe(a.name), os.getpid(), int(time.time()))
+    owner, me = Owner(RUN_VAR, run), os.getpid()
+    run_file(a.name).write_text(json.dumps({"run": run, "pid": me, "born": DESK.born(me)}), encoding="utf-8")
     env = dict(os.environ, **{RUN_VAR: run})
     env.pop(SESSION_VAR, None)  # this run answers for its windows, not the session's own watch
+    env.pop(HIDE_VAR, None)
+    if a.hidden:
+        env[HIDE_VAR] = "1"
     if WIN:
         env["BROWSER"] = '"%s" "%s" open %%s &' % (sys.executable.replace("\\", "/"),
                                                    str(Path(__file__).resolve()).replace("\\", "/"))
+        if not chrome():
+            print(NO_CHROME % "no page will open in this run", flush=True)
     argv = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", a.ps] if a.ps else a.command
     if WIN and not a.ps:
         argv = [shutil.which(argv[0]) or argv[0], *argv[1:]]
-    d = {"known": list(DESK.windows()), "items": {}, "ports": [], "new": {}}
-    stop, text = time.time() + min(max(a.limit, 5), 3600), " ".join(argv)
+    d = {"known": [h for h, w in DESK.windows().items() if not (before and owner.has(w["pid"]))],
+         "items": {}, "ports": [], "new": {}}
+    stop = time.time() + min(max(a.limit, 5), 3600)
     try:
         child = subprocess.Popen(argv, env=env, **({} if WIN else {"start_new_session": True}))
     except OSError as e:
         print("window-cleanup: could not start it: %s" % e)
         return 127
-    why = "the time limit"
+    why, again = "the time limit", False
     try:
         while time.time() < stop:
             look(d, owner, text)
             if flag.exists():
-                why = "end-run"
+                again = flag.read_text(encoding="utf-8") == "again"
+                why = "the next try took over" if again else "end-run"
                 break
             if child.poll() is not None and not a.hold:
                 why = "the command finished"
@@ -874,22 +960,36 @@ def cmd_run(a) -> int:
         why = "stopped"
     look(d, owner, text)
     wins = [i for i in d["items"].values() if i["state"] == "open"]
-    left = close_items([i for i in wins if i["proven"]])
+    kept = [i for i in wins if again and i["exe"] in BROWSERS and str(profile_of(run)) in DESK.cmdline(i["pid"])]
+    left = close_items([i for i in wins if i["proven"] and i not in kept])
     code = child.poll()
     if WIN:
         for pid in DESK.processes():
-            if owner.has(pid) and (DESK.exe(pid) not in SHARED or OWN_PROFILE.search(DESK.cmdline(pid))):
-                DESK.end_process(pid)
+            if owner.has(pid):
+                exe = DESK.exe(pid)
+                if exe not in SHARED or (not (again and exe in BROWSERS) and OWN_PROFILE.search(DESK.cmdline(pid))):
+                    DESK.end_process(pid)
     else:
         import signal
         try:
             os.killpg(child.pid, signal.SIGTERM)
         except OSError:
             pass
-    shutil.rmtree(home() / "profiles" / _safe(run), ignore_errors=True)
+    if not again:
+        for _ in range(10):  # the browser lets go of its files a moment after it ends
+            shutil.rmtree(profile_of(run), ignore_errors=True)
+            if not profile_of(run).exists():
+                break
+            time.sleep(0.3)
+        run_file(a.name).unlink()
     if flag.exists():
         flag.unlink()
     print("window-cleanup: done (%s). Closed %d window(s)." % (why, sum(i["state"] == "closed" for i in d["items"].values())))
+    if kept:
+        print("  its browser window stays up for the next try")
+    if any(i["exe"] == "msedge" and i["proven"] for i in d["items"].values()) and not a.edge:
+        print("  the program opened Edge by itself. Tests use Chrome: change how it opens its page, or start it without one "
+              "and use `open`.")
     for i in left:
         print("  still open (it may be asking to save, or has other tabs now): %s" % i["title"])
     for i in wins:
@@ -902,7 +1002,7 @@ def cmd_end_run(a) -> int:
     flag = home() / "runs" / (_safe(a.name) + ".end")
     flag.parent.mkdir(parents=True, exist_ok=True)
     flag.write_text("end", encoding="utf-8")
-    for _ in range(40):
+    for _ in range(80):
         time.sleep(0.25)
         if not flag.exists():
             print("Run %s ended and closed its windows." % a.name)
@@ -956,8 +1056,13 @@ def main(argv: list | None = None) -> int:
     r.add_argument("--for", dest="limit", type=float, default=600)
     r.add_argument("--hold", action="store_true")
     r.add_argument("--ps")
+    r.add_argument("--hidden", action="store_true")
+    r.add_argument("--again", action="store_true")
+    r.add_argument("--edge", action="store_true", help="only when the owner asked for a test in Edge")
     sub.add_parser("end-run").add_argument("name")
-    sub.add_parser("open").add_argument("url")
+    o = sub.add_parser("open")
+    o.add_argument("url")
+    o.add_argument("--run")
     sub.add_parser("finish").add_argument("session")
     sub.add_parser("sweep")
     a = ap.parse_args(argv)

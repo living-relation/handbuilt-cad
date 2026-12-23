@@ -176,7 +176,7 @@ def lock_note(rules):
             '-ExecutionPolicy Bypass -File "%s" acquire|checkin|release -Name fusion-desktop|harness-design '
             '-Holder <your name>. Never delete a lock file by hand. TEST WINDOWS: when a test on the desktop or in a '
             'browser ends, close every window, tab and terminal it opened unless the user still needs it, and only '
-            'those (%s "Test windows").' % (rules, script, rules))
+            'those; test browsers are Chrome, never Edge, one window for every try (%s "Test windows").' % (rules, script, rules))
 
 
 def problem_note(rules):

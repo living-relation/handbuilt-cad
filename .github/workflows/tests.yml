@@ -33,7 +33,7 @@ jobs:
       - name: pytest
         run: xvfb-run -a .venv/bin/python -m pytest -q
   windows-desktop:
-    # The window clean-up hook works only on Windows: real Edge windows on the runner's desktop.
+    # The window clean-up hook works only on Windows: real Chrome and Edge windows on the runner's desktop.
     runs-on: windows-latest
     permissions:
       contents: read
