@@ -45,6 +45,12 @@ class Base(unittest.TestCase):
         write(into / ".git" / "HEAD", "ref")
         return NEW
 
+    def clone_with_files(self, url, into):
+        self.fake_clone(url, into)
+        for name in cr.FILES:
+            write(into / name, "new " + name)
+        return NEW
+
 
 class Pass(Base):
     def test_is_cursor_copy(self):
@@ -69,10 +75,53 @@ class Pass(Base):
 
     def test_current_copy_is_left_alone(self):
         write(self.dest / ".source-commit", NEW + "\n")
+        for name in cr.FILES:
+            write(self.dest / name, "have")
         state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW,
                                    clone_to=lambda u, i: self.fail("must not clone"))
         self.assertEqual(state["status"], "current")
         self.assertEqual(cr.pending_note(self.folder), "")
+
+    def test_refresh_copies_the_files_the_cursor_hooks_read(self):
+        write(self.dest / "drawing" / "TEMPLATE-LOG.md", "old log")
+        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, clone_to=self.clone_with_files)
+        self.assertEqual(state["status"], "refreshed")
+        for name in cr.FILES:
+            self.assertEqual((self.dest / name).read_text(encoding="utf-8"), "new " + name)
+        self.assertEqual(cr.missing_files(self.dest), [])
+        self.assertEqual(sorted(x.name for x in (self.dest / "drawing").iterdir()),
+                         ["DRAWING-RULES.md", "TEMPLATE-LOG.md", "template-copies.json"],
+                         "only the named drawing files, never the drawing engine")
+
+    def test_current_copy_without_the_files_is_refreshed_once(self):
+        # A copy made by the older script: its commit is current, but it has none of the single files.
+        write(self.dest / ".source-commit", NEW + "\n")
+        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, clone_to=self.clone_with_files)
+        self.assertEqual(state["status"], "refreshed")
+        self.assertEqual(cr.missing_files(self.dest), [])
+        again = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW,
+                                   clone_to=lambda u, i: self.fail("must not clone"))
+        self.assertEqual(again["status"], "current")
+
+    def test_a_file_main_does_not_have_is_tried_once_not_every_pass(self):
+        write(self.dest / ".source-commit", NEW + "\n")
+        write(self.dest / "SETUP-ID", "stale")
+        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, clone_to=self.fake_clone)
+        self.assertEqual(state["status"], "refreshed")
+        self.assertFalse((self.dest / "SETUP-ID").exists(), "a file main dropped leaves the copy")
+        self.assertTrue(cr.missing_files(self.dest))
+        again = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW,
+                                   clone_to=lambda u, i: self.fail("must not clone"))
+        self.assertEqual(again["status"], "current")
+
+    def test_a_copy_fresh_from_install_plugins_gets_the_files_on_its_first_pass(self):
+        """install-plugins writes no commit stamp, so its copy counts as stale and the first pass adds the files."""
+        for script in ("install-plugins.ps1", "install-plugins.sh"):
+            self.assertNotIn(cr.STAMP, (ROOT / script).read_text(encoding="utf-8-sig"))
+        (self.dest / cr.STAMP).unlink()
+        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, clone_to=self.clone_with_files)
+        self.assertEqual(state["status"], "refreshed")
+        self.assertEqual(cr.missing_files(self.dest), [])
 
     def test_offline_changes_nothing(self):
         state = cr.background_pass(self.folder, self.dest, head_of=lambda u: "",
@@ -142,6 +191,19 @@ class Hook(unittest.TestCase):
         self.assertIn("@(%s)" % ", ".join("'%s'" % n for n in cr.INCLUDE), ps1)
         sh = (ROOT / "install-plugins.sh").read_text(encoding="utf-8")
         self.assertIn(" ".join('"$src/%s"' % n for n in cr.INCLUDE), sh)
+        for name in cr.FILES:
+            self.assertTrue((ROOT / name).is_file(), name)
+
+    def test_every_hook_cursor_runs_finds_its_files_in_the_copy(self):
+        """Each file a Cursor hook reads from the plugin folder is inside what the copy carries."""
+        carried = tuple(n + "/" for n in cr.INCLUDE) + cr.FILES
+        for needed in ("CAD-RULES.md", "drawing/DRAWING-RULES.md", "SETUP-ID", "drawing/TEMPLATE-LOG.md",
+                       "drawing/template-copies.json", "hooks/cad_rules_pointer.py", "hooks/setup_check.py"):
+            self.assertTrue(any(needed == c or needed.startswith(c) for c in carried), needed)
+        cursor = json.loads((ROOT / "hooks" / "cursor-hooks.json").read_text(encoding="utf-8"))["hooks"]
+        cmds = " ".join(h["command"] for h in cursor["sessionStart"])
+        for script in ("cad_rules_pointer.py", "setup_check.py", "plugin_update_announce.py", "drawing_copy_check.py"):
+            self.assertIn("${CURSOR_PLUGIN_ROOT}/hooks/" + script, cmds)
 
 
 if __name__ == "__main__":

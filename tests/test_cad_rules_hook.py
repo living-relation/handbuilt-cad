@@ -104,3 +104,44 @@ def test_plugin_problem_rule_reaches_other_repos(tmp_path):
     rules = (ROOT / 'CAD-RULES.md').read_text(encoding='utf-8')
     assert "## Problems with the handbuilt-cad plugin: report, don't fix" in rules
     assert 'Plugin problem: handbuilt-cad' in rules
+
+
+def run_raw(payload):
+    p = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0
+    return json.loads(p.stdout)
+
+
+def test_cursor_gets_additional_context(tmp_path):
+    (tmp_path / 'MADE-WITH.md').write_text('x', encoding='utf-8')
+    out = run_raw({'cwd': str(tmp_path), 'cursor_version': '1.7'})
+    assert set(out) == {'additional_context'}
+    assert 'HANDBUILT-CAD RULES: this folder shows CAD work' in out['additional_context']
+
+
+def test_cursor_payload_without_cwd_uses_the_workspace_root(tmp_path):
+    (tmp_path / 'MADE-WITH.md').write_text('x', encoding='utf-8')
+    out = run_raw({'workspace_roots': [str(tmp_path)], 'conversation_id': 'c1'})
+    assert 'this folder shows CAD work' in out['additional_context']
+
+
+def test_cursor_hook_list_runs_the_pointer_and_the_setup_check():
+    cursor = json.loads((ROOT / 'hooks' / 'cursor-hooks.json').read_text(encoding='utf-8'))['hooks']
+    cmds = [h['command'] for h in cursor['sessionStart']]
+    assert sum('cad_rules_pointer.py' in c for c in cmds) == 1
+    assert sum('setup_check.py' in c for c in cmds) == 1
+
+
+def test_copy_without_the_rules_points_at_the_clone(tmp_path, monkeypatch):
+    hook = _load_hook()
+    copy = tmp_path / 'copy'
+    clone = tmp_path / 'clone'
+    (copy / 'hooks').mkdir(parents=True)
+    clone.mkdir()
+    (clone / 'CAD-RULES.md').write_text('## CAD and drawing rules\n', encoding='utf-8')
+    monkeypatch.setattr(hook, 'PLUGIN', copy)
+    assert hook.rules_root(str(clone)) == clone
+    assert str(clone / 'CAD-RULES.md') in hook.message([], home=str(clone))
+    (copy / 'CAD-RULES.md').write_text('x', encoding='utf-8')
+    assert hook.rules_root(str(clone)) == copy
+    assert hook.rules_root('') == copy

@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 25e19f4
+Last_Verified_SHA: 06c8da6
 Updated: 2026-12-22 -- Claude (close-out check on every PR; upkeep)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-22 -- Claude (close-out check on every PR; upkeep)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-22 Close-out check on every PR; 2026-12-22 Every tolerance block row is read from a standard, and locked; 2026-12-22 Copies of the drawing template follow HB (DECISIONS.md)
+- Latest_ADR: 2026-12-22 Close-out check on every PR; 2026-12-22 The CAD-rules pointer and the setup check also run in Cursor; 2026-12-22 Every tolerance block row is read from a standard and locked (DECISIONS.md)
 - Kept_Branches: none
-- Last_Cleanup: 2026-12-22 @ 25e19f4 (GitHub and both PCs: only main, no leftover branches, worktrees or stashes)
+- Last_Cleanup: 2026-12-22 @ 06c8da6 (GitHub and both PCs: only main, no leftover branches, worktrees or stashes)

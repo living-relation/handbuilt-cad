@@ -15,8 +15,9 @@ programs setup recorded for this PC in the toolkit's local.toml (FreeCAD, Fusion
 2026-12-22), so the agent knows what it may be able to use.
 
 Read-only, stdlib only, Linux / macOS / Windows. Prints one JSON object on stdout (Claude Code SessionStart
-hookSpecificOutput.additionalContext) and exits 0. Any error still exits 0 with the short line, so a session
-is never blocked.
+hookSpecificOutput.additionalContext; in Cursor, where it runs from the sessionStart hook list, additional_context)
+and exits 0. Any error still exits 0 with the short line, so a session is never blocked. A plugin copy that does
+not hold CAD-RULES.md (an older Cursor copy) points at the file in CAD_HOME when that clone has it.
 
     python3 hooks/cad_rules_pointer.py [folder]     (folder defaults to the payload's cwd, else the current folder)
 """
@@ -187,9 +188,21 @@ def update_note():
             'reply with its one plain line, once per change: "HB updated from <old> to <new>: <one-line summary>".')
 
 
+def is_cursor(payload):
+    return bool(os.environ.get('CURSOR_VERSION') or 'cursor_version' in payload or 'conversation_id' in payload)
+
+
+def rules_root(home=''):
+    """The folder whose CAD-RULES.md the pointer names: this plugin copy, else the CAD_HOME clone when only it has one."""
+    if not (PLUGIN / 'CAD-RULES.md').is_file() and home and (Path(home) / 'CAD-RULES.md').is_file():
+        return Path(home)
+    return PLUGIN
+
+
 def message(signals, plugin_self=False, home='', apps=''):
-    rules = PLUGIN / 'CAD-RULES.md'
-    drawing = PLUGIN / 'drawing' / 'DRAWING-RULES.md'
+    root = rules_root(home)
+    rules = root / 'CAD-RULES.md'
+    drawing = root / 'drawing' / 'DRAWING-RULES.md'
     where = (' Tools and venv: CAD_HOME=%s (run tools as $CAD_HOME/tools/...).' % home) if home else (
         ' CAD_HOME is not set on this machine (no handbuilt-cad clone with setup run), so tools/... scripts cannot run here.')
     if plugin_self:
@@ -211,11 +224,15 @@ def message(signals, plugin_self=False, home='', apps=''):
 
 def main(argv):
     folder = argv[1] if len(argv) > 1 else None
+    payload = {}
     if folder is None:
         try:
             raw = '' if sys.stdin is None or sys.stdin.isatty() else sys.stdin.read()
             payload = json.loads(raw) if raw.strip() else {}
-            folder = payload.get('cwd') if isinstance(payload, dict) else None
+            if not isinstance(payload, dict):
+                payload = {}
+            roots = payload.get('workspace_roots')
+            folder = payload.get('cwd') or (roots[0] if isinstance(roots, list) and roots else None)
         except (ValueError, OSError):
             folder = None
     folder = folder or os.getcwd()
@@ -226,7 +243,10 @@ def main(argv):
         text = message(sig, own, home, '' if own else apps_note(home))
     except Exception:          # never block a session
         text = message([])
-    out = {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': text}}
+    if is_cursor(payload):
+        out = {'additional_context': text}
+    else:
+        out = {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': text}}
     sys.stdout.write(json.dumps(out) + '\n')
     return 0
 
