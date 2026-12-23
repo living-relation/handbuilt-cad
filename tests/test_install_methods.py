@@ -417,3 +417,13 @@ def test_setup_and_install_ps1_see_the_synced_claude_ai_copy(tmp_path):
                 assert "The handbuilt-cad plugin is present on claude.ai." in r.stdout, (name, r.stdout)
             else:
                 assert "not added on claude.ai yet" in r.stdout, (name, r.stdout)
+
+
+def test_cursor_cloud_text_names_real_files():
+    """2026-12-23: chats on a Cursor cloud machine read the plugin from GitHub, so what the text names must exist."""
+    install = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
+    section = install.split("### Cursor cloud, web and phone chats", 1)[1].split("\n## ", 1)[0]
+    assert "git clone --depth 1 https://github.com/living-relation/handbuilt-cad " in section
+    assert "https://raw.githubusercontent.com/living-relation/handbuilt-cad/main/" in section
+    for rel in ("CAD-RULES.md", "drawing/DRAWING-RULES.md"):
+        assert rel in section and (ROOT / rel).is_file()

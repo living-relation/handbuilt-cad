@@ -172,8 +172,8 @@ automations:
     owner: maintainer
   - id: cursor-copy-refresh
     script: hooks/cursor_copy_refresh.py
-    helpers: [hooks/cursor-hooks.json, .cursor-plugin/plugin.json, install-plugins.ps1, install-plugins.sh, tests/test_cursor_copy_refresh.py]
-    trigger: agent-hook:sessionStart (Cursor hooks/cursor-hooks.json); starts its own detached background pass
+    helpers: [hooks/cursor-hooks.json, hooks/hooks.json, hooks/run-py.sh, .cursor-plugin/plugin.json, install-plugins.ps1, install-plugins.sh, tests/test_cursor_copy_refresh.py]
+    trigger: agent-hook:sessionStart (Cursor hooks/cursor-hooks.json); agent-hook:SessionStart (Claude hooks/hooks.json, for this PC's Cursor copy); starts its own detached background pass
     reads: [the Cursor copy's .source-commit and whether it holds the single files, git ls-remote HEAD of this repo (background pass only)]
     writes: ["the Cursor copy ~/.cursor/plugins/local/handbuilt-cad (.cursor-plugin, skills, commands, hooks and the files CAD-RULES.md, SETUP-ID, drawing/DRAWING-RULES.md, drawing/TEMPLATE-LOG.md, drawing/template-copies.json replaced from a fresh main clone)", "LOCALAPPDATA handbuilt-cad cursor-copy-refresh.json, .lock, .log, cursor_copy_refresh_run.py and a temp clone it deletes"]
     committed: no
