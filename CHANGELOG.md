@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-23: Clearer model problems on bent parts with saw slits
+
+- When a narrow slit sits beside a bend, the drawing now says so and gives the slit's width: "slit at B1 top end is too narrow for a bend relief (0.50 wide)". Before, it said there was no bend relief at all and told you to add one.
+- A hole too close to the inside corner of a slit or notch now says that, instead of "edge".
+- Limits print in full on metric drawings: 6.00 and 4.00, where rounding used to show 5.99 and 3.99.
+- A draft with many model problems now fits its flat pattern sheet: the list moves beside the notes when it is long. Before, five problems ran off the bottom and stopped the draft. The number flags no longer print on top of each other or on a hole size.
+- No limit changed. A part that failed these checks before still fails them.
+- Nothing to do on a PC.
+
 ## 2026-12-23: Title block and strip text stays inside its box
 
 - Fixed: on sheets 2 and later, `AS SHOWN` ran over both lines of the SCALE box in the bottom strip (install-step sheets of an assembly drawing). The engine was guessing text widths, and the guess ran up to 20% short on capital letters. It now reads the real character widths from the font, bold included, everywhere it sizes text.

@@ -316,6 +316,7 @@ def flat_problems(flat, bends, g, r_mm=None):
     solid of the blank (XY, thickness along Z); bends: [{'id', 'p0', 'p1'}] centre lines in the flat's XY (mm).
     Returns [{'what', 'where', 'value', 'min'}] in inches (mm on metric sheets is the caller's to print)."""
     from shapely.geometry import Polygon as SPoly, LineString as SLine, Point as SPoint
+    from shapely.ops import nearest_points
     t = g['t_mm']; r = r_mm if r_mm is not None else g['ri_mm']; k = g['k']
     bas = {id(b): bend_allowance(float(b.get('angle', 90)), b.get('r', r), t, k) for b in bends}
     face = max(flat.faces(), key=lambda f: f.center().Z)
@@ -335,17 +336,19 @@ def flat_problems(flat, bends, g, r_mm=None):
         if not h['round']:
             continue
         if h['d'] < t - 1e-6:
-            out.append(dict(what='hole diameter under t', where=_xy(h['c']), value=round(h['d'] / IN, 3), min=round(g['t'], 3)))
+            out.append(dict(what='hole diameter under t', where=_xy(h['c']), value=round(h['d'] / IN, 5), min=round(g['t'], 5)))
         e = blank.exterior.distance(SPoint(h['c'])) - h['d'] / 2
         if e < edge_min - 1e-6:
-            out.append(dict(what='hole too close to edge', where=_xy(h['c']), value=round(e / IN, 3), min=round(edge_min / IN, 3)))
+            q = nearest_points(blank.exterior, SPoint(h['c']))[0]        # an inside corner (a slit's or notch's end) has metal
+            part = blank.intersection(q.buffer(.2)).area / (math.pi * .2 ** 2)     # most of the way round; an edge has half
+            out.append(dict(what=f"hole too close to {'the inside corner of a slit or notch' if part > .6 else 'edge'}", where=_xy(h['c']), value=round(e / IN, 5), min=round(edge_min / IN, 5)))
     for b in bends:
         ba = bas[id(b)]
         line = SLine([tuple(b['p0']), tuple(b['p1'])])
         for h in holes:
             dist = line.distance(SPoint(h['c'])) - h['d'] / 2 - ba / 2
             if dist < 2 * t - 1e-6 and line.distance(SPoint(h['c'])) < 50 * t:
-                out.append(dict(what=f"hole too close to bend {b['id']}", where=_xy(h['c']), value=round(dist / IN, 3), min=round(2 * t / IN, 3)))
+                out.append(dict(what=f"hole too close to bend {b['id']}", where=_xy(h['c']), value=round(dist / IN, 5), min=round(2 * t / IN, 5)))
         # flange: march from the bend centre along each normal until leaving the blank; the shorter side is the flange
         p0, p1 = np.array(b['p0'], float), np.array(b['p1'], float)
         d = (p1 - p0) / max(np.linalg.norm(p1 - p0), 1e-9); n = np.array([-d[1], d[0]]); mid = (p0 + p1) / 2
@@ -357,7 +360,7 @@ def flat_problems(flat, bends, g, r_mm=None):
             lens.append(0.0 if seg is None or seg.is_empty else seg.length)
         flange = min(lens) - ba / 2 + r + t           # formed outside flange height
         if flange < g['min_flange_mm'] - 1e-6:
-            out.append(dict(what=f"flange at {b['id']} under the minimum", where=_xy(mid), value=round(flange / IN, 3), min=g['min_flange']))
+            out.append(dict(what=f"flange at {b['id']} under the minimum", where=_xy(mid), value=round(flange / IN, 5), min=g['min_flange']))
         out += _relief_problems(blank, b, p0, p1, d, n, ba, t, b.get('r', r))
     return out
 
@@ -368,20 +371,23 @@ RELIEF_PAST_IN = .020          # relief runs at least this far past the bend zon
 def _relief_problems(blank, b, p0, p1, d, n, ba, t, r):
     """rule 86: where a bend line ends with flat material beside it, the blank needs a relief at least t + R wide that
     clears the bend zone (BA wide) by RELIEF_PAST_IN on both sides. Samples points past each end of the bend line:
-    any point still inside the blank is metal that would tear or bulge."""
-    from shapely.geometry import Point as SPoint
+    any point still inside the blank is metal that would tear or bulge. A slit narrower than that parts the metal but is
+    not a relief: it is reported with its own width, not as 'no relief'."""
+    from shapely.geometry import Point as SPoint, LineString as SLine
     out = []; w_min = t + r; half = ba / 2 + RELIEF_PAST_IN * IN
     side = lambda u: ('RIGHT' if u[0] > 0 else 'LEFT') if abs(u[0]) >= abs(u[1]) else ('TOP' if u[1] > 0 else 'BOTTOM')
     for E, u in ((p0, -d), (p1, d)):
         end = side(u).lower() + ' end'
         if blank.contains(SPoint(*(E + u * t / 2))):
-            out.append(dict(what=f"no bend relief at {b['id']} {end}", where=_xy(E), value=None, min=round(w_min / IN, 3),
-                            past=RELIEF_PAST_IN))
+            gap = SLine([tuple(E), tuple(E + u * t / 2)]).difference(blank).length      # 0: solid metal beside the bend
+            slit = gap > .05
+            out.append(dict(what=f"slit at {b['id']} {end} is too narrow for a bend relief" if slit else f"no bend relief at {b['id']} {end}",
+                            where=_xy(E), value=round(gap / IN, 5) if slit else None, min=round(w_min / IN, 5), past=RELIEF_PAST_IN))
             continue
         pts = [E + u * a + n * sv for a in (t / 2, 0.98 * w_min) for sv in np.linspace(-half, half, 9)]
         if any(blank.contains(SPoint(*q)) for q in pts):
             out.append(dict(what=f"bend relief at {b['id']} {end} too narrow or too short",
-                            where=_xy(E), value=None, min=round(w_min / IN, 3), past=RELIEF_PAST_IN))
+                            where=_xy(E), value=None, min=round(w_min / IN, 5), past=RELIEF_PAST_IN))
     return out
 
 
@@ -517,8 +523,12 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     if sm.get('_mode') == 'draft':
         probs = sm.get('_problems') or []
         problem_flags(sh, P, probs, s)
-        px, py = sm.get('problems_at', (14, yb - 3))
-        notes_block(sh, px, py, [problem_text(p, units) for p in probs], h=2.3, title='MODEL PROBLEMS TO FIX BEFORE RELEASE:', width=128)
+        lines = [problem_text(p, units) for p in probs]; tall = -notes_block(Sheet(), 0, 0, lines, h=2.3, width=128)
+        at = (14, yb - 3)
+        if at[1] - tall < dwg.FRAME_M + 1:            # a long list would run off the sheet under the notes: beside them, above the strip
+            at = (150, max(64, 24 + tall))
+        px, py = sm.get('problems_at', at)
+        notes_block(sh, px, py, lines, h=2.3, title='MODEL PROBLEMS TO FIX BEFORE RELEASE:', width=128)
     return dict(blank=[round(W / IN, 3), round(H / IN, 3)], flat_scale=scale_str(s), bends=[b['id'] for b in bends],
                 bend_line_style=sty, view=V)
 
@@ -673,10 +683,12 @@ def model_problems(sm, g, units=None):
 def problem_text(p, units=None):
     """one printed line for a model problem: what, then the model's value and the limit, in the sheet's units."""
     u = units_key(units or dwg.UNITS)
-    v = lambda x: (f"{x * IN:.2f}" if u == 'mm' else _tol_txt(x, 'in'))
+    v = lambda x: (f"{x * IN:.2f}" if u == 'mm' else _tol_txt(round(x, 3), 'in'))
     t = p['what'].upper()
     if p.get('past') is not None:
         verb = 'ADD ONE' if t.startswith('NO ') else 'MAKE IT'
+        if p.get('value') is not None:
+            t += f" ({v(p['value'])} WIDE)"
         return f"{t}: {verb} AT LEAST {v(p['min'])} WIDE, RUNNING {v(p['past'])} PAST THE BEND ZONE"
     if 'angle' in p['what'] or p['min'] is None:
         return t
@@ -700,12 +712,24 @@ def override_material_line(g, units=None):
 
 
 def problem_flags(sh, P, problems, s):
-    """numbered circles on the flat view at each located problem, matching the MODEL PROBLEMS list (rule 99)."""
+    """numbered circles on the flat view at each located problem, matching the MODEL PROBLEMS list (rule 99). Each goes up
+    and right of its problem, or to the next spot round it where the circle and its leader miss all text and earlier flags,
+    and the circle misses the lines of the hole callouts."""
+    from shapely.geometry import LineString as SLine, Point as SPoint, box as sbox
+    taken = [sbox(*dwg._text_box(it)) for it in sh.items if it[0] == 'tx' and str(it[3]).strip()]
+    lines = [SLine([tuple(a), tuple(b)]) for a, b in sh.leaders]
+    spots = [np.array([dx, dy]) * k for k in (7.0, 11.0, 16.0) for dx, dy in ((1, 1), (-1, 1), (1, -1), (-1, -1))]
     for i, p in enumerate(problems, 1):
         if not p.get('where'):
             continue
-        tip = np.asarray(P(*p['where']), float); c = tip + np.array([7.0, 7.0]); rr = 2.8
-        sh.leader([tip, c - np.array([1, 1]) / math.sqrt(2) * rr])       # arrowhead on the problem (DRAWING-RULES 108)
+        tip = np.asarray(P(*p['where']), float); rr = 2.8
+
+        def clear(o):
+            ring = SPoint(*(tip + o)).buffer(rr + .4); both = ring.union(SLine([tuple(tip), tuple(tip + o)]))
+            return not any(both.intersects(b) for b in taken) and not any(ring.intersects(ln) for ln in lines)
+        off = next((o for o in spots if clear(o)), spots[0])
+        c = tip + off; taken.append(SPoint(*c).buffer(rr + .4))
+        sh.leader([tip, c - off / np.linalg.norm(off) * rr])       # arrowhead on the problem (DRAWING-RULES 108)
         sh.circle(tuple(c), rr, 'thin'); sh.txt(c[0], c[1], str(i), h=2.6, bold=True)
 
 

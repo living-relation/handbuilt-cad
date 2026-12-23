@@ -271,6 +271,71 @@ def test_copper_bar_takes_its_size_from_the_model():
     assert q.value.key == 'mode' and 'WIDER THAN THE 3.00 X 12.00 BAR' in str(q.value)
 
 
+def _slit_bar(w, past):
+    """63.9 x 15 x 3 bar: its 7 mm tongue bends at B1 between two slots w wide that start `past` before B1's zone; the
+    strips beside the tongue stay flat with the holed end, or are gone when w is their whole 4 mm."""
+    from build123d import Rectangle, Circle, extrude, Align
+    lo = (Align.MIN, Align.MIN); ba = math.pi / 2 * (1 + .33 * 3); x0 = 12.31 - ba / 2 - past; n = 25 - x0
+    f = Rectangle(63.9, 15, align=lo) - Circle(2.75).translate((6.5, 7.5)) - Circle(2.5).translate((56.7, 7.5))
+    f = f - Rectangle(n, w, align=lo).translate((x0, 4 - w)) - Rectangle(n, w, align=lo).translate((x0, 11))
+    for y in (0, 11):
+        f = f - Rectangle(.5, 4, align=lo).translate((24.5, y))       # the strips' free ends
+    return dict(flat=extrude(f, 3), radius=1.0, k=.33,
+                bends=[dict(id='B1', p0=(12.31, 4), p1=(12.31, 11), dir='UP', angle=90),
+                       dict(id='B2', p0=(47.94, 0), p1=(47.94, 15), dir='UP', angle=90)])
+
+
+def test_a_narrow_slit_is_named_and_is_still_no_relief():
+    """rule 86 (ST185 FB-117): a saw slit parts the metal beside a bend but is too narrow for a relief, even when it runs
+    past the bend zone. The message names the slit and its width; it no longer says there is nothing there."""
+    past_txt = 'MAKE IT AT LEAST 4.00 WIDE, RUNNING 0.51 PAST THE BEND ZONE'
+    for past in (0, .6):
+        with pytest.raises(SM.SheetMetalQuestion) as q:
+            SM.part_setup(_bar(**_slit_bar(.5, past)))
+        for end in ('BOTTOM', 'TOP'):
+            assert f'SLIT AT B1 {end} END IS TOO NARROW FOR A BEND RELIEF (0.50 WIDE): {past_txt}' in str(q.value)
+        assert 'NO BEND RELIEF' not in str(q.value)
+    def reliefs(w, past):
+        spec = _bar(mode='draft', **_slit_bar(w, past)); SM.part_setup(spec)
+        return [p['what'] for p in spec['sheet_metal']['_problems'] if 'relief' in p['what']]
+    assert reliefs(4, .6) == []                                                  # 4 wide and past the zone: a real relief
+    assert reliefs(4, 0) == [f'bend relief at B1 {e} end too narrow or too short' for e in ('bottom', 'top')]
+
+
+def test_hole_problem_says_edge_or_inside_corner():
+    """rule 86: the distance is to the nearest outline point; at a slit's inside corner the message says so. Limits print
+    unrounded in mm (2t of 3 mm is 6.00, not 5.99)."""
+    with pytest.raises(SM.SheetMetalQuestion) as q:
+        SM.part_setup(_bar(**_slit_bar(.5, 0)))
+    assert 'HOLE TOO CLOSE TO THE INSIDE CORNER OF A SLIT OR NOTCH: 2.' in str(q.value) and 'CLOSE TO EDGE' not in str(q.value)
+    assert 'HOLE TOO CLOSE TO BEND B1: 1.50 (MIN 6.00)' in str(q.value)
+    from build123d import Rectangle, Circle, extrude
+    f = extrude(Rectangle(60, 15) - Circle(2.5).translate((-25.5, 0)), 3)         # 2 mm of metal to a straight edge
+    p, = SM.flat_problems(f, [], dict(SM.gauge('steel', '11 GA'), t=3 / IN, t_mm=3.0))
+    assert SM.problem_text(p, 'mm') == 'HOLE TOO CLOSE TO EDGE: 2.00 (MIN 3.17)'
+    assert SM.problem_text(p, 'in') == 'HOLE TOO CLOSE TO EDGE: .079 (MIN .125)'
+
+
+def test_draft_with_five_problems_fits_the_sheet(tmp_path, monkeypatch):
+    """rule 99 (ST185 FB-117): a long problem list goes beside the notes, not off the sheet, and each flag is readable:
+    no two on one spot (one hole can have two problems) and none on a text."""
+    import make_sample, part
+    seen = {}; real = SM.problem_flags
+
+    def flags(sh, P, probs, s):
+        a = len(sh.items); real(sh, P, probs, s); seen.update(sh=sh, a=a, b=len(sh.items), n=len(probs))
+    monkeypatch.setattr(SM, 'problem_flags', flags)
+    s = make_sample.cb102_spec(str(tmp_path)); s.pop('dims'); s['sheet_metal'].update(_slit_bar(.5, 0), mode='draft')
+    part.make_part(s, str(tmp_path / 'd.pdf'))
+    ck = json.load(open(tmp_path / 'd.checks.json'))
+    assert ck['layout_overlaps'] == [] and seen['n'] == 5 and len(ck['sheet_metal']['model_problems']) == 5
+    tx = [(i, dwg._text_box(it)) for i, it in enumerate(seen['sh'].items) if it[0] == 'tx' and str(it[3]).strip()]
+    mine = [(i, b) for i, b in tx if seen['a'] <= i < seen['b']]
+    assert len(mine) == 5
+    for i, b in mine:
+        assert not [j for j, c in tx if j != i and b[0] < c[2] and c[0] < b[2] and b[1] < c[3] and c[1] < b[3]]
+
+
 def test_bar_never_prints_a_sheet_spec():
     spec = _bar(material='steel', k=None); SM.part_setup(spec)
     assert spec['material'] == '3.00 x 15.00 STEEL\nFLAT BAR' and spec['sheet_metal']['_g']['k'] == .40
