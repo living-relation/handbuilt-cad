@@ -101,7 +101,7 @@ def test_boxes_never_move_or_resize_with_their_text(sheet_no):
 def test_usual_values_print_at_the_one_standard_size(sheet_no):
     for info in (USUAL, dict(USUAL, units='mm', scale='1:2', pn='HB-101', company='HANDBUILT'), dict(USUAL, scale='2:1', date='2026-12-23')):
         for label, rect, val, vh, bold, cy in cells(info, sheet_no).cells:
-            if label == 'SIZE' and sheet_no == 1: assert val == 'B (11x17)'; continue   # longer than its 20 mm box: the same smaller size on every drawing
+            if label == 'SIZE': assert val == 'B'   # sheet 1 and the strip alike (the owner, 2026-12-23)
             if val: assert '\n' not in val and vh == STD.get(label, dwg.VALUE_H), (label, val, vh)
 
 

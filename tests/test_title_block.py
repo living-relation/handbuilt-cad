@@ -335,8 +335,8 @@ def test_bottom_row_order_and_widths_match_sr_drawing():
     for lab, w in want:
         assert abs(labs[lab] - (x + 1)) < 1e-6, lab
         x += w
-    size = [it for it in _texts(sh) if it[3] == 'B (11x17)'][0]
-    assert dwg._tw(size[3], size[4], True) <= 20 - dwg.CELL_PAD + 1e-6   # still fits its box
+    size = next(c for c in sh.cells if c[0] == 'SIZE')
+    assert size[2] == 'B' and size[3] == dwg.VALUE_H   # just B at the standard size (the owner, 2026-12-23)
 
 
 @pytest.mark.parametrize('units', ['in', 'mm'])

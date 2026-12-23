@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23: SIZE box prints just B
+
+- Sheet 1's SIZE box now shows B at the standard size, the same as sheets 2 and later. It used to show B (11x17), which was longer than its box and printed smaller than its neighbours.
+
 ## 2026-12-23: Title block text wraps or shrinks only when it is too long
 
 - Every title block box, and the strip on sheets 2 and later, prints its text in one font at one standard size on every drawing template. Everyday values such as AS SHOWN, the date and inches used to print a hair smaller than their neighbours; now they match.

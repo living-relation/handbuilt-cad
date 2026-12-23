@@ -1317,7 +1317,7 @@ def tol_text_h(lines):
 def BOTTOM_ROW(info,sheet_no,n_sheets):
     """the title block's bottom row, left to right: (label, width mm, value, bold). Same as SR Drawing (rule 43)."""
     u=units_label(info.get('units'))
-    return [('SCALE',26,str(info.get('scale','-')),False),('UNITS',20,u,False),('SIZE',20,'B (11x17)',True),
+    return [('SCALE',26,str(info.get('scale','-')),False),('UNITS',20,u,False),('SIZE',20,'B',True),
             ('SHEET',26,f"{sheet_no} OF {n_sheets}",False),('DRAWN BY',25,str(info['drawn']),False),
             ('APPROVED BY',34,str(info.get('approved') or ''),False),
             ('DATE',27,str(info.get('date',datetime.date.today().isoformat())),False)]
