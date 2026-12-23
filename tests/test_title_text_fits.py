@@ -43,10 +43,9 @@ def test_every_title_and_strip_value_fits_its_box(info, sheet_no):
         assert dwg._tw(label, 1.8) <= c - a - 1.0, label
 
 
-def test_usual_strip_values_print_near_the_standard_size():
+def test_usual_strip_values_print_at_the_standard_size():
     sh = dwg.Sheet(); dwg.frame(sh, dict(USUAL), 2, 6)
-    h = {c[0]: c[3] for c in sh.cells}
-    assert h['SCALE'] >= 2.8 and h['PART / DWG NO.'] == dwg.VALUE_H and h['SHEET'] == dwg.VALUE_H
+    assert {c[0]: c[3] for c in sh.cells if c[2]} == {c[0]: dwg.VALUE_H for c in sh.cells if c[2]}
     assert sum(w for _l, w in dwg.CONT_COLS) == pytest.approx(dwg.TOL_W + dwg.TB_W)
 
 
@@ -73,3 +72,75 @@ def test_a_value_never_prints_over_its_own_label(mat):
     sh.cells = [(l, r, v, 2.6, bo, (r[1] + r[3]) / 2) if l == 'MATERIAL' and '\n' in v else (l, r, v, h, bo, y) for l, r, v, h, bo, y in sh.cells]
     if '\n' in val and left < a + 1 + dwg._tw(label, 1.8) + 0.5:
         assert [p['hits'] for p in dwg.cell_problems(sh)][:1] == [['its own label']]
+
+
+# ---- the owner, 2026-12-23: text wraps or shrinks if and only if it is too long for its box; a box never changes
+# with its text; the same boxes, size and font on every drawing template ----
+STD = {'DESCRIPTION': dwg.TITLE_H, 'SOURCE': dwg.SOURCE_H}
+INFOS = [USUAL, LONG, dict(USUAL, units='mm', process='weldment', scale='1:2'), dict(USUAL, draft=True),
+         dict(USUAL, tol=dwg.NO_TOL_TEXT), dict(USUAL, title='', material='16 GA (.060 ±.005) STEEL\nHR, ASTM A1011 CS TYPE B'),
+         dict(LONG, company='A', pn='X', approved='', projection='first')]
+
+
+def cells(info, sheet_no, n=14):
+    sh = dwg.Sheet(); dwg.frame(sh, dict(info), sheet_no, n); return sh
+
+
+@pytest.mark.parametrize('sheet_no', [1, 2])
+def test_boxes_never_move_or_resize_with_their_text(sheet_no):
+    want = [(c[0].split(':')[0], c[1]) for c in cells(USUAL, sheet_no).cells]
+    for info in INFOS:
+        sh = cells(info, sheet_no)
+        got = [(c[0].split(':')[0], c[1]) for c in sh.cells]
+        if sheet_no != 1: got = [(l if k else want[0][0], r) for k, (l, r) in enumerate(got)]   # the strip's first label names its state
+        assert got == want, info
+        assert dwg.cell_problems(sh) == []
+
+
+@pytest.mark.parametrize('sheet_no', [1, 2, 9])
+def test_usual_values_print_at_the_one_standard_size(sheet_no):
+    for info in (USUAL, dict(USUAL, units='mm', scale='1:2', pn='HB-101', company='HANDBUILT'), dict(USUAL, scale='2:1', date='2026-12-23')):
+        for label, rect, val, vh, bold, cy in cells(info, sheet_no).cells:
+            if label == 'SIZE' and sheet_no == 1: assert val == 'B (11x17)'; continue   # longer than its 20 mm box: the same smaller size on every drawing
+            if val: assert '\n' not in val and vh == STD.get(label, dwg.VALUE_H), (label, val, vh)
+
+
+@pytest.mark.parametrize('sheet_no', [1, 2])
+def test_text_changes_only_when_it_is_too_long_for_its_box(sheet_no):
+    asked = dict(LONG, material='6061-T6')
+    flat = {k: str(v) for k, v in asked.items()}
+    changed = 0
+    for label, (a, b, c, d), val, vh, bold, cy in cells(asked, sheet_no).cells:
+        if not val: continue
+        std = STD.get(label, dwg.VALUE_H); one = val.replace('\n', ' ')
+        fits = dwg._tw(one, std, bold) <= c - a - dwg.CELL_PAD + 1e-6
+        if fits: assert vh == std and '\n' not in val, (label, val)          # fits: untouched
+        else:
+            changed += 1; assert vh < std or '\n' in val, (label, val)        # too long: wrapped or smaller, and inside
+            assert dwg._tw(val, vh, bold) <= c - a - dwg.CELL_PAD + 1e-6
+    assert changed >= 2 and flat
+
+
+def test_a_long_value_wraps_when_that_prints_larger_than_shrinking():
+    rect = (0, 0, 46, 10)
+    t, h, cy = dwg.cell_text('COMPANY', rect, 'SPARK ROBOTIC CUSTOM MANUFACTURING', dwg.VALUE_H, True)
+    one = dwg._place('COMPANY', rect, 'SPARK ROBOTIC CUSTOM MANUFACTURING', dwg.VALUE_H, True)[0]
+    assert t == 'SPARK ROBOTIC CUSTOM\nMANUFACTURING' and h > one * 1.15
+    assert dwg.cell_text('COMPANY', rect, 'SPARK ROBOTIC', dwg.VALUE_H, True)[:2] == ('SPARK ROBOTIC', dwg.VALUE_H)
+    strip = next(c for c in cells(LONG, 2).cells if c[0] == 'COMPANY')
+    assert '\n' in strip[2] and strip[5] + dwg._th(strip[2], strip[3]) / 2 <= strip[1][3] - dwg.LABEL_ROOM + 1e-6   # under its label
+    lab = dwg.cell_text('DESCRIPTION', (0, 0, 60, 14), 'LOWER HOUSING ASSEMBLY LEFT HAND', dwg.TITLE_H, True)
+    assert '\n' in lab[0] and lab[2] + dwg._th(lab[0], lab[1]) / 2 <= 14 - dwg.LABEL_ROOM + 1e-6   # two lines sit under the label
+    assert dwg.cell_text('PART / DWG NO.', (0, 0, 48, 10), 'ST185-FB-100P-LONGER-NUMBER', dwg.VALUE_H, True)[0].count('\n') == 0   # no space: shrinks
+    assert dwg.cell_text('X', (0, 0, 30, 10), 'LINE ONE\nLINE TWO AND MORE', dwg.VALUE_H)[0] == 'LINE ONE\nLINE TWO AND MORE'   # the user's breaks stay
+    assert dwg.material_value('HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)', dwg.TB_W - 110)[0].split('\n')[1].startswith('(')
+
+
+def test_every_template_draws_the_one_title_block():
+    """part, assembly, sheet metal and weldment drawings all call dwg.frame; none draws title boxes of its own."""
+    d = os.path.join(HERE, '..', 'drawing')
+    for f in ('part.py', 'asm.py', 'sheetmetal.py'):
+        src = open(os.path.join(d, f), encoding='utf-8').read()
+        assert 'frame(sh' in src, f
+        for own in ("'PART / DWG NO.'", "'DRAWN BY'", "'APPROVED BY'", 'VALUE_H=', 'TITLE_H=', 'CONT_COLS='):
+            assert own not in src, (f, own)

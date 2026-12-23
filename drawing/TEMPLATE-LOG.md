@@ -20,6 +20,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- 8f641a52149f 2026-12-23: Title block and strip text: one size and font on every template; wraps or shrinks only when too long for its box; boxes fixed; strip SCALE 27, UNITS 18, PART / DWG NO. 45 mm (DRAWING-RULES 43, 98) (PR 191)
 - f26f2d65da02 2026-12-23: Sheet metal shape limits can be accepted by name on a release drawing: each prints on the flat pattern under ACCEPTED AS DESIGNED with its number, initials and date, any other problem still stops the drawing; relief problems print their measured width and run past the bend zone (DRAWING-RULES 86, 99) (PR 188)
 - c6427574d3c5 2026-12-23: A slit too narrow for a bend relief is named as a slit with its width, and a hole near a slit or notch says inside corner, not edge; no limit changed (DRAWING-RULES 86) (PR 186) (no copy change)
 - 0a5920504194 2026-12-22: Title block and sheet 2+ strip text stays inside its own box: text widths are read from the font, every value keeps 1 mm clear of each side, the strip's SCALE box is 24 mm wide (was 18, taken from the first box) so AS SHOWN fits, a value whose top line would print over its label moves under it, and the layout check fails on a value or label that leaves its box or a value that prints over its label (DRAWING-RULES 13a, 43, 98) (PR 185)

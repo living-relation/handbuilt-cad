@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-23: Title block text wraps or shrinks only when it is too long
+
+- Every title block box, and the strip on sheets 2 and later, prints its text in one font at one standard size on every drawing template. Everyday values such as AS SHOWN, the date and inches used to print a hair smaller than their neighbours; now they match.
+- Text changes if and only if it is too long for its box. It then wraps to two lines under the box's label or shrinks on one line, whichever prints larger. A long company name on the strip now wraps instead of shrinking to tiny print.
+- A box never moves or changes size with its text. Tests hold that for the title block and the strip.
+- The strip's SCALE box is 27 mm and its UNITS box 18 mm (5 mm taken from the part number box), so the everyday values fit at the standard size.
+- A long description no longer drops to a smaller size at 38 characters; it changes only when it does not fit.
+
 ## 2026-12-23: Tests close the windows they opened
 
 - When a session tests something on your PC, it now has to close the windows, tabs and terminals that test opened before it finishes, unless you still need them. If it forgets, the plugin closes the ones it can prove are the test's.
