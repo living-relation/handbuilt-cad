@@ -30,7 +30,7 @@ What counts as the session's own (proof, never a guess from a title):
   - it is a browser window whose page comes from a local address served by such a process. This is the common
     leftover: a test opens an app window with `msedge --app=http://127.0.0.1:<port>`, the browser that is already
     running shows it, the test server stops, and the window stays. The browser process is the owner's, so only
-    that one window is closed, never the process.
+    that one window is closed, never the process, and not when it holds other tabs too.
 A program people keep one copy of (browsers, Office, editors, terminals, CAD) is never closed on the first test alone.
 A window that was there before the session, or that shows up while none of its commands runs, is never listed
 unless proven. A new window seen during a command without proof is listed as "not proven"; closing it takes --sure.
@@ -82,7 +82,7 @@ OPENS = re.compile(
     r"|\b(?:python\S*|py|node|npm|npx|pnpm|yarn|vite|\S+\.(?:py|cmd|bat|exe|js))\s[^\n;|&]*\s--open\b", re.I)
 RUNNERS = re.compile(r"\b(?:pytest|unittest|playwright\s+test|cypress|vitest|jest|npm\s+(?:run\s+)?(?:test|e2e)\b"
                      r"|dotnet\s+test|cargo\s+test)\b", re.I)
-SAFE = re.compile(r"window[_-]cleanup|--headless\b|\bheadless\s*[=:]\s*[\"']?(?:true|new)|\bfor the owner\b|\bno[- ]window\b", re.I)
+SAFE = re.compile(r"window[_-]cleanup|--headless\b|\bheadless\s*[=:]\s*[\"']?(?:true|new)|\bfor the owner\b|\bno[- ]window\b|\bcloses its own\b", re.I)
 OWN_PROFILE = re.compile(r"--user-data-dir|--remote-debugging-p|-juggler|-no-remote|\s-?-profile\s", re.I)
 
 SHELL_TOOL = re.compile(r"^(?:Bash|PowerShell|Shell)$")
@@ -158,60 +158,82 @@ class Desktop:
         self.u.EnumWindows(self.PROC(each), 0)
         return out
 
-    def page_url(self, hwnd) -> str:
-        """The address of the page a Chromium browser window shows ('' when it cannot be read), read through the
-        accessibility interface: the page's document gives its address as its value."""
+    def page(self, hwnd) -> tuple:
+        """(address, tab count) of the page a browser window shows; ('', 0) when it cannot be read. An app window has no
+        tabs. Read through UI Automation, the accessibility interface: a page's document gives its address as its value."""
         if not self.ok or self.u.IsHungAppWindow(hwnd):
-            return ""
-        got = [""]
-        t = threading.Thread(target=lambda: got.__setitem__(0, self._url(hwnd)), daemon=True)
+            return "", 0
+        got = [("", 0)]
+
+        def work():
+            try:
+                got[0] = self._page(hwnd)
+            except OSError:
+                pass
+
+        t = threading.Thread(target=work, daemon=True)
         t.start()
-        t.join(2.0)
+        t.join(4.0)
         return got[0]
 
-    def _url(self, hwnd) -> str:
-        c, w = self.c, self.w
+    def _page(self, hwnd) -> tuple:
+        import uuid
+        c, ole = self.c, self.c.WinDLL("ole32")
+        ptr, out = c.c_void_p, c.POINTER(c.c_void_p)
 
         class VARIANT(c.Structure):
             _fields_ = [("vt", c.c_ushort), ("r1", c.c_ushort), ("r2", c.c_ushort), ("r3", c.c_ushort),
                         ("val", c.c_longlong), ("pad", c.c_longlong)]
 
-        pages = []
+        def guid(text):
+            return (c.c_ubyte * 16)(*uuid.UUID(text).bytes_le)
 
-        def each(h, _):
-            if self._text(self.u.GetClassNameW, h) == "Chrome_RenderWidgetHostHWND":
-                pages.append(h)
-            return True
+        def call(obj, index, *args):  # method number `index` of a COM object
+            table = c.cast(c.cast(obj, out)[0], out)
+            return c.WINFUNCTYPE(c.c_long, ptr, *[a[0] for a in args])(table[index])(obj, *[a[1] for a in args])
 
-        self.u.EnumChildWindows(hwnd, self.PROC(each), 0)
-        ole, acc, aut = c.WinDLL("ole32"), c.WinDLL("oleacc"), c.WinDLL("oleaut32")
-        aut.SysFreeString.argtypes = [c.c_void_p]
-        acc.AccessibleObjectFromWindow.argtypes = [w.HWND, w.DWORD, c.c_void_p, c.POINTER(c.c_void_p)]
-        acc.AccessibleObjectFromWindow.restype = c.c_long
-        iid = (c.c_ubyte * 16)(0xE0, 0x36, 0x87, 0x61, 0x3D, 0x3C, 0xCF, 0x11, 0x81, 0x0C, 0, 0xAA, 0, 0x38, 0x9B, 0x71)
+        def find(root, index, kind):  # 5 = first below root, 6 = all below root, of one control type
+            cond, hit = ptr(), ptr()
+            if call(uia, 23, (c.c_int, 30003), (VARIANT, VARIANT(vt=3, val=kind)), (out, c.byref(cond))) == 0 and cond:
+                call(root, index, (c.c_int, 4), (ptr, cond), (out, c.byref(hit)))
+                call(cond, 2)
+            return hit
+
         ole.CoInitialize(None)
+        uia, root, url, tabs = ptr(), ptr(), "", 0
         try:
-            for _ in range(4):
-                for h in pages:
-                    obj = c.c_void_p()
-                    if acc.AccessibleObjectFromWindow(h, 0xFFFFFFFC, iid, c.byref(obj)) != 0 or not obj:
-                        continue
-                    table = c.cast(c.cast(obj, c.POINTER(c.c_void_p))[0], c.POINTER(c.c_void_p))
-                    value = c.c_void_p()
-                    rc = c.WINFUNCTYPE(c.c_long, c.c_void_p, VARIANT, c.POINTER(c.c_void_p))(table[11])(
-                        obj, VARIANT(vt=3, val=0), c.byref(value))
-                    text = c.wstring_at(value.value) if rc == 0 and value.value else ""
-                    if value.value:
-                        aut.SysFreeString(value)
-                    c.WINFUNCTYPE(c.c_ulong, c.c_void_p)(table[2])(obj)
-                    if "://" in text or text.startswith("about:"):
-                        return text
+            ole.CoCreateInstance.argtypes = [ptr, ptr, c.c_uint, ptr, out]
+            if ole.CoCreateInstance(guid("ff48dba4-60ef-4201-aa87-54103eef594e"), None, 1,
+                                    guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee"), c.byref(uia)) != 0:
+                return "", 0
+            for _ in range(8):  # the browser builds the tree on the first ask, so the first answer is often empty
+                if call(uia, 6, (ptr, hwnd), (out, c.byref(root))) != 0 or not root:
+                    return "", 0
+                doc = find(root, 5, 50030)
+                if doc:
+                    v = VARIANT()
+                    if call(doc, 10, (c.c_int, 30045), (c.POINTER(VARIANT), c.byref(v))) == 0 and v.vt == 8 and v.val:
+                        url = c.wstring_at(v.val)
+                        c.WinDLL("oleaut32").VariantClear(c.byref(v))
+                    call(doc, 2)
+                if url:
+                    break
+                call(root, 2)
+                root = ptr()
                 time.sleep(0.25)
-        except OSError:
-            pass
+            if root:
+                if re.search(r"(Edge|Chrome|Brave|Chromium|Vivaldi|Opera|Firefox)\W*$", self._text(self.u.GetWindowTextW, hwnd)):
+                    found, n = find(root, 6, 50019), c.c_int()
+                    if found:
+                        call(found, 3, (c.POINTER(c.c_int), c.byref(n)))
+                        call(found, 2)
+                    tabs = n.value
+                call(root, 2)
+            return url, tabs
         finally:
+            if uia:
+                call(uia, 2)
             ole.CoUninitialize()
-        return ""
 
     def close_window(self, hwnd):
         self.u.PostMessageW(hwnd, 0x0010, 0, 0)
@@ -446,10 +468,10 @@ def proof(owner: Owner, win: dict, ports: list) -> bool:
                            (win["exe"] in BROWSERS and OWN_PROFILE.search(DESK.cmdline(pid)))):
         return True
     if win["exe"] in BROWSERS:
-        url = DESK.page_url(win["hwnd"])
+        url, win["tabs"] = DESK.page(win["hwnd"])
         win["url"] = url or win.get("url", "")
         port = local_port(url)
-        if port:
+        if port and win["tabs"] < 2:  # with more tabs it can be a window the owner opened
             now = DESK.listeners().get(port)
             return owner.has(now) if now else port in ports
     return False
@@ -513,11 +535,16 @@ def look(d: dict, owner: Owner, command: str | None) -> None:
             item["state"] = "closed"
 
 
-def close_items(items: list) -> list:
+def close_items(items: list, sure: bool = False) -> list:
     """Ask each window to close, end a left-over process of its own, and return the ones still open."""
     live = DESK.windows()
     todo = [i for i in items if live.get(i["hwnd"], {}).get("pid") == i["pid"] and DESK.born(i["pid"]) == i["born"]]
-    for i in todo:
+    for i in list(todo):
+        if i["exe"] in BROWSERS and not sure and not OWN_PROFILE.search(DESK.cmdline(i["pid"])) and DESK.page(i["hwnd"])[1] > 1:
+            i["proven"] = False  # the owner added a tab of their own since
+            todo.remove(i)
+            i["state"] = "tabs"
+            continue
         DESK.close_window(i["hwnd"])
     stop = time.time() + 4
     left = todo
@@ -530,8 +557,8 @@ def close_items(items: list) -> list:
             DESK.end_process(i["pid"])
             left.remove(i)
     for i in items:
-        i["state"] = "open" if i in left else "closed"
-    return left
+        i["state"] = "open" if i in left or i["state"] == "tabs" else "closed"
+    return [i for i in items if i["state"] == "open"]
 
 
 # ---------- hooks ----------
@@ -577,7 +604,7 @@ def refuse(command: str, remote: bool) -> str:
             "`end-run <short name>`; time limit --for SECONDS, default 600.) Better still, run the test headless. If the owner "
             "asked you to open it for them to look at, add the comment `# for the owner`; if it cannot open a window, `# no "
             "window`.%s" % (what, helper(remote),
-                            " If that PC has no such file yet, close the windows by hand in the same call." if remote else ""))
+                            " If that PC has no such file yet: close what it opens in the same call and add `# closes its own`." if remote else ""))
 
 
 def command_of(p: dict) -> str:
@@ -648,7 +675,8 @@ def describe(key: str, i: dict) -> str:
                                         "opened by this session" if i["proven"] else
                                         "NOT PROVEN: it appeared while `%s` ran%s" % (
                                             i.get("command", "")[:60],
-                                            "; its page is served by " + i["server"] if i.get("server") else ""))
+                                            ("; its page is served by " + i["server"] if i.get("server") else "") +
+                                            ("; it has %d tabs" % i["tabs"] if i.get("tabs", 0) > 1 else "")))
 
 
 def on_stop(p: dict) -> dict | None:
@@ -779,9 +807,9 @@ def cmd_items(a) -> int:
             unsure = [i for i in chosen if not i["proven"] and not a.sure]
             for i in unsure:
                 print("Not proven to be this session's, left open (add --sure): %s" % i["title"])
-            left = close_items([i for i in chosen if i not in unsure])
+            left = close_items([i for i in chosen if i not in unsure], a.sure)
             for i in left:
-                print("Did not close, it may be asking to save: %s" % i["title"])
+                print("Did not close (it may be asking to save, or has other tabs now): %s" % i["title"])
             print("Closed %d." % (len(chosen) - len(unsure) - len(left)))
             if unsure or left:
                 return 1
@@ -863,7 +891,7 @@ def cmd_run(a) -> int:
         flag.unlink()
     print("window-cleanup: done (%s). Closed %d window(s)." % (why, sum(i["state"] == "closed" for i in d["items"].values())))
     for i in left:
-        print("  still open, it may be asking to save: %s" % i["title"])
+        print("  still open (it may be asking to save, or has other tabs now): %s" % i["title"])
     for i in wins:
         if not i["proven"]:
             print("  appeared during the run, not proven to be from it, left open: %s (%s)" % (i["title"], i["exe"]))

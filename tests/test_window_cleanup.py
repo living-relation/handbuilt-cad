@@ -35,7 +35,7 @@ class Pretend:
     def __init__(self):
         self.procs = {1: ("explorer", 0, None, ""), 10: ("msedge", 1, None, "msedge.exe")}
         self.wins = {100: (10, "Owner mail", "https://mail.example.com/")}
-        self.ports, self.stubborn, self.ended = {}, set(), []
+        self.ports, self.stubborn, self.ended, self.tabs = {}, set(), [], {}
 
     def add(self, hwnd, pid, title, url=""):
         self.wins[hwnd] = (pid, title, url)
@@ -46,8 +46,8 @@ class Pretend:
     def windows(self):
         return {h: {"pid": p, "title": t} for h, (p, t, _) in self.wins.items()}
 
-    def page_url(self, h):
-        return self.wins[h][2]
+    def page(self, h):
+        return self.wins[h][2], self.tabs.get(h, 0)
 
     def exe(self, pid):
         return self.procs.get(pid, ("",))[0]
@@ -222,6 +222,20 @@ def test_reused_port_of_the_owners_server_is_not_ours(pc):
     pc.desk.ports[8770] = 60
     pc.desk.add(220, 10, "Owner's editor", "http://127.0.0.1:8770/")
     assert pc.fire("stop") is None
+
+
+def test_window_with_the_owners_tabs_is_not_closed(pc):
+    pc.fire("start")
+    pc.command("python t.py", lambda: editor_test(pc))
+    pc.desk.tabs[200] = 2                                          # the owner added a tab after it was proven
+    assert pc.fire("stop")
+    code, out = pc.cli("close", ME)
+    assert code == 1 and "other tabs" in out and 200 in pc.desk.wins
+    pc.fire("stop"), pc.m.finish(ME)
+    assert 200 in pc.desk.wins
+    pc.command("python t.py", lambda: (editor_test(pc, 8780), pc.desk.add(201, 10, "New window", "http://127.0.0.1:8780/"),
+                                       pc.desk.tabs.update({201: 3})))
+    assert "it has 3 tabs" in pc.fire("stop")["reason"]
 
 
 def test_a_shared_program_started_by_the_session_is_not_proven(pc):
@@ -451,7 +465,8 @@ class TestRealDesktop:
                 time.sleep(0.3)
             return False
 
-        yield SimpleNamespace(m=m, env=env, serve=serve, edge=edge, hook=hook, titles=titles, wait=wait, tmp=tmp_path)
+        yield SimpleNamespace(m=m, env=env, serve=serve, edge=edge, hook=hook, titles=titles, wait=wait, tmp=tmp_path,
+                              started=started)
         for p in started:
             p.kill()
         for pid in m.DESK.processes():
@@ -469,7 +484,7 @@ class TestRealDesktop:
         real.edge("http://127.0.0.1:8932/", ME)
         assert real.wait("TEST PAGE"), real.titles()
         handle = next(h for h, w in real.m.DESK.windows().items() if "TEST PAGE" in w["title"])
-        assert real.m.DESK.page_url(handle).startswith("http://127.0.0.1:8932/")
+        assert real.m.DESK.page(handle) == ("http://127.0.0.1:8932/", 0)
         real.hook("post", ME, tool_response="ok", **call)
         server.kill()
         server.wait()
@@ -499,6 +514,17 @@ class TestRealDesktop:
         assert "Closed 2 window(s)" in out and "not proven" not in out, out
         assert not any("RUN" in t for t in real.titles()) and any("OWNER PAGE" in t for t in real.titles())
         assert 8934 not in real.m.DESK.listeners()
+
+    def test_tabs_are_counted_in_a_normal_browser_window(self, real):
+        real.serve(8936, "TAB PAGE")
+        real.started.append(subprocess.Popen([str(EDGE), "--user-data-dir=%s" % (real.tmp / "owner-profile"), "--no-first-run",
+                                              "http://127.0.0.1:8936/a", "http://127.0.0.1:8936/b"]))
+        assert real.wait("TAB PAGE"), real.titles()
+        handle = next(h for h, w in real.m.DESK.windows().items() if "TAB PAGE" in w["title"])
+        stop, page = time.time() + 20, None
+        while time.time() < stop and (page is None or page[1] < 2):
+            page = real.m.DESK.page(handle)
+        assert page[0].startswith("http://127.0.0.1:8936/") and page[1] >= 2, (page, real.titles())
 
     def test_hold_until_end_run_and_browser_opened_by_python(self, real):
         real.serve(8935, "HELD PAGE")
