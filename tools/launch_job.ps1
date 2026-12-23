@@ -50,7 +50,9 @@ $wsl = 'wsl.exe'
 if ($Distro) { $wsl += " -d $Distro" }
 if ($User) { $wsl += " -u $User" }
 $line = "$wsl -e bash -c `"$($inner -replace '"','\"')`""
-$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $line }
+# ShowWindow 0: no terminal window stays on the user's screen while the job runs (DECISIONS 2026-12-23).
+$hidden = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ ShowWindow = [uint16]0 } -ClientOnly
+$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $line; ProcessStartupInformation = $hidden }
 if ($r.ReturnValue -ne 0) { throw "Win32_Process.Create failed: $($r.ReturnValue)" }
 "run_dir=$runDirWin"
 "log=$(Join-Path $runDirWin 'job.log')"

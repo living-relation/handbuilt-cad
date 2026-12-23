@@ -279,7 +279,9 @@ def spawn_background(folder: Path, dest: Path) -> None:
     kw: dict = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL,
                 "close_fds": True, "cwd": str(folder)}
     if os.name == "nt":
-        flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        # One hidden console for the pass and everything it starts. Never DETACHED_PROCESS: with no console at all,
+        # Windows opens a visible terminal window for each console program the pass runs (DECISIONS 2026-12-23).
+        flags = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         try:
             subprocess.Popen(cmd, creationflags=flags | 0x01000000, **kw)  # + CREATE_BREAKAWAY_FROM_JOB
             return
