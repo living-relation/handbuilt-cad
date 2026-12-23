@@ -598,7 +598,7 @@ def problem_flags(sh, P, problems, s):
         if not p.get('where'):
             continue
         tip = np.asarray(P(*p['where']), float); c = tip + np.array([7.0, 7.0]); rr = 2.8
-        sh.line(tip, c - np.array([1, 1]) / math.sqrt(2) * rr, 'thin')
+        sh.leader([tip, c - np.array([1, 1]) / math.sqrt(2) * rr])       # arrowhead on the problem (DRAWING-RULES 108)
         sh.circle(tuple(c), rr, 'thin'); sh.txt(c[0], c[1], str(i), h=2.6, bold=True)
 
 
@@ -673,7 +673,7 @@ def weld_symbol(sh, tip, start, kind='fillet', side='arrow', size=None, length='
     xm = s[0] + direction * max(ref_len * 0.5, room)
     ref_len = max(ref_len, abs(xm - s[0]) + h / 2 + 4 + (_tw(length, 2.3) + 1 if length else 0))
     e = s + [direction * ref_len, 0]
-    sh.line(s, tip, 'dim'); sh.arrow(tip, s, L=3.0, W=1.1)
+    sh.leader([tip, s])                  # the arrow line: the one leader arrowhead (DRAWING-RULES 108)
     sh.line(s, e, 'vis')
     for sg in {'arrow': [-1], 'other': [1], 'both': [-1, 1]}[side]:
         y = s[1]
@@ -756,7 +756,7 @@ def weld_notes(material='steel'):
 def _balloon(sh, n, c, tip):
     c = np.asarray(c, float); tip = np.asarray(tip, float); r = 3.6
     d = tip - c; d /= max(np.linalg.norm(d), 1e-9)
-    sh.circle(c, r, 'vis'); sh.line(c + d * r, tip, 'dim'); sh.circle(tip, 0.5, 'vis')
+    sh.circle(c, r, 'vis'); sh.leader([tip, c + d * r])       # arrowhead on the item, never a dot (DRAWING-RULES 108)
     sh.txt(c[0], c[1], str(n), h=3.0, bold=True)
 
 

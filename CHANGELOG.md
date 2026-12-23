@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22: Balloon and note leaders all end in a small filled arrowhead
+
+- Item number balloons on assembly drawings, label sheets, install-step sheets and weldment drawings now point at their part with a small closed filled arrowhead. Before, they ended in a tiny dot.
+- Wire labels and the numbered model-problem flags on sheet metal drawings get the same arrowhead (before: a dot, or no end mark at all).
+- Notes, hole, radius, diameter, chamfer and fillet callouts, note flags and weld symbol arrows already had arrowheads; they now all use the same size as the dimension arrows, so every arrowhead on a drawing matches.
+- Dimension lines, section view arrows and the line from a detail circle to its detail view are unchanged.
+- Nothing to do on a PC. Drawings already approved keep their old look until their next issue (rule 7a).
+
 ## 2026-12-22: Notes keep everything but the edge work, and personal projects drop the company logo
 
 - A part drawing note that mixes edge work with other steps now loses only the edge sentence. Before, the whole note went: FB-114's "SAW TO LENGTH, DRILL. DEBURR EVERY HOLE AND EDGE. DO NOT REMOVE THE TIN." printed nothing; now it prints "SAW TO LENGTH, DRILL. DO NOT REMOVE THE TIN."
