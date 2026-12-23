@@ -188,6 +188,34 @@ def test_setup_installs_sim_by_default_with_opt_out():
     assert "-replace '=.*$', ''" in ps1 and ps1.index("-u root") < ps1.index("echo $b64 | base64 -d | bash")
 
 
+def _sim_venv_check(tmp_path, owned, wrong=True):
+    """Run setup.sh's sim venv check on a throwaway folder whose python says it is (or is not) another version."""
+    venv = tmp_path / "simvenv"; (venv / "bin").mkdir(parents=True)
+    (venv / "bin" / "python").write_text("#!/bin/sh\nexit %d\n" % wrong); (venv / "bin" / "python").chmod(0o755)
+    (venv / "mine.txt").write_text("x")
+    if owned:
+        (venv / ".handbuilt-cad-owned").write_text("")
+    script = "set -euo pipefail\nSIM_PY=3.13\nSIM_VENV='%s'\n" % venv.as_posix() + _block('  if [ -x "$SIM_VENV/bin/python" ] && ! ', "  # end sim venv check")
+    return venv, subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+
+
+def test_sim_venv_on_another_python_is_deleted_when_setup_made_it(tmp_path):
+    venv, r = _sim_venv_check(tmp_path, owned=True)
+    assert r.returncode == 0 and "deleted" in r.stdout, r.stderr
+    assert not venv.exists() and not list(tmp_path.iterdir()), "nothing is set aside"
+
+
+def test_sim_venv_on_another_python_stops_setup_when_it_is_not_ours(tmp_path):
+    venv, r = _sim_venv_check(tmp_path, owned=False)
+    assert r.returncode == 4 and "STOP" in r.stderr and venv.as_posix() in r.stderr
+    assert (venv / "mine.txt").exists() and [p.name for p in tmp_path.iterdir()] == ["simvenv"]
+
+
+def test_sim_venv_on_the_right_python_is_kept(tmp_path):
+    venv, r = _sim_venv_check(tmp_path, owned=True, wrong=False)
+    assert r.returncode == 0 and not r.stdout and (venv / "mine.txt").exists()
+
+
 def test_sim_apt_missing_strips_versions(tmp_path):
     (tmp_path / "apt-sim.txt").write_text("# c\ncalculix-ccx=2.21-1\n\ngmsh=4.14\n")
     bin_ = tmp_path / "bin"; bin_.mkdir()
