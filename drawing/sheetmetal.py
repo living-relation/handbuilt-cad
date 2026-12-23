@@ -228,8 +228,8 @@ def nonstandard_row(material, t_mm, tol_in):
 # ---------------------------------------------------------------- tolerance blocks
 def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=True, process=None):
     """sheet-metal tolerance block (rules 58, 77): the one simple block (dwg.tol_block) with the cutting process and,
-    when the part is bent, the press brake combined (each row the looser value); a cut over .13 thick holds .XXX
-    ±.015 at best; bends longer than 24 in: angles ±2°. process: the part's own process note, combined too."""
+    when the part is bent, the press brake combined (each row the looser value); a cut over .13 thick takes
+    ISO 2768-c; bends longer than 24 in: angles ±2°. process: the part's own process note, combined too."""
     if cut not in CUT_PROCESSES:
         raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
     note = ', '.join([cut] + (['press_brake'] if bends else []) + ([str(process)] if process else []))

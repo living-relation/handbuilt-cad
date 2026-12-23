@@ -53,13 +53,13 @@ def test_material_line_two_lines_with_stock_tolerance():
 def test_sheet_tolerance_block_is_the_simple_block():
     """rules 58, 77 (the owner, 2026-12-22): the one simple block, cut process and press brake combined."""
     t = SM.sheet_tol_block('in', SM.gauge('steel', 16)['t_mm'])
-    assert t == dwg.tol_block('in', 'laser, press_brake') and '.XXX  ±.015' in t and 'ANGLES ±1°' in t
+    assert t == dwg.tol_block('in', 'laser, press_brake') and '.XXX  ±.020' in t and 'ANGLES ±1°' in t
     thick = SM.sheet_tol_block('in', SM.gauge('steel', 7)['t_mm'], long_bends=True)
-    assert '.XXX  ±.015' in thick and 'ANGLES ±2°' in thick
+    assert '.XXX  ±.020' in thick and 'ANGLES ±2°' in thick
     mm = SM.sheet_tol_block('mm', 1.5)
-    assert mm.startswith('DIMENSIONS ARE IN MILLIMETERS') and 'X.XX  ±0.38' in mm
+    assert mm.startswith('DIMENSIONS ARE IN MILLIMETERS') and 'X.XX  ±0.50' in mm
     dwg.check_tol(t, 'in'); dwg.check_tol(mm, 'mm')        # neither names the other sheet's units
-    assert '.XX   ±.04' in SM.sheet_tol_block('in', 1.5, cut='plasma')
+    assert '.XX   ±.06' in SM.sheet_tol_block('in', 1.5, cut='plasma')
     with pytest.raises(SM.SheetMetalQuestion) as q:
         SM.sheet_tol_block('in', 1.5, cut=None)
     assert q.value.key == 'cut' and 'laser' in q.value.choices
