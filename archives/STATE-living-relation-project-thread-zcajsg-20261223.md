@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: living-relation/project-thread-zcajsg
-Last_Verified_SHA: d73b46b
+Last_Verified_SHA: 1c3fa4a
 Updated: 2026-12-23 -- Claude (more drawing rules checked by the engine; stainless fasteners by default)
 
 ## Current Goal
