@@ -291,7 +291,7 @@ def check_process(spec,template,rev=None):
 # Basis of each row (the owner, 2026-12-22: "make sure that they actually match or round to approximate actual
 # standards"); the standards are not named on the drawing, the rows only round to them:
 #   machined metal, assemblies: .XX ±.01 (0.3 mm) = ISO 2768-m, 30-120 mm; .XXX ±.005 (0.13) = ISO 2768-m up to 6 mm
-#       (±0.1) and the usual CNC shop default ±.005; .X ±.1 is the owner's own block.
+#       (±0.1) and the usual CNC shop default ±.005; .X ±.1 (2.5 mm) = ISO 2768-v, 120-400 mm.
 #   laser, router, CO2 laser, punch: .XXX ±.005 = fabricators' published cut tolerance.
 #   PCB: .XXX ±.008 (0.2 mm) = board makers' routed outline.
 #   waterjet: .XXX ±.010 = fabricators' published cut tolerance.
