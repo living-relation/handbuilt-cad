@@ -450,10 +450,13 @@ def dlen(x_mm,dec=2,u=None,ip=None):
     s=fmt(x_mm,max(1,dec))
     return s if '.' in s else s+'.0'
 
+ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
+
 class Sheet:
-    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.anch=dict(balloon={},bom={},note={},view={})
+    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.leaders=[]; s.anch=dict(balloon={},bom={},note={},view={})
     # anch: where things are, for revmarks; tables: outer rects of tables (BOM, cut list, bend / weld tables) - solid
-    # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33)
+    # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33); leaders: (tip, from) of every
+    # annotation leader drawn with Sheet.leader, for the checks (DRAWING-RULES 108)
     def pl(s,pts,sty='thin',closed=False): s.items.append(('pl',np.asarray(pts,float),sty,closed))
     def line(s,a,b,sty='thin'): s.pl([a,b],sty)
     def circle(s,c,r,sty='thin',n=72):
@@ -470,11 +473,24 @@ class Sheet:
     def wipe(s,x0,y0,x1,y1): s.items.append(('wipe',x0,y0,x1,y1))
     def raster(s,img,x0,y0,x1,y1): s.items.append(('sh',img,x0,y0,x1,y1))   # shaded view faces: a picture, no edges
     def image(s,path,x0,y0,x1,y1): s.items.append(('img',str(path),x0,y0,x1,y1))   # a picture (the company logo) fitted in the box
-    def arrow(s,tip,frm,L=3.0,W=1.0):
+    def arrow(s,tip,frm,L=ARROW_L,W=ARROW_W):
         tip=np.asarray(tip,float); d=tip-np.asarray(frm,float); n=np.linalg.norm(d)
         if n<1e-9: return
         d/=n; p=np.array([-d[1],d[0]]); b=tip-d*L
         s.tri([tip,b+p*W/2,b-p*W/2])
+    def leader(s,pts,sty='dim'):
+        """an annotation leader (DRAWING-RULES 108; the owner, 2026-12-22): the line pts runs from its tip pts[0], on the
+        feature, part or point it names, back to the annotation (an item balloon, a note or callout, a note flag, a wire
+        label, a problem flag, a weld symbol). The tip always gets the one small closed filled arrowhead (ARROW_L x
+        ARROW_W, the same as a dimension arrow), pointing along the leader's first leg: never a dot, a ring or a bare end.
+        Every annotation leader is drawn here, so a new kind of leader gets the arrowhead too; s.leaders keeps
+        (tip, from) for the checks (leader_problems)."""
+        p=np.asarray(pts,float)
+        if len(p)<2: return
+        frm=next((q for q in p[1:] if np.linalg.norm(q-p[0])>1e-9),None)
+        if frm is None: return
+        s.pl(p,sty); s.arrow(p[0],frm)
+        s.leaders.append((p[0].copy(),np.array(frm,float)))
 
 def _tw(t,h):  # approx text width
     return max(len(l) for l in t.split('\n'))*h*0.82
@@ -1075,7 +1091,6 @@ def fmt(x,dec=1):
 EXT_GAP=1.0    # extension line: starts this far from the drawn edge it measures (DRAWING-RULES 62; the owner 2026-12-22)
 EXT_OVER=1.0   # ... and ends this far past the arrow tip
 TEXT_GAP=1.0   # the dimension line stops this far before and after its value (DRAWING-RULES 62)
-ARROW_L=3.0    # arrow head length (Sheet.arrow default)
 
 def dim_text_box(text,h=TH):
     """(width, height) of a dimension's value block on the page: a tolerance under the value counts as part of it."""
@@ -1154,13 +1169,13 @@ def overall_dim(sh,view,orient,text,sides,at_of,report=None):
     return side
 
 def leader(sh,tip,txtpos,text,h=TH,dot=False,arrow=True):
+    """a note or callout (hole, thread, radius, diameter, chamfer, fillet, any note) with its leader: from the tip on the
+    feature to a short level shoulder into the text. The tip always gets the one leader arrowhead (Sheet.leader,
+    DRAWING-RULES 108); `dot` and `arrow` no longer change that and stay only so older scripts still run."""
     tip=np.asarray(tip,float); tp=np.asarray(txtpos,float)
     right = tp[0]>=tip[0]
-    sh_end=tp+np.array([-3 if right else 3,0]) if False else tp
     knee=tp-np.array([4 if right else -4,0])
-    sh.pl([tip,knee,tp],'dim')
-    if arrow: sh.arrow(tip,knee)
-    nl=text.count('\n')
+    sh.leader([tip,knee,tp])
     sh.txt(tp[0]+(1 if right else -1),tp[1],text,h=h,ha='left' if right else 'right',va='center')
 
 CMARK_FRAC,CMARK_MAX=0.6,2.5   # center mark arm: 0.6 x the circle's page radius, 2.5 mm at most (DRAWING-RULES 15)

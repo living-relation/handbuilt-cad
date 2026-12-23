@@ -130,10 +130,9 @@ def balloon(sh,c,num,anchor,r=4.0,note=None,side=None,th=2.2):
     if num is not None:
         sh.circle(c,r,'tb',n=48); sh.txt(c[0],c[1],str(num),h=3.2,bold=True)
         sh.anch['balloon'].setdefault(num,[]).append((c,r))
-        if L>r: sh.line(c+d/L*r,a,'dim')
+        if L>r: sh.leader([a,c+d/L*r])       # tip on the part, the leader's arrowhead there (DRAWING-RULES 108)
     else:
-        sh.line(c,a,'dim')
-    sh.circle(a,0.5,'tb',n=12); sh.tri([a+[0.55,0],a+[-0.3,0.48],a+[-0.3,-0.48]])
+        sh.leader([a,c])
     if note:
         right=(side!='left') if side else (c[0]>=a[0])
         x=c[0]+((r+1.2) if num is not None else 0.8)*(1 if right else -1)
@@ -233,7 +232,7 @@ def column_labels(sh,view,entries,area,r=4.0,log=None,th=2.2,col_w=112):
                 t=e['text']; w=_tw(t,th)+2; h=(t.count('\n')+1)*th*1.6+1.0
                 bx0=c[0]-w if side=='left' else c[0]; sh.pl([(bx0,y-h/2),(bx0+w,y-h/2),(bx0+w,y+h/2),(bx0,y+h/2)],'thin',closed=True)
                 sh.txt(bx0+1,y,t,h=th,ha='left',va='center')
-                sh.line((c[0],y),a,'dim'); sh.circle(a,0.5,'tb',n=12); sh.tri([a+[0.55,0],a+[-0.3,0.48],a+[-0.3,-0.48]])
+                sh.leader([a,(c[0],y)])
                 sh.rects.append((bx0,y-h/2,bx0+w,y+h/2))
                 placed.append((None,c,a))
             else:
@@ -443,7 +442,7 @@ def _ortho_balloons(sh,v,vn,sbk,log,drawn,am,margin=16):
     view's overall dimensions; if any balloon would touch something already on the sheet (another view, a dimension,
     text, the title block or tolerance block) or leave the frame, the whole try is taken back and those items stay
     for the next view."""
-    ni,nr=len(sh.items),len(sh.rects); done=set(log.ballooned); nv=len(log.views)
+    ni,nr,nl=len(sh.items),len(sh.rects),len(sh.leaders); done=set(log.ballooned); nv=len(log.views)
     ban=[np.array(tuple(dw.bbox())) for dw in [v]]
     old=[r for r in sh.rects if not np.allclose(r,ban[0])]+[r for _,r in getattr(sh,'keepout',[])]
     log.view(f"{vn.upper()} VIEW")
@@ -453,7 +452,7 @@ def _ortho_balloons(sh,v,vn,sbk,log,drawn,am,margin=16):
         if c[0]-r<m or c[1]-r<m or c[0]+r>PW-m or c[1]+r>PH-m: return True
         return any(c[0]+r>a and c[0]-r<cc and c[1]+r>b and c[1]-r<d for a,b,cc,d in old)
     if any(bad(c) for _,c,_ in out) or not out:
-        del sh.items[ni:]; del sh.rects[nr:]; del log.views[nv:]; log.ballooned=done
+        del sh.items[ni:]; del sh.rects[nr:]; del sh.leaders[nl:]; del log.views[nv:]; log.ballooned=done
         for k in list(sh.anch['balloon']):
             sh.anch['balloon'][k]=[e for e in sh.anch['balloon'][k] if not any(np.allclose(e[0],c) for _,c,_ in out)]
             if not sh.anch['balloon'][k]: del sh.anch['balloon'][k]

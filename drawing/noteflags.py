@@ -48,8 +48,7 @@ def draw_flag(sh, tip, centre, number):
     sh.pl(pts, 'dim', closed=True)
     sh.txt(centre[0], centre[1] - 0.1, str(number), h=TEXT_H, bold=True)
     start = pts[4] if left else pts[2]
-    sh.line(start, tuple(tip), 'dim')
-    sh.arrow(tuple(tip), start, L=2.5, W=0.9)
+    sh.leader([tuple(tip), start])          # the one leader arrowhead on the tip (DRAWING-RULES 108)
     return pts
 
 

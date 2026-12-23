@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22: Balloon and note leaders all end in a small filled arrowhead
+
+- Item number balloons on assembly drawings, label sheets, install-step sheets and weldment drawings now point at their part with a small closed filled arrowhead. Before, they ended in a tiny dot.
+- Wire labels and the numbered model-problem flags on sheet metal drawings get the same arrowhead (before: a dot, or no end mark at all).
+- Notes, hole, radius, diameter, chamfer and fillet callouts, note flags and weld symbol arrows already had arrowheads; they now all use the same size as the dimension arrows, so every arrowhead on a drawing matches.
+- Dimension lines, section view arrows and the line from a detail circle to its detail view are unchanged.
+- Nothing to do on a PC. Drawings already approved keep their old look until their next issue (rule 7a).
+
 ## 2026-12-23: Install guide and wiki pages brought up to date
 
 - The front page is shorter: the PC setup details and the five-step Cursor fallback now live only in the install guide, with a link from the front page, so the two pages can no longer disagree. The install guide no longer repeats its Cursor steps twice.
