@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-22: Drawings for parts bent from flat bar, copper included
+
+- A part bent from flat bar (a copper busbar, for example) now gets the same drawing as bent sheet metal: the formed part on sheet 1, then the FLAT PATTERN sheet with bend lines, bend table and hole sizes. Before, copper stopped the drawing, and there was no answer for a blank that is sawn and drilled.
+- The bar's thickness and width come from the model. Nothing is checked against sheet sizes, and the material box reads, for example, `3.00 x 15.00 COPPER C110` / `FLAT BAR, UNS C11000, ASTM B187`. No stock tolerance is printed, because none has been read from the copper standard.
+- Copper has no built-in bend values: the inside radius and the K factor (where the metal neither stretches nor shrinks in a bend) must come from the model, and the drawing stops and says so when they are missing.
+- "Sawn and drilled" and "machined" are now answers to how a blank is cut, and "sawn" is an answer to how a part is made. They use the machined tolerance rows; no tolerance value changed.
+- Fixed: a part whose top or right edge ends in a rounded corner could print its overall size a few hundredths short (39.96 on a 40 mm part). It now prints the real size.
+- Fixed: a hole size on the flat pattern no longer sits on top of a bend line.
+- Nothing to do on a PC.
+
 ## 2026-12-22: Balloon and note leaders all end in a small filled arrowhead
 
 - Item number balloons on assembly drawings, label sheets, install-step sheets and weldment drawings now point at their part with a small closed filled arrowhead. Before, they ended in a tiny dot.

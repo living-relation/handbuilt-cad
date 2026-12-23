@@ -132,6 +132,7 @@ PROCESSES={
     'printed':('3D print, process not named','printed',r'3D[\s-]?PRINT(?:ED|ING)?|PA[\s-]?12|PRINTED'),
     'turn':('CNC turning (lathe)','machined',r'TURN(?:ED|ING)?|LATHE'),
     'mill':('CNC milling, 3- to 5-axis','machined',r'(?:CNC[\s-]?)?MILL(?:ED|ING)?|MULTI[\s-]?AXIS|[345][\s-]?AXIS|MACHIN(?:ED|ING)|CNC'),
+    'saw':('Sawn to length and drilled (bar, tube)','machined',r'SAW(?:N|ED|ING)?(?:[\s-]?CUT)?'),
     'generic':('Generic (assemblies, anything that fits no other)','generic',r'GENERIC|ASSEMBL(?:Y|IES)'),
 }
 _PROC_RE=re.compile('|'.join(f'(?P<{k}>{v[2]})' for k,v in PROCESSES.items()).join(('(?<![A-Za-z0-9])(?:',')(?![A-Za-z0-9])')),re.I)
@@ -211,7 +212,8 @@ _WELDED=re.compile(_B%r'WELD(?:ED|ING|MENT)?',re.I)
 _BENT=re.compile(_B%r'BENT|BENDS?|BENDING|FORMED|BRAKED?|PRESS[\s_-]?BRAKE|SHEET[\s_-]?METAL',re.I)
 _CUT_METHOD=re.compile(_B%r'LASER|PLASMA|WATER[\s_-]?JET|PUNCH(?:ED)?|ROUTER|ROUTED|CO2|ENGRAV(?:E|ED|ING)',re.I)
 _CUT_WORD=re.compile(_B%r'CUT',re.I)
-_MACHINED_WORD=re.compile(_B%r'MILL|MILLING|MILLED|TURN|TURNING|TURNED|LATHE|MACHINED|CNC',re.I)
+_MACHINED_WORD=re.compile(_B%r'MILL|MILLING|MILLED|TURN|TURNING|TURNED|LATHE|MACHINED|CNC|SAW|SAWN|SAWED|SAWING',re.I)
+_SAWN=re.compile(_B%r'SAW|SAWN|SAWED|SAWING',re.I)   # 'saw cut' is sawn, not cut from sheet
 # the cut methods a cut-only part names (same keys as the per-process tolerance blocks)
 CUT_METHODS=('router','plasma','laser','co2_laser','laser_engrave','waterjet','punch')
 
@@ -236,7 +238,7 @@ def process_route(process=None):
     if _WELDED.search(t): return 'welded'
     if _BENT.search(t): return 'bent'
     if process_kind(t)=='printed': return 'printed'
-    if _CUT_METHOD.search(t) or _CUT_WORD.search(t): return 'cut'
+    if _CUT_METHOD.search(t) or (_CUT_WORD.search(t) and not _SAWN.search(t)): return 'cut'
     if _MACHINED_WORD.search(t): return 'machined'
     return 'other'
 
@@ -302,7 +304,7 @@ TOL_STD={   # mm: (X, X.X, X.XX)
 # process can hold. A tighter tolerance goes beside its own dimension, never in the block.
 TOL_CLASS={
     'generic':'ISO 2768-m',       # assemblies and anything that names no process
-    'mill':'ISO 2768-m','turn':'ISO 2768-m',
+    'mill':'ISO 2768-m','turn':'ISO 2768-m','saw':'ISO 2768-m',
     'router':'ISO 2768-m','laser':'ISO 2768-m','co2_laser':'ISO 2768-m','punch':'ISO 2768-m','pcb':'ISO 2768-m',
     'waterjet':'ISO 2768-c','press_brake':'ISO 2768-c',
     'mjf':'ISO 2768-c','sls':'ISO 2768-c','sla':'ISO 2768-c','printed':'ISO 2768-c',

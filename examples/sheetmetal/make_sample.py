@@ -1,8 +1,9 @@
-"""Draw the sheet metal sample (SM-101, 2 sheets) and the weldment sample (WM-201) with the drawing engine.
+"""Draw the sheet metal sample (SM-101, 2 sheets), the bent copper bar sample (CB-102, 2 sheets) and the weldment sample
+(WM-201) with the drawing engine.
 
     $CAD_PY examples/sheetmetal/make_sample.py OUT_DIR
 
-Writes SM-101.step, SM-101-FLAT.step, WM-201.step (models stay in OUT_DIR, never in git), the PDFs, PNGs and
+Writes SM-101.step, SM-101-FLAT.step, CB-102.step, CB-102-FLAT.step, WM-201.step (models stay in OUT_DIR, never in git), the PDFs, PNGs and
 <pdf>.checks.json. The drawer's initials come from DRAWING_INITIALS or ~/.drawing-initials (DRAWING-RULES 32).
 """
 import os
@@ -48,6 +49,15 @@ def sm101_spec(out):
                                                       (G.fx(G.TX1) + G.RW, G.D, G.T), 'v', 8, f'{((G.TR + G.REX) / IN):.3f}'.replace('0.', '.'))])]))
 
 
+def cb102_spec(out):
+    """a part bent from copper flat bar: sawn to length and drilled, so no sheet and no gauge (DRAWING-RULES 75, 77)."""
+    flat, bends = G.copper_flat(); xm = (G.CL1 - G.CT + G.CL2) / 2      # the engine centres the part in X and Y
+    step = os.path.join(out, 'CB-102.step'); export_step(G.copper_bar(), step); export_step(flat, os.path.join(out, 'CB-102-FLAT.step'))
+    return dict(file=step, pn='CB-102', title='BENT BAR, 3 x 15', process='saw, press_brake', process_confirmed=True, model_units='mm',
+                revs=_revs(), dims=[('lin', 'front', (-xm, 0, 0), (G.CL1 - xm, 0, 0), 'h', 'below', dict(name='LOWER LEG'))],
+                sheet_metal=dict(material='copper', stock='bar', cut='saw', flat=flat, bends=bends, radius=G.CR, k=G.CK, order='B1, B2'))
+
+
 def wm201_spec(out):
     P = G.weldment()
     from build123d import Compound
@@ -79,6 +89,7 @@ def main(out):
     os.makedirs(out, exist_ok=True)
     sp = sm101_spec(out)
     part.make_part(sp, os.path.join(out, 'SM-101.pdf'), png_prefix=os.path.join(out, 'SM-101'))
+    part.make_part(cb102_spec(out), os.path.join(out, 'CB-102.pdf'), png_prefix=os.path.join(out, 'CB-102'))
     sheetmetal.make_weldment(wm201_spec(out), os.path.join(out, 'WM-201.pdf'), png_prefix=os.path.join(out, 'WM-201'))
     print('wrote', out)
 

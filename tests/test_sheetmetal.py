@@ -6,6 +6,7 @@ import math
 import os
 import sys
 
+import numpy as np
 import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -239,3 +240,88 @@ def test_weld_table_numbers_and_merges_identical_welds(tmp_path):
     ck = json.load(open(tmp_path / 'w.checks.json'))
     assert ck['ok'] and ck['layout_overlaps'] == [] and ck['weld_numbers'] == ['W1', 'W2', 'W3']
     assert ck['weld_table'][1][7:] == ['60°', '.063']
+
+
+def _bar(**kw):
+    import geom as G
+    flat, bends = G.copper_flat()
+    sm = dict(material='copper', cut='saw', flat=flat, bends=bends, radius=G.CR, k=G.CK)
+    sm.update(kw)
+    return dict(units='mm', sheet_metal={k: v for k, v in sm.items() if v is not None})
+
+
+def test_copper_bar_takes_its_size_from_the_model():
+    """a part bent from flat bar, sawn and drilled (rules 75-78): no gauge, no sheet, no invented copper values."""
+    spec = _bar(); g = SM.part_setup(spec); sm = spec['sheet_metal']
+    assert g['bar'] and sm['_stock'] == 'bar' and (g['t_mm'], g['width_mm']) == (pytest.approx(3), pytest.approx(15))
+    assert spec['material'] == '3.00 x 15.00 COPPER C110\nFLAT BAR, UNS C11000, ASTM B187'
+    assert '±' not in spec['material'] and 'SHEET' not in spec['notes'][0]       # no stock tolerance: none was read
+    assert spec['tol'] == dwg.tol_block('mm', 'mill, press_brake') and sm['_problems'] == [] and sm['_warnings'] == []
+    assert sm['grain'] == 'x'
+    for missing in ('radius', 'k'):
+        with pytest.raises(SM.GaugeError, match=missing):
+            SM.part_setup(_bar(**{missing: None}))
+    with pytest.raises(SM.SheetMetalQuestion) as q:                               # milled copper: from bar or sheet?
+        SM.part_setup(_bar(cut='machined'))
+    assert q.value.key == 'stock' and q.value.choices[0].startswith('bar') and q.value.choices[1] == 'sheet'
+    assert SM.part_setup(_bar(cut='machined', stock='bar'))['bar']
+    assert SM.part_setup(_bar(stock_width_mm=20))['width_mm'] == 20
+    with pytest.raises(SM.SheetMetalQuestion) as q:                               # the blank does not fit the bar
+        SM.part_setup(_bar(stock_width_mm=12))
+    assert q.value.key == 'mode' and 'WIDER THAN THE 3.00 X 12.00 BAR' in str(q.value)
+
+
+def test_bar_never_prints_a_sheet_spec():
+    spec = _bar(material='steel', k=None); SM.part_setup(spec)
+    assert spec['material'] == '3.00 x 15.00 STEEL\nFLAT BAR' and spec['sheet_metal']['_g']['k'] == .40
+    assert any('no material spec' in w for w in spec['sheet_metal']['_warnings'])
+    spec = _bar(material='steel', spec='ASTM A36'); SM.part_setup(spec)
+    assert spec['material'].endswith('FLAT BAR, ASTM A36') and spec['sheet_metal']['_warnings'] == []
+
+
+def test_copper_sheet_needs_the_user_to_confirm_its_thickness():
+    with pytest.raises(SM.SheetMetalQuestion) as q:
+        SM.part_setup(_bar(cut='laser', stock='sheet'))
+    assert q.value.key == 'gauge'
+    spec = _bar(cut='laser', stock='sheet', nonstandard=dict(tol_in=.005)); SM.part_setup(spec)
+    assert spec['material'] == '(3.00 ±0.13) COPPER C110\nUNS C11000, ASTM B152'
+    with pytest.raises(SM.GaugeError, match='no gauge table'):
+        SM.gauge('copper', '16 GA')
+
+
+def test_every_cut_choice_has_a_tolerance_block():
+    for c in SM.CUT_PROCESSES:
+        assert dwg.process_keys(c), c
+    for c in ('saw', 'machined'):
+        assert SM.sheet_tol_block('mm', 3.0, cut=c, bends=False) == dwg.tol_block('mm', 'mill')
+
+
+def test_copper_bar_drawing(tmp_path):
+    import make_sample, part
+    part.make_part(make_sample.cb102_spec(str(tmp_path)), str(tmp_path / 'CB-102.pdf'))
+    ck = json.load(open(tmp_path / 'CB-102.checks.json')); sm = ck['sheet_metal']
+    assert ck['ok'] and ck['sheets'] == 2 and ck['layout_overlaps'] == [] and ck['naming_warnings'] == []
+    assert sm['stock'] == 'bar' and sm['bar_mm'] == [3.0, 15.0] and sm['stock_sheet'] is None and sm['release_ok']
+    assert sm['bends'] == ['B1', 'B2'] and sm['cut'] == 'saw' and ck['process_route'] == 'bent'
+    import fitz
+    pages = [p.get_text() for p in fitz.open(str(tmp_path / 'CB-102.pdf'))]
+    assert '40.0' in pages[0] and '39.96' not in pages[0]     # the overall height, not a point on the corner arc
+    assert 'BEND TABLE' in pages[1] and 'FLAT PATTERN' in pages[1] and '89.38' in pages[1]
+
+
+def test_hole_callout_keeps_off_the_bend_line():
+    pts = [np.array([54.0, 160.0]), np.array([184.0, 160.0])]; box = (30.0, 145.0, 208.0, 175.0)
+    bend = [((85.0, 145.0), (85.0, 175.0))]; holes = [(p, 8.4) for p in pts]
+    tip, off = SM._callout_spot(pts, 8.4, '2X ⌀8.4 THRU', (12, 10), box, bend, holes)
+    x = tip[0] + off[0]; w = dwg._tw('2X ⌀8.4 THRU', 2.5)
+    lo, hi = (x, x + w) if off[0] > 0 else (x - w, x)
+    assert not lo < 85 < hi and tip[1] + off[1] > 175
+    assert SM._callout_spot(pts, 8.4, '2X ⌀8.4 THRU', (12, 10), box, [], holes) == (pts[0], (12, 10))
+
+
+def test_copper_weldment_stops_with_a_reason(tmp_path):
+    from build123d import Box, export_step
+    f = str(tmp_path / 'w.step'); export_step(Box(40, 15, 3), f)
+    with pytest.raises(SM.GaugeError, match='weld quality'):
+        SM.make_weldment(dict(file=f, pn='W-1', title='W', model_units='mm', material='copper', items=[], process='welded',
+                              process_confirmed=True), str(tmp_path / 'w.pdf'))

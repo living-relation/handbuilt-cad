@@ -1,8 +1,9 @@
-"""Sample sheet metal part and weldment for the drawing engine (DRAWING-RULES 74-97, 99).
+"""Sample sheet metal part, bent copper bar and weldment for the drawing engine (DRAWING-RULES 74-97, 99).
 
 SM-101: a 16 GA mild steel bracket (two side flanges, a back tab with bend reliefs) and its flat pattern.
+CB-102: a 3 x 15 mm copper flat bar, sawn to length, drilled and bent twice (one bend up, one down), in mm.
 WM-201: a small base-frame weldment (plate, two mitred square-tube uprights, a top rail, two gussets).
-Sizes in inches, converted to mm (the engine works in mm). make_sample.py draws both."""
+SM-101 and WM-201 sizes are in inches, converted to mm (the engine works in mm). make_sample.py draws all three."""
 import math
 from build123d import *
 
@@ -103,6 +104,43 @@ def flat(reliefs=True):
         dict(id='B3', p0=(fx(TX0), YT_BEND0 + BA / 2), p1=(fx(TX1), YT_BEND0 + BA / 2), dir='UP', angle=90),
     ]
     return sol, holes, bends
+
+
+# ---- CB-102: 3 x 15 mm copper flat bar, two 90 deg bends ----
+CT, CW, CR = 3.0, 15.0, 3.0           # bar thickness, bar width, inside radius
+CK = 0.42                             # the K this sample's flat is unfolded with (a sample value, not a published one)
+CL1, CL2, CH = 30.0, 30.0, 40.0       # outside: lower leg, upper leg, height
+CE, CD = 12.0, 8.4                    # hole centre from each end, hole diameter
+CBA = math.pi / 2 * (CR + CK * CT)
+CTR = CT + CR
+
+
+def copper_bar():
+    """formed Z: the lower leg along +x, up at x = CL1, then the upper leg along +x."""
+    q = math.sqrt(0.5); ro, ri = CTR, CR
+    c1, c2 = (CL1 - CTR, CTR), (CL1 + CR, CH - CTR)        # bend centres (x, z)
+    pt = lambda c, rad, a, b: (c[0] + rad * a, c[1] + rad * b)
+    xe = CL1 - CT + CL2
+    edges = [Line((0, 0), (c1[0], 0)), ThreePointArc((c1[0], 0), pt(c1, ro, q, -q), (CL1, CTR)),
+             Line((CL1, CTR), (CL1, c2[1])), ThreePointArc((CL1, c2[1]), pt(c2, ri, -q, q), (c2[0], CH - CT)),
+             Line((c2[0], CH - CT), (xe, CH - CT)), Line((xe, CH - CT), (xe, CH)), Line((xe, CH), (c2[0], CH)),
+             ThreePointArc((c2[0], CH), pt(c2, ro, -q, q), (CL1 - CT, c2[1])), Line((CL1 - CT, c2[1]), (CL1 - CT, CTR)),
+             ThreePointArc((CL1 - CT, CTR), pt(c1, ri, q, -q), (c1[0], CT)), Line((c1[0], CT), (0, CT)), Line((0, CT), (0, 0))]
+    s = extrude(make_face(edges), CW).rotate(Axis.X, 90).translate((0, CW, 0))
+    for x, z in ((CE, CT / 2), (xe - CE, CH - CT / 2)):
+        s -= Cylinder(CD / 2, 2 * CT).translate((x, CW / 2, z))
+    return s
+
+
+def copper_flat():
+    """the sawn, drilled blank, thickness along Z, and its bend lines."""
+    a, b, c = CL1 - CTR, CH - 2 * CTR, CL2 - CTR           # the straight lengths between the bends
+    length = a + b + c + 2 * CBA
+    f = Rectangle(length, CW, align=(Align.MIN, Align.MIN))
+    for x in (CE, length - CE):
+        f -= Circle(CD / 2).translate((x, CW / 2))
+    xs = (a + CBA / 2, a + CBA + b + CBA / 2)
+    return extrude(f, CT), [dict(id=f'B{i}', p0=(x, 0), p1=(x, CW), dir=d, angle=90) for i, (x, d) in enumerate(zip(xs, ('UP', 'DOWN')), 1)]
 
 
 # ---- WM-201 weldment ----

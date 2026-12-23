@@ -14,6 +14,8 @@ standard's own table text on 2026-12-21 by a research pass; the editions seen ar
       Standards & Data 2009 reproduction; H35.2-2024 table 7.7a lists only thick-plate changes)
   gauge thickness: Manufacturers' Standard Gauge (AISI convention, not a standard), galvanized gauge, stainless
       U.S. Standard Gauge fractions; A480 4.1.7.1 discourages gauge, so the decimal thickness is always printed
+  copper C110 (UNS C11000): ASTM B187/B187M-26a clauses 1.1.1 and 1.2 (bar) and ASTM B152/B152M-19 scope (sheet) both
+      list it (ASTM's own pages, 2026-12-22); their size tolerance tables were not read, so none is printed
   weld symbols ISO 2553:2019 system B; process numbers ISO 4063; quality ISO 5817 (steel) / ISO 10042 (aluminum)
   NOT standards (printed with no standard named): the sheet metal tolerance block rows (shop values: Protolabs,
       SendCutSend, Protocase, Xometry; plasma +/-.030 sits inside ISO 9013:2002 class 2 for 1-3 mm sheet but is not
@@ -69,15 +71,22 @@ MATERIALS = {
     'al6061': dict(name='AL 6061-T6', spec='ASTM B209', k=0.42, ri_v=0.20, table=ALUMINUM_SIZES,
                    process='141', quality='ISO 10042-C', label='aluminum 6061-T6 (flat parts; bends may crack)',
                    bend_warning='6061-T6 cracks on tight bends: confirm the inside radius with the supplier or use 5052-H32'),
+    # no size table, K or radius share here: none was read from a source, so all three come from the model (rule 75)
+    'copper': dict(name='COPPER C110', spec='UNS C11000, ASTM B152', bar_spec='UNS C11000, ASTM B187', k=None, ri_v=None,
+                   table=[], process=None, quality=None,
+                   label='copper C110, bar or sheet (thickness, inside radius and K from the model)'),
 }
 ALIASES = {'steel': 'steel_hr', 'mild steel': 'steel_hr', 'hr': 'steel_hr', 'hrs': 'steel_hr', 'hot rolled': 'steel_hr',
            'hrpo': 'steel_hr', 'a1011': 'steel_hr', 'cr': 'steel_cr', 'crs': 'steel_cr', 'cr steel': 'steel_cr',
            'cold rolled': 'steel_cr', 'a1008': 'steel_cr', 'galvanized': 'galv', 'g90': 'galv', 'a653': 'galv',
            'stainless': 'ss304', 'ss': 'ss304', '304': 'ss304', 'al': 'aluminum', 'aluminium': 'aluminum',
-           '5052': 'aluminum', '5052-h32': 'aluminum', '6061': 'al6061', '6061-t6': 'al6061'}
+           '5052': 'aluminum', '5052-h32': 'aluminum', '6061': 'al6061', '6061-t6': 'al6061',
+           'cu': 'copper', 'c110': 'copper', 'c11000': 'copper', 'copper c110': 'copper', 'tinned copper': 'copper'}
 MATERIAL_CHOICES = tuple(MATERIALS)                        # the list the user picks from (rule 75)
-CUT_PROCESSES = {'laser': .005, 'punch': .005, 'waterjet': .010, 'plasma': .030,   # cut-feature tolerance, in (rule 77)
-                 'co2_laser': .005, 'router': .005}   # CO2 laser (non-metals), CNC router (non-ferrous, plastics, wood)
+# how the blank is cut (rule 77): sheet cutting, or 'saw' (sawn to length and drilled) and 'machined' (milled), which take
+# the machined tolerance rows. The rows themselves are dwg.TOL_CLASS.
+CUT_PROCESSES = ('laser', 'punch', 'waterjet', 'plasma', 'co2_laser', 'router', 'saw', 'machined')
+STOCK_KINDS = ('sheet', 'bar')            # what the blank is cut from (rule 75); a sawn blank is bar unless the spec says sheet
 CUT_NAMES = {'co2_laser': 'CO2 LASER'}   # how the cut row names a process (else its key in capitals)
 NONMETAL_CUTS = ('router', 'co2_laser')   # their flat cut parts are often plastic or wood: block named CUT PART
 CUT_NO_THICK_FLOOR = ('router',)   # an end mill holds its tolerance through the thickness: no over-.13 floor
@@ -127,6 +136,8 @@ def gauge(material='steel', g=None):
     for name, t, tol in m['table']:
         if name == want:
             return _row(mk, name, t, tol)
+    if not m['table']:
+        raise GaugeError(f"{m['name']} has no gauge table here: the thickness comes from the model (rule 75)")
     raise GaugeError(f"{want} is not a standard {m['name']} size here; use one of: " + ', '.join(n for n, _, _ in m['table'])
                      + (f" ({m['thinner']})" if m.get('thinner') else ''))
 
@@ -135,9 +146,10 @@ def _row(mk, name, t, tol):
     m = MATERIALS[mk]
     v_mm = min(V_DIES_MM, key=lambda v: abs(v - 8 * t * IN))
     v = v_mm / IN
-    ri = round(m['ri_v'] * v, 3)
+    ri = round(m['ri_v'] * v, 3) if m['ri_v'] is not None else None      # None: the model gives it (copper)
     fl = round(4 * t, 3)                      # universal 4t minimum flange; no die-based limits (the owner, 2026-12-21)
-    return dict(material=mk, name=name, t=t, tol=tol, t_mm=t * IN, v_die=round(v, 3), v_die_mm=v_mm, ri=ri, ri_mm=ri * IN,
+    return dict(material=mk, name=name, t=t, tol=tol, t_mm=t * IN, v_die=round(v, 3), v_die_mm=v_mm, ri=ri,
+                ri_mm=None if ri is None else ri * IN,
                 min_flange=fl, min_flange_mm=fl * IN, k=m['k'])
 
 
@@ -178,6 +190,8 @@ def gauge_from_model(material, t_mm, named=None):
 def pick_gauge(material='steel', min_t_mm=None):
     """the thinnest standard gauge at least min_t_mm thick (the agent's pick when it makes the model, rule 74)."""
     rows = gauges(material)
+    if not rows:
+        raise GaugeError(f"{MATERIALS[material_key(material)]['name']} has no gauge table here: ask the user for the stock size")
     for r in rows:
         if min_t_mm is None or r['t_mm'] >= min_t_mm - 1e-9:
             return r
@@ -187,6 +201,8 @@ def pick_gauge(material='steel', min_t_mm=None):
 def stock_warnings(g):
     """warnings for a gauge row: 6061-T6 bends crack."""
     m = MATERIALS[g['material']]; w = []
+    if g.get('bar') and not g['spec']:
+        w.append(f"{m['name']} bar has no material spec: the {m['spec']} on file is for sheet. Set sheet_metal['spec'] to the bar's own")
     if m.get('bend_warning'):
         w.append(m['bend_warning'])
     return w
@@ -205,9 +221,11 @@ def material_line(material='steel', g=None, units='in'):
     Steel '16 GA (.060 ±.005) STEEL' / 'HR, ASTM A1011 CS TYPE B'; aluminum by its decimal size 'AL 5052-H32 .063 ±.004'.
     g may be a gauge row (a dict), e.g. the owner-confirmed nonstandard row from nonstandard_row()."""
     r = g if isinstance(g, dict) else gauge(material, g); m = MATERIALS[r['material']]
+    if r.get('bar'):
+        return f"{bar_size(r, units)} {m['name']}\nFLAT BAR" + (f", {r['spec']}" if r['spec'] else '')
     if r.get('nonstandard'):
         t = f"{r['t_mm']:.2f}" if units_key(units) == 'mm' else _tol_txt(round(r['t'], 4), 'in')
-        return f"({t} ±{_tol_txt(r['tol'], units)}) {m['name']}, NONSTANDARD\n{m['spec']}"
+        return f"({t} ±{_tol_txt(r['tol'], units)}) {m['name']}{', NONSTANDARD' if m['table'] else ''}\n{m['spec']}"
     if m['table'] is ALUMINUM_SIZES:
         t = f"{r['t_mm']:.2f}" if units_key(units) == 'mm' else r['name']
         return f"{m['name']} {t} ±{_tol_txt(r['tol'], units)}\n{m['spec']}"
@@ -220,9 +238,37 @@ def material_line(material='steel', g=None, units='in'):
 def nonstandard_row(material, t_mm, tol_in):
     """a gauge row for a thickness the user confirmed as nonstandard (rule 75); tol_in is the thickness tolerance."""
     mk = material_key(material); t = t_mm / IN
-    near = min(gauges(mk), key=lambda h: abs(h['t'] - t))
-    r = _row(mk, 'NONSTD', t, float(tol_in)); r['nonstandard'] = True; r['v_die_mm'] = near['v_die_mm']
+    r = _row(mk, 'NONSTD', t, float(tol_in)); r['nonstandard'] = True
+    if gauges(mk):
+        r['v_die_mm'] = min(gauges(mk), key=lambda h: abs(h['t'] - t))['v_die_mm']
     return r
+
+
+def bar_row(material, t_mm, width_mm, spec=None):
+    """a gauge row for flat bar stock (rule 75): thickness and width from the model, no gauge, no die, no stock tolerance
+    (none was read from a bar standard). spec: the bar's material spec, else the material's bar spec; never the sheet one."""
+    mk = material_key(material)
+    r = _row(mk, 'BAR', t_mm / IN, None)
+    r.update(bar=True, width_mm=float(width_mm), v_die=None, v_die_mm=None, ri=None, ri_mm=None,
+             spec=str(spec or MATERIALS[mk].get('bar_spec') or ''))
+    return r
+
+
+def bar_width(flat, bends):
+    """the bar's width measured on the blank: its size along the bend lines (bends run across a bar), else its short side."""
+    bb = flat.bounding_box(); along = {_bend_axis(b) for b in bends or []}
+    return {'x': bb.size.X, 'y': bb.size.Y}[along.pop()] if along in ({'x'}, {'y'}) else min(bb.size.X, bb.size.Y)
+
+
+def _bend_axis(b):
+    dx, dy = abs(b['p1'][0] - b['p0'][0]), abs(b['p1'][1] - b['p0'][1])
+    return 'x' if dy < 1e-6 < dx else 'y' if dx < 1e-6 < dy else None
+
+
+def bar_size(g, units=None):
+    """'3.00 x 15.00' (mm) or '.125 x 1.500' (inch): the bar's thickness x width."""
+    v = lambda x: f"{x:.2f}" if units_key(units or dwg.UNITS) == 'mm' else _tol_txt(round(x / IN, 3), 'in')
+    return f"{v(g['t_mm'])} x {v(g['width_mm'])}"
 
 
 # ---------------------------------------------------------------- tolerance blocks
@@ -434,8 +480,12 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         pts = sorted(pts, key=lambda p: (p[1], p[0]))
         tip = pts[0]; r = dia * s / 2
         n = len(pts); txt = (f"{n}X " if n > 1 else '') + f"⌀{dlen(dia)} THRU"
-        off = sm.get('callout_off', {}).get(str(dlen(dia)), (12 + 6 * i, 10 + 5 * i))
-        leader(sh, tip + np.array([0.7, 0.7]) * r, tip + np.asarray(off, float), txt, h=2.5)
+        off = sm.get('callout_off', {}).get(str(dlen(dia)))
+        if off is None:
+            tip, off = _callout_spot(pts, r, txt, (12 + 6 * i, 10 + 5 * i), (x0, y0, x1, y1),
+                                     [(P(*b['p0']), P(*b['p1'])) for b in bends], [(pc, rp) for pc, rp, kd in marks if kd == 'hole'])
+        side = 1 if off[0] >= 0 else -1
+        leader(sh, tip + np.array([0.7 * side, 0.7]) * r, tip + np.asarray(off, float), txt, h=2.5)
     # ordinates from the bottom-left corner: X below, Y left (cut features), bend lines above / right
     face = max(flat.faces(), key=lambda f: f.center().Z)
     vx = sorted({round(v.X - bb.min.X, 2) for v in face.outer_wire().vertices()} |
@@ -473,6 +523,38 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
                 bend_line_style=sty, view=V)
 
 
+def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5):
+    """(hole, text offset) for a flat pattern hole callout: the first hole with the usual offset, unless its text would sit
+    on a bend line (or that line's ordinate); then the nearest spot above the blank that is clear, from any of the
+    equal holes, to the right or the left. Falls back to the usual one when nothing is clear."""
+    from shapely.geometry import LineString as SLine, Point as SPoint, box as sbox
+    x0, y0, x1, y1 = box; w = _tw(txt, h) + 1
+    lines = []
+    for p, q in bends:
+        p, q = np.asarray(p, float), np.asarray(q, float)
+        lines.append(SLine([tuple(p), tuple(q)]))
+        if abs(p[0] - q[0]) < 1e-6:                  # its ordinate: from the view's top or right edge out through the value
+            lines.append(SLine([(p[0], y1), (p[0], y1 + 26)]))
+        elif abs(p[1] - q[1]) < 1e-6:
+            lines.append(SLine([(x1, p[1]), (x1 + 28, p[1])]))
+    def text(tip, o):
+        x, y = tip + np.asarray(o, float)
+        return sbox(*((x, y - h / 2 - .5, x + w, y + h / 2 + .5) if o[0] >= 0 else (x - w, y - h / 2 - .5, x, y + h / 2 + .5)))
+    if not any(l.intersects(text(pts[0], off)) for l in lines):
+        return pts[0], off
+    blank = sbox(x0, y0, x1, y1)
+    for up in (6, 11, 16):
+        for tip in sorted(pts, key=lambda p: -p[1]):
+            for dx in (12, -12, 20, -20, 6, -6):
+                o = (dx, y1 + up - tip[1]); t = text(tip, o); side = 1 if dx > 0 else -1
+                lead = SLine([tuple(tip + np.array([.7 * side, .7]) * r), tuple(tip + np.array([dx - 4 * side, o[1]]))])
+                if (not any(l.intersects(t) or l.intersects(lead) for l in lines) and not t.intersects(blank)
+                        and not any(lead.distance(SPoint(tuple(c))) < rr - 1e-6 for c, rr in holes if np.linalg.norm(c - tip) > 1e-6)
+                        and t.bounds[0] > dwg.FRAME_M + 2):
+                    return tip, o
+    return pts[0], off
+
+
 def _dedupe(vals, tol=0.05):
     out = []
     for v in vals:
@@ -495,7 +577,23 @@ def part_setup(spec):
     if t_mm is None and sm.get('flat') is not None:
         bb = load_flat(sm).bounding_box(); t_mm = min(bb.size.X, bb.size.Y, bb.size.Z)
     ns = sm.get('nonstandard')
-    if ns:
+    stock = sm.get('stock') or ('bar' if sm['cut'] == 'saw' else None)
+    if stock is None and not MATERIALS[mk]['table']:
+        raise SheetMetalQuestion(f"The model does not say what the {MATERIALS[mk]['name']} blank is cut from.", 'stock',
+                                 ['bar (flat bar: thickness and width from the model)', 'sheet'])
+    if stock not in (None,) + STOCK_KINDS:
+        raise ValueError(f"sheet_metal['stock'] must be one of {STOCK_KINDS}, got {stock!r} (rule 75)")
+    sm['_stock'] = stock or 'sheet'
+    if stock == 'bar':
+        if t_mm is None or (sm.get('flat') is None and sm.get('stock_width_mm') is None):
+            raise GaugeError('bar stock takes its thickness and width from the flat model: set sheet_metal[\'flat\'] (rule 75)')
+        width = sm.get('stock_width_mm')
+        g = bar_row(mk, t_mm, width if width is not None else bar_width(load_flat(sm), sm.get('bends')), sm.get('spec'))
+        if sm.get('flat') is not None:      # a bar is rolled or drawn along its length
+            bb = load_flat(sm).bounding_box()
+            along = {_bend_axis(b) for b in sm.get('bends') or []}
+            sm.setdefault('grain', 'y' if along == {'x'} or (along != {'y'} and bb.size.Y > bb.size.X) else 'x')
+    elif ns:
         g = nonstandard_row(mk, t_mm if t_mm is not None else ns['t_in'] * IN, ns['tol_in'])
     elif t_mm is not None:
         g = gauge_from_model(mk, t_mm, sm.get('gauge'))
@@ -506,6 +604,10 @@ def part_setup(spec):
     for b in sm.get('bends') or []:
         if b.get('angle') is None:
             raise GaugeError(f"bend {b.get('id', '?')} has no angle: take each bend's angle from the model (rule 78)")
+    if sm.get('radius') is None and g['ri_mm'] is None:
+        raise GaugeError(f"{MATERIALS[mk]['name']} {sm['_stock']} has no standard inside radius: set sheet_metal['radius'] (mm) from the model (rule 78)")
+    if g['k'] is None:
+        raise GaugeError(f"{MATERIALS[mk]['name']} has no default K: set sheet_metal['k'] to the K factor the model's flat pattern was unfolded with (rule 83)")
     sm['_g'] = g
     sm['_r'] = sm['radius'] if sm.get('radius') is not None else g['ri_mm']
     sm['_warnings'] = stock_warnings(g)
@@ -547,7 +649,7 @@ OVERRIDE_NOTE = ('DRAWN AS MODELED ON REQUEST: NOT CHECKED TO SHEET METAL STANDA
 
 def model_problems(sm, g, units=None):
     """everything about a user's model that fails the sheet metal checks (rules 75, 86): flat-pattern limits
-    (holes, flanges, reliefs), bend angles outside 0-180°, and a blank that fits no standard sheet. Nothing tied to
+    (holes, flanges, reliefs), bend angles outside 0-180°, and a blank that fits no standard sheet (or its bar). Nothing tied to
     one shop's tooling (die-based limits, the model's bend radius) is checked (the owner, 2026-12-21). [{'what', 'where' (flat XY mm or None), 'value', 'min'}], inches."""
     out = []
     for b in sm.get('bends') or []:
@@ -559,7 +661,10 @@ def model_problems(sm, g, units=None):
         if out and any(p['what'].startswith('bend ') and 'angle' in p['what'] for p in out):
             return out                                   # a bad angle breaks the flat-pattern math below
         bb = flat.bounding_box()
-        if stock_fit(bb.size.X, bb.size.Y, units) is None:
+        if g.get('bar'):
+            if bar_width(flat, sm.get('bends')) > g['width_mm'] + MODEL_SLOP_IN * IN:
+                out.append(dict(what=f"flat blank is wider than the {bar_size(g, units)} bar", where=None, value=None, min=None))
+        elif stock_fit(bb.size.X, bb.size.Y, units) is None:
             out.append(dict(what='flat blank fits no standard sheet', where=None, value=None, min=None))
         out += flat_problems(flat, list(sm.get('bends') or []), g, sm['radius'] if sm.get('radius') is not None else g['ri_mm'])
     return out
@@ -584,6 +689,8 @@ def problem_text(p, units=None):
 def override_material_line(g, units=None):
     """MATERIAL for an override drawing: the size and metal as modeled, no tolerance and no standard (rule 99)."""
     m = MATERIALS[g['material']]
+    if g.get('bar'):
+        return f"{bar_size(g, units)} {m['name']} FLAT BAR"
     t = f"{g['t_mm']:.2f}" if units_key(units) == 'mm' else _tol_txt(round(g['t'], 3), 'in')
     if g.get('nonstandard'):
         return f"({t}) {m['name']}, AS MODELED"
@@ -615,7 +722,8 @@ def bend_note(r_mm, bends=None):
 def default_part_notes(g, r_mm, units=None, bends=None, override=False):
     stock = '1250 x 2500' if units_key(units) == 'mm' else '48 x 96 OR 48 x 120'
     mat = override_material_line(g, units) if override else material_line(g['material'], g, units).replace(chr(10), ', ')
-    return [f"MATERIAL: {mat}. CUT FROM STANDARD {stock} SHEET." if not override else f"MATERIAL: {mat}.",
+    cut_from = '' if override or g.get('bar') else f" CUT FROM STANDARD {stock} SHEET."     # a bar line already says its stock
+    return [f"MATERIAL: {mat}.{cut_from}",
             bend_note(r_mm, bends) + " FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.",
             f"FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = {g['k']:.2f}; SHOP MAY USE ITS OWN BEND DEDUCTION.".replace('K = 0.', 'K = .'),
             'BEND LINES ACROSS THE ROLLING DIRECTION WHERE POSSIBLE (GRAIN ARROW ON THE FLAT PATTERN).']
@@ -819,6 +927,8 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     check_tol(spec.get('tol'), spec.get('units'))
     src = source_name(spec.get('source') or spec.get('file', ''))
     mk = material_key(spec.get('material')); m = MATERIALS[mk]
+    if not m['quality']:
+        raise GaugeError(f"{m['name']} weldment: no weld process or weld quality standard is on file for it (rules 89, 91)")
     revrows, rev, revsrc = resolve_revlog(spec, spec.get('file'))
     proc_ck = dwg.check_process(spec, 'weldment', rev)   # asked before the first drawing (DRAWING-RULES 58a)
     shapes = [s for it in spec['items'] for s in (it.get('shapes') or [])]
