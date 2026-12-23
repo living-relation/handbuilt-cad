@@ -174,7 +174,9 @@ def lock_note(rules):
     return (' APP LOCKS: before driving local Fusion Desktop or the harness.design desktop app on the PC, acquire its '
             'per-PC lock, check in every 10 min and release when done (%s "App locks"): powershell -NoProfile '
             '-ExecutionPolicy Bypass -File "%s" acquire|checkin|release -Name fusion-desktop|harness-design '
-            '-Holder <your name>. Never delete a lock file by hand.' % (rules, script))
+            '-Holder <your name>. Never delete a lock file by hand. TEST WINDOWS: when a test on the desktop or in a '
+            'browser ends, close every window, tab and terminal it opened unless the user still needs it, and only '
+            'those (%s "Test windows").' % (rules, script, rules))
 
 
 def problem_note(rules):
