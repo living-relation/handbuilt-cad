@@ -555,16 +555,20 @@ class TestRealDesktop:
         real.show("http://127.0.0.1:8933/")
         assert real.wait("OWNER PAGE"), real.titles()
         inner = real.tmp / "inner.py"
-        inner.write_text("import subprocess,sys,time\n"
+        inner.write_text("import os,subprocess,sys,time\n"
                          "subprocess.Popen([sys.executable,%r,'8934','RUN PAGE'])\n"
                          "time.sleep(2)\n"
                          "subprocess.Popen([%r,'--user-data-dir=%s','--app=http://127.0.0.1:8934/','--new-window'])\n"
                          "subprocess.Popen([sys.executable,'-c',\"import tkinter as t;r=t.Tk();r.title('RUN APP');r.mainloop()\"])\n"
-                         "time.sleep(12)\n" % (str(real.tmp / "server.py"), str(real.browser), str(real.tmp / "owner-profile").replace("\\", "/")),
+                         "for _ in range(400):\n"                # up until this test has seen both windows
+                         " time.sleep(0.2)\n"
+                         " if os.path.exists(%r): break\n" % (str(real.tmp / "server.py"), str(real.browser),
+                                                             str(real.tmp / "owner-profile").replace("\\", "/"), str(real.tmp / "seen")),
                          encoding="utf-8")
-        p = subprocess.Popen([sys.executable, str(HOOK), "run", "t1", "--for", "60", "--", sys.executable, str(inner)],
+        p = subprocess.Popen([sys.executable, str(HOOK), "run", "t1", "--for", "100", "--", sys.executable, str(inner)],
                              stdout=subprocess.PIPE, text=True, env=real.env(None))
         assert real.wait("RUN PAGE") and real.wait("RUN APP"), real.titles()
+        (real.tmp / "seen").write_text("")
         out = p.communicate(timeout=90)[0]
         assert "Closed 2 window(s)" in out and "not proven" not in out, out
         assert not any("RUN" in t for t in real.titles()) and any("OWNER PAGE" in t for t in real.titles())
