@@ -61,3 +61,20 @@ def test_assembly_drawing_stops_on_a_hand_typed_screw(tmp_path):
     with pytest.raises(F.FastenerPNError, match="item 2 'ISO4762-M3x12'"):
         asm.make_assembly(dict(title='T-1 FRAME', pn='T-1', items=items, units='mm'), str(tmp_path / 'a.pdf'))
     assert not (tmp_path / 'a.pdf').exists()
+
+
+def test_stainless_is_the_default_finish(tmp_path):
+    """the owner, 2026-12-23: "use all stainless steel. that's default for all Fasteners"."""
+    items = [dict(item=1, pn='SSH-M3-0.5 x 12 18-8 SS', desc='Socket Head Screw, M3 x 0.5, 18-8 Stainless Steel'),
+             dict(item=2, pn='SSH-1/4-20 x 1.5 18-8 SS-BO', desc='Socket Head Screw, 1/4-20'),
+             dict(item=3, pn='SSH-M3-0.5 x 12 ZN', desc='Socket Head Screw, M3 x 0.5, Zinc Plated Steel'),
+             dict(item=4, pn='NHX-1/4-20 GR8', desc='Hex Nut, 1/4-20', finish_asked='grade 8 for the hitch, the owner'),
+             dict(item=5, pn='S-M3-1ZI', desc='Self-Clinching Nut, M3 x 0.5'),
+             dict(item=6, pn='X-1 ZN', desc='Shoulder screw', fastener_source='maker', mfr='X-1'),
+             dict(item=7, pn='WGP-M5 x 10 ZN', desc='Flat Washer, M5')]
+    assert F.problems(items) == []
+    assert F.finish_warnings(items) == [dict(item=3, pn='SSH-M3-0.5 x 12 ZN', finish='ZN'), dict(item=7, pn='WGP-M5 x 10 ZN', finish='ZN')]
+    base = Box(80, 60, 4).moved(Location((0, 0, 2)))
+    rows = [dict(item=1, qty=1, pn='P-1', desc='BASE', shapes=[base]), dict(items[2], item=2, qty=4)]
+    rep = asm.make_assembly(dict(title='T-1 FRAME', pn='T-1', items=rows, units='mm'), str(tmp_path / 'a.pdf'))
+    assert rep['ok'] and [w['item'] for w in rep['fastener_finish_warnings']] == [2]      # a warning, never a failed build

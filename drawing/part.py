@@ -308,6 +308,37 @@ def trim_edge_note(note):
     out=''.join(s+sep for s,sep in kept).strip()
     return out,off
 
+def trim_notes(pn,notes):
+    """every note with its edge work left off (trim_edge_note), each miss printed as a WARNING.
+    Returns (notes kept, parts refused, notes trimmed [{note, left_off, kept}])."""
+    keep=[]; refused=[]; trimmed=[]
+    for n in notes or []:
+        k,off=trim_edge_note(n)
+        refused+=off
+        if k: keep.append(k)
+        if off and k:
+            trimmed.append(dict(note=str(n),left_off=off,kept=k))
+            print(f"WARNING: {pn}: from note {n!r} only {off!r} left off (edge work); kept {k!r} "
+                  "(DRAWING-RULES 19)")
+        elif off:
+            print(f"WARNING: {pn}: note {n!r} left off: edge notes are never added on their own; modeled "
+                  "chamfers are dimensioned, unmodeled edges get no note (DRAWING-RULES 19)")
+    return keep,refused,trimmed
+
+def trim_step_notes(spec):
+    """the notes on install-step sheets (spec 'stage_notes' beside the balloons, each step's 'note') with their edge work
+    left off: (spec entries to replace, parts refused, notes trimmed). A step's title and subtitle are its work, not a
+    note, and stay as typed."""
+    new={}; refused=[]; trimmed=[]
+    def one(t):
+        k,r,m=trim_notes(spec.get('pn',''),[t]); refused.extend(r); trimmed.extend(m)
+        return k[0] if k else None
+    if spec.get('stage_notes'):
+        new['stage_notes']={i:k for i,k in ((i,one(t)) for i,t in spec['stage_notes'].items()) if k}
+    if spec.get('stage_sheets'):
+        new['stage_sheets']=[[dict(st,note=one(st['note'])) if st.get('note') else st for st in g] for g in spec['stage_sheets']]
+    return new,refused,trimmed
+
 def edge_notes(spec):
     """notes about edges or features the model may not carry are never added on their own (DRAWING-RULES 19, the owner
     2026-12-22: "never auto apply such a note ... do not annotate things that are not modeled"): the sentence or step
@@ -315,18 +346,7 @@ def edge_notes(spec):
     The one way in is spec 'break_edges', the user's own answer that the modeled chamfers are a break-all-edges
     callout; it is used only when the model has chamfers.
     Returns (notes kept, parts refused, notes trimmed [{note, left_off, kept}])."""
-    keep=[]; refused=[]; trimmed=[]
-    for n in spec.get('notes') or []:
-        k,off=trim_edge_note(n)
-        refused+=off
-        if k: keep.append(k)
-        if off and k:
-            trimmed.append(dict(note=str(n),left_off=off,kept=k))
-            print(f"WARNING: {spec.get('pn','')}: from note {n!r} only {off!r} left off (edge work); kept {k!r} "
-                  "(DRAWING-RULES 19)")
-        elif off:
-            print(f"WARNING: {spec.get('pn','')}: note {n!r} left off: edge notes are never added on their own; modeled "
-                  "chamfers are dimensioned, unmodeled edges get no note (DRAWING-RULES 19)")
+    keep,refused,trimmed=trim_notes(spec.get('pn',''),spec.get('notes'))
     be=spec.get('break_edges')
     if be:
         if feat.chamfers(_load_solid(dict(spec)),spec.get('chamfer_max',6.0)): keep.append(str(be))
@@ -367,6 +387,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     if spec.get('notes_edit') or spec.get('notes_add'):   # the user's typing on the generated notes (DRAWING-RULES 100)
         spec['notes']=edit_notes(list(spec.get('notes') or []),spec.pop('notes_edit',None),spec.pop('notes_add',None))
     spec['notes'],notes_refused,notes_trimmed=edge_notes(spec)
+    st_new,r_,t_=trim_step_notes(spec); spec.update(st_new); notes_refused+=r_; notes_trimmed+=t_
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
     src=source_name(spec.get('source') or spec['file'])   # SOURCE box: model file name and extension only
     pkind=process_kind(spec.get('process'))   # 'printed' / 'cut' from the process note's words (MJF, PA12, plasma ...), DRAWING-RULES 58
@@ -448,11 +469,14 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     szm=sizes_missing(spec,_load_solid(dict(spec)),sheets) if not sm and getattr(sheets[0],'size_ord',False) else []
     edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),
                  dims_made_ordinate=per('converted_dims'),sizes_missing=szm)
+    import draftcheck
+    try: dfw=draftcheck.drawing(spec,_load_solid(dict(spec)),sheets[:1+len(extra)],szm+edge_ck['radii_not_shown'])
+    except Exception as e: print(f"WARNING: {spec['pn']}: drafting check failed: {e!r}"); dfw=[draftcheck.failed(e)]
     npart=1+len(extra)+(1 if sm else 0)   # part sheets and the flat pattern; install-step sheets name other parts on purpose
     nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra_ck=dict(process_kind=pkind,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,
-                  htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,**edge_ck,**rm,**nf)
+                  htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,drafting_warnings=dfw,**edge_ck,**rm,**nf)
     extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
     if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
@@ -664,12 +688,12 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             t=o.get('text') or dlen(lin_val(v,p1,p2,orient),2)
             if proc!='machined' and not o.get('text'): t=f"({t})"
             n1=len(sh.items)
-            dim_lin(sh,a,b,orient,side_pos(v,side,o.get('tier')),t+o.get('suffix',''))
-            recs.append(dict(kind='lin',view=vn,name=o.get('name') or t,value=t,points=[p1,p2],items=sh.items[n1:],orient=orient,opts=o))
+            at=side_pos(v,side,o.get('tier')); dim_lin(sh,a,b,orient,at,t+o.get('suffix',''))
+            recs.append(dict(kind='lin',view=vn,name=o.get('name') or t,value=t,points=[p1,p2],items=sh.items[n1:],orient=orient,side=side,at=at,opts=o))
         elif kind=='note':
             _,vn,p,text,dx,dy=d[:6]; v=V[vn]; tip=v.P(p)
-            leader(sh,tip,tip+np.array([dx,dy]),text)
-            recs.append(dict(kind='note',view=vn,name=str(text).split('\n')[0],value='',points=[p],opts=d[6] if len(d)>6 else {}))
+            n1=len(sh.items); leader(sh,tip,tip+np.array([dx,dy]),text)
+            recs.append(dict(kind='note',view=vn,name=str(text).split('\n')[0],text=str(text),value='',points=[p],items=sh.items[n1:],opts=d[6] if len(d)>6 else {}))
         elif kind=='text':
             _,x,y,text=d[:4]; sh.txt(x,y,text,h=d[4] if len(d)>4 else TH,ha='left',va='top')
     # named ordinates, hole tables, angle dimensions (DRAWING-RULES 51, 52, 65)
@@ -685,6 +709,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             except Exception: pass
     import dimview      # sections and details are the owner's exceptions (DRAWING-RULES 49); a warning, never a fail
     sh.unclear_dims=dimview.check(sh,V,solid,recs,skip_views=(secslot,) if secslot else (),spec=spec)
+    sh.edge_ords={vn:{a:sorted({round(float(q[k]),3) for q in qs}|{round(float((V[vn].umin,V[vn].vmin)[k]),3)}) for k,a in enumerate('xy')}
+                  for vn,qs in ord_uv.items()}   # the unnamed ordinates on edges, not holes (draftcheck near_equal)
     # holes
     groups,rgroups,hole_flags=hole_callouts(solid,proc,spec)
     for f in hole_flags:
@@ -770,7 +796,12 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             occ.add((aty-14,y0_,min(x0_,aty+3),y1_) if ay_side=='left' else (max(x1_,aty-3),y0_,aty+14,y1_))
     # radii
     sh.radii_not_shown=[]
-    for (ax,rr),inst in sorted(rgroups.items()):
+    rlist=[]
+    for (ax,rr),inst in sorted(rgroups.items()):   # an inside and an outside radius of one size are two callouts (DRAWING-RULES 54)
+        ins=[i for i in inst if i['face'].get('concave')]; outs=[i for i in inst if not i['face'].get('concave')]
+        if ins and outs and rr not in spec.get('radius_text',{}): rlist+=[(ax,rr,ins,' INSIDE'),(ax,rr,outs,' OUTSIDE')]
+        else: rlist.append((ax,rr,inst,''))
+    for ax,rr,inst,io in rlist:
         if spec.get('radii') is False or proc!='machined' or not spec.get('hole_callouts',True): break
         if rr in spec.get('skip_radii',[]): continue
         vn=VIEW_FOR_AXIS[ax]
@@ -796,7 +827,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         pick,tip=max(cand,key=lambda it:(it[1]-cpg)@np.array([-1,1.0]))
         ovt=spec.get('radius_text',{}).get(rr)
         if ovt=='skip': continue
-        nn=len(inst); t=(ovt or f"R{dlen(rr,2)}")+(f" ({nn}X)" if nn>1 else '')
+        nn=len(inst); t=(ovt or f"R{dlen(rr,2)}{io}")+(f" ({nn}X)" if nn>1 else '')
         right=tip[0]>v.cx
         pending.append((v,tip,t,right,None))
     # modeled chamfers: dimensioned in the view that faces them, unless the user said they are a break-all-edges callout
@@ -835,6 +866,11 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     if notes: notes_block(sh,14,72,notes,h=2.3,width=128)   # a sheet with no notes has no NOTES block (DRAWING-RULES 56)
     for dt in spec.get('details',[]):
         draw_detail(sh,V[dt['parent']],dt)
+    import draftcheck      # drafting practice (DRAWING-RULES 109); a warning, never a fail
+    try: sh.drafting_warnings=draftcheck.sheet(sh,V,recs,spec,solid,secslot)
+    except Exception as e:      # never lose a drawing over the check itself
+        print(f"WARNING: {spec.get('pn')}: drafting check failed on sheet {sheet_no}: {e!r}")
+        sh.draft=None; sh.drafting_warnings=[draftcheck.failed(e)]
     return sh,V,s,info
 
 def _detail_body(sh,pv,dt,px,py):

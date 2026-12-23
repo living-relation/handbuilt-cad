@@ -13,6 +13,14 @@
 - If a part can't be unfolded safely (a sharp corner instead of a bend, an emboss, a stud fused to the sheet, a tube), it says why and asks for a flat pattern instead of guessing. A flat pattern you supply is still used as it is, and is now compared with the model: a different size, hole, bend or relief gives a warning.
 - A bend at an angle gets both of its ends dimensioned on the flat, and the cut edge of a slanted flange is no longer called out as a chamfer.
 
+## 2026-12-23: Drawings check more of your drafting rules by themselves
+
+- Every part drawing is now tested for things only a person could spot before: a dimension line that cuts across the view, a dimension on the far side of its feature, a leader that points at nothing or at the wrong size, the same size given twice, a slot with no width or location, two sizes too close to tell apart, and text sitting on the part. Each one is listed with the fix, and the agent clears the list before you see the drawing. Nothing stops a drawing from being made.
+- Inside and outside corner radii of the same size now print as two separate callouts.
+- Edge-break and deburr wording is now left off assembly and weldment notes and step notes too, the same as on part drawings. The rest of the note stays.
+- Stainless steel is the default for every screw, nut and washer. A drawing with another finish gets a warning unless you asked for that finish.
+- Nothing to do on a PC.
+
 ## 2026-12-23: FreeCAD stays at 1.1.4, and setup keeps no old simulation copies
 
 - FreeCAD 26.3 was tried on a separate copy. Its meshing program does not start on Windows (a known FreeCAD bug), so strength checks inside FreeCAD would fail. Setup keeps installing 1.1.4 until FreeCAD fixes it.

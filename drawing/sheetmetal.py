@@ -1293,6 +1293,8 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     if wt:
         weld_table(sh, PW - dwg.FRAME_M - sum(WELD_COLS) - 2, wt_top, wrows)
     notes = edit_notes(list(spec.get('notes') or weld_notes(mk)), spec.get('notes_edit'), spec.get('notes_add'))
+    from part import trim_notes
+    notes, refused, trimmed = trim_notes(spec['pn'], notes)      # no edge-break or deburr wording (DRAWING-RULES 19)
     notes_block(sh, 14, 98, notes, h=2.3, width=128)
     weld_key(sh, 15, 45, units, m['process'])
     lay = layout_problems(sh, 1)
@@ -1301,7 +1303,7 @@ def make_weldment(spec, out_pdf, png_prefix=None):
                  weld_table=wrows if wt else None, weld_numbers=wnums if wt else None,
                  cut_list=cut_rows(items, units), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
                  layout_overlaps=lay, revlog_date_problems=spec.get('_revlog_date_problems', []),
-                 company_row=cr['report'], **proc_ck)
+                 company_row=cr['report'], notes_refused=refused, notes_trimmed=trimmed, **proc_ck)
     spec['_checks'] = write_checks(out_pdf, spec['pn'], None, notes, info['tol'], extra)
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border: {lay[:3]}")

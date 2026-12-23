@@ -6,14 +6,19 @@ blank). Such a row stops the assembly drawing before the heavy work; the fix is 
 SR Fasteners) and the BOM is regenerated (CAD-RULES 30).
 
 The shapes, as SR Fasteners writes them:
-  screw    SSH-M3-0.5 x 12 ZN, SBH-1/4-20 x 1.5 18-8 SS-BO, SSH-4-40 x 0.25 18-8 SS
-  nut      NHX-M5-0.8 18-8 SS, NHX-1/4-20 ZN
+  screw    SSH-M3-0.5 x 12 18-8 SS, SBH-1/4-20 x 1.5 18-8 SS-BO, SSH-4-40 x 0.25 18-8 SS
+  nut      NHX-M5-0.8 18-8 SS, NHX-1/4-20 18-8 SS
   washer   WGP-M5 x 10 18-8 SS, WSA-1/4 x 0.734 18-8 SS
   press-in FHS-M5-12, S-M3-1ZI (the PEM designation)
 
 A fastener SR Fasteners does not offer is a maker part (CAD-RULES 22, the user's H1 b): mark the row
 `fastener_source: 'maker'` and give the maker's number in `mfr`. A row the word check takes for a fastener by mistake
 takes `fastener: False`; `fastener: True` forces the check on a row the words miss.
+
+Stainless steel is the default finish for every fastener (the owner, 2026-12-23): SR Fasteners' `18-8 SS` (or `18-8 SS-BO`,
+black oxide on the same stainless). A screw, nut or washer in any other finish is a warning unless its row says who asked for
+it: `finish_asked: 'grade 8 for the seat bolts, the owner 2026-12-23'`. PEM press-in parts and maker parts keep their maker's
+own designation and are not checked.
 """
 import re
 
@@ -73,12 +78,26 @@ def problems(items):
             continue
         if not sr_part_number(pn):
             out.append(dict(row, problem='not an SR Fasteners smart part number (insert it with SR Fasteners, '
-                                         'e.g. SSH-M3-0.5 x 12 ZN)' if pn else 'blank part number'))
+                                         'e.g. SSH-M3-0.5 x 12 18-8 SS)' if pn else 'blank part number'))
             continue
         if str(it.get('mfr') or '').strip():
             out.append(dict(row, problem='SR Fasteners part with a MFR P/N (leave it blank, DRAWING-RULES 102)'))
         if STANDARD_RE.search(desc):
             out.append(dict(row, problem='description names a standard (SR Fasteners descriptions never do)'))
+    return out
+
+
+def finish_warnings(items):
+    """[dict(item, pn, finish)] for every SR Fasteners screw, nut or washer that is not stainless and whose row does not say
+    who asked for that finish (`finish_asked`)."""
+    out = []
+    for it in items:
+        pn = str(it.get('pn') or '').strip()
+        m = re.search(' (%s)$' % FINISH, pn)
+        if not (m and is_fastener(it) and sr_part_number(pn)) or it.get('fastener_source') == 'maker':
+            continue
+        if not m.group(1).startswith('18-8 SS') and not str(it.get('finish_asked') or '').strip():
+            out.append(dict(item=it.get('item'), pn=pn, finish=m.group(1)))
     return out
 
 
