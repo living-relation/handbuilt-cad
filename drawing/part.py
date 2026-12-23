@@ -405,7 +405,8 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         sm_ck=dict(res,gauge=g['name'],material=g['material'],nonstandard=bool(g.get('nonstandard')),cut=sm['cut'],
                    stock_warnings=sm.get('_warnings',[]),thickness_in=round(g['t'],4),tol_in=g['tol'],
                    inside_radius_in=round(sm['_r']/25.4,3),k=g['k'],v_die_mm=g['v_die_mm'],
-                   stock_sheet=_SM.stock_fit(bb.size.X,bb.size.Y,info['units']),
+                   stock=sm['_stock'],bar_mm=[round(g['t_mm'],3),round(g['width_mm'],3)] if g.get('bar') else None,
+                   stock_sheet=None if g.get('bar') else _SM.stock_fit(bb.size.X,bb.size.Y,info['units']),
                    limit_problems=_SM.flat_problems(flat,bends,g,sm['_r']),
                    model_problems=[dict(p,text=_SM.problem_text(p,info['units'])) for p in sm.get('_problems') or []],
                    mode=sm.get('_mode') or 'standard',draft=sm.get('_mode')=='draft',
@@ -619,9 +620,10 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     sh.size_cover=defaultdict(list)   # model positions along X, Y, Z that a dimension on this sheet gives
     def edge_uv(v,axis):
         """the drawn point at the view's far edge along axis 'u' (rightmost, the lowest of those) or 'v' (topmost, the
-        leftmost of those), so the ordinate's extension line starts at the real edge next to the 0,0 corner."""
+        leftmost of those), so the ordinate's extension line starts at the real edge next to the 0,0 corner. Only points
+        right on the edge count: one a little short of it, on a corner arc, would print its own size (39.96 for a 40 part)."""
         pts=np.vstack([np.asarray(q,float) for q in v.vis if len(q)>1] or [np.array([[v.umax,v.vmin],[v.umin,v.vmax]])])
-        k=0 if axis=='u' else 1; ex=pts[:,k].max(); Q=pts[np.abs(pts[:,k]-ex)<=0.05]
+        k=0 if axis=='u' else 1; ex=pts[:,k].max(); Q=pts[pts[:,k]>=ex-1e-5]
         return Q[Q[:,1-k].argmin()]
     if ord_on and spec.get('overall',True) and 'front' in V:
         ord_uv['front']+=[edge_uv(V['front'],'u'),edge_uv(V['front'],'v')]

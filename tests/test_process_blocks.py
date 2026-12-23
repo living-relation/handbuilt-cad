@@ -11,7 +11,7 @@ import dwg  # noqa: E402
 import sheetmetal as SM  # noqa: E402
 
 KEYS = ['mill', 'turn', 'router', 'plasma', 'laser', 'co2_laser', 'laser_engrave', 'waterjet', 'punch', 'press_brake',
-        'weldment', 'fdm', 'mjf', 'sls', 'sla', 'printed', 'pcb', 'harness', 'generic']
+        'weldment', 'fdm', 'mjf', 'sls', 'sla', 'printed', 'pcb', 'harness', 'saw', 'generic']
 
 
 def test_every_key_is_listed_and_reads_itself():
@@ -31,7 +31,8 @@ def test_every_key_is_listed_and_reads_itself():
     ('PROCESS: MJF, PA12', ['mjf', 'printed'], 'printed'), ('5-axis', ['mill'], 'machined'),
     ('multi-axis CNC', ['mill'], 'machined'), ('turned on a lathe', ['turn'], 'machined'),
     ('HP Multi Jet Fusion', ['mjf'], 'printed'), ('assembly', ['generic'], 'generic'),
-    ('laser engraved', ['laser_engrave'], 'generic'), ('Purchased', [], 'purchased'), (None, [], '')])
+    ('laser engraved', ['laser_engrave'], 'generic'), ('SAW TO LENGTH, DRILL', ['saw'], 'machined'),
+    ('saw, press_brake', ['saw', 'press_brake'], 'bent'), ('sawtooth', [], 'sawtooth'), ('Purchased', [], 'purchased'), (None, [], '')])
 def test_notes_read_their_processes(note, keys, kind):
     assert dwg.process_keys(note) == keys and dwg.process_kind(note) == kind
 

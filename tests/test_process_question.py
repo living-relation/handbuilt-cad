@@ -12,6 +12,7 @@ import dwg  # noqa: E402
 
 @pytest.mark.parametrize('note,route', [
     ('machined', 'machined'), ('mill', 'machined'), ('turn', 'machined'), ('CNC 6061-T6', 'machined'), ('lathe', 'machined'),
+    ('saw', 'machined'), ('saw cut', 'machined'), ('saw, press_brake', 'bent'), ('laser cut, sawn', 'cut'),
     ('PROCESS: MJF, PA12', 'printed'), ('fdm', 'printed'), ('sls', 'printed'), ('sla', 'printed'),
     ('plasma', 'cut'), ('laser', 'cut'), ('co2_laser', 'cut'), ('laser_engrave', 'cut'), ('waterjet', 'cut'),
     ('punch', 'cut'), ('router', 'cut'), ('CNC router', 'cut'), ('PROCESS: PLASMA CUT, A36', 'cut'),

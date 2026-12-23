@@ -28,7 +28,7 @@ LOCKED_STD = {
     'ISO 13920-B': (6.0, 2.0, 1.0),
 }
 LOCKED_CLASS = {
-    'generic': 'ISO 2768-m', 'mill': 'ISO 2768-m', 'turn': 'ISO 2768-m', 'router': 'ISO 2768-m', 'laser': 'ISO 2768-m',
+    'generic': 'ISO 2768-m', 'mill': 'ISO 2768-m', 'turn': 'ISO 2768-m', 'saw': 'ISO 2768-m', 'router': 'ISO 2768-m', 'laser': 'ISO 2768-m',
     'co2_laser': 'ISO 2768-m', 'punch': 'ISO 2768-m', 'pcb': 'ISO 2768-m',
     'waterjet': 'ISO 2768-c', 'press_brake': 'ISO 2768-c', 'mjf': 'ISO 2768-c', 'sls': 'ISO 2768-c', 'sla': 'ISO 2768-c',
     'printed': 'ISO 2768-c', 'fdm': 'ISO 2768-v', 'plasma': 'ISO 2768-v', 'weldment': 'ISO 13920-B',
