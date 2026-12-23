@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: living-relation/project-thread-w1u6g8
-Last_Verified_SHA: d73b46b
+Last_Verified_SHA: f9ab2c2
 Updated: 2026-12-23 -- Claude (sheet metal parts unfold from the formed model)
 
 ## Current Goal
@@ -13,7 +13,7 @@ Updated: 2026-12-23 -- Claude (sheet metal parts unfold from the formed model)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Try the unfold on real sheet metal parts on the home PC, then merge the unfold PR.
+- [NEXT] PEM and clinch hardware callouts on the flat pattern sheet (rule 86b), same branch name, second PR.
 
 ## Pointers
 - Branch_States: none
