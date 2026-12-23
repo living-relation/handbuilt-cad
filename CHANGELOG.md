@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22: Every tolerance row is read from a standard, and locked
+
+- Every row of every tolerance block is now a value from a general-tolerance standard's own table (DRAWING-RULES 58): ISO 2768-m for assemblies, machining, router, laser, punch and PCB; ISO 2768-c for waterjet, press brake, MJF / SLS / SLA, machined plastic or wood and thick metal cuts; ISO 2768-v for FDM and plasma; ISO 13920-B for weldments. The mm block prints the standard's values, the inch block prints them converted.
+- Each process takes the general, looser class, with room for process variation. A tighter tolerance goes beside its dimension.
+- New values, inch `.X / .XX / .XXX` (mm `X / X.X / X.XX`): ISO 2768-m `±.1 / ±.01 / ±.008` (`±2 / ±0.3 / ±0.20`); ISO 2768-c `±.2 / ±.03 / ±.020` (`±4 / ±0.8 / ±0.50`); ISO 2768-v `±.3 / ±.06 / ±.039` (`±8 / ±1.5 / ±1.00`); ISO 13920-B `±.2 / ±.08 / ±.039` (`±6 / ±2.0 / ±1.00`).
+- The values are locked: a test fails on any changed value unless its standard changes with it.
+- The harness block and the laser-engraving line keep their shop values; no readable standard was found for them, and the rules now say so.
+
 ## 2026-12-22: The `.X ±.1` row names its real basis
 
 - DRAWING-RULES 58 said the `.X ±.1` row came from "the owner's own block". That block was the toolkit's original default, not something the owner wrote. The row now names what it rounds to: ISO 2768-v, 120-400 mm (±2.5 mm = ±.098 in). No tolerance value changed.

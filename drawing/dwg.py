@@ -282,69 +282,62 @@ def check_process(spec,template,rev=None):
         raise ProcessQuestion(f"{pn}: cut only, but the process note {p!r} names no cut method.",CUT_METHODS)
     return dict(process_route=route,process_confirmed=True)
 
-# One simple tolerance block for every process (DRAWING-RULES 58; the owner, 2026-12-22: "I liked it better when we
-# just used this" (.X / .XX / .XXX rows, ANGLES ±1°, ASME Y14.5), "a block like this for each process, including
-# shared processes, as well as general one for assemblies ... pick and choose, or combine them"). Angles in whole
-# degrees only. Shop values, so no standard is named. Inch rows (.X, .XX, .XXX) per process key; the mm block prints
-# the .XX and .XXX values as its X.X and X.XX rows (_mm_rows). A part naming several processes combines them: each row
-# takes the loosest value, so no step is held tighter than it can make.
-# Basis of each row (the owner, 2026-12-22: "make sure that they actually match or round to approximate actual
-# standards"); the standards are not named on the drawing, the rows only round to them:
-#   machined metal, assemblies: .XX ±.01 (0.3 mm) = ISO 2768-m, 30-120 mm; .XXX ±.005 (0.13) = ISO 2768-m up to 6 mm
-#       (±0.1) and the usual CNC shop default ±.005; .X ±.1 (2.5 mm) = ISO 2768-v, 120-400 mm.
-#   laser, router, CO2 laser, punch: .XXX ±.005 = fabricators' published cut tolerance.
-#   PCB: .XXX ±.008 (0.2 mm) = board makers' routed outline.
-#   waterjet: .XXX ±.010 = fabricators' published cut tolerance.
-#   printed (MJF, SLS, SLA), machined plastic and wood: .XX ±.02 (0.5) = ISO 2768-c, 6-30 mm; .XXX ±.010 (0.25) =
-#       ISO 2768-c up to 6 mm (±0.2 / ±0.3).
-#   FDM: .XX ±.03 (0.8) = ISO 2768-c, 30-120 mm; .XXX ±.020 (0.5) = the FDM floor ±0.5 mm (Protolabs Network).
-#   press brake: .XX ±.03 = across several bends, .XXX ±.015 = bend to edge or hole (fabricators' design guides).
-#   plasma: .XX ±.04 (1 mm) = ISO 13920-B, up to 30 mm; .XXX ±.030 = fabricators' published cut tolerance.
-#   weldment: ISO 13920-B: .X ±.1 (3 mm) = 400-1000 mm, .XX ±.08 (2 mm) = 30-400 mm, .XXX ±.040 (1 mm) = up to 30 mm.
-DEC_TOL={
-    'generic':(.1,.01,.005),      # assemblies and anything that names no process
-    'mill':(.1,.01,.005),'turn':(.1,.01,.005),
-    'router':(.1,.01,.005),'laser':(.1,.01,.005),'co2_laser':(.1,.01,.005),'punch':(.1,.01,.005),
-    'pcb':(.1,.01,.008),
-    'waterjet':(.1,.02,.010),
-    'mjf':(.1,.02,.010),'sls':(.1,.02,.010),'sla':(.1,.02,.010),'printed':(.1,.02,.010),
-    'fdm':(.1,.03,.020),
-    'press_brake':(.1,.03,.015),
-    'plasma':(.1,.04,.030),
-    'weldment':(.1,.08,.040),
+# One simple tolerance block for every process (DRAWING-RULES 58): .X / .XX / .XXX rows (mm: X / X.X / X.XX),
+# ANGLES ±1°, ASME Y14.5; angles in whole degrees only.
+# The owner, 2026-12-22: "Every tolerance block needs to come from a standard of some sort typically ISO ... and they
+# should never change unless there's a need to reference a different or tighter standard"; "they shouldn't be just
+# really tight standards simply just because it's possible. We have to allow some wiggle room for process variation
+# ... Tolerance blocks should be a more general looser tolerance that we can use on average overall for everything".
+# So every row is a value read from a general-tolerance standard's own table (mm), at three sizes of that table:
+#   X.XX / .XXX = sizes over 6 up to 30 mm (ISO 13920: 2 up to 30), X.X / .XX = over 30 up to 120 mm,
+#   X / .X = over 2000 up to 4000 mm (the largest size the tables list).
+# The mm block prints the standard's values; the inch block prints them converted and rounded to the row's decimals.
+TOL_STD={   # mm: (X, X.X, X.XX)
+    'ISO 2768-m':(2.0,0.3,0.2),    # ISO 2768-1 table 1, class m (medium)
+    'ISO 2768-c':(4.0,0.8,0.5),    # class c (coarse)
+    'ISO 2768-v':(8.0,1.5,1.0),    # class v (very coarse)
+    'ISO 13920-B':(6.0,2.0,1.0),   # ISO 13920 table 1, class B (welded constructions)
 }
-SOFT_MACHINED=(.1,.02,.010)   # machined plastics and wood hold looser than metal
-THICK_CUT=.015                # metal cut over .13 thick: .XXX at least ±.015 (a router keeps its own at any thickness)
+# Which standard each process takes: the general, looser class with room for process variation, never the tightest the
+# process can hold. A tighter tolerance goes beside its own dimension, never in the block.
+TOL_CLASS={
+    'generic':'ISO 2768-m',       # assemblies and anything that names no process
+    'mill':'ISO 2768-m','turn':'ISO 2768-m',
+    'router':'ISO 2768-m','laser':'ISO 2768-m','co2_laser':'ISO 2768-m','punch':'ISO 2768-m','pcb':'ISO 2768-m',
+    'waterjet':'ISO 2768-c','press_brake':'ISO 2768-c',
+    'mjf':'ISO 2768-c','sls':'ISO 2768-c','sla':'ISO 2768-c','printed':'ISO 2768-c',
+    'fdm':'ISO 2768-v','plasma':'ISO 2768-v',
+    'weldment':'ISO 13920-B',
+}
+SOFT_CLASS='ISO 2768-c'       # machined plastics and wood
+THICK_CUT_CLASS='ISO 2768-c'  # metal cut over .13 thick (a router keeps its class at any thickness)
 THICK_CUT_KEYS=('laser','co2_laser','punch','waterjet','plasma')
-# The owner, 2026-12-22: a row's tolerance has the same number of decimals as the row (X.X ±0.3, X.XX ±0.13;
-# .XX ±.01, .XXX ±.005), "never deviate", and no two rows of one block share a value: each finer row is tighter.
-# The owner, same day: "The mm and inch cards must be equivalent ... an equal amount of tolerance per row": the mm
-# block has the same three rows, X / X.X / X.XX, each the inch row's value converted and rounded to the row's decimals.
+# Angles: ±1° is ISO 2768-1 table 3 (m up to 10 mm, c over 10 up to 50, v over 50 up to 120) and covers ISO 13920-B
+# (±45' up to 400 mm) in whole degrees; long sheet metal bends: ±2° (v over 10 up to 50).
 ANGLE_TOL_LONG=2.0            # sheet metal bends longer than 24 in (spec long_bends)
 _DEC_SKIP=('laser_engrave','harness')   # marks only / harness block of its own
 
-def dec_rows(process=None,material=None,t_mm=None):
-    """the (.X, .XX, .XXX) inch values for a process note (DRAWING-RULES 58): each named process's row values, the
-    loosest of each row when several are named; none named: the generic (assembly) values. Machined plastic or wood
-    is looser; a metal cut over .13 thick holds .XXX ±.015 at best."""
-    keys=[k for k in process_keys(process) if k in DEC_TOL]
-    rows=[DEC_TOL[k] for k in keys] or [DEC_TOL['generic']]
+def tol_classes(process=None,material=None,t_mm=None):
+    """the standards a process note's block is read from (DRAWING-RULES 58), in TOL_STD order: one per named process
+    (none named: the generic one), ISO 2768-c added for machined plastic or wood and for a metal cut over .13 thick."""
+    keys=[k for k in process_keys(process) if k in TOL_CLASS]
+    cls={TOL_CLASS[k] for k in keys} or {TOL_CLASS['generic']}
     if material_kind(material) in ('plastic','wood') and process_kind(process) in ('machined','generic',''):
-        rows.append(SOFT_MACHINED)
-    out=[max(r[i] for r in rows) for i in range(3)]
+        cls.add(SOFT_CLASS)
     if t_mm is not None and t_mm>0.13*MM_PER_IN+1e-9 and any(k in THICK_CUT_KEYS for k in keys):
-        out[2]=max(out[2],THICK_CUT)
-    if out[1]<=out[2]+1e-9: out[1]=round(math.floor(round(out[2]*100,6))/100+.01,2)   # .XX always looser than .XXX
-    return tuple(out)
+        cls.add(THICK_CUT_CLASS)
+    return tuple(c for c in TOL_STD if c in cls)
 
-def _mm_rows(x,xx,xxx):
-    """the mm block's (X, X.X, X.XX) values: the inch (.X, .XX, .XXX) values converted, rounded to 0, 1 and 2
-    decimals (half up), so both blocks allow the same amount per row; each finer row stays tighter."""
-    r=lambda v,d: math.floor(v*MM_PER_IN*10**d+0.5+1e-9)/10**d
-    a,b,c=r(x,0),r(xx,1),r(xxx,2)
-    if b<=c+1e-9: b=round(math.floor(c*10)/10+0.1,1)
-    if a<=b+1e-9: a=math.floor(b)+1.0
-    return a,b,c
+def mm_rows(process=None,material=None,t_mm=None):
+    """the mm block's (X, X.X, X.XX) values: the standard's own; several standards: the loosest of each row, so no
+    step is held tighter than it can make."""
+    rows=[TOL_STD[c] for c in tol_classes(process,material,t_mm)]
+    return tuple(max(r[i] for r in rows) for i in range(3))
+
+def dec_rows(process=None,material=None,t_mm=None):
+    """the inch block's (.X, .XX, .XXX) values: the mm rows converted and rounded (half up) to 1, 2 and 3 decimals,
+    so both blocks allow the same amount per row."""
+    return tuple(math.floor(v/MM_PER_IN*10**d+0.5+1e-9)/10**d for v,d in zip(mm_rows(process,material,t_mm),(1,2,3)))
 
 # harness wire / cable length: plus only (never short); bands: up to (in, mm), plus (in, mm); last band is a percent
 HARNESS_LEN=(((12,300),(1.0,25)),((60,1500),(2.0,50)),((120,3000),(4.0,100)),((300,7500),(6.0,150)),(None,(5,5)))
@@ -383,8 +376,8 @@ def with_engrave(block,process=None,u=None):
 
 def tol_block(u=None,process=None,material=None,t_mm=None,angle=None):
     """the tolerance block for units u ('in' or 'mm'), the process note, the material and the thickness of a cut
-    part (DRAWING-RULES 58): the owner's one simple block, .X / .XX / .XXX (mm: X.X / X.XX) with each process's values
-    (dec_rows), ANGLES ±1°, INTERPRET PER ASME Y14.5-2018. Harness: its own length block. Laser engraving adds a
+    part (DRAWING-RULES 58): one simple block, .X / .XX / .XXX (mm: X / X.X / X.XX) with the values of each process's standard
+    (mm_rows, dec_rows), ANGLES ±1°, INTERPRET PER ASME Y14.5-2018. Harness: its own length block. Laser engraving adds a
     mark-position line. Units not known: no unit line and no linear rows, only angles and the ASME line."""
     k=units_key(u) or UNITS
     ang=f"  ANGLES ±{_tol_num(angle or ANGLE_TOL,False)}°"
@@ -393,7 +386,7 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None):
     if process_kind(process)=='harness': return harness_tol_block(k)
     x,xx,xxx=dec_rows(process,material,t_mm)
     if k=='mm':
-        a,b,c=_mm_rows(x,xx,xxx)
+        a,b,c=mm_rows(process,material,t_mm)
         rows=[f"  X     ±{a:.0f}",f"  X.X   ±{b:.1f}",f"  X.XX  ±{c:.2f}"]
         head="DIMENSIONS ARE IN MILLIMETERS"
     else:
