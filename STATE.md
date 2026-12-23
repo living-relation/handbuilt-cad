@@ -18,6 +18,6 @@ Updated: 2026-12-23 -- Claude (release a bent part with problems the owner accep
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-23 A release drawing may carry model problems the owner accepted by name; 2026-12-23 The close-out check passes the batch PR of an integration-mode repo with its feeder branches' archived state files; 2026-12-23 A slit narrower than t + R is named as a slit and still fails as a bend relief (DECISIONS.md)
+- Latest_ADR: 2026-12-23 A release drawing may carry model problems the owner accepted by name; 2026-12-23 The close-out check passes the batch PR of an integration-mode repo with its feeder branches' archived state files (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
