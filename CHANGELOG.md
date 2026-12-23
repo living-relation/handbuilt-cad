@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23: Scan-fitted parts no longer fill the drawing with tiny edge sizes
+
+- A curved edge made of many short flats, as on a part fitted from a scan, used to get a size callout for every flat, which buried the view. Those are now left off. Real chamfers keep their sizes.
+- A chamfer too small to show at the sheet's decimals (it printed as .00) gets no callout.
+- Part drawings now also warn when text sits on other text or a line runs through a text.
+- Nothing to do on a PC.
+
 ## 2026-12-23: Drawings check more of your drafting rules by themselves
 
 - Every part drawing is now tested for things only a person could spot before: a dimension line that cuts across the view, a dimension on the far side of its feature, a leader that points at nothing or at the wrong size, the same size given twice, a slot with no width or location, two sizes too close to tell apart, and text sitting on the part. Each one is listed with the fix, and the agent clears the list before you see the drawing. Nothing stops a drawing from being made.

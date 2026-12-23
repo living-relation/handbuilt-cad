@@ -1,5 +1,5 @@
 import math, os, numpy as np, copy
-from collections import defaultdict
+from collections import Counter, defaultdict
 from build123d import *
 from shapely.geometry import LineString as SLine, Polygon as SPoly, Point as SPoint, box as sbox
 from dwg import *
@@ -459,7 +459,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     dcx=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'dim_crossings',[])]   # DRAWING-RULES 62
     per=lambda a:[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,a,[])]
     szm=sizes_missing(spec,_load_solid(dict(spec)),sheets) if not sm and getattr(sheets[0],'size_ord',False) else []
-    edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),
+    edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),faceted_edges=per('faceted_edges'),
                  dims_made_ordinate=per('converted_dims'),sizes_missing=szm)
     import draftcheck
     try: dfw=draftcheck.drawing(spec,_load_solid(dict(spec)),sheets[:1+len(extra)],szm+edge_ck['radii_not_shown'])
@@ -824,16 +824,22 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         pending.append((v,tip,t,right,None))
     # modeled chamfers: dimensioned in the view that faces them, unless the user said they are a break-all-edges callout
     # (spec 'break_edges', the user's own words); unmodeled edges get nothing (DRAWING-RULES 19, the owner 2026-12-22)
-    sh.chamfers=[]
+    sh.chamfers=[]; sh.faceted_edges=[]
     if spec.get('chamfers',True) is not False:
-        cg=defaultdict(list)
-        for c in feat.chamfers(solid,spec.get('chamfer_max',6.0)):
+        cg=defaultdict(list); facets=[]
+        chs=feat.chamfers(solid,spec.get('chamfer_max',6.0),facets)
+        sh.faceted_edges=[dict(view=VIEW_FOR_AXIS[a],facets=k) for a,k in sorted(Counter(c['axis'] for c in facets).items())]
+        for r in sh.faceted_edges:
+            print(f"NOTE: {spec.get('pn')}: {r['facets']} short flats along curved edges ({r['view']} view) are not chamfers: no callouts")
+        for c in chs:
             l1,l2=sorted(c['legs'].values())
             t=f"{dlen(l1,2)} X 45°" if abs(l1-l2)<0.01 else f"{dlen(l1,2)} X {dlen(l2,2)}"
             cg[(c['axis'],t)].append(c)
         for (ax,t),inst in sorted(cg.items()):
             vn=VIEW_FOR_AXIS[ax]; sh.chamfers.append(dict(view=vn,text=t,count=len(inst)))
             if spec.get('break_edges') or vn not in V: continue
+            if any(float(x)==0 for x in t.replace('45°','').split(' X ') if x.strip()):      # rounds to nothing at the sheet's decimals
+                sh.chamfers[-1].update(shown=False,why='too small to print'); continue
             v=V[vn]; cpg=np.array([v.cx,v.cy])
             vis=[(c,v.P(c['c'])) for c in inst]; vis=[(c,q) for c,q in vis if on_visible(v,q)]
             if not vis: sh.chamfers[-1]['shown']=False; continue
