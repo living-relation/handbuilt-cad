@@ -119,6 +119,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1
 
 **Remove the plugin.** Open handbuilt-cad, open its menu, choose Remove. That does not delete the clone.
 
+### Cursor cloud, web and phone chats
+
+The Cursor copy only reaches chats that run on that PC. A chat on one of Cursor's own cloud machines (what the web and phone apps start) never loads it, so handbuilt-cad is missing there (cursor.com/docs/customize-cursor, checked 2026-12-23). Add this once as a rule of its own in Cursor under **Customize > Rules > User Rules**. It is saved to your Cursor account, so every chat gets it:
+
+```text
+CAD work (models, drawings, BOMs, fasteners, scans) uses my handbuilt-cad plugin. If its skills are not in your skill list, load it yourself first: read ~/.cursor/plugins/local/handbuilt-cad if this machine has it; else run git clone --depth 1 https://github.com/living-relation/handbuilt-cad in the system temp folder; else, with no terminal, read the same files under https://raw.githubusercontent.com/living-relation/handbuilt-cad/main/. Read CAD-RULES.md and drawing/DRAWING-RULES.md there, and the skills/<name>/SKILL.md that fits. Only read there: never edit, commit or push it. The CAD tools need my PC: say so when a step needs them, never skip a check silently. Start your reply with one line that says where you loaded handbuilt-cad from.
+```
+
+Do not also add this repo under Cursor's **Customize** page for this: the editor on the PC would then load the plugin twice.
+
 ## 3. Agent prompt
 
 Copy all of [SETUP-PROMPT.txt](SETUP-PROMPT.txt) into a new agent chat. The agent runs the toolkit setup and the install-plugins command (no browser; it copies `.cursor-plugin`, `skills`, `commands` and `hooks` to `~/.cursor/plugins/local/handbuilt-cad` and replaces the old copy), then gives you the claude.ai clicks. It must not copy skills into `~/.claude/skills` or `~/.cursor/skills`, and it must not upload zips.

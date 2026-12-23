@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23: Cursor cloud, web and phone chats can use the plugin
+
+- Those chats run on Cursor's machines and never load the plugin copy on your PC. INSTALL.md now has a short text to paste once into Cursor's User Rules. It tells the chat to read handbuilt-cad from GitHub.
+- The CAD tools still need your PC, so those chats can read the rules and skills but not run the checks.
+- To do: paste that text once, only if you use Cursor on the web or phone.
+
 ## 2026-12-23: Release a bent part with problems you accept by name
 
 - A bent part that breaks a shape limit on purpose (a hole near a bend or an edge, a short flange, a narrow bend relief) can now get a release drawing once you accept each problem by name. Before, the only ways on were a draft or an override, and neither is a release drawing.
