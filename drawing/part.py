@@ -409,9 +409,13 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                    stock_sheet=None if g.get('bar') else _SM.stock_fit(bb.size.X,bb.size.Y,info['units']),
                    limit_problems=_SM.flat_problems(flat,bends,g,sm['_r']),
                    model_problems=[dict(p,text=_SM.problem_text(p,info['units'])) for p in sm.get('_problems') or []],
+                   accepted=[dict(p,text=_SM.problem_text(p,info['units'],accepted=True)) for p in sm.get('_accepted') or []],
+                   accepted_unused=list(sm.get('_unused') or []),
                    mode=sm.get('_mode') or 'standard',draft=sm.get('_mode')=='draft',
                    release_ok=not sm.get('_problems'))   # a draft or override drawing is never a release drawing (DRAWING-RULES 99)
         for w in sm_ck['stock_warnings']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 75)")
+        for p in sm_ck['accepted']: print(f"NOTE: {spec['pn']}: accepted as designed by {p['by']} {p['date']}: {p['text']} (DRAWING-RULES 99)")
+        for a in sm_ck['accepted_unused']: print(f"WARNING: {spec['pn']}: accepted problem not found as written, so not used: {a['check']} (DRAWING-RULES 99)")
         for p in sm_ck['model_problems']: print(f"WARNING: {spec['pn']}: model problem ({sm_ck['mode']}): {p['text']} (DRAWING-RULES 99)")
     log=None
     if groups:

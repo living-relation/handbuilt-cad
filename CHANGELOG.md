@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-23: Release a bent part with problems you accept by name
+
+- A bent part that breaks a shape limit on purpose (a hole near a bend or an edge, a short flange, a narrow bend relief) can now get a release drawing once you accept each problem by name. Before, the only ways on were a draft or an override, and neither is a release drawing.
+- Each accepted problem prints on the flat pattern sheet under `ACCEPTED AS DESIGNED`, with a number at its spot, your initials and the date. Your reason is kept in the drawing's check report.
+- Any problem you did not accept still stops the drawing. If the part changes and an accepted problem gets a new size or place, it stops again until you accept the new one.
+- A wrong bend angle, or a blank that does not fit its sheet or bar, cannot be accepted.
+- Bend relief problems now print the relief's own size: how wide it is and how far it runs past the bend zone.
+- Fixed: distances to a sharp corner of the blank could read up to .05 mm too long. They are now exact, so a hole right at its limit may be flagged where it was not before.
+- Nothing to do on a PC.
+
 ## 2026-12-23: Clearer model problems on bent parts with saw slits
 
 - When a narrow slit sits beside a bend, the drawing now says so and gives the slit's width: "slit at B1 top end is too narrow for a bend relief (0.50 wide)". Before, it said there was no bend relief at all and told you to add one.

@@ -1716,16 +1716,18 @@ def edit_notes(notes, edit=None, add=None):
         out[i] = v
     return [n for n in out if n] + [str(n) for n in (add or []) if str(n).strip()]
 
-def notes_block(sh,x,y,notes,h=2.6,title='NOTES:',width=136):
+def notes_block(sh,x,y,notes,h=2.6,title='NOTES:',width=136,start=1,anchor=True):
+    """a numbered list under its title, from `start`; returns the y below it. anchor=False: not the sheet's NOTES (a problem
+    list), so revision triangles and note flags never land on it."""
     import textwrap
     sh.txt(x,y,title,h=3.0,ha='left',va='top',bold=True)
     yy=y-5
     nc=int(width/(h*0.84))
     notes=[textwrap.fill(n.replace('\n',' '),nc,subsequent_indent='     ') for n in notes]
-    for i,n in enumerate(notes,1):
+    for i,n in enumerate(notes,start):
         sh.txt(x,yy,f"{i}.  {n}",h=h,ha='left',va='top')
         nh=h*1.6*(n.count('\n')+1)
-        sh.anch['note'][i]=(x,yy-nh,x+_tw(f"{i}.  {n}",h),yy)
+        if anchor: sh.anch['note'][i]=(x,yy-nh,x+_tw(f"{i}.  {n}",h),yy)
         yy-=nh+1.0
     return yy
 
