@@ -465,7 +465,7 @@ class Sheet:
         t=np.linspace(0,2*np.pi,n+1); s.pl(np.c_[c[0]+r*np.cos(t),c[1]+r*np.sin(t)],sty)
     def txt(s,x,y,t,h=TH,ha='center',va='center',rot=0,bold=False,bg=False,layer='TEXT'):
         s.items.append(('tx',x,y,str(t),h,ha,va,rot,bold,bg,layer))
-        t=str(t); w=_tw(t,h); n=t.count('\n')+1; H=n*h*1.6
+        t=str(t); w=_tw(t,h,bold); n=t.count('\n')+1; H=n*h*1.6
         if rot==90: w,H=H,w
         x0={'left':x,'right':x-w,'center':x-w/2}[ha] if rot!=90 else ({'bottom':x-w,'top':x,'center':x-w/2}[va] if False else x-w/2)
         y0={'bottom':y,'top':y-H,'center':y-H/2}[va] if rot!=90 else ({'left':y,'right':y-H,'center':y-H/2}[ha] if False else (y if va=='bottom' else y-H))
@@ -494,8 +494,44 @@ class Sheet:
         s.pl(p,sty); s.arrow(p[0],frm)
         s.leaders.append((p[0].copy(),np.array(frm,float)))
 
-def _tw(t,h):  # approx text width
-    return max(len(l) for l in t.split('\n'))*h*0.82
+_ADV={}   # (bold, char) -> advance width in em, read from the font the sheet is drawn with
+def _adv(c,bold):
+    k=(bool(bold),c)
+    if k not in _ADV:
+        try:
+            if 'f' not in _ADV.setdefault(('font',k[0]),{}):
+                try: from matplotlib.ft2font import LoadFlags; ns=LoadFlags.NO_SCALE
+                except ImportError:
+                    from matplotlib.ft2font import LOAD_NO_SCALE as ns
+                fp=font_manager.FontProperties(family=plt.rcParams['font.family'],weight='bold' if k[0] else 'normal')
+                _ADV[('font',k[0])].update(f=font_manager.get_font(font_manager.findfont(fp)),ns=ns)
+            d=_ADV[('font',k[0])]; f=d['f']
+            _ADV[k]=(f.load_char(ord(c),flags=d['ns']).horiAdvance/f.units_per_EM) if f.get_char_index(ord(c)) else 0.62
+        except Exception:
+            _ADV[k]=0.62   # no font metrics: an average capital
+    return _ADV[k]
+
+CELL_PAD=2.0   # a title block / strip value keeps 1 mm clear of each side of its box
+LABEL_ROOM=3.9 # a box's label (1.8 mm capitals, drawn from 1.4 to 3.6 mm under the box's top line) and 0.3 mm clear under it
+
+def _th(t,h):
+    """height (mm) of text t as drawn at height h: capitals h high, lines 1.74 x h apart (linespacing 1.25 at h / 0.72
+    per em), plus 0.15 x h for marks above and below."""
+    return ((str(t).count('\n'))*1.736+1.15)*h
+
+def _on_label(label,rect,val,vh,bold,cy):
+    """True when a centered box value's top line reaches both down-left corner of its label: the top of the value is
+    above the label's underside and its first line starts left of the label's end."""
+    a,b,c,d=rect
+    if not str(val).strip() or not str(label).strip(): return False
+    top=cy+_th(val,vh)/2
+    return top>d-LABEL_ROOM+1e-6 and (a+c)/2-_tw(str(val).split('\n')[0],vh,bold)/2<a+1+_tw(label,1.8)+0.5
+
+def _tw(t,h,bold=False):
+    """width (mm) of text t at height h as the sheet draws it: the font's own advance widths (text is drawn at
+    h / 0.72 mm per em, render()). Was a flat 0.82 x h per character, which ran up to 20% short on capitals
+    ('AS SHOWN' left the SCALE box of the sheet 2+ strip)."""
+    return max(sum(_adv(c,bold) for c in l) for l in str(t).split('\n'))*h/0.72
 
 def render(sheets,pdf_path,dxf_path=None,png_prefix=None):
     from matplotlib.backends.backend_pdf import PdfPages
@@ -1233,7 +1269,7 @@ def tol_text_h(lines):
     """the tolerance rows' text height: 2.2 mm, smaller only when a long block would run past its box or into the
     projection box under it (DRAWING-RULES 46); a block that would need less than TOL_TEXT_MIN prints a WARNING."""
     room=TOL_TEXT_TOP-PROJ_H-0.6   # 1.75 x the text height per row: the rendered line pitch (linespacing 1.25)
-    th=int(100*min(2.2,(TOL_W-4)/(max(len(l) for l in lines)*0.82),room/(len(lines)*1.75)))/100
+    th=int(100*min(2.2,(TOL_W-4)/max(1e-9,_tw('\n'.join(lines),1.0)),room/(len(lines)*1.75)))/100
     if th<TOL_TEXT_MIN: print(f"WARNING: tolerance block text {th} mm is under {TOL_TEXT_MIN} mm: shorten the block (DRAWING-RULES 46, 58)")
     return th
 
@@ -1250,7 +1286,7 @@ def projection_box(sh,a,b,c,d,pk):
     projection symbol and 3RD ANGLE / 1ST ANGLE at the value size. Third angle (default) has the cone's side view left
     of its end view; first angle the end view left of the side view (ISO 128 / ASME Y14.3; DRAWING-RULES 46)."""
     sh.pl([(a,b),(c,b),(c,d),(a,d)],'thin',closed=True)
-    t=PROJECTIONS[pk]; tw=_tw(t,VALUE_H); gw=19.0; x=(a+c)/2-(gw+3+tw)/2; cy=(b+d)/2
+    t=PROJECTIONS[pk]; tw=_tw(t,VALUE_H,True); gw=19.0; x=(a+c)/2-(gw+3+tw)/2; cy=(b+d)/2
     cone_x,circ_x=(x+1,x+12) if pk=='third' else (x+8.5,x+2.2)
     sh.pl([(cone_x,cy-2.2),(cone_x+4.5,cy-1.2),(cone_x+4.5,cy+1.2),(cone_x,cy+2.2)],'thin',closed=True)
     sh.line((cone_x-1,cy),(cone_x+5.5,cy),'ctr')
@@ -1318,7 +1354,7 @@ def material_value(mat,w):
     of the MATERIAL label), so 'HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D
     Printer)' prints on two lines at 2.2 mm, not one line at 1.4 mm. A value the user broke into lines keeps their
     breaks and prints at the two-line size (or smaller when a line is still too long). Returns (text, height)."""
-    fit=lambda v,h: min(h,h*(w-2)/max(1e-9,_tw(str(v),h)))
+    fit=lambda v,h: min(h,h*(w-CELL_PAD)/max(1e-9,_tw(str(v),h)))
     mat=str(mat)
     if '\n' in mat: return mat,min(fit(mat,VALUE_H),MAT2_H)
     one=fit(mat,VALUE_H)
@@ -1342,7 +1378,9 @@ def company_box(sh,a,b,c,d,info,fit,label=True):
         sh.rects.append((a,b,c,d))
     else:
         nm=company_text(info)   # '' = blank on purpose (company False) - the cell stays empty
-        if nm: sh.txt((a+c)/2,(b+d)/2-(1.2 if label else 0),nm,h=fit(nm,c-a),bold=True)
+        if nm:
+            nh=fit(nm,c-a,VALUE_H,True); sh.txt((a+c)/2,(b+d)/2-(1.2 if label else 0),nm,h=nh,bold=True)
+            if hasattr(sh,'cells'): sh.cells.append(('COMPANY' if label else '',(a,b,c,d),nm,nh,True,(b+d)/2-(1.2 if label else 0)))
 
 def frame(sh,info,sheet_no,n_sheets,proj=True):
     info=title_info(info)   # company / logo: the caller's company_row (DRAWING-RULES 43), else DRAWING_* env, local.toml [drawing], neutral defaults
@@ -1359,11 +1397,20 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
         y=m+j*(PH-2*m)/4; sh.line((5,y),(m,y),'thin'); sh.line((PW-5,y),(PW-m,y),'thin')
     for j in range(4):
         y=m+(j+.5)*(PH-2*m)/4; L='ABCD'[j]; sh.txt(7.5,y,L,h=2.5); sh.txt(PW-7.5,y,L,h=2.5)
+    sh.cells=[]   # every labelled box of the title block or strip: (label, (a,b,c,d), value, value height, bold), for cell_problems
     def box(a,b,c,d,label,val,vh=3.2,bold=False,dy=-1.2):
+        val=str(val); vh=min(vh,fit(val,c-a,vh,bold))   # a value never leaves its box: shrunk to the box's width less CELL_PAD
+        vh=min(vh,(d-b-1.2)/_th(val,1.0))               # nor its height (a value of several lines)
+        cy=max((b+d)/2+dy,b+0.6+_th(val,vh)/2)
+        if _on_label(label,(a,b,c,d),val,vh,bold,cy):   # a long top line would print over the label: the value moves
+            lo,hi=b+0.6,d-LABEL_ROOM                       # into the room under the label and shrinks to it
+            cy=(lo+hi)/2; vh=min(vh,(hi-lo)/_th(val,1.0))
         sh.pl([(a,b),(c,b),(c,d),(a,d)],'thin',closed=True)
         sh.txt(a+1,d-1,label,h=1.8,ha='left',va='top')
-        sh.txt((a+c)/2,(b+d)/2+dy,val,h=vh,bold=bold)
-    fit=lambda v,w,h=VALUE_H:min(h,h*(w-2)/max(1e-9,_tw(str(v),h)))   # standard size, shrunk only when it would not fit
+        sh.txt((a+c)/2,cy,val,h=vh,bold=bold)
+        sh.cells.append((label,(a,b,c,d),val,vh,bold,cy))
+    # standard size, shrunk only when it would not fit (real font widths, bold counted)
+    fit=lambda v,w,h=VALUE_H,bold=False:min(h,h*(w-CELL_PAD)/max(1e-9,_tw(str(v),h,bold)))
     if sheet_no!=1:
         _cont_strip(sh,info,sheet_no,n_sheets,box,fit)
         sh.frame_span=(i0,len(sh.items)); sh.sheet_no=sheet_no; sh.keepout=keepouts(sheet_no)
@@ -1391,7 +1438,7 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
         else: box(xs,y0+8,xs+w,y1-34,lab,val,fit(val,w),bold)
         xs+=w
     src=source_name(info.get('source',''))
-    box(x0,y0,x1,y0+8,'SOURCE',src,min(SOURCE_H,(TB_W-4)/max(1e-9,_tw(src,1.0))))   # the full width of the title block
+    box(x0,y0,x1,y0+8,'SOURCE',src,SOURCE_H)   # the full width of the title block
     # tolerance block left of title block; the projection box across its bottom (DRAWING-RULES 46)
     tx0,_,tx1,ty1=tol_block_rect()
     sh.pl([(tx0,y0),(tx1,y0),(tx1,ty1),(tx0,ty1)],'tb',closed=True)
@@ -1412,8 +1459,9 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     sh.frame_span=(i0,len(sh.items)); sh.sheet_no=sheet_no
     sh.keepout=keepouts(sheet_no,info.get('revlog') if sheet_no==1 else None)
 
-CONT_COLS=(('UNLESS OTHERWISE SPECIFIED',TOL_W),('COMPANY',46),('PART / DWG NO.',50),('REV',14),('SIZE',12),
-           ('SCALE',18),('UNITS',16),('SHEET',22))   # widths in mm, 270 in all = tolerance block + title block
+CONT_COLS=(('UNLESS OTHERWISE SPECIFIED',TOL_W-6),('COMPANY',46),('PART / DWG NO.',50),('REV',14),('SIZE',12),
+           ('SCALE',24),('UNITS',16),('SHEET',22))   # widths in mm, 270 in all = tolerance block + title block;
+# SCALE holds 'AS SHOWN' (install-step sheets) near the standard size: 6 mm taken from the first column
 
 def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
     """sheets 2+ (DRAWING-RULES 98; the owner 2026-12-21, option B): one CONT_H strip with the ASME Y14.1 para 6.3
@@ -1433,8 +1481,8 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
         v,b=vals[lab]; v=str(v)
         if lab=='COMPANY':   # logo picture or name, as on sheet 1 (DRAWING-RULES 43, 98)
             sh.pl([(x,y0),(x+w,y0),(x+w,y1),(x,y1)],'thin',closed=True); sh.txt(x+1,y1-1,lab,h=1.8,ha='left',va='top')
-            company_box(sh,x,y0,x+w,y1-2.2,info,lambda t,ww:fit(t,ww*0.8),label=False); x+=w; continue
-        box(x,y0,x+w,y1,lab1 if lab=='UNLESS OTHERWISE SPECIFIED' else lab,v,fit(v,w*0.8 if b else w),b); x+=w
+            company_box(sh,x,y0,x+w,y1-2.2,info,fit,label=False); x+=w; continue
+        box(x,y0,x+w,y1,lab1 if lab=='UNLESS OTHERWISE SPECIFIED' else lab,v,fit(v,w,VALUE_H,b),b); x+=w
 
 # ---------------- rev log (top right, sheet 1) ----------------
 REVLOG_COLS=(9,66,18,15)     # Rev | Description | By | Date  (108 mm wide)
@@ -1548,11 +1596,31 @@ class LayoutOverlap(ValueError):
 def _text_box(it):
     """page box of a 'tx' item (same size rule as Sheet.txt)."""
     _,x,y,t,h,ha,va,rot=it[:8]
-    t=str(t); w=_tw(t,h); H=(t.count('\n')+1)*h*1.6
+    t=str(t); w=_tw(t,h,len(it)>8 and it[8]); H=(t.count('\n')+1)*h*1.6
     if rot==90: w,H=H,w
     x0={'left':x,'right':x-w,'center':x-w/2}.get(ha,x-w/2) if rot!=90 else x-w/2
     y0={'bottom':y,'top':y-H,'center':y-H/2}.get(va,y-H/2) if rot!=90 else (y if va=='bottom' else y-H)
     return (x0,y0,x0+w,y0+H)
+
+def cell_problems(sh,sheet_no=None,tol=0.05):
+    """title block and sheet 2+ strip text that leaves its own box (frame() records every labelled box in sh.cells):
+    a value wider than its box less CELL_PAD, a label wider than its box, or a value whose top line prints over
+    its own label. Same row shape as layout_problems, so the
+    build fails on it the same way (hits: 'its own box'). Widths are the font's own (_tw)."""
+    sn=sheet_no if sheet_no is not None else getattr(sh,'sheet_no',None); out=[]
+    for label,(a,b,c,d),val,vh,bold,cy in getattr(sh,'cells',[]):
+        if val.strip() and (cy-_th(val,vh)/2<b+0.3-tol or cy+_th(val,vh)/2>d-0.3+tol):
+            out.append(dict(sheet=sn,kind='title text',what=f"{label}: {val}"[:60].replace('\n',' / '),
+                            bbox=[round(float(v),1) for v in (a,b,c,d)],hits=['its own box']))
+        if _on_label(label,(a,b,c,d),val,vh,bold,cy):
+            out.append(dict(sheet=sn,kind='title text',what=f"{label}: {val}"[:60].replace('\n',' / '),
+                            bbox=[round(float(v),1) for v in (a,b,c,d)],hits=['its own label']))
+        for what,w,room in ((val,_tw(val,vh,bold),c-a-CELL_PAD),(label,_tw(label,1.8),c-a-1.0)):
+            if what.strip() and w>room+tol:
+                out.append(dict(sheet=sn,kind='title text',what=f"{label}: {what}"[:60] if what is val else what[:60],
+                                bbox=[round(float(v),1) for v in (a,b,c,d)],hits=['its own box'],
+                                width=round(float(w),1),room=round(float(room),1)))
+    return out
 
 def layout_problems(sh,sheet_no=None,tol=0.05):
     """everything on a sheet that is not the frame itself (frame(), which records sh.frame_span and sh.keepout) and touches
@@ -1588,7 +1656,7 @@ def layout_problems(sh,sheet_no=None,tol=0.05):
             if geo.intersects(g): hits.append(n)
         if hits: out.append(dict(sheet=sn,kind={'pl':'line','tx':'text','tri':'arrowhead'}[it[0]],what=what,
                                  bbox=[round(float(v),1) for v in bb],hits=hits))
-    return out
+    return out+cell_problems(sh,sn,tol)
 
 # ---------------- feature names by shape (DRAWING-RULES 105-107) ----------------
 # Words that name what passes through or sits in a feature, or a mating part, never the feature itself: a part drawing
