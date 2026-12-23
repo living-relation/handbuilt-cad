@@ -68,3 +68,21 @@ def test_customer_design_prints_the_customer_name(tmp_path, pc_logo, capture):
     assert _imgs(capture[0]) == [] and 'ACME INC' in _texts(capture[0])
     ck = json.load(open(tmp_path / 'b.checks.json'))['company_row']
     assert ck['owner'] == 'customer' and ck['company'] == 'ACME INC'
+
+
+def test_personal_project_drawing_prints_no_company_logo(tmp_path, pc_logo, capture, monkeypatch):
+    """The owner's 2026-12-22 report: a personal-project drawing on the work PC printed the Spark Robotic logo. The
+    working repo marked once (handbuilt-cad.toml, [drawing] personal = true) gets no company logo or name."""
+    repo = tmp_path / 'personal-repo'
+    (repo / '.git').mkdir(parents=True)
+    (repo / 'handbuilt-cad.toml').write_text('[drawing]\npersonal = true\n')
+    monkeypatch.chdir(repo)
+    part.make_part(_spec(tmp_path), str(tmp_path / 'p.pdf'))
+    assert _imgs(capture[0]) == [] and 'SPARK ROBOTIC' not in _texts(capture[0])
+    ck = json.load(open(tmp_path / 'p.checks.json'))['company_row']
+    assert ck['owner'] == 'personal' and ck['company'] is False and ck['personal_from'].endswith('handbuilt-cad.toml')
+    # this PC's personal name, when set
+    capture.clear()
+    monkeypatch.setenv('DRAWING_PERSONAL_COMPANY', 'D. GRIPPIN')
+    part.make_part(_spec(tmp_path), str(tmp_path / 'q.pdf'))
+    assert 'D. GRIPPIN' in _texts(capture[0]) and _imgs(capture[0]) == []
