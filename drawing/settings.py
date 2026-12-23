@@ -21,6 +21,12 @@ Whose design it is (the owner, 2026-12-22: "Title block logo needs to be locked 
     this PC's logo.
   - `customer: False`: not the owner's design and no customer named: a blank company box (replaces spec `company: False`,
     which the lock now ignores).
+  - the owner's personal project (the owner's 2026-12-22 report: a personal project's drawings printed the Spark logo on
+    the work PC): spec `personal: True`, or the working repo marked once in a committed `handbuilt-cad.toml` at its
+    root (`[drawing] personal = true`, found from the drawing script's folder, the current folder or the STEP's
+    folder, never above the repo's .git). The row shows this PC's personal name and logo (DRAWING_PERSONAL_COMPANY /
+    DRAWING_PERSONAL_LOGO, else local.toml [drawing] personal_company / personal_logo), else a blank box; never the
+    company logo. `customer` still wins; spec `personal: False` makes one drawing in a personal repo a company design.
 
 Initials (DRAWN in the title block, BY in the rev log). The rule:
   - DRAWN = the initials on Rev A of that drawing's rev log. It never changes after Rev A.
@@ -46,6 +52,8 @@ except ImportError:          # Python < 3.11
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 DEFAULTS = {'company': 'COMPANY', 'logo': ''}
 ENV = {'company': 'DRAWING_COMPANY', 'logo': 'DRAWING_LOGO'}
+PERSONAL_ENV = {'company': 'DRAWING_PERSONAL_COMPANY', 'logo': 'DRAWING_PERSONAL_LOGO'}
+PROJECT_FILE = 'handbuilt-cad.toml'      # committed at a working repo's root; marks the owner's personal project once
 
 INITIALS_ENV = 'DRAWING_INITIALS'
 INITIALS_FILENAME = '.drawing-initials'
@@ -182,14 +190,83 @@ def _blank(v):
     return v is None or (isinstance(v, str) and not v.strip())
 
 
-def company_row(spec, root=ROOT, environ=None):
+def project_file(spec=None, starts=None):
+    """The working repo's handbuilt-cad.toml, or None. Looked for from the drawing script's folder, the current folder
+    and the STEP file's folder (spec 'project_dir' first when given), walking up to the repo's .git and never above it;
+    a folder with no .git above it, and this plugin's own folder, have none."""
+    spec = spec or {}
+    if starts is None:
+        starts = [spec.get('project_dir')]
+        if sys.argv and sys.argv[0] and os.path.isfile(sys.argv[0]):
+            starts.append(os.path.dirname(os.path.abspath(sys.argv[0])))
+        starts.append(os.getcwd())
+        if spec.get('file'):
+            starts.append(os.path.dirname(os.path.abspath(str(spec['file']))))
+    plugin = os.path.realpath(ROOT)
+    for d in starts:
+        if not d or not os.path.isdir(str(d)):
+            continue
+        d, found = os.path.realpath(str(d)), None
+        while True:
+            if d == plugin:
+                break
+            if found is None and os.path.isfile(os.path.join(d, PROJECT_FILE)):
+                found = os.path.join(d, PROJECT_FILE)
+            if os.path.exists(os.path.join(d, '.git')):
+                if found:
+                    return found
+                break
+            up = os.path.dirname(d)
+            if up == d:
+                break
+            d = up
+    return None
+
+
+def read_project(path):
+    if not path or tomllib is None:
+        return {}
+    try:
+        with open(path, 'rb') as f:
+            return tomllib.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def personal_mark(spec, project=None):
+    """(personal?, where it came from). spec 'personal' wins either way; else the working repo's handbuilt-cad.toml
+    [drawing] personal. project: a path to that file, False to skip the lookup, None to look for it."""
+    v = (spec or {}).get('personal')
+    if v is not None:
+        return bool(v), 'spec'
+    p = project_file(spec) if project is None else (project or None)
+    if p and (read_project(p).get('drawing') or {}).get('personal') is True:
+        return True, p
+    return False, None
+
+
+def personal_defaults(root=ROOT, environ=None):
+    """This PC's name and logo for the owner's personal projects: DRAWING_PERSONAL_* env, then local.toml [drawing]
+    personal_company / personal_logo; False when not set (a blank box, never the company's name or logo)."""
+    environ = os.environ if environ is None else environ
+    sec = (read_local(root).get('drawing') or {})
+    company = environ.get(PERSONAL_ENV['company']) or sec.get('personal_company') or False
+    logo = environ.get(PERSONAL_ENV['logo']) or sec.get('personal_logo') or False
+    if logo and not environ.get(PERSONAL_ENV['logo']) and not os.path.isabs(logo):
+        logo = os.path.join(root, logo)
+    return {'company': company, 'logo': logo}
+
+
+def company_row(spec, root=ROOT, environ=None, project=None):
     """The company row for one drawing (DRAWING-RULES 43, the owner 2026-12-22). Returns {'company', 'logo', 'report'}:
     company is a name or False (blank box), logo a path or False (none), so title_info never fills them again.
-    report goes into <pdf>.checks.json as 'company_row': owner ('spark' | 'customer' | 'none'), company, logo,
-    ignored (spec values the lock did not use) and problems (e.g. 'logo not set on this PC')."""
+    report goes into <pdf>.checks.json as 'company_row': owner ('spark' | 'customer' | 'personal' | 'none'), company,
+    logo, ignored (spec values the lock did not use), problems (e.g. 'logo not set on this PC') and, for a personal
+    project, personal_from ('spec' or the handbuilt-cad.toml that marks the repo). project: see personal_mark."""
     spec = spec or {}
     sc, sl, cust = spec.get('company'), spec.get('logo'), spec.get('customer')
     ignored, problems = [], []
+    personal, personal_from = (False, None) if cust is False or not _blank(cust) else personal_mark(spec, project)
     if cust is False:                                       # not the owner's design, no customer named: blank box
         company, logo, owner = False, False, 'none'
         if not _blank(sl):
@@ -202,6 +279,16 @@ def company_row(spec, root=ROOT, environ=None):
             ignored.append(f"spec company {sc!r} ignored: customer {company!r} is printed")
         if logo and not _logo_ok(logo):
             problems.append(f"customer logo {logo!r} not found or not PNG/JPG: customer name printed")
+    elif personal:                                          # the owner's personal project: never the company logo
+        d = personal_defaults(root, environ)
+        company, logo, owner = d['company'], d['logo'], 'personal'
+        for k, v in (('company', sc), ('logo', sl)):
+            if not _blank(v) and v is not False and str(v) != str(d[k] or ''):
+                ignored.append(f"spec {k} {v!r} ignored: a personal project prints this PC's personal_{k} "
+                               f"(local.toml [drawing]) or a blank box")
+        if logo and not _logo_ok(logo):
+            problems.append(f"personal logo not found on this PC: {logo!r} (local.toml [drawing] personal_logo)")
+            logo = False
     else:                                                   # the owner's design: locked to this PC's company and logo
         d = title_defaults(root, environ)
         company, logo, owner = d['company'], d['logo'] or False, 'spark'
@@ -216,6 +303,8 @@ def company_row(spec, root=ROOT, environ=None):
             elif not _logo_ok(logo):
                 problems.append(f"logo not found on this PC: {logo!r} (local.toml [drawing] logo): company name printed")
     report = dict(owner=owner, company=company, logo=logo or None, ignored=ignored, problems=problems)
+    if personal and owner == 'personal':
+        report['personal_from'] = personal_from
     return dict(company=company, logo=logo, report=report)
 
 

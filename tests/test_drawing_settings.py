@@ -103,3 +103,59 @@ def test_customer_false_is_a_blank_box(tmp_path):
     r = S.company_row({'customer': False}, str(tmp_path), environ={})
     assert r['company'] is False and r['logo'] is False and r['report']['owner'] == 'none'
     assert S.company_text(S.title_info({'company': r['company'], 'logo': r['logo']}, str(tmp_path), environ={})) == ''
+
+
+def _personal_repo(tmp_path, body='[drawing]\npersonal = true\n'):
+    """a working repo marked once as the owner's personal project (handbuilt-cad.toml at its root)"""
+    repo = tmp_path / 'st185-link-ecu-config'
+    (repo / '.git').mkdir(parents=True)
+    (repo / 'cad' / 'fusebox').mkdir(parents=True)
+    (repo / 'handbuilt-cad.toml').write_text(body)
+    return repo
+
+
+def test_personal_project_never_prints_the_company_logo(tmp_path):
+    """The owner's 2026-12-22 report: on the work PC a personal-project drawing printed the Spark Robotic logo unless
+    the spec named a customer. A repo marked once as personal prints this PC's personal name / logo, else a blank box."""
+    logo = _logo(tmp_path)
+    (tmp_path / 'local.toml').write_text(f'[drawing]\ncompany = "SPARK ROBOTIC"\nlogo = "{os.path.basename(logo)}"\n')
+    repo = _personal_repo(tmp_path)
+    found = S.project_file(starts=[str(repo / 'cad' / 'fusebox')])
+    assert found == os.path.realpath(str(repo / 'handbuilt-cad.toml'))
+    r = S.company_row({'company': 'SPARK ROBOTIC', 'logo': logo}, str(tmp_path), environ={}, project=found)
+    assert r['company'] is False and r['logo'] is False                       # blank box, never the Spark logo
+    rep = r['report']
+    assert rep['owner'] == 'personal' and rep['personal_from'] == found and len(rep['ignored']) == 2
+    assert S.company_text(S.title_info({'company': r['company'], 'logo': r['logo']}, str(tmp_path), environ={})) == ''
+    # this PC's personal name (and logo) when set
+    (tmp_path / 'local.toml').write_text('[drawing]\ncompany = "SPARK ROBOTIC"\npersonal_company = "D. GRIPPIN"\n')
+    r = S.company_row({}, str(tmp_path), environ={}, project=found)
+    assert r['company'] == 'D. GRIPPIN' and r['logo'] is False and r['report']['problems'] == []
+    pl = _logo(tmp_path, 'me.png')
+    r = S.company_row({}, str(tmp_path), environ={'DRAWING_PERSONAL_LOGO': pl}, project=found)
+    assert r['logo'] == pl
+    # the spec alone marks one drawing; spec personal False keeps one company drawing in a personal repo
+    assert S.company_row({'personal': True}, str(tmp_path), environ={}, project=False)['report']['personal_from'] == 'spec'
+    (tmp_path / 'local.toml').write_text('[drawing]\ncompany = "SPARK ROBOTIC"\n')
+    assert S.company_row({'personal': False}, str(tmp_path), environ={}, project=found)['report']['owner'] == 'spark'
+    # a customer still wins
+    assert S.company_row({'customer': 'ACME INC'}, str(tmp_path), environ={}, project=found)['company'] == 'ACME INC'
+    assert S.company_row({'customer': False}, str(tmp_path), environ={}, project=found)['report']['owner'] == 'none'
+    # personal = false, or no mark: the company lock as before
+    _personal_repo(tmp_path / 'b', '[drawing]\npersonal = false\n')
+    nf = S.project_file(starts=[str(tmp_path / 'b' / 'st185-link-ecu-config')])
+    assert S.company_row({}, str(tmp_path), environ={}, project=nf)['report']['owner'] == 'spark'
+
+
+def test_project_file_stays_inside_the_working_repo(tmp_path):
+    """the mark is read only inside a git repo, never from a folder above it, and never from this plugin"""
+    (tmp_path / 'handbuilt-cad.toml').write_text('[drawing]\npersonal = true\n')   # above the repo: not its mark
+    repo = tmp_path / 'job'
+    (repo / '.git').mkdir(parents=True)
+    assert S.project_file(starts=[str(repo)]) is None
+    loose = tmp_path / 'loose'
+    loose.mkdir()
+    (loose / 'handbuilt-cad.toml').write_text('[drawing]\npersonal = true\n')      # no .git: not a working repo
+    assert S.project_file(starts=[str(loose)]) is None
+    assert S.project_file(starts=[S.ROOT]) is None
+    assert S.personal_mark({}, project=False) == (False, None)
