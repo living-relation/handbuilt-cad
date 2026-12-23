@@ -8,6 +8,12 @@
 - The values are locked: a test fails on any changed value unless its standard changes with it.
 - The harness block and the laser-engraving line keep their shop values; no readable standard was found for them, and the rules now say so.
 
+## 2026-12-22: Repos that copy the drawing template are told when HB changes it
+
+- HB's drawing template now has a version number, and a short list says what changed in each version.
+- A repo that keeps its own copy of the template (SR Drawing in sr-tools) is told at the start of every chat when HB's template is newer than its copy, with the list of changes since. Its agent brings the copy up to date through that repo's own pull request, without asking you, and is reminded every chat until it does.
+- sr-tools switches this on by itself in its next chat. Nothing is said in repos without a copy, or when other parts of HB change.
+
 ## 2026-12-22: The `.X ±.1` row names its real basis
 
 - DRAWING-RULES 58 said the `.X ±.1` row came from "the owner's own block". That block was the toolkit's original default, not something the owner wrote. The row now names what it rounds to: ISO 2768-v, 120-400 mm (±2.5 mm = ±.098 in). No tolerance value changed.

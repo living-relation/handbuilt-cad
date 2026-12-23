@@ -181,6 +181,17 @@ automations:
     enabled: true
     run_cmd: python -m pytest -q tests/test_plugin_update_announce.py
     owner: maintainer
+  - id: drawing-copy-check
+    script: hooks/drawing_copy_check.py
+    helpers: [hooks/hooks.json, hooks/cursor-hooks.json, drawing/TEMPLATE-LOG.md, drawing/template-copies.json, scripts/markers.py, tests/test_drawing_copy_check.py, tests/test_drawing_template_log.py]
+    trigger: agent-hook:SessionStart and UserPromptSubmit (hooks/hooks.json); agent-hook:sessionStart (Cursor hooks/cursor-hooks.json)
+    reads: ["drawing/TEMPLATE-LOG.md and drawing/template-copies.json in the running plugin copy", "the working repo: hb-drawing-template.json stamps (git ls-files) and its origin URL"]
+    writes: ["<Claude config>/plugin-update-seen/<session id>.hb-drawing-copy.json (removes its own files older than 14 days)", "a notice through additionalContext when the repo's copy of the drawing template is behind HB"]
+    committed: no
+    auto_commit: false
+    enabled: true
+    run_cmd: python -m pytest -q tests/test_drawing_copy_check.py tests/test_drawing_template_log.py
+    owner: maintainer
   - id: setup-check
     script: hooks/setup_check.py
     helpers: [hooks/hooks.json, SETUP-ID, scripts/markers.py, scripts/doctor.py, tests/test_setup_markers.py]

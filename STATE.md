@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: b1f3001
+Last_Verified_SHA: 192ef45
 Updated: 2026-12-22 -- Claude (every tolerance row read from a standard and locked)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-22 -- Claude (every tolerance row read from a standard and lock
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-22 Every tolerance block row is read from a standard, and locked; 2026-12-22 Tolerance block is the loose general tolerance; 2026-12-22 Tolerance rows follow three rules (DECISIONS.md)
+- Latest_ADR: 2026-12-22 Every tolerance block row is read from a standard, and locked; 2026-12-22 Copies of the drawing template follow HB; 2026-12-22 Tolerance block is the loose general tolerance (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-09 @ 100061b (deep clean, PR 118)
