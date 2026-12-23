@@ -21,8 +21,11 @@ Marks (pr-closeout steps 3 and 6, and step 7 after the merge):
 - branch-deleted (merged PRs, --repo mode only): the head branch is gone from GitHub, or it got new commits after
   the merge (reused), or it is kept (main, master, dev, develop, development, trunk, staging, production, release/*,
   hotfix/*, the repo profile's integration branch or a keep_branches name or glob).
-The no-state-change label skips trunk-state and branch-state-archived; the State line is still needed
-("State: no change"), and a STATE.md the PR does change is still format-checked. PRs opened by a bot are skipped.
+The no-state-change label waives one mark, branch-state-archived, and only on a PR that really changed no state:
+it is ignored (a NOTE line says why) when the PR changes code, changes any state file (the trunk STATE.md, a
+STATE-<slug>.md or an archived one), or when the label was put on after the merge. When it counts, the last line
+says so: `close-out: complete (waived: no state change)`. The State line is always needed ("State: no change").
+PRs opened by a bot are skipped.
 
 Prints one line per mark, then `close-out: complete` or `close-out: missing <marks>`.
 Exit 0 = complete, 1 = a mark is missing, 2 = could not check (bad arguments, GitHub unreachable).
@@ -74,7 +77,9 @@ FIX = {
                           "python <workstation-core>/scripts/state/state_lint.py STATE.md lists every problem.",
     "branch-state-archived": "archive the branch state file as the PR's last commit: python <workstation-core>/scripts/"
                              "state/state_manager.py archive-branch (pr-closeout step 6). No branch state file yet? "
-                             "Write one (state-closeout) and archive it. Truly nothing to record: label no-state-change.",
+                             "Write one (state-closeout) and archive it. The no-state-change label is no way round "
+                             "this: it counts only on a PR that changes no code and no state file, put on before the "
+                             "merge, and the result line then says it was waived.",
     "branch-deleted": "delete the merged branch on GitHub and in every clone (pr-closeout step 7). A cloud session "
                       "gets 403 from GitHub: delete it on the owner's PC through Remote Desktop Commander "
                       "(git -C <PC clone> push origin --delete <branch>).",
@@ -211,9 +216,32 @@ def format_mark(files: list[tuple[str, str]], prefix: str, read_state) -> tuple[
     return ("trunk-state-format", False, f"trunk {prefix}STATE.md breaks the state format: {'; '.join(problems[:3])}{more}")
 
 
-def evaluate(pr: dict, files: list[tuple[str, str]], folder: str, top: Path | None, read_state) -> list[tuple[str, bool, str]]:
-    """files: (status, path) with status A (added), M, D (removed) or R (renamed: path is the new name)."""
-    marks = []
+def label_counts(pr: dict, files: list[tuple[str, str]], prefix: str, code: list[str], label_time) -> tuple[bool, str]:
+    """Does the no-state-change label count on this PR? Returns (it counts, why it does not).
+
+    It counts only when the PR really changed no state: no code, no state file, and the label was on before the
+    merge. label_time() gives the time the label was last put on ("" when that cannot be told)."""
+    state_file = re.compile("^" + re.escape(prefix) + r"(STATE\.md|STATE-[^/]+\.md|archives/STATE-[^/]+\.md)$")
+    touched = [p for _, p in files if state_file.match(p)]
+    if touched:
+        return False, f"the PR changes a state file ({touched[0]})"
+    if code:
+        return False, f"the PR changes code ({', '.join(code[:3])})"
+    merged_at = pr.get("merged_at") or ""
+    if merged_at:
+        added = label_time()
+        if not added:
+            return False, "cannot tell when it was put on"
+        if added > merged_at:
+            return False, f"it was put on after the merge ({added}, merged {merged_at})"
+    return True, ""
+
+
+def evaluate(pr: dict, files: list[tuple[str, str]], folder: str, top: Path | None, read_state,
+             label_time=lambda: "") -> tuple[list[tuple[str, bool, str]], bool, list[str]]:
+    """Returns (marks, waived, notes). files: (status, path) with status A (added), M, D (removed) or R (renamed:
+    path is the new name). waived: the no-state-change label counted on this PR."""
+    marks, notes = [], []
     body = pr.get("body") or ""
     found = STATE_LINE.search(body)
     if found:
@@ -224,12 +252,12 @@ def evaluate(pr: dict, files: list[tuple[str, str]], folder: str, top: Path | No
     labels = {str((lab or {}).get("name") or "") for lab in pr.get("labels") or []}
     prefix = f"{folder}/" if folder else ""
     paths = [p for _, p in files]
-    if SKIP_LABEL in labels:
-        marks.append(("trunk-state", True, f"trunk STATE.md: skipped (label {SKIP_LABEL})"))
-        marks.append(format_mark(files, prefix, read_state))
-        marks.append(("branch-state-archived", True, f"branch state file: skipped (label {SKIP_LABEL})"))
-        return marks
     code = code_files(paths, top)
+    waived = False
+    if SKIP_LABEL in labels:
+        waived, why = label_counts(pr, files, prefix, code, label_time)
+        if not waived:
+            notes.append(f"label {SKIP_LABEL} ignored: {why}")
     if not code:
         marks.append(("trunk-state", True, "trunk STATE.md: no code changed"))
     elif f"{prefix}STATE.md" in paths:
@@ -243,7 +271,10 @@ def evaluate(pr: dict, files: list[tuple[str, str]], folder: str, top: Path | No
     archived = [p for s, p in files if s in ("A", "R") and archive.match(p)]
     top_state = re.compile("^" + re.escape(prefix) + r"STATE-[^/]+\.md$")
     left = [p for s, p in files if s in ("A", "M") and top_state.match(p)]
-    if left:
+    if waived:
+        marks.append(("branch-state-archived", True, f"branch state file: waived (label {SKIP_LABEL}: the PR changes "
+                                                      "no code and no state file)"))
+    elif left:
         marks.append(("branch-state-archived", False, f"branch state file still at the top, not archived: {left[0]}"))
     elif any(mine.match(p) for p in archived):
         marks.append(("branch-state-archived", True,
@@ -254,7 +285,7 @@ def evaluate(pr: dict, files: list[tuple[str, str]], folder: str, top: Path | No
     else:
         marks.append(("branch-state-archived", False, f"no branch state file archived (no {prefix}archives/"
                                                       f"STATE-{slug}-<date>.md added)"))
-    return marks
+    return marks, waived, notes
 
 
 def files_from_git(base: str, head: str, top: Path) -> list[tuple[str, str]]:
@@ -300,6 +331,20 @@ def state_from_api(slug: str, ref: str, folder: str) -> str:
         raise CheckError(f"cannot read {path} at {ref[:12]} on GitHub: {exc}") from exc
 
 
+def label_added_at(slug: str, number: int) -> str:
+    """When the no-state-change label was last put on this PR (GitHub's event log); "" when no such event is found."""
+    latest, page = "", 1
+    while page <= 10:
+        batch = gh_api(f"repos/{slug}/issues/{number}/events?per_page=100&page={page}") or []
+        for event in batch:
+            if event.get("event") == "labeled" and (event.get("label") or {}).get("name") == SKIP_LABEL:
+                latest = max(latest, str(event.get("created_at") or ""))
+        if len(batch) < 100:
+            break
+        page += 1
+    return latest
+
+
 def repo_profile(slug: str, ref: str, folder: str) -> dict:
     path = f"{folder}/repo-profile.json" if folder else "repo-profile.json"
     try:
@@ -329,8 +374,12 @@ def branch_mark(slug: str, pr: dict, folder: str) -> tuple[str, bool, str]:
     return ("branch-deleted", False, f"branch {ref} is still on GitHub with nothing new since the merge")
 
 
-def report(title: str, marks: list[tuple[str, bool, str]], ci: bool) -> int:
+def report(title: str, marks: list[tuple[str, bool, str]], ci: bool, waived: bool = False, notes: tuple = ()) -> int:
     print(title)
+    for note in notes:
+        print(f"  NOTE    {note}")
+        if ci:
+            print(f"::notice title=PR close-out::{note}")
     missing = []
     for name, ok, text in marks:
         print(f"  {'OK     ' if ok else 'MISSING'} {text}")
@@ -339,7 +388,10 @@ def report(title: str, marks: list[tuple[str, bool, str]], ci: bool) -> int:
             print(f"          fix: {FIX[name]}")
             if ci:
                 print(f"::error title=PR close-out: {name}::{text}. Fix: {FIX[name]}")
-    print("close-out: complete" if not missing else f"close-out: missing {', '.join(missing)}")
+    if missing:
+        print(f"close-out: missing {', '.join(missing)}")
+    else:
+        print("close-out: complete (waived: no state change)" if waived else "close-out: complete")
     return 1 if missing else 0
 
 
@@ -365,8 +417,10 @@ def run(argv: list[str]) -> int:
             return 0
         top = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or ".")
         base = args.base or f"origin/{(pr.get('base') or {}).get('ref') or 'main'}"
-        marks = evaluate(pr, files_from_git(base, "HEAD", top), folder, top, lambda: state_from_tree(top, folder))
-        return report(f"pr-closeout-check: PR #{pr.get('number')} ({(pr.get('head') or {}).get('ref')})", marks, ci=True)
+        marks, waived, notes = evaluate(pr, files_from_git(base, "HEAD", top), folder, top,
+                                        lambda: state_from_tree(top, folder))
+        return report(f"pr-closeout-check: PR #{pr.get('number')} ({(pr.get('head') or {}).get('ref')})", marks,
+                      ci=True, waived=waived, notes=notes)
     if not (args.repo and args.pr) or not re.match(r"^[\w.-]+/[\w.-]+$", args.repo):
         ap.error("give --event FILE, or --repo OWNER/REPO and --pr N")
     pr = gh_api(f"repos/{args.repo}/pulls/{args.pr}")
@@ -375,11 +429,14 @@ def run(argv: list[str]) -> int:
         return 0
     merged = bool(pr.get("merged_at"))
     at = (pr.get("merge_commit_sha") if merged else "") or (pr.get("head") or {}).get("sha") or ""
-    marks = evaluate(pr, files_from_api(args.repo, args.pr), folder, None, lambda: state_from_api(args.repo, at, folder))
+    marks, waived, notes = evaluate(pr, files_from_api(args.repo, args.pr), folder, None,
+                                    lambda: state_from_api(args.repo, at, folder),
+                                    lambda: label_added_at(args.repo, args.pr))
     if merged:
         marks.append(branch_mark(args.repo, pr, folder))
     state = "merged" if merged else pr.get("state") or "open"
-    return report(f"pr-closeout-check: {args.repo} PR #{args.pr} ({state}) {pr.get('html_url') or ''}".rstrip(), marks, ci=False)
+    return report(f"pr-closeout-check: {args.repo} PR #{args.pr} ({state}) {pr.get('html_url') or ''}".rstrip(), marks,
+                  ci=False, waived=waived, notes=notes)
 
 
 def main(argv: list[str] | None = None) -> int:
