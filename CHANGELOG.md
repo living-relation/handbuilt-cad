@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-23: Drawings check more of your drafting rules by themselves
+
+- Every part drawing is now tested for things only a person could spot before: a dimension line that cuts across the view, a dimension on the far side of its feature, a leader that points at nothing or at the wrong size, the same size given twice, a slot with no width or location, two sizes too close to tell apart, and text sitting on the part. Each one is listed with the fix, and the agent clears the list before you see the drawing. Nothing stops a drawing from being made.
+- Inside and outside corner radii of the same size now print as two separate callouts.
+- Edge-break and deburr wording is now left off assembly and weldment notes and step notes too, the same as on part drawings. The rest of the note stays.
+- Stainless steel is the default for every screw, nut and washer. A drawing with another finish gets a warning unless you asked for that finish.
+- Nothing to do on a PC.
+
 ## 2026-12-23: Background jobs open no terminal windows
 
 - Refreshing the Cursor copy in the background and running a long CAD job no longer put a terminal window on your screen. The jobs run the same as before; a long job's progress is still in its log file.

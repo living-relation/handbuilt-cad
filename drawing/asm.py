@@ -581,6 +581,10 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
               "tolerance block (DRAWING-RULES 58)")
     import fasteners as _FA
     _FA.check(spec['pn'],spec['items'])   # fastener rows carry SR Fasteners smart part numbers (DRAWING-RULES 104), before the heavy work
+    fin=_FA.finish_warnings(spec['items'])   # stainless is the default for every fastener (the owner 2026-12-23)
+    if fin:
+        print(f"WARNING: {spec['pn']}: {len(fin)} fastener row(s) not stainless: {[(f['item'],f['pn']) for f in fin[:5]]}: use 18-8 SS, or "
+              "say who asked for the other finish in the row's finish_asked (DRAWING-RULES 104)")
     ortho_req=ortho_sheet_key(spec.get('ortho_sheet'))   # where the front / top / right size views go (DRAWING-RULES 13c)
     src=source_name(spec.get('source') or spec.get('file',''))   # SOURCE box: model file name and extension only
     items=spec['items']
@@ -617,6 +621,9 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     spec=_resolve_sheet_refs(spec,ref)
     if ref.problems:
         raise SR.SheetRefError(f"{spec['pn']}: sheet references (DRAWING-RULES 13b): {ref.problems}")
+    from part import trim_notes, trim_step_notes      # no edge-break or deburr wording in a note (DRAWING-RULES 19)
+    keep_,refused,trimmed=trim_notes(spec['pn'],spec.get('notes')); st_new,r_,t_=trim_step_notes(spec)
+    spec.update(st_new,notes=keep_); refused+=r_; trimmed+=t_      # spec is this build's own copy (_resolve_sheet_refs)
     lviews=spec.get('label_views',[])
     bom_x0=PW-FRAME_M-sum(bcol)
     bbase=floor_under(bom_x0,PW-FRAME_M,bceil,keepouts(1,revrows))
@@ -806,7 +813,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
                          units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
                          ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,
-                         asm_tol_ignored=asm_tol_ignored,**rm,**nf))
+                         asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
                             f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")
