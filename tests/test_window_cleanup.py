@@ -520,8 +520,21 @@ class TestRealDesktop:
                 time.sleep(0.3)
             return False
 
-        yield SimpleNamespace(m=m, env=env, serve=serve, show=show, browser=browser, hook=hook, titles=titles, wait=wait, tmp=tmp_path,
-                              started=started)
+        def settled(title, seconds=40):
+            """The window with this title is up and stays the same window for 2 s. On its first start a browser can hide or
+            replace its window once; a snapshot taken in that gap misses it, and it then looks newly opened."""
+            stop, seen, since = time.time() + seconds, None, 0.0
+            while time.time() < stop:
+                now = {h for h, w in m.DESK.windows().items() if title in w["title"]}
+                if not now or now != seen:
+                    seen, since = now, time.time()
+                elif time.time() - since >= 2:
+                    return True
+                time.sleep(0.2)
+            return False
+
+        yield SimpleNamespace(m=m, env=env, serve=serve, show=show, browser=browser, hook=hook, titles=titles, wait=wait,
+                              settled=settled, tmp=tmp_path, started=started)
         for p in started:
             p.kill()
         for pid in m.DESK.processes():
@@ -531,7 +544,7 @@ class TestRealDesktop:
     def test_leftover_app_window_is_closed_and_the_owners_stays(self, real):
         real.serve(8931, "OWNER PAGE")
         real.show("http://127.0.0.1:8931/")
-        assert real.wait("OWNER PAGE"), real.titles()
+        assert real.settled("OWNER PAGE"), real.titles()
         real.hook("start", ME)
         call = {"tool_name": "Bash", "tool_input": {"command": "python my_test.py"}, "tool_use_id": "u1"}
         assert real.hook("pre", ME, **call) is None
@@ -553,7 +566,7 @@ class TestRealDesktop:
     def test_run_closes_a_browser_window_and_an_app_and_stops_the_server(self, real):
         real.serve(8933, "OWNER PAGE")
         real.show("http://127.0.0.1:8933/")
-        assert real.wait("OWNER PAGE"), real.titles()
+        assert real.settled("OWNER PAGE"), real.titles()
         inner = real.tmp / "inner.py"
         inner.write_text("import os,subprocess,sys,time\n"
                          "subprocess.Popen([sys.executable,%r,'8934','RUN PAGE'])\n"
