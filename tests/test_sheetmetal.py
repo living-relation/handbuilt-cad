@@ -186,10 +186,10 @@ def test_model_that_fails_checks_asks_then_draws_draft_or_override(tmp_path):
     (no drawing), a DRAFT marking what to fix, or an OVERRIDE drawn as modeled with no tolerances or standards."""
     import geom as G, make_sample, part
     from build123d import export_step
-    f, _, _ = G.flat(reliefs=False); fl = str(tmp_path / 'bad-flat.step'); export_step(f, fl)
+    f, _, bends = G.flat(reliefs=False); fl = str(tmp_path / 'bad-flat.step'); export_step(f, fl)
 
     def spec(mode):
-        s = make_sample.sm101_spec(str(tmp_path)); s['sheet_metal'].update(flat=fl, mode=mode); return s
+        s = make_sample.sm101_spec(str(tmp_path)); s['sheet_metal'].update(flat=fl, bends=bends, mode=mode); return s
     with pytest.raises(SM.SheetMetalQuestion) as q:
         part.make_part(spec(None), str(tmp_path / 'q.pdf'))
     assert q.value.key == 'mode' and 'NO BEND RELIEF AT B3 LEFT END' in str(q.value)

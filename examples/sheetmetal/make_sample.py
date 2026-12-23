@@ -3,7 +3,7 @@
 
     $CAD_PY examples/sheetmetal/make_sample.py OUT_DIR
 
-Writes SM-101.step, SM-101-FLAT.step, CB-102.step, CB-102-FLAT.step, WM-201.step (models stay in OUT_DIR, never in git), the PDFs, PNGs and
+Writes SM-101.step (its flat pattern and bend list are unfolded from it, DRAWING-RULES 86a), CB-102.step, CB-102-FLAT.step, WM-201.step (models stay in OUT_DIR, never in git), the PDFs, PNGs and
 <pdf>.checks.json. The drawer's initials come from DRAWING_INITIALS or ~/.drawing-initials (DRAWING-RULES 32).
 """
 import os
@@ -32,14 +32,12 @@ def _revs():
 
 
 def sm101_spec(out):
-    b = G.bracket(); f, _, bends = G.flat()
-    step = os.path.join(out, 'SM-101.step'); flat = os.path.join(out, 'SM-101-FLAT.step')
-    export_step(b, step); export_step(f, flat)   # build123d writes mm STEP files; the part is designed in inches:
+    step = os.path.join(out, 'SM-101.step'); export_step(G.bracket(), step)   # build123d writes mm STEP files; the part is designed in inches:
     # model_units carries the design unit, as Fusion's design unit would (DRAWING-RULES 43)
     return dict(file=step, pn='SM-101', title='MOUNT BRACKET, 16 GA', process='laser, press_brake', process_confirmed=True, model_units='in',
                 revs=_revs(),
                 hole_callouts=False, ordinates=False, radii=False, auto_align=False,
-                sheet_metal=dict(material='steel_hr', gauge='16 GA', cut='laser', flat=flat, bends=bends, grain='x', order='B3, B1, B2',
+                sheet_metal=dict(material='steel_hr', gauge='16 GA', cut='laser', grain='x', order='B3, B1, B2',
                                  bend_table_at=(262, 106),
                                  details=[dict(label='A', center=(G.fx(G.TX1) + G.RW / 2, G.D - 2, G.T), radius=7, scale=4,
                                                at=(318, 205),

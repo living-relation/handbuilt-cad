@@ -1,6 +1,7 @@
 # drawing/
 
 - Drawing engine (build123d + OCCT hidden-line removal): `part.py` (part drawings, one or more sheets), `partdims.py` (named ordinates, hole tables, angle dimensions), `asm.py` (assemblies), `dwg.py` (sheet, title block, rev log table), `feat.py`, `hw.py`.
+- `sheetmetal.py`, `unfold.py` - sheet metal parts and weldments (DRAWING-RULES 74-103); `unfold.py` lays the formed model flat and gives its bend list (86a); clinch hardware callouts are in `sheetmetal.py` (86b). Tests: `tests/test_sheetmetal.py`, `tests/test_unfold.py`, `tests/test_clinch_hardware.py`.
 - `redline.py` - the light redline of a PROPOSED change on the old drawing, and (`--compare`) the agent-only old / new overlay (DRAWING-RULES 61).
 - `revs.py` - rev letters (A..Z skipping I, L, O, Q, then AA ...), clerical decimals, and the per-model `REVLOG.md`. Tests: `tests/test_revs.py`.
 - `DRAWING-RULES.md` - the drawing rules this engine enforces (marked "(engine)").
@@ -20,5 +21,6 @@ Put `company` (or a `logo` picture) in the spec, or in `local.toml` `[drawing]`,
 
 Assembly spec keys for the balloon, exploded-view and label rules (DRAWING-RULES 24-30): item `primary`, `no_balloon`; spec `iso_balloons`, `exploded`, `label_views` (`labels`, `wires`, `text_h`), `tol`; part specs `stage_sheets`, `stage_items`, `stage_notes` (DRAWING-RULES 31). Every run writes `<pdf>.checks.json` beside the PDF. Tests: `tests/test_drawing_rules.py`.
 - `revmarks.py` - revision triangles (DRAWING-RULES 33): `apply()` draws them on sheet 1 before render and reports into `<pdf>.checks.json`. Tests: `tests/test_revmarks.py`.
+- `draftcheck.py` - drafting-practice check on part drawings (DRAWING-RULES 109): lists dimensions, leaders and slots that break rules 13a, 47-50, 53, 62-64, 72 or 107 under `drafting_warnings` in `<pdf>.checks.json`; warnings only. Tests: `tests/test_drafting_checks.py`.
 - BOM overflow and layout check (DRAWING-RULES 13a): `asm.bom_plan` keeps the BOM above the title block and moves the rest to BOM sheets right after sheet 1; `dwg.layout_problems` fails the run (`LayoutOverlap`, `layout_overlaps` in `<pdf>.checks.json`) when anything touches the title block, tolerance block, rev log or border. Tests: `tests/test_bom_overflow.py`.
 - `sheetrefs.py` - sheet anchors (DRAWING-RULES 13b): write `{sheet:step:3}`, `{sheets:step:1..step:7}`, `{sheet:bom}` in notes and step text, never a sheet number; `make_assembly` numbers them after layout and fails (`SheetRefError`, `sheet_ref_problems`) on a typed number or an anchor that does not resolve. Tests: `tests/test_sheet_refs.py`.

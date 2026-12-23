@@ -88,7 +88,7 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
             sh.txt(at, pos, t, h=h, ha='left' if sgn > 0 else 'right', va='center')
         if rec is not None:
             rec.append(dict(kind='ord', name=name, value=val, points=[p3], items=sh.items[n1:], axis=axis,
-                            origin=is_origin, opts=o))
+                            side=side, origin=is_origin, opts=o))
     new = sh.items[n0:]
     if not hasattr(sh, 'ord_lines'):
         sh.ord_lines = set()
@@ -131,6 +131,9 @@ def ang(sh, c, legs, o):
     am = a1 + sweep / 2
     t = c + (r + 3.0 + float(o.get('h', 2.8))) * np.array([math.cos(am), math.sin(am)])
     sh.txt(t[0], t[1], o.get('text', ''), h=o.get('h', 2.8), ha='center', va='center')
+    if not hasattr(sh, 'ang_texts'):
+        sh.ang_texts = []
+    sh.ang_texts.append(sh.items[-1])          # other text keeps clear of it (DRAWING-RULES 72, draftcheck)
 
 
 def angs(sh, views, dims, rec=None):

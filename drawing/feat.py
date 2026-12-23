@@ -41,10 +41,54 @@ def cyl_faces(solid):
         out.append(dict(concave=concave,face=f,kind='cyl' if half is None else 'cone',r=r,axis=n,d=d,base=base,t0=t0,t1=t1,span=u1-u0,half=half,bb=bb))
     return out
 
-def chamfers(solid,max_w=6.0):
+CURVE_TURN=20.0     # degrees: a flat face that turns less than this at both of its long edges is part of a curve
+PAIR_TURN=15.0      # degrees: two slanted strips meeting flatter than this are two bits of one curve, never a double chamfer
+
+def _side_turns(solid,cands):
+    """for each chamfer candidate, [(face it meets along a long edge, the turn between the two outward normals in degrees)].
+    Edges are matched by where they are, so a sewn or loosely stitched scan body works too."""
+    def key(p): return tuple(np.round(np.array(tuple(p)),3)+0.0)
+    want={}
+    for i,c in enumerate(cands):
+        for e in c['face'].edges():
+            q=np.array(tuple(e.position_at(1)))-np.array(tuple(e.position_at(0))); n=np.linalg.norm(q)
+            if n>1e-6 and abs(q@AX[c['axis']])/n>0.999: want.setdefault(key(e.position_at(0.5)),[]).append(i)
+    turns=[[] for _ in cands]; own=[c['face'] for c in cands]
+    if not want: return turns
+    for j,f in enumerate(solid.faces()):
+        for e in f.edges():
+            m=e.position_at(0.5)
+            for i in want.get(key(m),()):
+                if f.is_same(own[i]): continue
+                try: d=float(np.array(tuple(f.normal_at(m)))@np.array(tuple(own[i].normal_at(m))))
+                except Exception: continue
+                turns[i].append((next((k for k in want[key(m)] if k!=i and f.is_same(own[k])),None),
+                                 math.degrees(math.acos(max(-1.0,min(1.0,d))))))
+    return turns
+
+def _curve_facets(turns):
+    """the candidates that are facets of a curved edge (a scan-fitted or imported outline drawn as many short flats), not
+    chamfers: a chamfer cuts one corner, so it turns clearly at one side at least and stands alone (or as a pair, a double
+    chamfer). Facets turn a little at both sides, or run on in a chain of three or more."""
+    bad={i for i,t in enumerate(turns) if len(t)>1 and max(a for _,a in t)<CURVE_TURN}
+    nb={i:{k for k,_ in t if k is not None} for i,t in enumerate(turns)}
+    for i,t in enumerate(turns):
+        if any(k is not None and a<PAIR_TURN for k,a in t): bad.add(i)
+    seen=set()
+    for i in nb:
+        if i in seen: continue
+        chain={i}; todo=[i]
+        while todo:
+            for k in nb[todo.pop()]-chain: chain.add(k); todo.append(k)
+        seen|=chain
+        if len(chain)>2: bad|=chain
+    return bad
+
+def chamfers(solid,max_w=6.0,facets=None):
     """modeled chamfers: flat faces whose normal lies in a principal plane at a slant (both parts at least 0.2), long
     and narrow (width under max_w mm and under the length). Each: axis (the edge direction, so the view that faces it),
-    legs (along the two other axes, mm), the face, its centre. Corner faces (three-axis normals) are left out."""
+    legs (along the two other axes, mm), the face, its centre. Corner faces (three-axis normals) are left out, and so are
+    the short flats of a faceted curve (`_curve_facets`); pass a list as `facets` to get those."""
     from OCP.GeomAbs import GeomAbs_Plane
     out=[]
     for f in solid.faces():
@@ -62,7 +106,9 @@ def chamfers(solid,max_w=6.0):
         # legs: the slant face of width w runs across the two other axes; leg along axis k = w * |n . other axis|
         legs={big[0]:w*abs(n@AX[big[1]]),big[1]:w*abs(n@AX[big[0]])}
         c=f.center(); out.append(dict(axis=ax,legs=legs,w=w,face=f,c=np.array([c.X,c.Y,c.Z])))
-    return out
+    bad=_curve_facets(_side_turns(solid,out)) if out else set()
+    if facets is not None: facets+=[out[i] for i in sorted(bad)]
+    return [c for i,c in enumerate(out) if i not in bad]
 
 def steps(solid,min_area=0.5):
     """flat faces square to a principal axis: every face position a drawing has to give a size for (the ends, a step, a
