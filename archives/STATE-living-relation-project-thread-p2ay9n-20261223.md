@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: living-relation/project-thread-p2ay9n
-Last_Verified_SHA: 3025051
-Updated: 2026-12-23 -- Claude (Cursor cloud chats without the plugin)
+Last_Verified_SHA: 02768e5
+Updated: 2026-12-23 -- Claude (Cursor chats without the plugin, PC workers and cloud)
 
 ## Current Goal
 - Objective: A Cursor chat on a cloud machine can read handbuilt-cad from GitHub, told to by a short User Rules text.
@@ -18,5 +18,5 @@ Updated: 2026-12-23 -- Claude (Cursor cloud chats without the plugin)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-23 Cursor chats on a cloud machine read the plugin from GitHub (DECISIONS.md)
+- Latest_ADR: 2026-12-23 Claude Code also refreshes this PC's Cursor copy; 2026-12-23 Cursor chats on a cloud machine read the plugin from GitHub (DECISIONS.md)
 - Kept_Branches: none
