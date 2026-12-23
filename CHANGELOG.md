@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23: CAD skills start on more of the ways you ask
+
+- Asking for a redline of a drawing, one single check on a model (overlaps, hole sizes, thin walls), the next revision folder, or a model from photos plus a scan now starts the right skill. So does asking to build a part by hand after a failed Fairsolid run.
+- Tested with 108 sample questions on the six main CAD skills.
+- Nothing to do on a PC.
+
 ## 2026-12-23: Scan-fitted parts no longer fill the drawing with tiny edge sizes
 
 - A curved edge made of many short flats, as on a part fitted from a scan, used to get a size callout for every flat, which buried the view. Those are now left off. Real chamfers keep their sizes.
