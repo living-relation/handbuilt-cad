@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22: Repos that copy the drawing template are told when HB changes it
+
+- HB's drawing template now has a version number, and a short list says what changed in each version.
+- A repo that keeps its own copy of the template (SR Drawing in sr-tools) is told at the start of every chat when HB's template is newer than its copy, with the list of changes since. Its agent brings the copy up to date through that repo's own pull request, without asking you, and is reminded every chat until it does.
+- sr-tools switches this on by itself in its next chat. Nothing is said in repos without a copy, or when other parts of HB change.
+
 ## 2026-12-22: Tolerance rows: matching decimals, equal inch and mm, real basis
 
 - A row's tolerance now always has the same number of decimals as the row: `.XX ±.01`, `.XXX ±.005`, `X.X ±0.3`, `X.XX ±0.13`. No two rows in a block share a value.

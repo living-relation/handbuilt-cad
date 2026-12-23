@@ -5,7 +5,10 @@ Rules for every drawing this engine makes. The engine enforces the ones marked *
 **This is the one drawing template** (the owner, 2026-12-21). Template changes are made here first; SR Drawing
 (`living-relation/sr-tools`) then syncs from the merged change, until that repo moves to Spark Robotic. A change to the
 template updates these rules, the engine, its tests and the engine rule date (`engine_rules` in `<pdf>.checks.json`)
-together.
+together, plus one plain line in `TEMPLATE-LOG.md` (`python scripts/markers.py drawing-log "..."`; a test fails
+without it). A repo that keeps its own copy commits an `hb-drawing-template.json` stamp with the log id it matched; the
+plugin tells that repo's next session what changed whenever this file is newer, and the copy follows through that
+repo's own PR, without asking the owner (DECISIONS 2026-12-22, copies follow HB).
 
 ## Revisions
 1. **The model drives the letter and the drawing matches.** The model generates the drawing; model and drawing letters are always the same. **(engine)** the title-block letter must equal the newest rev log entry, or the run fails.
