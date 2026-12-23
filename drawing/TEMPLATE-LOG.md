@@ -20,7 +20,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 71f643a10031 2026-12-22: The rules' opening paragraph now says each template change gets a line in this log, and repos that keep a copy keep a stamp and are told when HB is newer (no copy change)
+- 56751870423f 2026-12-22: The rules' opening paragraph now says each template change gets a line in this log, and repos that keep a copy keep a stamp and are told when HB is newer (no copy change) (PR 175)
+- 681b9431f576 2026-12-22: The tolerance block is the loose, general tolerance: a tighter one is written beside the dimension that needs it, never in the block. The `.X ±.1` row names its real basis (ISO 2768-v, 120-400 mm); no tolerance value changed (DRAWING-RULES 58) (PR 174)
 - 6021cab64b35 2026-12-22: Tolerance rows: each value has the same decimals as its row and no two rows share a value; the mm block is the inch block converted row for row; every value rounds to a standard or published shop number (basis column). Changed values: press brake .XX ±.03, FDM .XX ±.03, plasma .XX ±.04, weldment .XX ±.08 and .XXX ±.040 (DRAWING-RULES 58; wording in 43, 77, 92) (PR 173)
 - 6992d84cad10 2026-12-22: No captions under standard assembly views, missing-size check (PR 172)
 - f953ce841ded 2026-12-22: No edge notes, radius on a drawn corner, ordinates only, 2-place inches, BOM on the title block (PR 170)
