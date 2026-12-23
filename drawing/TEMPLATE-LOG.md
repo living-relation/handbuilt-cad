@@ -20,6 +20,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- cbf9085fb915 2026-12-23: Clinch hardware (PEM) callouts and table on the flat pattern sheet, checked against the maker's limits (DRAWING-RULES 86b, 99)
 - a0f876ab59c5 2026-12-23: The blank and bend list are unfolded from the formed model when no flat pattern is supplied; a slanted bend line is placed by both ends (DRAWING-RULES 81, 83, 86a)
 - 4400b5550496 2026-12-23: Sheet 1 SIZE box prints just B, as on the strip (DRAWING-RULES 43) (PR 193)
 - 8f641a52149f 2026-12-23: Title block and strip text: one size and font on every template; wraps or shrinks only when too long for its box; boxes fixed; strip SCALE 27, UNITS 18, PART / DWG NO. 45 mm (DRAWING-RULES 43, 98) (PR 191)

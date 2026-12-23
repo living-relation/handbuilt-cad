@@ -116,6 +116,10 @@ def hole_callouts(solid,process,spec):
                         flags.append(dict(kind='thread_under_1_5D',thread=tn,thread_depth=tdep,major=D,min=1.5*D,axis=ax))
         else:
             lines.append(f"⌀{dlen(d0,2,ip=ipl)} " + ("THRU" if h['through'] else f"↧{dlen(depth,1)}"))
+        hw=(spec.get('sheet_metal') or {}).get('_hardware')     # clinch hardware holes read as on the flat pattern (DRAWING-RULES 86b)
+        if hw and h['through'] and not thr:
+            import sheetmetal as _SM
+            lines=[_SM.hardware_callout(hw,d0,spec.get('units')) or lines[0]]
         if cb: lines.append(f"⌴ ⌀{dlen(cb[0],2)} ↧{dlen(cb[1],1)}")
         if fcb: lines.append(f"⌴ ⌀{dlen(fcb[0],2)} ↧{dlen(fcb[1],1)} FAR SIDE")
         if csk: lines.append(f"⌵ ⌀{dlen(csk[0],1)} X {fmt(csk[1],0)}°")

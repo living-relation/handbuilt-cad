@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23: Clinch nuts and studs on sheet metal drawings
+
+- PEM and other press-in hardware is now called out: its holes carry the maker's size and tolerance and a tag (H1, H2 ...), and a CLINCH HARDWARE table lists the count, part number, description, hole and which face it is pressed into.
+- The model is checked against the maker's limits: hole size, thinnest sheet, and how close a hole may be to an edge.
+- No sizes are stored or guessed. Each number must be read from the maker's data sheet, and the drawing stops if one is missing.
+
 ## 2026-12-23: Sheet metal parts unfold by themselves
 
 - A sheet metal drawing no longer needs a hand-made flat pattern or bend list. The blank, its holes, every bend line and the bend table are worked out from the formed model.
