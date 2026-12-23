@@ -1,1 +1,1 @@
-FreeCAD 1.1.4 FEM workbench import OK
+FreeCAD 1.1.4 FEM OK: beam meshed (Gmsh) and solved (CalculiX), tip 0.1906 mm, hand calc 0.1920 mm

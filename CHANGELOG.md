@@ -8,6 +8,14 @@
 - Stainless steel is the default for every screw, nut and washer. A drawing with another finish gets a warning unless you asked for that finish.
 - Nothing to do on a PC.
 
+## 2026-12-23: FreeCAD stays at 1.1.4, and setup keeps no old simulation copies
+
+- FreeCAD 26.3 was tried on a separate copy. Its meshing program does not start on Windows (a known FreeCAD bug), so strength checks inside FreeCAD would fail. Setup keeps installing 1.1.4 until FreeCAD fixes it.
+- The FreeCAD check now meshes and solves a small steel beam. The old check only looked whether FreeCAD's strength tools load, and 26.3 passed that.
+- When the simulation environment is on an old Python, setup used to move it aside and leave about 2 GB behind. Now it deletes the one it made itself and builds it again. One it did not make is never touched: setup stops and tells you which folder it is.
+- Setup can unpack FreeCAD when it is started from Git Bash too.
+- PC setup re-runs by itself once on each PC.
+
 ## 2026-12-23: Background jobs open no terminal windows
 
 - Refreshing the Cursor copy in the background and running a long CAD job no longer put a terminal window on your screen. The jobs run the same as before; a long job's progress is still in its log file.
