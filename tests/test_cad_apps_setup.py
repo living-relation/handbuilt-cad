@@ -32,6 +32,7 @@ def test_freecad_pin_matches_the_lock_file():
 
 def test_installs_are_per_user_checked_and_never_unasked():
     assert "Get-FileHash $fz -Algorithm SHA256" in PS1, "the FreeCAD download is hash-checked"
+    assert "'System32\\tar.exe') -xf $fz" in PS1, "Windows' own tar by full path (a Git Bash tar can't read .7z)"
     assert "Join-Path $Local \"Programs\\FreeCAD $FcVer\"" in PS1, "FreeCAD goes outside the toolkit, per user"
     assert "Get-AuthenticodeSignature" in PS1 and "'--quiet'" in PS1, "Fusion: Autodesk-signed, silent per-user installer"
     assert "if (-not $FusionFound -and $DoFusion)" in PS1 and "$DoFusion = [bool]$InstallFusion" in PS1
