@@ -511,7 +511,8 @@ def _adv(c,bold):
             _ADV[k]=0.62   # no font metrics: an average capital
     return _ADV[k]
 
-CELL_PAD=2.0   # a title block / strip value keeps 1 mm clear of each side of its box
+CELL_PAD=1.0   # a title block / strip value keeps 0.5 mm clear of each side of its box (1 mm made everyday values such as
+               # AS SHOWN and the date print a hair smaller than their neighbours; the owner 2026-12-23: one size everywhere)
 LABEL_ROOM=3.9 # a box's label (1.8 mm capitals, drawn from 1.4 to 3.6 mm under the box's top line) and 0.3 mm clear under it
 
 def _th(t,h):
@@ -532,6 +533,46 @@ def _tw(t,h,bold=False):
     h / 0.72 mm per em, render()). Was a flat 0.82 x h per character, which ran up to 20% short on capitals
     ('AS SHOWN' left the SCALE box of the sheet 2+ strip)."""
     return max(sum(_adv(c,bold) for c in l) for l in str(t).split('\n'))*h/0.72
+
+def _cell_fit(v,w,h,bold=False):
+    """height h, shrunk only when text v would not fit a box w mm wide less CELL_PAD (the font's own widths)."""
+    return min(h,h*(w-CELL_PAD)/max(1e-9,_tw(str(v),h,bold)))
+
+def _place(label,rect,val,vh,bold=False,dy=-1.2):
+    """(height, centre y) a box value prints at: its standard height vh unless it would leave the box's width or
+    height or print over its own label; then it moves under the label and shrinks just enough."""
+    a,b,c,d=rect; val=str(val)
+    vh=min(vh,_cell_fit(val,c-a,vh,bold))                 # a value never leaves its box: shrunk to the box's width less CELL_PAD
+    vh=min(vh,(d-b-1.2)/_th(val,1.0))                # nor its height (a value of several lines)
+    cy=max((b+d)/2+dy,b+0.6+_th(val,vh)/2)
+    if _on_label(label,rect,val,vh,bold,cy):         # a long top line would print over the label: the value moves
+        lo,hi=b+0.6,d-LABEL_ROOM                     # into the room under the label and shrinks to it
+        cy=(lo+hi)/2; vh=min(vh,(hi-lo)/_th(val,1.0))
+    return vh,cy
+
+def cell_text(label,rect,val,vh,bold=False,dy=-1.2):
+    """(text, height, centre y) of a title block or strip value in its box (DRAWING-RULES 43 Text; the owner
+    2026-12-23). A value that fits prints on one line at its standard height vh, untouched. Only a value too long
+    for its box changes: it is wrapped at a space into two lines (under the box's label) or shrunk on one line, whichever prints larger
+    (of equal ones a break before a bracket, else the wrap with the shorter longest line). The box itself never moves or changes size. A value
+    the user already broke into lines keeps their breaks."""
+    val=str(val); h1,cy1=_place(label,rect,val,vh,bold,dy)
+    if h1>=vh-1e-9 or '\n' in val: return val,h1,cy1
+    best=(val,h1,cy1); bw=None
+    words=val.split(' ')
+    for i in range(1,len(words)):
+        x=' '.join(words[:i]).strip(); y=' '.join(words[i:]).strip()
+        if not x or not y: continue
+        t=x+'\n'+y; w=_tw(t,1.0,bold)
+        if str(label).strip():   # two lines go in the room under the label, never beside it
+            lo,hi=rect[1]+0.6,rect[3]-LABEL_ROOM; h,cy=min(vh,_cell_fit(t,rect[2]-rect[0],vh,bold),(hi-lo)/_th(t,1.0)),(lo+hi)/2
+        else: h,cy=_place(label,rect,t,vh,bold,dy)
+        if h>best[1]+1e-9 or (bw is not None and abs(h-best[1])<=1e-9 and (_brk(t),-w)>(_brk(best[0]),-bw)): best=(t,h,cy); bw=w
+    return best
+
+def _brk(t):
+    """True when a wrapped value's second line starts at an opening bracket: the better place to break ('PA 12' stays whole)."""
+    return '\n' in t and t.split('\n',1)[1][:1] in '(['
 
 def render(sheets,pdf_path,dxf_path=None,png_prefix=None):
     from matplotlib.backends.backend_pdf import PdfPages
@@ -1350,8 +1391,8 @@ MAT2_H=2.2   # a two-line MATERIAL value prints this size (DRAWING-RULES 43, 76)
 def material_value(mat,w):
     """the title-block MATERIAL text and its size for a box w mm wide (DRAWING-RULES 43). A value that fits on one line
     at the standard size prints as is. A one-line value too long for that is wrapped at a space into two lines before
-    it is shrunk (the split that leaves the larger text; of equal ones the shortest first line, which keeps it clear
-    of the MATERIAL label), so 'HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D
+    it is shrunk (the split that leaves the larger text; of equal ones a break before a bracket, else the shortest
+    first line, which keeps it clear of the MATERIAL label), so 'HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D
     Printer)' prints on two lines at 2.2 mm, not one line at 1.4 mm. A value the user broke into lines keeps their
     breaks and prints at the two-line size (or smaller when a line is still too long). Returns (text, height)."""
     fit=lambda v,h: min(h,h*(w-CELL_PAD)/max(1e-9,_tw(str(v),h)))
@@ -1365,7 +1406,7 @@ def material_value(mat,w):
         a=' '.join(words[:i]).strip(); b=' '.join(words[i:]).strip()
         if not a or not b: continue
         t=a+'\n'+b; h=min(fit(t,VALUE_H),MAT2_H)
-        if h>bh+1e-9: best,bh=t,h
+        if h>bh+1e-9 or (abs(h-bh)<=1e-9 and _brk(t) and not _brk(best)): best,bh=t,h
     return best,bh
 
 def company_box(sh,a,b,c,d,info,fit,label=True):
@@ -1379,8 +1420,12 @@ def company_box(sh,a,b,c,d,info,fit,label=True):
     else:
         nm=company_text(info)   # '' = blank on purpose (company False) - the cell stays empty
         if nm:
-            nh=fit(nm,c-a,VALUE_H,True); sh.txt((a+c)/2,(b+d)/2-(1.2 if label else 0),nm,h=nh,bold=True)
-            if hasattr(sh,'cells'): sh.cells.append(('COMPANY' if label else '',(a,b,c,d),nm,nh,True,(b+d)/2-(1.2 if label else 0)))
+            # too long for the cell: wrapped or shrunk like every other value. The strip passes the cell less its
+            # label band (label False): the whole box is put back so the name keeps clear of the COMPANY label
+            rect=(a,b,c,d) if label else (a,b,c,d+2.2)
+            nm,nh,cy=cell_text('COMPANY',rect,nm,VALUE_H,True,-1.2 if label else -1.1)
+            sh.txt((a+c)/2,cy,nm,h=nh,bold=True)
+            if hasattr(sh,'cells'): sh.cells.append(('COMPANY',rect,nm,nh,True,cy))
 
 def frame(sh,info,sheet_no,n_sheets,proj=True):
     info=title_info(info)   # company / logo: the caller's company_row (DRAWING-RULES 43), else DRAWING_* env, local.toml [drawing], neutral defaults
@@ -1398,19 +1443,16 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     for j in range(4):
         y=m+(j+.5)*(PH-2*m)/4; L='ABCD'[j]; sh.txt(7.5,y,L,h=2.5); sh.txt(PW-7.5,y,L,h=2.5)
     sh.cells=[]   # every labelled box of the title block or strip: (label, (a,b,c,d), value, value height, bold), for cell_problems
-    def box(a,b,c,d,label,val,vh=3.2,bold=False,dy=-1.2):
-        val=str(val); vh=min(vh,fit(val,c-a,vh,bold))   # a value never leaves its box: shrunk to the box's width less CELL_PAD
-        vh=min(vh,(d-b-1.2)/_th(val,1.0))               # nor its height (a value of several lines)
-        cy=max((b+d)/2+dy,b+0.6+_th(val,vh)/2)
-        if _on_label(label,(a,b,c,d),val,vh,bold,cy):   # a long top line would print over the label: the value moves
-            lo,hi=b+0.6,d-LABEL_ROOM                       # into the room under the label and shrinks to it
-            cy=(lo+hi)/2; vh=min(vh,(hi-lo)/_th(val,1.0))
+    def box(a,b,c,d,label,val,vh=VALUE_H,bold=False,dy=-1.2):
+        # vh = the box's standard text height: the same on every template. The text changes (wrap or shrink) only
+        # when it is too long for the box; the box never changes with its text (DRAWING-RULES 43 Text)
+        val,vh,cy=cell_text(label,(a,b,c,d),val,vh,bold,dy)
         sh.pl([(a,b),(c,b),(c,d),(a,d)],'thin',closed=True)
         sh.txt(a+1,d-1,label,h=1.8,ha='left',va='top')
         sh.txt((a+c)/2,cy,val,h=vh,bold=bold)
         sh.cells.append((label,(a,b,c,d),val,vh,bold,cy))
     # standard size, shrunk only when it would not fit (real font widths, bold counted)
-    fit=lambda v,w,h=VALUE_H,bold=False:min(h,h*(w-CELL_PAD)/max(1e-9,_tw(str(v),h,bold)))
+    fit=lambda v,w,h=VALUE_H,bold=False:_cell_fit(v,w,h,bold)
     if sheet_no!=1:
         _cont_strip(sh,info,sheet_no,n_sheets,box,fit)
         sh.frame_span=(i0,len(sh.items)); sh.sheet_no=sheet_no; sh.keepout=keepouts(sheet_no)
@@ -1422,9 +1464,9 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     sh.pl([(x0,y1-10),(x1,y1-10),(x1,y1),(x0,y1)],'thin',closed=True)
     company_box(sh,x0,y1-10,x1,y1,info,fit)
     desc=description_of(info.get('title'),info.get('pn'))
-    box(x0,y1-24,x1,y1-10,'DESCRIPTION',desc,min(TITLE_H if len(desc)<38 else 3.6,fit(desc,TB_W,TITLE_H)),True)
-    box(x0,y1-34,x0+90,y1-24,'PART / DWG NO.',info['pn'],fit(info['pn'],90),True)   # part number: always bold
-    box(x0+90,y1-34,x0+110,y1-24,'REV',info.get('rev','1'),fit(info.get('rev','1'),20),True)
+    box(x0,y1-24,x1,y1-10,'DESCRIPTION',desc,TITLE_H,True)
+    box(x0,y1-34,x0+90,y1-24,'PART / DWG NO.',info['pn'],VALUE_H,True)   # part number: always bold
+    box(x0+90,y1-34,x0+110,y1-24,'REV',info.get('rev','1'),VALUE_H,True)
     # a two-line MATERIAL (sheet metal: gauge, thickness and tolerance, then the spec, DRAWING-RULES 76; or a long name
     # wrapped at a space before it would shrink, rule 43) sits a size smaller
     mat,mh=material_value(info.get('material','-'),TB_W-110)
@@ -1434,8 +1476,7 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     # APPROVED BY (room for initials and the approval date) and DATE last (DRAWING-RULES 43)
     xs=x0
     for lab,w,val,bold in BOTTOM_ROW(info,sheet_no,n_sheets):
-        if lab=='APPROVED BY': box(xs,y0+8,xs+w,y1-34,lab,val,fit(val,w) if val else VALUE_H)   # blank unless named (rules 43, 57)
-        else: box(xs,y0+8,xs+w,y1-34,lab,val,fit(val,w),bold)
+        box(xs,y0+8,xs+w,y1-34,lab,val,VALUE_H,bold)   # APPROVED BY: blank unless named (rules 43, 57)
         xs+=w
     src=source_name(info.get('source',''))
     box(x0,y0,x1,y0+8,'SOURCE',src,SOURCE_H)   # the full width of the title block
@@ -1459,9 +1500,9 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     sh.frame_span=(i0,len(sh.items)); sh.sheet_no=sheet_no
     sh.keepout=keepouts(sheet_no,info.get('revlog') if sheet_no==1 else None)
 
-CONT_COLS=(('UNLESS OTHERWISE SPECIFIED',TOL_W-6),('COMPANY',46),('PART / DWG NO.',50),('REV',14),('SIZE',12),
-           ('SCALE',24),('UNITS',16),('SHEET',22))   # widths in mm, 270 in all = tolerance block + title block;
-# SCALE holds 'AS SHOWN' (install-step sheets) near the standard size: 6 mm taken from the first column
+CONT_COLS=(('UNLESS OTHERWISE SPECIFIED',TOL_W-6),('COMPANY',46),('PART / DWG NO.',45),('REV',14),('SIZE',12),
+           ('SCALE',27),('UNITS',18),('SHEET',22))   # widths in mm, 270 in all = tolerance block + title block;
+# SCALE holds 'AS SHOWN' (install-step sheets) and UNITS 'inches' at the standard size, 1 mm clear. The widths are fixed: no text changes them
 
 def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
     """sheets 2+ (DRAWING-RULES 98; the owner 2026-12-21, option B): one CONT_H strip with the ASME Y14.1 para 6.3
@@ -1482,7 +1523,7 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
         if lab=='COMPANY':   # logo picture or name, as on sheet 1 (DRAWING-RULES 43, 98)
             sh.pl([(x,y0),(x+w,y0),(x+w,y1),(x,y1)],'thin',closed=True); sh.txt(x+1,y1-1,lab,h=1.8,ha='left',va='top')
             company_box(sh,x,y0,x+w,y1-2.2,info,fit,label=False); x+=w; continue
-        box(x,y0,x+w,y1,lab1 if lab=='UNLESS OTHERWISE SPECIFIED' else lab,v,fit(v,w,VALUE_H,b),b); x+=w
+        box(x,y0,x+w,y1,lab1 if lab=='UNLESS OTHERWISE SPECIFIED' else lab,v,VALUE_H,b); x+=w
 
 # ---------------- rev log (top right, sheet 1) ----------------
 REVLOG_COLS=(9,66,18,15)     # Rev | Description | By | Date  (108 mm wide)
