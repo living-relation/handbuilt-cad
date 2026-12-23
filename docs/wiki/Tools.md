@@ -2,14 +2,14 @@
 
 [← Home](../../README.md)
 
-> **For the agent.** You (the person) don't need to run anything on this page. Your AI agent reads it and runs the commands. Your part is the 3 steps on the [home page](../../README.md#start-here-you-dont-run-any-of-this-yourself).
+> **For the agent.** You (the person) don't need to run anything on this page. Your AI agent reads it and runs the commands. Your part is the [3 steps on the Install page](Install.md#the-whole-thing-in-3-steps).
 
 ## Python environments (WSL)
 
 | Env | Path | Python | Used for | Pinned list |
 |---|---|---|---|---|
-| Build venv | `.venv/` in this repo | 3.13 | build123d models, scan measuring (trimesh, numpy, scipy, rtree, scikit-learn, matplotlib) | `requirements.txt` |
-| Sim venv | `~/simvenv` | 3.14 | meshing and FEA post (gmsh 4.15.2, meshio, pygmsh, vtk 9.7.1, ccx2paraview), topology (nlopt 2.11, pypardiso 0.4.7, scikit-image) | `requirements-sim.txt` |
+| Build venv | `.venv/` in this repo (Windows + WSL one clone: `~/.venvs/handbuilt-cad`) | 3.13 | build123d models, scan measuring (trimesh, numpy, scipy, rtree, scikit-learn, matplotlib) | `pyproject.toml` + `uv.lock` |
+| Sim venv | `~/simvenv` | 3.13 (`.python-version`) | meshing and FEA post (gmsh 4.15.2, meshio, pygmsh, vtk 9.7.1, ccx2paraview), topology (nlopt 2.11, pypardiso 0.4.7, scikit-image) | `requirements-sim.txt` |
 
 Key versions: build123d 0.13.0 (OCP 8.0.1.1), trimesh 5.1.1, numpy 2.5.3, scipy 1.18.1.
 
@@ -38,15 +38,15 @@ Usage and examples: [How to use it](How-To-Use.md#tool-cheat-sheet).
 | OpenFOAM | 14 (openfoam.org apt) | `/opt/openfoam14` |
 | ParaView | 6.0.1 (apt), `pvpython` headless via `xvfb-run` | `/usr/bin/paraview` |
 
-Load them with `source sim/wsl-env.sh`. Full details, smoke tests and uninstall: [`sim/SIM_TOOLS.md`](../../sim/SIM_TOOLS.md).
+Load them with `source sim/env.sh` (`sim/wsl-env.sh` is the older name for the same file). Full details, smoke tests and uninstall: [`sim/SIM_TOOLS.md`](../../sim/SIM_TOOLS.md).
 
 ## Windows side
 
-- **FreeCAD 1.1.4** portable at `<freecad_dir>` (`[paths] freecad_dir`) (`FreeCAD.bat`; `ccx_wsl.bat` / `gmsh_wsl.bat` wrappers let it use the WSL solvers).
+- **FreeCAD 1.1.4**: setup part `freecad` uses the FreeCAD already on the PC or installs it for your user in `%LOCALAPPDATA%\Programs\FreeCAD 1.1.4`, and records the folder in `local.toml` (`[paths] freecad_dir`). With part `sim`, the `ccx_wsl.bat` / `gmsh_wsl.bat` wrappers next to it let it use the WSL solvers.
 - **Fusion** opens the STEP files.
 - **Ollama** with `qwen2.5-coder:14b` is available locally for helper/coding tasks (optional; nothing in this repo requires it).
 - **Creality Scan** for scanning.
 
-## Related repo
+## Fairsolid
 
-- **Fairsolid** — `pipelines/fairsolid/` (own venv: `bash setup.sh --with-fairsolid`; see its README and `docs/FAIRSOLID.md`). The old `living-relation/fairsolid` GitHub repo was deleted on 2026-10-21.
+- **Fairsolid** — `pipelines/fairsolid/` in this repo (own venv: `bash setup.sh --with-fairsolid`; see its README and `docs/FAIRSOLID.md`). The old `living-relation/fairsolid` GitHub repo was deleted on 2026-10-21.

@@ -30,14 +30,7 @@ No clone is needed (DECISIONS 2026-12-18). Ask Claude "set up this PC for CAD" (
 $f = "$env:TEMP\hb-pc-setup.ps1"; Invoke-WebRequest https://raw.githubusercontent.com/living-relation/handbuilt-cad/main/pc-setup.ps1 -OutFile $f -UseBasicParsing; powershell -NoProfile -ExecutionPolicy Bypass -File $f; Remove-Item $f
 ```
 
-- Setup copies the package to one fixed folder, `%LOCALAPPDATA%\handbuilt-cad\package` (the package home), and runs from there. WSL links to that folder.
-- Every part is optional: `venv`, `models`, `freecad`, `wsl`, `sim`, `cfd`, `cursor`, `cleanup` (`-Pieces a,b` or `-Skip a,b`; the last choice is the next default, and a part added in a later version is switched on). `cfd` (OpenFOAM and Elmer in WSL, about 3 GB) is off unless named, also in `all`. `-WhatIf` changes nothing.
-- Setup always puts **handbuilt-cad setup** on the Desktop for later re-runs and updates.
-- CAD programs: part `freecad` uses the FreeCAD already on the PC, or installs FreeCAD 1.1.4 for your user (no admin) into `%LOCALAPPDATA%\Programs\FreeCAD 1.1.4` with a Start menu entry. Part `wsl` installs WSL with Ubuntu when it is missing: Windows asks once for permission, Ubuntu asks for a Linux user name and password, and a restart may be needed (setup then stops with exit 6; double-click the shortcut after the restart). Autodesk Fusion is never installed unasked: a run by hand asks when it is missing (`-InstallFusion` for an agent run). Other CAD programs (SolidWorks and the like) are found or typed in (`-OtherCad 'SolidWorks'`) and only recorded in `local.toml` `[apps]`, so Claude knows they are there. Uninstall never removes any of these programs.
-- The `cleanup` part removes the extra command-line plugin copy older setups added, only where the claude.ai copy is already there (claude.ai sync is the only plugin channel).
-- Setup refuses (exit 4) on a PC with the file `%LOCALAPPDATA%\handbuilt-cad-no-install`, and a first setup on a drive with less than 20 GB free. Put that file on a PC that must never get the CAD toolkit.
-- A PC that already runs the toolkit from a git clone keeps that clone (setup says so, exit 5): pull it and run its `setup.ps1`, or add `-UsePackageHome` to move.
-- A clone is only for changing this repo; the commands below cover it.
+Every part is optional and `-WhatIf` changes nothing. Setup also puts **handbuilt-cad setup** on the Desktop for later re-runs and updates. What each part installs, the CAD programs it finds or installs, and when setup refuses to run: [INSTALL.md](INSTALL.md#pc-setup-without-a-clone-windows). A clone is only for changing this repo; the commands below cover it.
 
 ## Setup from a clone (changing this repo)
 
@@ -59,7 +52,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
 
 `setup.ps1` makes the WSL link only if nothing is there. A link that already points to this clone is left
 as is. If `~/projects/handbuilt-cad` is a real folder (an old WSL clone) or a link to somewhere else,
-it stops and changes nothing; move the old folder to an archive yourself and re-run. Windows uses
+it stops and changes nothing; delete the old folder once nothing in it is needed (git holds the repo) and re-run. Windows uses
 `<repo>\.venv`; the Linux venv lives outside the repo at `~/.venvs/handbuilt-cad` (`UV_PROJECT_ENVIRONMENT`).
 `-NoWsl` skips WSL. `-NoModels` and `-NoSim` pass through. Setup does not copy skills onto this machine.
 
@@ -79,6 +72,8 @@ bash setup.sh
 
 `.gitattributes` keeps LF in the repo (CRLF only for .bat/.cmd/.ps1).
 
+### Cursor copy
+
 Skip this if you don't use Cursor.
 
 Open a Cursor agent chat in any folder and paste this:
@@ -87,33 +82,7 @@ Open a Cursor agent chat in any folder and paste this:
 Install the handbuilt-cad Cursor plugin from https://github.com/living-relation/handbuilt-cad: if it is not cloned yet, clone it into my projects folder; then from the clone run install-plugins (Windows: powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1; Linux: bash install-plugins.sh), which copies .cursor-plugin, skills, commands and hooks to ~/.cursor/plugins/local/handbuilt-cad and replaces any old copy. Tell me when done so I can fully quit and reopen Cursor.
 ```
 
-Manual fallback. Windows PowerShell 5.1, normal window, not admin. `<projects-folder>` is the folder where you keep clones, for example `C:\Users\<you>\projects`.
-
-1. `cd <projects-folder>`
-
-```powershell
-cd <projects-folder>
-```
-
-2. Clone if needed: `git clone https://github.com/living-relation/handbuilt-cad`
-
-```powershell
-git clone https://github.com/living-relation/handbuilt-cad
-```
-
-3. `cd <projects-folder>\handbuilt-cad`
-
-```powershell
-cd <projects-folder>\handbuilt-cad
-```
-
-4. Copy the Cursor plugin. This does not open a browser.
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install-plugins.ps1
-```
-
-5. Fully quit and reopen Cursor.
+Manual fallback (five steps, no agent): [INSTALL.md](INSTALL.md#cursor-copy).
 
 Double-click `pull.cmd` in the clone (or run it from a prompt) to `git pull --ff-only` this repo only. Double-click `install.cmd` (or run it from a normal prompt, not Administrator; extra args pass through, e.g. `install.cmd -NoSim`) to run `setup.ps1`. That shortcut installs the toolkit only. It does not add the plugin and it does not open a browser. Double-click `install-plugins.cmd` for the Cursor copy. That runs only because you started it. It does not open a browser. It copies `.cursor-plugin`, `skills`, `commands` and `hooks` to `~/.cursor/plugins/local/handbuilt-cad` and replaces the old copy. Fully quit and reopen Cursor after the copy.
 
