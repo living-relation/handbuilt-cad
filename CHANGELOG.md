@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23: Background jobs open no terminal windows
+
+- Refreshing the Cursor copy in the background and running a long CAD job no longer put a terminal window on your screen. The jobs run the same as before; a long job's progress is still in its log file.
+- Nothing to do on a PC.
+
 ## 2026-12-23: Tests use Chrome, never Edge, in one window
 
 - When a session tests a page on your PC, it now opens Chrome with a throwaway profile, never Edge. If nobody needs to look, there is no window at all.
