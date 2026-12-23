@@ -1,4 +1,4 @@
-"""Drafting-practice checks on a part drawing (DRAWING-RULES 109; rules 47-50, 53, 62-64, 72, 107).
+"""Drafting-practice checks on a part drawing (DRAWING-RULES 109; rules 13a, 47-50, 53, 62-64, 72, 107).
 
 The owner's drawing reviews left some rules only a reader could check. The ones that geometry or the printed words can
 decide are tested here and listed under `drafting_warnings` in `<pdf>.checks.json`, one entry each: rule, problem, sheet,
@@ -21,6 +21,8 @@ view, dim and fix. A warning, never a failed build: the agent fixes each one bef
     leader_wrong_size 63  a radius or diameter callout ends on something that is not that size
     leader_not_floor  63  a note about a FLOOR does not end on a face seen square-on in that view
     no_model_note     64  sizes are left to the 3D model and no note says so
+    text_overlap     13a  text is printed over other text
+    line_over_text   13a  a leader, an extension line or the part itself runs through a text
     angle_text_close  72  other text is closer than `angle_gap` page mm to an angle's text
 
 Section views and details are not tested for 48-50 and 62-63 (they are drawn to show what a standard view cannot). One
@@ -247,6 +249,42 @@ def angle_text(sh, gap=ANGLE_GAP):
     return out
 
 
+def text_overlaps(sh):
+    """rule 13a: dimension, callout and note text printed over other text, or with a line drawn through it (a leader, an
+    extension line, the part; one-letter marks such as a table origin's X and Y sit on lines on purpose). One entry for each kind with the first ten. Text round an angle is `angle_text`'s."""
+    from shapely.geometry import LineString, box as sbox
+    from shapely.strtree import STRtree
+    f0, f1 = getattr(sh, 'frame_span', (0, 0))
+    ang = getattr(sh, 'ang_texts', [])
+    tx = []; lines = []
+    for i, it in enumerate(sh.items):
+        if f0 <= i < f1:
+            continue
+        if it[0] == 'pl' and len(it[1]) > 1:
+            lines.append(LineString(np.vstack([it[1], it[1][:1]]) if it[3] else it[1]))
+        if it[0] != 'tx' or not str(it[3]).strip() or any(it is q for q in ang):
+            continue
+        a, b, c, d = dwg._text_box(it)
+        dx, dy = (0.3 * it[4], 0.2) if it[7] == 90 else (0.2, 0.3 * it[4])       # the box leaves line spacing round the letters
+        if not (len(it) > 9 and it[9]):                                        # a masked text blanks what is under it
+            tx.append((str(it[3]).split('\n')[0], (a + dx, b + dy, c - dx, d - dy)))
+    out = []
+    hits = [f"{a[0]} / {b[0]}" for i, a in enumerate(tx) for b in tx[i + 1:] if _overlap(a[1], b[1])]
+    if hits:
+        out.append(_entry('13a', 'text_overlap', None, hits[0], count=len(hits), items=hits[:10],
+                          fix='move one of each pair, or give the crowded features a larger view or a detail'))
+    if lines and tx:
+        tree = STRtree(lines); hits = []
+        for t, b in tx:
+            g = sbox(*b)
+            if len(t.strip()) > 1 and any(lines[k].intersection(g).length > 1.0 for k in tree.query(g)):
+                hits.append(t)
+        if hits:
+            out.append(_entry('13a', 'line_over_text', None, hits[0], count=len(hits), items=hits[:10],
+                              fix='move the text or the leader clear, or give the crowded features a larger view or a detail'))
+    return out
+
+
 def sheet(sh, V, recs, spec, solid, secslot=None):
     """the problems one part sheet shows on its own; what the whole drawing decides is in `drawing`. Leaves what that
     needs in sh.draft."""
@@ -281,6 +319,7 @@ def sheet(sh, V, recs, spec, solid, secslot=None):
         _near_equal(V[vn], vn, rs, getattr(sh, 'edge_ords', {}).get(vn), float(spec.get('near_gap', NEAR_GAP)), out)
         _order(V[vn], vn, rs, out)
     out += angle_text(sh, float(spec.get('angle_gap', ANGLE_GAP)))
+    out += text_overlaps(sh)
     # rule 50: one method on a sheet
     lin = [r for r in live if r['kind'] == 'lin']
     ords = getattr(sh, 'size_ord', False) or any(r['kind'] == 'ord' for r in recs)

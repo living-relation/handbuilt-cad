@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23: Scan-fitted parts no longer fill the drawing with tiny edge sizes
+
+- A curved edge made of many short flats, as on a part fitted from a scan, used to get a size callout for every flat, which buried the view. Those are now left off. Real chamfers keep their sizes.
+- A chamfer too small to show at the sheet's decimals (it printed as .00) gets no callout.
+- Part drawings now also warn when text sits on other text or a line runs through a text.
+- Nothing to do on a PC.
+
 ## 2026-12-23: Clinch nuts and studs on sheet metal drawings
 
 - PEM and other press-in hardware is now called out: its holes carry the maker's size and tolerance and a tag (H1, H2 ...), and a CLINCH HARDWARE table lists the count, part number, description, hole and which face it is pressed into.
