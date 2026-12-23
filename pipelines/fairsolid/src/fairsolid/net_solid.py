@@ -41,6 +41,11 @@ PATCH_MM = 14.0
 REFINE_ROUNDS = 2
 CALM_NEW_MM = 1.0
 MAX_TURN_DEG = 60.0
+# At a tight corner three borders can ask for more than one smooth surface can do.
+# A crumple smaller than this is kept and listed; a bigger one is refused.
+MAX_FOLD_MM2 = 0.25
+FOLD_LOOK_MM = 3.0
+FOLD_STEP_MM = 0.05
 ABSORB_MIN_AREAS = 3.0
 REFINE_MIN_AREAS = 4.0
 
@@ -50,6 +55,7 @@ class Patch:
     filled: Filled
     pcurves: dict[int, tuple]            # edge number -> (knots, control points) in (u, v)
     p95: float
+    fold_mm2: float = 0.0                # crumple kept at a tight corner
 
 
 def fold_slack(areas: list[dict]) -> dict[int, float]:
@@ -116,6 +122,21 @@ def _outline_ok(loops_uv) -> bool:
     return bool(p.is_valid and p.exterior.is_ccw)
 
 
+def _folded_area(surface, trial, outline, at) -> float:
+    """Area (mm2) round one layout point where the surface faces the wrong way."""
+    from shapely import contains_xy
+    from shapely.geometry import Polygon
+    g = np.arange(-FOLD_LOOK_MM, FOLD_LOOK_MM, FOLD_STEP_MM)
+    uv = at + np.stack(np.meshgrid(g, g), -1).reshape(-1, 2)
+    uv = uv[contains_xy(Polygon(outline), *uv.T)]
+    if not len(uv):
+        return 0.0
+    _, a, b = surface.frame(uv)
+    n = np.cross(a, b)
+    back = np.einsum("ij,ij->i", n, trial.normals(uv)) < 0
+    return float(np.linalg.norm(n[back], axis=1).sum()) * FOLD_STEP_MM ** 2
+
+
 def _crossing(uv, P):
     """The border point nearest to where this outline crosses itself."""
     from shapely import LinearRing, node, get_coordinates
@@ -162,8 +183,12 @@ def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=
     d = cKDTree(sharp).query(flat.V)[0] if len(sharp) else np.full(len(flat.V), np.inf)
     w = inner_weights(w, d, net.edge_mm)
     got = fill(flat, flat.V, w, area=trial.area, border=border)
+    fold = 0.0
     if got.border_angle_deg > MAX_TURN_DEG:
-        raise FillError("the surface turns over at its border", got.turn_at)
+        fold = _folded_area(got.surface, trial.filled.surface, np.vstack([u[:-1] for u in outline]),
+                            flat.locate(got.turn_at[None])[0])
+        if fold > MAX_FOLD_MM2:
+            raise FillError("the surface turns over at its border", got.turn_at)
     if got.border_gap_mm > MAX_GAP_MM:
         raise FillError(f"the surface stays {got.border_gap_mm:.3f} mm off its border", got.gap_at)
     probe = got.surface.normals(flat.uv)
@@ -179,7 +204,8 @@ def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=
     inside = mine & (d > band)
     if inside.sum() < 9:
         inside = mine if mine.sum() >= 9 else np.ones(len(d), bool)
-    return Patch(got, pcurves, judge(flat.V[inside], np.maximum(w[inside], 1e-12), got.residual[inside], net.tol, cap))
+    return Patch(got, pcurves, judge(flat.V[inside], np.maximum(w[inside], 1e-12), got.residual[inside], net.tol, cap),
+                 fold)
 
 
 def fill_all(net: Net, en: EdgeNet, trials, cap: float, cache: dict, calm=()) -> tuple[dict[int, Patch], dict[int, FillError]]:
@@ -213,7 +239,7 @@ def fill_all(net: Net, en: EdgeNet, trials, cap: float, cache: dict, calm=()) ->
         else:
             # Edge numbers change when another patch is cut; the order round the
             # outline does not.
-            done[rid] = Patch(got.filled, dict(zip([i for i, _ in border], got.pcurves.values())), got.p95)
+            done[rid] = Patch(got.filled, dict(zip([i for i, _ in border], got.pcurves.values())), got.p95, got.fold_mm2)
     return done, failed
 
 
@@ -583,6 +609,7 @@ def build(net: Net, areas: list[dict], *, cap: float, min_area: float):
         good.clear()
         if broken:
             failed = {r: FillError("its finished face is not valid") for r in broken if net.surf[r] is None}
+            calm += [patches[r].filled.turn_at for r in failed if patches[r].fold_mm2 > 0]
             bad = {net.surf[r].area for r in broken if net.surf[r] is not None}
             trials = _cut(net, trials, list(failed), cap, min_area)
         _free(net, {a: "its outline crosses itself once its edges are exact" for a in bad})

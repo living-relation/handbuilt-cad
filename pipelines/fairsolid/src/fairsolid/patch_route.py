@@ -90,6 +90,9 @@ def assemble_patches(scan: trimesh.Trimesh, labels: np.ndarray, areas: list[dict
         "patch_share_of_area": round(float(sum(farea[net.lab == r].sum() for r in patches) / farea.sum()), 4),
         "patches_off_scan": [{"patch": int(r), "p95_mm": round(p.p95, 4)}
                              for r, p in sorted(patches.items()) if p.p95 > tol],
+        "tight_corners": [{"patch": int(r), "at_mm": np.round(p.filled.turn_at, 2).tolist(),
+                           "crumple_mm2": round(p.fold_mm2, 3)}
+                          for r, p in sorted(patches.items()) if p.fold_mm2 > 0],
         "surfaces_given_up": net.log.get("given_up", []),
         "joints": {
             "count": len(J), "smooth": len(smooth),
