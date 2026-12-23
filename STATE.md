@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: b1f3001
-Updated: 2026-12-22 -- Claude (tolerance .X row names its real basis; rows: matching decimals, inch = mm)
+Last_Verified_SHA: 6eb5d9d
+Updated: 2026-12-22 -- Claude (drawing template version log; repos with a copy are told when HB is newer)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-22 -- Claude (tolerance .X row names its real basis; rows: matc
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-22 Tolerance block is the loose general tolerance; 2026-12-22 Tolerance rows follow three rules; 2026-12-22 View captions and missing sizes (DECISIONS.md)
+- Latest_ADR: 2026-12-22 Copies of the drawing template follow HB; 2026-12-22 Tolerance block is the loose general tolerance; 2026-12-22 Tolerance rows follow three rules (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-09 @ 100061b (deep clean, PR 118)

@@ -1,0 +1,9 @@
+{
+  "_about": "Repos known to keep their own copy of HB's drawing template (DRAWING-RULES.md). A session in one of these repos with no hb-drawing-template.json stamp is told to bring its copy up to date and add the stamp (TEMPLATE-LOG.md, DECISIONS 2026-12-22). Matched by the repo name in its origin URL, any owner, so the entry still matches after the repo moves. Any other repo is covered once it commits a stamp.",
+  "copies": [
+    {
+      "repo": "sr-tools",
+      "what": "SR Drawing (the SRDrawing module)"
+    }
+  ]
+}

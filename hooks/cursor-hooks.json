@@ -9,6 +9,10 @@
       {
         "command": "python \"${CURSOR_PLUGIN_ROOT}/hooks/plugin_update_announce.py\"",
         "timeout": 10
+      },
+      {
+        "command": "python \"${CURSOR_PLUGIN_ROOT}/hooks/drawing_copy_check.py\"",
+        "timeout": 15
       }
     ]
   }

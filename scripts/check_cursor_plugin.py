@@ -150,14 +150,14 @@ def check(root: Path):
         if (root / banned).exists():
             errors.append(f"{banned} is present; the plugin ships no MCP server")
     hooks = root / "hooks" / "hooks.json"
-    if hooks.exists():          # G9 a (2026-11-25) SessionStart hooks; 2026-12-19 adds the UserPromptSubmit update announcer
+    if hooks.exists():          # G9 a (2026-11-25) SessionStart hooks; UserPromptSubmit: update announcer (2026-12-19), drawing copy check (2026-12-22)
         try:
             events = sorted(json.loads(hooks.read_text(encoding="utf-8")).get("hooks", {}))
         except ValueError:
             events = ["<invalid JSON>"]
         if events != ["SessionStart", "UserPromptSubmit"]:
             errors.append(f"hooks/hooks.json has events {events}; the plugin ships only the SessionStart hooks and the "
-                          "UserPromptSubmit plugin update announcer")
+                          "UserPromptSubmit plugin update announcer and drawing copy check")
     return errors
 
 
