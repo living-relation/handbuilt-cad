@@ -3,7 +3,7 @@
 What is here:
   - the gauge table (standard stock only) and the die, inside radius and minimum flange that follow from it
   - the title-block MATERIAL line and the sheet-metal and weldment tolerance blocks
-  - bend allowance / deduction, the flat-pattern sheet (bend lines, bend table, ordinates, grain arrow) and its checks
+  - bend allowance / deduction, the blank unfolded from the formed model (unfold.py), the flat-pattern sheet (bend lines, bend table, ordinates, grain arrow) and its checks
   - ISO 2553:2019 system B weld symbols, the weld symbol key, the cut list, and make_weldment()
 
 Sources (owner-approved template, 2026-12-21; every number printed next to a named standard was checked against that
@@ -26,6 +26,7 @@ standard's own table text on 2026-12-21 by a research pass; the editions seen ar
   BA = pi/180 A (R + K t), BD = 2 tan(A/2)(R + t) - BA
 """
 import math, os, numpy as np
+from collections import Counter
 from dwg import (Sheet, View, frame, render, dim_lin, leader, dlen, set_units, units_key, units_label, scale_str,
                  pick_scale, STD_SCALES, write_checks, layout_problems, notes_block, ordinate, centermark, circle_marks,
                  resolve_revlog, check_tol, source_name, LayoutOverlap, MM_PER_IN, PW, PH, _tw)
@@ -350,6 +351,9 @@ def flat_problems(flat, bends, g, r_mm=None):
         # flange: march from the bend centre along each normal until leaving the blank; the shorter side is the flange
         p0, p1 = np.array(b['p0'], float), np.array(b['p1'], float)
         d = (p1 - p0) / max(np.linalg.norm(p1 - p0), 1e-9); n = np.array([-d[1], d[0]]); mid = (p0 + p1) / 2
+        if not blank.covers(SPoint(mid)):             # a notch in the middle of the bend line: measure at its longest piece
+            runs = line.intersection(blank); runs = max(getattr(runs, 'geoms', [runs]), key=lambda s: s.length)
+            mid = mid if runs.length == 0 else np.array(runs.centroid.coords[0])
         lens = []
         for sg in (1, -1):
             ray = SLine([tuple(mid), tuple(mid + sg * n * 5000)])
@@ -459,7 +463,7 @@ def bend_table(sh, x0, ytop, bends, g, r_mm, order=None):
     for b in bends:
         a = float(b['angle']); r = b.get('r', r_mm)          # the model's angle; never assumed (rule 78)
         rows.append([b['id'], b.get('dir', 'UP'), f"{a:g}°", 'R' + dlen(r), f"{g['k']:.2f}".lstrip('0'),
-                     dlen(bend_allowance(a, r, g['t_mm'], g['k'])), dlen(bend_deduction(a, r, g['t_mm'], g['k']))])
+                     dlen(bend_allowance(a, r, g['t_mm'], g['k'])), dlen(bend_deduction(a, r, g['t_mm'], g['k'])) if a < 180 else '-'])     # a hem has no mold line corner
     y = table(sh, x0, ytop, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
               rows, title='BEND TABLE')
     line = 'UP = TOWARD VIEWER.' + (f" BEND ORDER: {order}." if order else '')
@@ -527,8 +531,9 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     vy = sorted({round(v.Y - bb.min.Y, 2) for v in face.outer_wire().vertices()} |
                 {round(float((p[1] - org[1]) / s), 2) for pts in groups.values() for p in pts})
     vx = _dedupe(vx); vy = _dedupe(vy)
-    bx = sorted({round(b['p0'][0] - bb.min.X, 2) for b in bends if abs(b['p0'][0] - b['p1'][0]) < 1e-6})
-    by = sorted({round(b['p0'][1] - bb.min.Y, 2) for b in bends if abs(b['p0'][1] - b['p1'][1]) < 1e-6})
+    # a bend line at an angle is placed by both of its ends, across and up
+    bx = _dedupe(sorted({round(p[0] - bb.min.X, 2) for b in bends if _bend_axis(b) != 'x' for p in (b['p0'], b['p1'])}))
+    by = _dedupe(sorted({round(p[1] - bb.min.Y, 2) for b in bends if _bend_axis(b) != 'y' for p in (b['p0'], b['p1'])}))
     ordinate(sh, [org + [v * s, 0] for v in vx], 'x', org, y0 - 12, vx, h=2.4)
     ordinate(sh, [org + [0, v * s] for v in vy], 'y', org, x0 - 12, vy, h=2.4)
     if bx:
@@ -618,6 +623,7 @@ def part_setup(spec):
     mk = material_key(sm.get('material'))
     if sm.get('cut') not in CUT_PROCESSES:
         raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
+    unfold_model(spec, sm, mk)
     t_mm = sm.get('thickness_mm')
     if t_mm is None and sm.get('flat') is not None:
         bb = load_flat(sm).bounding_box(); t_mm = min(bb.size.X, bb.size.Y, bb.size.Z)
@@ -657,6 +663,7 @@ def part_setup(spec):
     sm['_r'] = sm['radius'] if sm.get('radius') is not None else g['ri_mm']
     sm['_warnings'] = stock_warnings(g)
     sm['_problems'], sm['_accepted'], sm['_unused'] = split_accepted(sm, model_problems(sm, g, spec.get('units')), spec.get('units'))
+    sm['_unfold'] = unfold_report(sm, g, spec.get('units'))
     mode = sm.get('mode')
     if mode not in (None, 'draft', 'override'):
         raise ValueError(f"sheet_metal['mode'] must be 'draft' or 'override', got {mode!r} (rule 99)")
@@ -684,6 +691,74 @@ def part_setup(spec):
     elif sm['_mode'] == 'draft':
         spec['notes'] = list(spec['notes']) + [DRAFT_NOTE]
     return g
+
+
+# ---------------------------------------------------------------- the blank from the formed model (rule 86a)
+def unfold_model(spec, sm, mk):
+    """the flat pattern, bend list and inside radius from the formed model (spec 'file'), when the spec supplies no flat
+    (rule 86a). A supplied flat is used as it is, and the model is unfolded only to check it. A model that can't be unfolded
+    and has no supplied flat raises GaugeError with the reason: the blank is never guessed."""
+    import part as _P
+    import unfold as U
+    own = sm.get('flat') is not None and sm['flat'] is sm.get('_unfolded')      # this spec's last run made it: make it again
+    supplied = sm.get('flat') is not None and not own
+    sm['_model'] = sm['_model_error'] = None; sm['_unfolded'] = None
+    if not spec.get('file'):
+        return
+    if not supplied and not own and sm.get('bends'):
+        raise GaugeError("sheet_metal['bends'] is set without its flat pattern: leave both out to unfold the model, or give both (rule 86a)")
+    k = float(sm['k']) if sm.get('k') is not None else MATERIALS[mk]['k']
+    if k is None:
+        if supplied:
+            return                                        # part_setup asks for K
+        raise GaugeError(f"{MATERIALS[mk]['name']} has no default K: set sheet_metal['k'] to unfold the model (rule 83)")
+    try:
+        r = U.unfold(_P._load_solid(dict(spec)), k)
+    except U.UnfoldError as e:
+        if not supplied:
+            raise GaugeError(f"The formed model could not be unfolded: {e}. Fix the model, or supply its flat pattern: sheet_metal['flat'] "
+                             "(a STEP or solid, thickness along Z) with sheet_metal['bends'] (rule 86a)") from e
+        sm['_model_error'] = str(e); return
+    sm['_model'] = r
+    if supplied:
+        return
+    given = None if own else sm.get('radius')
+    if given is not None and r.radius_mm is not None and abs(given - r.radius_mm) > .01:
+        r.warnings.append(f"sheet_metal['radius'] says R{given:g} mm, the model has R{r.radius_mm:g} mm: the model's is used")
+    sm.update(flat=r.flat, _flat=r.flat, _unfolded=r.flat, bends=r.bends)
+    if r.radius_mm is not None:
+        sm['radius'] = r.radius_mm
+
+
+def unfold_report(sm, g, units=None):
+    """where the blank came from, for the check report: {'source': 'model' | 'supplied', 'checked_against_model', 'reason',
+    'warnings', 'differences'}. A supplied flat is compared with the unfolded model: size, cut area, holes, bends, and
+    bend reliefs the formed model does not have."""
+    r = sm.get('_model'); supplied = sm.get('flat') is not None and sm['flat'] is not sm.get('_unfolded')
+    out = dict(source='supplied' if supplied else 'model' if r else None, checked_against_model=bool(r), reason=sm.get('_model_error'),
+               warnings=list(r.warnings) if r else [], differences=[])
+    if not (supplied and r):
+        return out
+    flat = load_flat(sm); diff = out['differences']; bends = list(sm.get('bends') or [])
+    size = lambda s: sorted((s.bounding_box().size.X, s.bounding_box().size.Y), reverse=True)
+    a, b = size(flat), size(r.flat)
+    if max(abs(x - y) for x, y in zip(a, b)) > .1:
+        diff.append(f"blank {dlen(a[0])} x {dlen(a[1])}, the model unfolds to {dlen(b[0])} x {dlen(b[1])}")
+    top = lambda s: max(s.faces(), key=lambda f: f.center().Z)
+    fa, fb = top(flat), top(r.flat)
+    if len(fa.inner_wires()) != len(fb.inner_wires()):
+        diff.append(f"{len(fa.inner_wires())} holes, the model has {len(fb.inner_wires())}")
+    elif not diff and abs(fa.area - fb.area) > .002 * fb.area:
+        diff.append('the cut outline or a hole size is not the same')
+    ang = lambda bs: sorted((round(float(x['angle']), 1), x.get('dir', 'UP')) for x in bs)
+    if ang(bends) != ang(r.bends):
+        say = lambda bs: ', '.join(f"{n}X {a:g}° {d}" for (a, d), n in sorted(Counter(ang(bs)).items())) or 'none'
+        diff.append(f"bends {say(bends)}, the model has {say(r.bends)}")
+    relief = lambda f, bs, rad: [problem_text(p, units) for p in flat_problems(f, bs, g, rad) if p.get('past') is not None]
+    formed = relief(r.flat, r.bends, r.radius_mm)
+    if len(formed) > len(relief(flat, bends, sm['_r'])):
+        diff.append('the formed model itself fails the relief check: ' + '; '.join(formed))
+    return out
 
 
 # ---------------------------------------------------------------- model problems: draft or override (rule 99)

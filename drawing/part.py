@@ -413,6 +413,10 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                    accepted_unused=list(sm.get('_unused') or []),
                    mode=sm.get('_mode') or 'standard',draft=sm.get('_mode')=='draft',
                    release_ok=not sm.get('_problems'))   # a draft or override drawing is never a release drawing (DRAWING-RULES 99)
+        sm_ck['unfold']=uf=sm['_unfold']      # where the blank came from, and what the model says about it (DRAWING-RULES 86a)
+        if uf['reason']: print(f"WARNING: {spec['pn']}: the supplied flat pattern was used and not checked: the model could not be unfolded: {uf['reason']} (DRAWING-RULES 86a)")
+        for w in uf['warnings']: print(f"WARNING: {spec['pn']}: unfolding the model: {w} (DRAWING-RULES 86a)")
+        for w in uf['differences']: print(f"WARNING: {spec['pn']}: the supplied flat pattern does not match the model: {w} (DRAWING-RULES 86a)")
         for w in sm_ck['stock_warnings']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 75)")
         for p in sm_ck['accepted']: print(f"NOTE: {spec['pn']}: accepted as designed by {p['by']} {p['date']}: {p['text']} (DRAWING-RULES 99)")
         for a in sm_ck['accepted_unused']: print(f"WARNING: {spec['pn']}: accepted problem not found as written, so not used: {a['check']} (DRAWING-RULES 99)")
@@ -796,7 +800,9 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     sh.chamfers=[]
     if spec.get('chamfers',True) is not False:
         cg=defaultdict(list)
+        t_sm=((spec.get('sheet_metal') or {}).get('_g') or {}).get('t_mm')   # sheet metal: the cut edge of a slanted flange is no chamfer
         for c in feat.chamfers(solid,spec.get('chamfer_max',6.0)):
+            if t_sm and c['w']>.9*t_sm: continue
             l1,l2=sorted(c['legs'].values())
             t=f"{dlen(l1,2)} X 45°" if abs(l1-l2)<0.01 else f"{dlen(l1,2)} X {dlen(l2,2)}"
             cg[(c['axis'],t)].append(c)

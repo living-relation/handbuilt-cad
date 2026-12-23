@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23: Sheet metal parts unfold by themselves
+
+- A sheet metal drawing no longer needs a hand-made flat pattern or bend list. The blank, its holes, every bend line and the bend table are worked out from the formed model.
+- Bend reliefs, hole spacing and flange lengths are now checked on the formed model itself, so a missing relief is caught even when nobody made a flat pattern.
+- If a part can't be unfolded safely (a sharp corner instead of a bend, an emboss, a stud fused to the sheet, a tube), it says why and asks for a flat pattern instead of guessing. A flat pattern you supply is still used as it is, and is now compared with the model: a different size, hole, bend or relief gives a warning.
+- A bend at an angle gets both of its ends dimensioned on the flat, and the cut edge of a slanted flange is no longer called out as a chamfer.
+
 ## 2026-12-23: Background jobs open no terminal windows
 
 - Refreshing the Cursor copy in the background and running a long CAD job no longer put a terminal window on your screen. The jobs run the same as before; a long job's progress is still in its log file.

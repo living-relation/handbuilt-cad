@@ -38,11 +38,12 @@ def _quarter(center_a, center_z, axis, lo, hi, quadrant):
     return q.translate((center_a, lo, center_z))
 
 
-def bracket():
+def bracket(reliefs=True):
+    """the formed part; reliefs=False leaves out the tab's bend reliefs, as in flat(reliefs=False)."""
     parts = []
     base = Box(W - 2 * TR, D, T, align=(Align.MIN, Align.MIN, Align.MIN)).translate((TR, 0, 0))
     base -= Box(TX1 - TX0, TR + 1, T + 2, align=(Align.MIN, Align.MIN, Align.MIN)).translate((TX0, D - TR, -1))
-    for x0 in (TX0 - RW, TX1):
+    for x0 in (TX0 - RW, TX1) if reliefs else ():
         base -= Box(RW, TR + REX + 1, T + 2, align=(Align.MIN, Align.MIN, Align.MIN)).translate((x0, D - TR - REX, -1))
     parts.append(base)
     parts.append(_quarter(TR, TR, 'y', 0, D, (-1, -1)))
