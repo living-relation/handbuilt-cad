@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23: Tests use Chrome, never Edge, in one window
+
+- When a session tests a page on your PC, it now opens Chrome with a throwaway profile, never Edge. If nobody needs to look, there is no window at all.
+- Every try of the same test stays in one window instead of opening a new one each time.
+- If a PC has no Chrome, the session tells you and opens nothing. A program that opens Edge by itself still gets its leftover window closed.
+- Nothing to do on a PC, if Chrome is installed.
+
 ## 2026-12-23: SIZE box prints just B
 
 - Sheet 1's SIZE box now shows B at the standard size, the same as sheets 2 and later. It used to show B (11x17), which was longer than its box and printed smaller than its neighbours.

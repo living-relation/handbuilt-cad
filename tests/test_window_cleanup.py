@@ -304,11 +304,60 @@ def test_opening_in_the_owners_browser_is_refused(pc, text):
 
 @pytest.mark.parametrize("text", [
     "taskkill /im chrome.exe", "Get-Process msedge", "tasklist | findstr chrome", 'git commit -m "start http://x --open"',
-    "msedge --headless --dump-dom http://localhost:1", "chrome --user-data-dir=/tmp/p http://localhost:1", "ls C:/x/chrome",
+    "chrome --headless=new --dump-dom http://localhost:1", "chrome --user-data-dir=/tmp/p http://localhost:1", "ls C:/x/chrome",
     "python -m pytest -q", "start http://localhost:3000  # for the owner", "npx playwright test", "curl http://127.0.0.1:1/ --open-timeout 3",
     'python "x/window_cleanup.py" run t1 -- python server.py --open', "cat docs/open.md"])
 def test_other_commands_pass(pc, text):
     assert not denied(pc.command(text))
+
+
+@pytest.mark.parametrize("text", [
+    "msedge --headless --dump-dom http://localhost:1", "msedge --user-data-dir=C:/t http://localhost:1",
+    'Start-Process "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" -ArgumentList "--headless"',
+    '$e = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"; & $e http://localhost:1',
+    'python "x/window_cleanup.py" run t1 -- msedge --app=http://localhost:1', "start msedge http://localhost:1  # for the owner",
+    'python "x/window_cleanup.py" run t1 --ps "msedge http://localhost:1"', "start microsoft-edge:http://localhost:1",
+    "python -c \"import subprocess; subprocess.Popen(['msedge', 'http://localhost:1'])\"  # closes its own",
+    "node -e \"chromium.launch({ channel: 'msedge', headless: true })\"", "npx playwright test --browser=msedge"])
+def test_edge_is_refused_for_every_test(pc, text):
+    out = pc.command(text)
+    assert denied(out) and "never Edge" in json.dumps(out)
+    assert "never Edge" not in json.dumps(pc.command(text + "  # owner asked for edge"))
+
+
+@pytest.mark.parametrize("text", ["taskkill /im msedge.exe", "Get-Process -Name msedge", "grep -rn msedge hooks", "rg microsoft edge",
+                                  "cat docs/edge.md", "python edge.py", "git log -S msedge -- hooks", "Stop-Process -Name msedge"])
+def test_words_about_edge_pass(pc, text):
+    assert not denied(pc.command(text))
+
+
+def test_run_refuses_edge_and_a_name_that_is_in_use(pc, capsys, monkeypatch):
+    assert pc.m.main(["run", "t", "--", "msedge.exe", "http://localhost:1"]) == 2 and "not started" in capsys.readouterr().out
+    monkeypatch.setattr(pc.m, "going", lambda name: {"run": "x", "pid": 1, "born": 1})
+    assert pc.m.main(["run", "t", "--", sys.executable, "-c", "0"]) == 2 and "--again" in capsys.readouterr().out
+
+
+def test_open_uses_chrome_only_and_says_so_when_it_is_missing(pc, capsys, monkeypatch, tmp_path):
+    started = []
+    monkeypatch.setattr(pc.m.subprocess, "Popen", lambda argv, **k: started.append((argv, k)))
+    for var in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        monkeypatch.setenv(var, str(tmp_path / var))
+    edge = tmp_path / "ProgramFiles(x86)" / "Microsoft/Edge/Application/msedge.exe"
+    edge.parent.mkdir(parents=True), edge.write_text("")
+    monkeypatch.setenv("AGENT_WINDOW_RUN", "r1")
+    assert pc.m.main(["open", "http://localhost:1"]) == 1 and not started
+    assert "Chrome is not installed" in capsys.readouterr().out
+    exe = tmp_path / "LOCALAPPDATA" / "Google/Chrome/Application/chrome.exe"
+    exe.parent.mkdir(parents=True), exe.write_text("")
+    assert pc.m.main(["open", "http://localhost:1"]) == 0
+    monkeypatch.setenv("AGENT_WINDOW_HIDDEN", "1")
+    assert pc.m.main(["open", "http://localhost:1"]) == 0
+    (first, k), (second, _) = started
+    assert first[0] == str(exe) and "--new-window" not in first and k["env"]["AGENT_WINDOW_RUN"] == "r1"
+    assert "--headless=new" in second and "--headless=new" not in first
+    assert first[1] == second[1] and first[1].startswith("--user-data-dir=")          # one profile: one window
+    monkeypatch.delenv("AGENT_WINDOW_RUN")
+    assert pc.m.main(["open", "http://localhost:1", "--run", "nope"]) == 1 and "no run named nope" in capsys.readouterr().out
 
 
 def test_tests_on_a_pc_through_a_remote_tool_go_through_the_helper(pc):
@@ -416,8 +465,13 @@ def test_run_without_a_desktop_passes_the_exit_code(tmp_path):
 
 # ---------- a real Windows desktop with a real browser ----------
 
-EDGE = next((p for v in ("ProgramFiles(x86)", "ProgramFiles") for p in
-             [Path(os.environ.get(v, "")) / "Microsoft/Edge/Application/msedge.exe"] if os.environ.get(v) and p.is_file()), None)
+def installed(rest):
+    return next((p for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA") for p in [Path(os.environ.get(v, "")) / rest]
+                 if os.environ.get(v) and p.is_file()), None)
+
+
+# Tests use Chrome; a program can still open Edge by itself, so clean-up is tested with both.
+EDGE, CHROME = installed("Microsoft/Edge/Application/msedge.exe"), installed("Google/Chrome/Application/chrome.exe")
 SERVER = ("import http.server,sys\n"
           "class H(http.server.BaseHTTPRequestHandler):\n"
           " def do_GET(s): s.send_response(200); s.send_header('Content-Type','text/html'); s.end_headers(); "
@@ -426,10 +480,11 @@ SERVER = ("import http.server,sys\n"
           "http.server.ThreadingHTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()\n")
 
 
-@pytest.mark.skipif(sys.platform != "win32" or not EDGE, reason="needs Windows with Edge")
+@pytest.mark.skipif(sys.platform != "win32" or not (EDGE and CHROME), reason="needs Windows with Chrome and Edge")
 class TestRealDesktop:
-    @pytest.fixture
-    def real(self, tmp_path, monkeypatch):
+    @pytest.fixture(params=["chrome", "edge"])
+    def real(self, tmp_path, monkeypatch, request):
+        browser = {"chrome": CHROME, "edge": EDGE}[request.param]
         monkeypatch.setenv("AGENT_WINDOW_CLEANUP_DIR", str(tmp_path / "shared"))
         monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
         m, started = load(), []
@@ -444,8 +499,8 @@ class TestRealDesktop:
             started.append(subprocess.Popen([sys.executable, str(script), str(port), title], env=env(session)))
             return started[-1]
 
-        def edge(url, session=None):  # the same profile every time: the first one started shows every later window
-            started.append(subprocess.Popen([str(EDGE), "--user-data-dir=%s" % profile, "--no-first-run",
+        def show(url, session=None):  # the same profile every time: the first one started shows every later window
+            started.append(subprocess.Popen([str(browser), "--user-data-dir=%s" % profile, "--no-first-run",
                                              "--no-default-browser-check", "--app=%s" % url, "--new-window"], env=env(session)))
 
         def hook(event, session, **p):
@@ -465,7 +520,7 @@ class TestRealDesktop:
                 time.sleep(0.3)
             return False
 
-        yield SimpleNamespace(m=m, env=env, serve=serve, edge=edge, hook=hook, titles=titles, wait=wait, tmp=tmp_path,
+        yield SimpleNamespace(m=m, env=env, serve=serve, show=show, browser=browser, hook=hook, titles=titles, wait=wait, tmp=tmp_path,
                               started=started)
         for p in started:
             p.kill()
@@ -475,13 +530,13 @@ class TestRealDesktop:
 
     def test_leftover_app_window_is_closed_and_the_owners_stays(self, real):
         real.serve(8931, "OWNER PAGE")
-        real.edge("http://127.0.0.1:8931/")
+        real.show("http://127.0.0.1:8931/")
         assert real.wait("OWNER PAGE"), real.titles()
         real.hook("start", ME)
         call = {"tool_name": "Bash", "tool_input": {"command": "python my_test.py"}, "tool_use_id": "u1"}
         assert real.hook("pre", ME, **call) is None
         server = real.serve(8932, "TEST PAGE", ME)
-        real.edge("http://127.0.0.1:8932/", ME)
+        real.show("http://127.0.0.1:8932/", ME)
         assert real.wait("TEST PAGE"), real.titles()
         handle = next(h for h, w in real.m.DESK.windows().items() if "TEST PAGE" in w["title"])
         assert real.m.DESK.page(handle) == ("http://127.0.0.1:8932/", 0)
@@ -497,7 +552,7 @@ class TestRealDesktop:
 
     def test_run_closes_a_browser_window_and_an_app_and_stops_the_server(self, real):
         real.serve(8933, "OWNER PAGE")
-        real.edge("http://127.0.0.1:8933/")
+        real.show("http://127.0.0.1:8933/")
         assert real.wait("OWNER PAGE"), real.titles()
         inner = real.tmp / "inner.py"
         inner.write_text("import subprocess,sys,time\n"
@@ -505,7 +560,7 @@ class TestRealDesktop:
                          "time.sleep(2)\n"
                          "subprocess.Popen([%r,'--user-data-dir=%s','--app=http://127.0.0.1:8934/','--new-window'])\n"
                          "subprocess.Popen([sys.executable,'-c',\"import tkinter as t;r=t.Tk();r.title('RUN APP');r.mainloop()\"])\n"
-                         "time.sleep(12)\n" % (str(real.tmp / "server.py"), str(EDGE), str(real.tmp / "owner-profile").replace("\\", "/")),
+                         "time.sleep(12)\n" % (str(real.tmp / "server.py"), str(real.browser), str(real.tmp / "owner-profile").replace("\\", "/")),
                          encoding="utf-8")
         p = subprocess.Popen([sys.executable, str(HOOK), "run", "t1", "--for", "60", "--", sys.executable, str(inner)],
                              stdout=subprocess.PIPE, text=True, env=real.env(None))
@@ -514,10 +569,11 @@ class TestRealDesktop:
         assert "Closed 2 window(s)" in out and "not proven" not in out, out
         assert not any("RUN" in t for t in real.titles()) and any("OWNER PAGE" in t for t in real.titles())
         assert 8934 not in real.m.DESK.listeners()
+        assert ("opened Edge by itself" in out) == (real.browser == EDGE), out
 
     def test_tabs_are_counted_in_a_normal_browser_window(self, real):
         real.serve(8936, "TAB PAGE")
-        real.started.append(subprocess.Popen([str(EDGE), "--user-data-dir=%s" % (real.tmp / "owner-profile"), "--no-first-run",
+        real.started.append(subprocess.Popen([str(real.browser), "--user-data-dir=%s" % (real.tmp / "owner-profile"), "--no-first-run",
                                               "http://127.0.0.1:8936/a", "http://127.0.0.1:8936/b"]))
         assert real.wait("TAB PAGE"), real.titles()
         handle = next(h for h, w in real.m.DESK.windows().items() if "TAB PAGE" in w["title"])
@@ -526,12 +582,44 @@ class TestRealDesktop:
             page = real.m.DESK.page(handle)
         assert page[0].startswith("http://127.0.0.1:8936/") and page[1] >= 2, (page, real.titles())
 
-    def test_hold_until_end_run_and_browser_opened_by_python(self, real):
+    @pytest.mark.parametrize("real", ["chrome"], indirect=True)
+    def test_every_try_uses_one_chrome_window(self, real):
         real.serve(8935, "HELD PAGE")
-        p = subprocess.Popen([sys.executable, str(HOOK), "run", "t2", "--hold", "--for", "120", "--", sys.executable, "-m",
-                              "webbrowser", "http://127.0.0.1:8935/"], stdout=subprocess.PIPE, text=True, env=real.env(None))
+        cli = [sys.executable, str(HOOK)]
+        page = ["--", sys.executable, "-m", "webbrowser", "http://127.0.0.1:8935/"]
+
+        def held():
+            return {h: w["pid"] for h, w in real.m.DESK.windows().items() if "HELD PAGE" in w["title"]}
+
+        def tabs(n):
+            stop = time.time() + 30
+            while time.time() < stop:
+                if [real.m.DESK.page(h)[1] for h in held()] == [n]:
+                    return True
+            return False
+
+        first = subprocess.Popen(cli + ["run", "t2", "--hold", "--for", "120"] + page, stdout=subprocess.PIPE, text=True, env=real.env(None))
         assert real.wait("HELD PAGE"), real.titles()
-        r = subprocess.run([sys.executable, str(HOOK), "end-run", "t2"], capture_output=True, text=True, timeout=60, env=real.env(None))
-        out = p.communicate(timeout=60)[0]
-        assert r.returncode == 0 and "end-run" in out, (r.stdout, out)
+        before = held()
+        assert [real.m.DESK.exe(p) for p in before.values()] == ["chrome"]
+        r = subprocess.run(cli + ["run", "t2"] + page, capture_output=True, text=True, timeout=60, env=real.env(None))
+        assert r.returncode == 2 and "--again" in r.stdout
+        r = subprocess.run(cli + ["open", "http://127.0.0.1:8935/two", "--run", "t2"], capture_output=True, text=True, timeout=60, env=real.env(ME))
+        assert r.returncode == 0 and tabs(2) and held() == before, (r.stdout, held(), before)
+        second = subprocess.Popen(cli + ["run", "t2", "--again", "--hold", "--for", "120"] + page, stdout=subprocess.PIPE, text=True, env=real.env(None))
+        out = first.communicate(timeout=60)[0]
+        assert "next try took over" in out and "stays up" in out, out
+        assert tabs(3) and held() == before, (held(), before)
+        r = subprocess.run(cli + ["end-run", "t2"], capture_output=True, text=True, timeout=60, env=real.env(None))
+        out = second.communicate(timeout=60)[0]
+        assert r.returncode == 0 and "end-run" in out and "Closed 1 window(s)" in out, (r.stdout, out)
         assert real.wait("HELD PAGE", there=False, seconds=5)
+        assert not list((real.tmp / "shared" / "profiles").glob("*")) and not list((real.tmp / "shared" / "runs").glob("*"))
+
+    @pytest.mark.parametrize("real", ["chrome"], indirect=True)
+    def test_hidden_run_shows_no_window(self, real):
+        real.serve(8937, "HIDDEN PAGE")
+        p = subprocess.Popen([sys.executable, str(HOOK), "run", "t3", "--hidden", "--hold", "--for", "12", "--", sys.executable, "-m",
+                              "webbrowser", "http://127.0.0.1:8937/"], stdout=subprocess.PIPE, text=True, env=real.env(None))
+        assert not real.wait("HIDDEN PAGE", seconds=8), real.titles()
+        assert "Closed 0 window(s)" in p.communicate(timeout=60)[0]
