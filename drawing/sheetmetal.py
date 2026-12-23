@@ -320,9 +320,7 @@ def flat_problems(flat, bends, g, r_mm=None):
     t = g['t_mm']; r = r_mm if r_mm is not None else g['ri_mm']; k = g['k']
     bas = {id(b): bend_allowance(float(b.get('angle', 90)), b.get('r', r), t, k) for b in bends}
     face = max(flat.faces(), key=lambda f: f.center().Z)
-    ow = face.outer_wire(); n_pts = max(400, int(ow.length / 0.1))     # 0.1 mm steps: corners and small reliefs stay true
-    outer = [(v.X, v.Y) for v in ow.positions([i / n_pts for i in range(n_pts + 1)])]
-    blank = SPoly(outer).buffer(0)
+    blank = SPoly(_outline(face.outer_wire())).buffer(0)
     holes = []
     for w in face.inner_wires():
         pts = [(v.X, v.Y) for v in w.positions([i / 120 for i in range(121)])]
@@ -365,6 +363,22 @@ def flat_problems(flat, bends, g, r_mm=None):
     return out
 
 
+def _outline(wire):
+    """(x, y) points round a wire: every corner exactly, curves in 0.1 mm steps. Even steps alone cut a sharp corner by up
+    to .05 mm, which showed in the distances printed (and accepted, rule 99)."""
+    runs = []
+    for e in wire.edges():
+        k = 1 if e.geom_type.name == 'LINE' else max(8, int(e.length / 0.1))
+        runs.append([(v.X, v.Y) for v in e.positions([i / k for i in range(k + 1)])])
+    pts = runs.pop(0); near = lambda a, b: math.dist(a, b)
+    while runs:                                     # chain the edges end to end, whatever their order and direction
+        i, r = min(((i, r) for i, q in enumerate(runs) for r in (q, q[::-1])), key=lambda c: near(pts[-1], c[1][0]))
+        if near(pts[-1], r[0]) > 1e-3:
+            raise GaugeError('the flat pattern outline is not one closed loop')
+        pts += r[1:]; runs.pop(i)
+    return pts
+
+
 RELIEF_PAST_IN = .020          # relief runs at least this far past the bend zone (rule 86)
 
 
@@ -372,8 +386,21 @@ def _relief_problems(blank, b, p0, p1, d, n, ba, t, r):
     """rule 86: where a bend line ends with flat material beside it, the blank needs a relief at least t + R wide that
     clears the bend zone (BA wide) by RELIEF_PAST_IN on both sides. Samples points past each end of the bend line:
     any point still inside the blank is metal that would tear or bulge. A slit narrower than that parts the metal but is
-    not a relief: it is reported with its own width, not as 'no relief'."""
+    not a relief: it is reported as a slit. `value` and `reach` say how wide it is and how far it runs past the bend zone
+    (minus: it ends inside the zone), so an accepted relief (rule 99) that later gets worse no longer matches."""
     from shapely.geometry import Point as SPoint, LineString as SLine
+
+    def size(E, u, far):
+        # the free run beside the bend's end, then the shortest free run from there along both sides of the bend line
+        run = SLine([tuple(E), tuple(E + u * far)]).difference(blank)
+        run = min(getattr(run, 'geoms', [run]), key=lambda s: s.distance(SPoint(*E)))
+        a0 = 0 if run.is_empty else run.distance(SPoint(*E)); w = run.length; reach = half
+        for a in (a0 + w / 2, a0 + .98 * w):
+            for sg in (1, -1):
+                q = E + u * a; hit = SLine([tuple(q), tuple(q + sg * n * half)]).intersection(blank)
+                if not hit.is_empty:
+                    reach = min(reach, hit.distance(SPoint(*q)))
+        return dict(value=round(w / IN, 5), reach=round((reach - ba / 2) / IN, 5))
     out = []; w_min = t + r; half = ba / 2 + RELIEF_PAST_IN * IN
     side = lambda u: ('RIGHT' if u[0] > 0 else 'LEFT') if abs(u[0]) >= abs(u[1]) else ('TOP' if u[1] > 0 else 'BOTTOM')
     for E, u in ((p0, -d), (p1, d)):
@@ -382,12 +409,13 @@ def _relief_problems(blank, b, p0, p1, d, n, ba, t, r):
             gap = SLine([tuple(E), tuple(E + u * t / 2)]).difference(blank).length      # 0: solid metal beside the bend
             slit = gap > .05
             out.append(dict(what=f"slit at {b['id']} {end} is too narrow for a bend relief" if slit else f"no bend relief at {b['id']} {end}",
-                            where=_xy(E), value=round(gap / IN, 5) if slit else None, min=round(w_min / IN, 5), past=RELIEF_PAST_IN))
+                            where=_xy(E), min=round(w_min / IN, 5), past=RELIEF_PAST_IN,
+                            **(size(E, u, t / 2) if slit else dict(value=None))))
             continue
         pts = [E + u * a + n * sv for a in (t / 2, 0.98 * w_min) for sv in np.linspace(-half, half, 9)]
         if any(blank.contains(SPoint(*q)) for q in pts):
             out.append(dict(what=f"bend relief at {b['id']} {end} too narrow or too short",
-                            where=_xy(E), value=None, min=round(w_min / IN, 5), past=RELIEF_PAST_IN))
+                            where=_xy(E), min=round(w_min / IN, 5), past=RELIEF_PAST_IN, **size(E, u, w_min)))
     return out
 
 
@@ -520,15 +548,22 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         f"BEND LINES ARE BEND CENTER LINES ({'THIN PHANTOM' if sty == 'phantom' else 'THIN CONTINUOUS, ISO 128'})."]
     notes = edit_notes(notes, sm.get('flat_notes_edit'), sm.get('flat_notes_add'))
     yb = notes_block(sh, 14, 64, notes, h=2.3, width=128)
-    if sm.get('_mode') == 'draft':
-        probs = sm.get('_problems') or []
-        problem_flags(sh, P, probs, s)
-        lines = [problem_text(p, units) for p in probs]; tall = -notes_block(Sheet(), 0, 0, lines, h=2.3, width=128)
-        at = (14, yb - 3)
+    probs = (sm.get('_problems') or []) if sm.get('_mode') == 'draft' else []
+    acc = (sm.get('_accepted') or []) if sm.get('_mode') != 'override' else []       # an override claims no standard at all
+    if probs or acc:                                      # one run of numbers: open problems first, then the accepted ones
+        problem_flags(sh, P, probs + acc, s)
+        blocks = [(t, ls, i0) for t, ls, i0 in (
+            ('MODEL PROBLEMS TO FIX BEFORE RELEASE:', [problem_text(p, units) for p in probs], 1),
+            ('ACCEPTED AS DESIGNED:', [accepted_text(p, units) for p in acc], len(probs) + 1)) if ls]
+
+        def put(sheet, x, y):
+            for t, ls, i0 in blocks:
+                y = notes_block(sheet, x, y, ls, h=2.3, title=t, width=128, start=i0, anchor=False) - 3
+            return y + 3
+        tall = -put(Sheet(), 0, 0); at = (14, yb - 3)
         if at[1] - tall < dwg.FRAME_M + 1:            # a long list would run off the sheet under the notes: beside them, above the strip
             at = (150, max(64, 24 + tall))
-        px, py = sm.get('problems_at', at)
-        notes_block(sh, px, py, lines, h=2.3, title='MODEL PROBLEMS TO FIX BEFORE RELEASE:', width=128)
+        put(sh, *sm.get('problems_at', at))
     return dict(blank=[round(W / IN, 3), round(H / IN, 3)], flat_scale=scale_str(s), bends=[b['id'] for b in bends],
                 bend_line_style=sty, view=V)
 
@@ -621,14 +656,16 @@ def part_setup(spec):
     sm['_g'] = g
     sm['_r'] = sm['radius'] if sm.get('radius') is not None else g['ri_mm']
     sm['_warnings'] = stock_warnings(g)
-    sm['_problems'] = model_problems(sm, g, spec.get('units'))
+    sm['_problems'], sm['_accepted'], sm['_unused'] = split_accepted(sm, model_problems(sm, g, spec.get('units')), spec.get('units'))
     mode = sm.get('mode')
     if mode not in (None, 'draft', 'override'):
         raise ValueError(f"sheet_metal['mode'] must be 'draft' or 'override', got {mode!r} (rule 99)")
     if sm['_problems'] and mode is None:
-        lines = '; '.join(f"{i}. {problem_text(p, spec.get('units'))}" for i, p in enumerate(sm['_problems'], 1))
+        lines = '; '.join(f"{i}. {problem_text(p, spec.get('units'))}" + (f" at {p['where']}" if p.get('where') else '')
+                          for i, p in enumerate(sm['_problems'], 1))
         raise SheetMetalQuestion(f"The model fails {len(sm['_problems'])} sheet metal check(s): {lines}. Tell the user what "
-                                 "to change in the model; the drawing never fixes the model (rule 99).", 'mode', MODE_CHOICES)
+                                 "to change in the model; the drawing never fixes the model. Or the owner accepts a hole, flange or "
+                                 "relief limit by name, one at a time: sheet_metal['accepted'] (rule 99).", 'mode', MODE_CHOICES)
     sm['_mode'] = mode if sm['_problems'] else None      # a fixed model draws normally, whatever mode was set before
     over = sm['_mode'] == 'override'
     if not spec.get('material'):
@@ -680,15 +717,19 @@ def model_problems(sm, g, units=None):
     return out
 
 
-def problem_text(p, units=None):
-    """one printed line for a model problem: what, then the model's value and the limit, in the sheet's units."""
+def problem_text(p, units=None, accepted=False):
+    """one printed line for a model problem: what, then the model's value and the limit, in the sheet's units. An accepted
+    one (rule 99) states the limit and never tells the shop to change the part."""
     u = units_key(units or dwg.UNITS)
     v = lambda x: (f"{x * IN:.2f}" if u == 'mm' else _tol_txt(round(x, 3), 'in'))
     t = p['what'].upper()
     if p.get('past') is not None:
         verb = 'ADD ONE' if t.startswith('NO ') else 'MAKE IT'
         if p.get('value') is not None:
-            t += f" ({v(p['value'])} WIDE)"
+            r = p['reach']; zone = f"{v(max(r, 0) + 0.0)} PAST" if r > -5e-4 else f"ENDS {v(-r)} INSIDE"
+            t += f" ({v(p['value'])} WIDE, {zone} THE BEND ZONE)"
+        if accepted:
+            return f"{t} (MIN {v(p['min'])} WIDE, {v(p['past'])} PAST THE BEND ZONE)"
         return f"{t}: {verb} AT LEAST {v(p['min'])} WIDE, RUNNING {v(p['past'])} PAST THE BEND ZONE"
     if 'angle' in p['what'] or p['min'] is None:
         return t
@@ -696,6 +737,44 @@ def problem_text(p, units=None):
         return f"{t} (MIN {v(p['min'])})"
     return f"{t}: {v(p['value'])} (MIN {v(p['min'])})" if 'radius' not in p['what'] else \
         f"{t}: MODEL R{v(p['value'])}"
+
+
+def split_accepted(sm, problems, units=None):
+    """rule 99 (the owner, 2026-12-23): (still open, accepted, unused entries). sheet_metal['accepted'] lists the shape
+    limits the owner accepted by name: [{'check', 'where', 'by', 'date', 'reason'}]. `check` is the problem's whole printed
+    line, its measured value included, and `where` its spot on the flat: an entry covers that one problem as it was
+    measured, so a changed value or place stops the drawing again. Only rule 86 limits can be accepted."""
+    import datetime
+    import settings
+    norm = lambda s: ' '.join(str(s).upper().split())
+    entries = []
+    for i, a in enumerate(sm.get('accepted') or [], 1):
+        bad = [k for k in ('check', 'where', 'by', 'date', 'reason') if not a.get(k)]
+        if bad:
+            raise ValueError(f"sheet_metal['accepted'] entry {i} has no {', '.join(bad)} (rule 99)")
+        if len(a['where']) != 2:
+            raise ValueError(f"sheet_metal['accepted'] entry {i}: where must be [x, y] on the flat, got {a['where']!r} (rule 99)")
+        try:
+            day = datetime.date.fromisoformat(str(a['date']))
+        except ValueError:
+            raise ValueError(f"sheet_metal['accepted'] entry {i}: date must be YYYY-MM-DD, got {a['date']!r} (rule 99)") from None
+        if day > datetime.date.today() + datetime.timedelta(days=1):        # one day of slack for time zones
+            raise ValueError(f"sheet_metal['accepted'] entry {i}: date {a['date']} is in the future (rule 99)")
+        entries.append(dict(a, by=settings.check_initials(a['by']), date=day.isoformat()))
+    left, taken, used = [], [], set()
+    for p in problems:
+        names = {norm(problem_text(p, units)), norm(problem_text(p, units, accepted=True))}
+        hit = next((i for i, a in enumerate(entries) if p.get('where') and norm(a['check']) in names
+                    and max(abs(float(x) - y) for x, y in zip(a['where'], p['where'])) <= .05), None)
+        if hit is None:
+            left.append(p)
+        else:
+            used.add(hit); taken.append(dict(p, **{k: entries[hit][k] for k in ('by', 'date', 'reason')}))
+    return left, taken, [a for i, a in enumerate(entries) if i not in used]
+
+
+def accepted_text(p, units=None):
+    return f"{problem_text(p, units, accepted=True)}. ACCEPTED {p['by']} {p['date']}"
 
 
 def override_material_line(g, units=None):

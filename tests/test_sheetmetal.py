@@ -289,11 +289,11 @@ def test_a_narrow_slit_is_named_and_is_still_no_relief():
     """rule 86 (ST185 FB-117): a saw slit parts the metal beside a bend but is too narrow for a relief, even when it runs
     past the bend zone. The message names the slit and its width; it no longer says there is nothing there."""
     past_txt = 'MAKE IT AT LEAST 4.00 WIDE, RUNNING 0.51 PAST THE BEND ZONE'
-    for past in (0, .6):
+    for past, got in ((0, '0.00'), (.6, '0.51')):
         with pytest.raises(SM.SheetMetalQuestion) as q:
             SM.part_setup(_bar(**_slit_bar(.5, past)))
         for end in ('BOTTOM', 'TOP'):
-            assert f'SLIT AT B1 {end} END IS TOO NARROW FOR A BEND RELIEF (0.50 WIDE): {past_txt}' in str(q.value)
+            assert f'SLIT AT B1 {end} END IS TOO NARROW FOR A BEND RELIEF (0.50 WIDE, {got} PAST THE BEND ZONE): {past_txt}' in str(q.value)
         assert 'NO BEND RELIEF' not in str(q.value)
     def reliefs(w, past):
         spec = _bar(mode='draft', **_slit_bar(w, past)); SM.part_setup(spec)
@@ -314,6 +314,79 @@ def test_hole_problem_says_edge_or_inside_corner():
     p, = SM.flat_problems(f, [], dict(SM.gauge('steel', '11 GA'), t=3 / IN, t_mm=3.0))
     assert SM.problem_text(p, 'mm') == 'HOLE TOO CLOSE TO EDGE: 2.00 (MIN 3.17)'
     assert SM.problem_text(p, 'in') == 'HOLE TOO CLOSE TO EDGE: .079 (MIN .125)'
+
+
+def _accept_all(sm, **kw):
+    return [dict(dict(check=SM.problem_text(p, 'mm'), where=p['where'], by='DG', date='2026-12-23', reason='fits the ECU'), **kw)
+            for p in sm['_problems']]
+
+
+def _fb117(**kw):
+    """the five-problem bar as a draft spec, its problems found."""
+    spec = _bar(**dict(_slit_bar(.5, 0), mode='draft', **kw)); SM.part_setup(spec); return spec['sheet_metal']
+
+
+def test_only_problems_accepted_by_name_leave_the_stop_list():
+    """rule 99 (the owner, 2026-12-23): each accepted problem is matched by its whole line and its place; the rest still stop."""
+    acc = _accept_all(_fb117()); assert len(acc) == 5
+    spec = _bar(accepted=acc, **_slit_bar(.5, 0)); SM.part_setup(spec); sm = spec['sheet_metal']      # no mode: a release drawing
+    assert sm['_problems'] == [] and len(sm['_accepted']) == 5 and sm['_mode'] is None and sm['_unused'] == []
+    assert spec['tol'] == dwg.tol_block('mm', 'mill, press_brake') and SM.DRAFT_NOTE not in spec['notes']
+    with pytest.raises(SM.SheetMetalQuestion) as q:                               # one left out: it alone stops the drawing
+        SM.part_setup(_bar(accepted=acc[:-1], **_slit_bar(.5, 0)))
+    assert 'fails 1 sheet metal' in str(q.value) and 'HOLE TOO CLOSE TO BEND B2: 4.70 (MIN 6.00) at [56.7, 7.5]' in str(q.value)
+
+
+def test_an_acceptance_does_not_follow_a_problem_that_changes():
+    acc = _accept_all(_fb117())
+    with pytest.raises(SM.SheetMetalQuestion) as q:                               # the slits now stop short, inside the zone
+        SM.part_setup(_bar(accepted=acc, **_slit_bar(.5, -.4)))
+    assert '(0.50 WIDE, ENDS 0.40 INSIDE THE BEND ZONE)' in str(q.value)
+    moved = [dict(a, where=[a['where'][0] + 1, a['where'][1]]) for a in acc]       # the right words at another place
+    with pytest.raises(SM.SheetMetalQuestion, match='fails 5'):
+        SM.part_setup(_bar(accepted=moved, **_slit_bar(.5, 0)))
+    good = _bar(accepted=acc); SM.part_setup(good)                                # a sound model: nothing accepted, all listed
+    assert good['sheet_metal']['_accepted'] == [] and len(good['sheet_metal']['_unused']) == 5
+
+
+def test_relief_that_is_too_small_prints_its_size():
+    sm = _bar(**dict(_slit_bar(3, .6), mode='draft')); SM.part_setup(sm)
+    got = [SM.problem_text(p, 'mm') for p in sm['sheet_metal']['_problems'] if 'relief' in p['what']]
+    assert len(got) == 2 and all('(3.00 WIDE, 0.51 PAST THE BEND ZONE): MAKE IT AT LEAST 4.00 WIDE' in g for g in got)
+
+
+def test_only_a_shape_limit_can_be_accepted():
+    """a blank wider than its bar (rule 75) is not a shape limit: accepting it changes nothing."""
+    a = [dict(check='FLAT BLANK IS WIDER THAN THE 3.00 x 12.00 BAR', where=[0, 0], by='DG', date='2026-12-23', reason='x')]
+    with pytest.raises(SM.SheetMetalQuestion, match='WIDER THAN'):
+        SM.part_setup(_bar(stock_width_mm=12, accepted=a))
+
+
+@pytest.mark.parametrize('bad, why', [(dict(by=''), 'no by'), (dict(reason=''), 'no reason'), (dict(date='12/23/2026'), 'YYYY-MM-DD'),
+                                      (dict(date='2099-01-01'), 'future'), (dict(by='CLAUDE'), 'initials'), (dict(where=[1]), 'where must be')])
+def test_an_acceptance_needs_who_when_and_why(bad, why):
+    with pytest.raises(ValueError, match=why):
+        SM.part_setup(_bar(accepted=_accept_all(_fb117(), **bad), **_slit_bar(.5, 0)))
+
+
+def test_release_and_draft_sheets_show_accepted_problems(tmp_path):
+    import make_sample, part, fitz
+    acc = _accept_all(_fb117())
+
+    def build(name, **kw):
+        s = make_sample.cb102_spec(str(tmp_path)); s.pop('dims'); s['sheet_metal'].update(_slit_bar(.5, 0), **kw)
+        part.make_part(s, str(tmp_path / f'{name}.pdf'))
+        ck = json.load(open(tmp_path / f'{name}.checks.json')); doc = fitz.open(str(tmp_path / f'{name}.pdf'))
+        return ck, [' '.join(p.get_text().split()) for p in doc]
+    ck, txt = build('release', accepted=acc); sm = ck['sheet_metal']
+    assert ck['ok'] and ck['layout_overlaps'] == [] and sm['release_ok'] and sm['mode'] == 'standard' and sm['model_problems'] == []
+    assert [(a['by'], a['date'], a['reason']) for a in sm['accepted']] == [('DG', '2026-12-23', 'fits the ECU')] * 5
+    assert 'ACCEPTED AS DESIGNED:' in txt[1] and txt[1].count('ACCEPTED DG 2026-12-23') == 5
+    assert 'DRAFT' not in ' '.join(txt) and 'MAKE IT' not in txt[1] and 'MODEL PROBLEMS' not in txt[1]
+    ck, txt = build('mixed', accepted=acc[:3], mode='draft'); sm = ck['sheet_metal']                  # part accepted: still a draft
+    assert not sm['release_ok'] and len(sm['model_problems']) == 2 and len(sm['accepted']) == 3 and ck['layout_overlaps'] == []
+    assert 'DRAFT - NOT FOR FABRICATION' in txt[1] and 'MODEL PROBLEMS TO FIX BEFORE RELEASE:' in txt[1]
+    assert txt[1].count('ACCEPTED DG 2026-12-23') == 3
 
 
 def test_draft_with_five_problems_fits_the_sheet(tmp_path, monkeypatch):
