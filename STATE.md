@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 06c8da6
-Updated: 2026-12-22 -- Claude (close-out check on every PR; upkeep)
+Last_Verified_SHA: 6df327f
+Updated: 2026-12-23 -- Claude (install guide and wiki pages brought up to date; repo cleanup)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -20,4 +20,4 @@ Updated: 2026-12-22 -- Claude (close-out check on every PR; upkeep)
 - Backlog: BACKLOG.md
 - Latest_ADR: 2026-12-22 Close-out check on every PR; 2026-12-22 The CAD-rules pointer and the setup check also run in Cursor; 2026-12-22 Every tolerance block row is read from a standard and locked (DECISIONS.md)
 - Kept_Branches: none
-- Last_Cleanup: 2026-12-22 @ 06c8da6 (GitHub and both PCs: only main, no leftover branches, worktrees or stashes)
+- Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
