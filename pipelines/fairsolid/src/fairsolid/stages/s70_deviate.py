@@ -35,6 +35,7 @@ def compare(
 ) -> dict:
     """Sample the solid's surface and measure distance to the aligned scan."""
     import cadquery as cq
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
 
     frame = Frame.load(frame_path)
     scan = trimesh.load(scan_path, force="mesh", process=False)
@@ -42,7 +43,10 @@ def compare(
 
     solid = cq.importers.importStep(str(step_path)).val()
     # Tessellate finely: the mesh here is only a sampling surface for the
-    # distance query, so its own faceting must stay well under `tol`.
+    # distance query, so its own faceting must stay well under `tol`. CadQuery
+    # reads the tolerance as a share of each edge's length, which on a wide
+    # curved face is far too coarse, so the mesh is made here in plain mm.
+    BRepMesh_IncrementalMesh(solid.wrapped, tol * 0.2, False, 0.1, True)
     verts, faces = solid.tessellate(tolerance=tol * 0.2)
     recon = trimesh.Trimesh(
         vertices=np.array([[v.x, v.y, v.z] for v in verts]),

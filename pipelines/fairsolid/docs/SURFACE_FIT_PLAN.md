@@ -106,10 +106,25 @@ Built, phase A (2026-12-08): every freeform patch is a real B-spline surface.
   patch, so the solid step can cut it against its neighbours.
 - The B-spline builder, trimming and outline tools are shared with reference scan mode
   (`fairsolid.surfaces`), so both modes make surfaces the same way.
-- Not yet: a patch is still a height over one plane, so it cannot fold; joints are not
-  trimmed to neighbours or checked for gap and tangency. Phase B builds each patch from its
-  neighbours' edges (boundary fill, G1 to them) once the closed-solid work supplies those
-  edges. The scan-to-parametric skill still asks the user before any freeform surface is used.
+- These patches are still a height over one plane, so they cannot fold, and they are not
+  trimmed to their neighbours. Phase B does both, inside stage 60.
+
+Built, phase B (2026-12-23): each patch is filled between its neighbours' edges.
+- **Every scan face has one owner.** Each face belongs to a fitted flat or round or to one
+  patch. Where two owners meet is one border, drawn once and used by both, so there is
+  nothing to knit and no gap to close.
+- **Where the borders go.** Two fitted surfaces meet in their exact crossing. A patch meets a
+  fitted surface on that surface. Two patches that blend into each other share a line and a
+  slope read from the scan itself, averaged over both sides. A real edge stays an edge.
+- **The fill.** The patch is unrolled flat first, so it can bend back over itself. It is then a
+  stiff cubic B-spline through the scan points, followed by the smallest local change that puts
+  it on its border, with its neighbour's slope where the joint is smooth. Texture up to about
+  3 mm wide is left out; a 6 mm radius is followed to 0.03 mm.
+- **A patch that misses the scan is cut in two, never made softer.** Patches still off after the
+  last round are listed with their distance (`patches_off_scan`).
+- **Checked:** `60_assemble.json` gives the largest gap and the largest crease over all smooth
+  joints, and `60_borders.json` gives both for every border.
+- The scan-to-parametric skill still asks the user before any freeform surface is used.
 
 ## 5. Slices (decided 2026-10-08)
 Approach: the scan is cut into thin cross sections. Each one is smoothed into a clean 2D
@@ -145,7 +160,7 @@ replaces the open-body and rough-fill bullets above:
   plus face adjacency, across thin unlabelled bands) is reported with the result so gaps show.
 - **Fillets last.** The sharp solid is built from flats and rounds first. Fitted fillets are
   then added on the edge between their two flats; a fillet that fails is skipped and listed.
-  Level blends and freeform areas are listed, not filled, until real B-spline patches land.
+  On this route level blends and freeform areas are listed, not filled.
 - **A failed part.** If no route passes the deviation check there is no primary result and no
   open body. The failed solids are kept, renamed `*_rejected_attempt_NOT_A_PART.step`, for a retry
   (M1 a, 2026-12-09), beside `FAILED.md` and the labelled faceted fallback (owner, 2026-12-09).
