@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: dcb76e7
+Last_Verified_SHA: 9b5e505
 Updated: 2026-12-22 -- Claude (close-out label loophole closed)
 
 ## Current Goal
@@ -20,4 +20,4 @@ Updated: 2026-12-22 -- Claude (close-out label loophole closed)
 - Backlog: BACKLOG.md
 - Latest_ADR: 2026-12-22 The no-state-change label no longer gets a PR past the close-out check; 2026-12-22 Close-out check on every PR; 2026-12-22 The CAD-rules pointer and the setup check also run in Cursor (DECISIONS.md)
 - Kept_Branches: none
-- Last_Cleanup: 2026-12-22 @ 06c8da6 (GitHub and both PCs: only main, no leftover branches, worktrees or stashes)
+- Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

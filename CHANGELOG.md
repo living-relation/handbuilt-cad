@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23: Install guide and wiki pages brought up to date
+
+- The front page is shorter: the PC setup details and the five-step Cursor fallback now live only in the install guide, with a link from the front page, so the two pages can no longer disagree. The install guide no longer repeats its Cursor steps twice.
+- The wiki pages no longer describe this repo as a collection of parts, no longer list setup switches that do not exist, and point to the right place for the electrical rules. Links to a "3 steps" section that had moved now open the Install page.
+- The wiki and How-To page now say the right command to check what is installed, the right Python versions and pinned-package files, and that part build scripts and run outputs live in the project repo and the parts home, not here.
+- Nothing to do on a PC.
+
 ## 2026-12-22: Cursor sessions get the CAD rules pointer and the setup check
 
 - In Cursor, a new chat is now pointed at the CAD and drawing rules, the same way a Claude Code chat is. Before, Cursor chats got no pointer at all.

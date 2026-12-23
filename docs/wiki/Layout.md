@@ -13,7 +13,9 @@ handbuilt-cad/
 ├── INSTALL.md, SETUP-PROMPT.txt   four install routes; the agent prompt
 ├── setup.sh / setup.ps1   toolkit setup (builds .venv from uv.lock; does not add the plugin)
 ├── install.cmd            Windows shortcut for setup.ps1
-├── install-plugins.*      open the claude.ai Plugins page and copy the Cursor plugin when you run them
+├── install-plugins.*      copy the Cursor plugin when you run them (no browser)
+├── pc-setup.ps1           launcher for a PC setup with no clone (menu of parts)
+├── CAD-RULES.md           the CAD and drawing rules the plugin gives projects
 ├── pyproject.toml, uv.lock, requirements-sim.txt, apt-sim.txt   pinned packages
 ├── local.toml.example     per-PC paths (models_dir, freecad_dir, ...); copy to local.toml (git-ignored)
 ├── docs/                  TOOLS.md (tools index), wiki/ (this wiki), history/ (where the code came from)
@@ -26,10 +28,12 @@ handbuilt-cad/
 ├── sim/                   simulation: env.sh, SIM_TOOLS.md, install and smoke scripts, FreeCAD wrappers (freecad/)
 ├── skills/                agent skills; the plugin installs them
 ├── commands/              slash commands: one thin wrapper per skill (Cursor / menu)
+├── hooks/                 plugin session hooks (CAD-rules pointer, setup check, update notice, drawing copy check, Cursor copy refresh)
+├── fusion/sr-cadlib/      helper library for Fusion API scripts
 ├── examples/bracket/      worked example (run_all.sh)
-├── templates/parts-home/ owner AGENTS.md that setup.sh puts in the parts home
+├── templates/             files setup and skills copy out: parts-home/ and models-folder/ guides, notes/ starters
 ├── scans/INDEX.md         list of raw scans (scans themselves are not in git)
-├── scripts/               repo hooks: guard-staged, gitleaks
+├── scripts/               repo checks and helpers: guard-staged, gitleaks, verify-install, uninstall, skill checks
 └── tests/                 pytest suite (.venv/bin/python -m pytest -q)
 ```
 
@@ -40,4 +44,4 @@ handbuilt-cad/
 
 ## What git ignores
 
-Venvs, `__pycache__`, scan point clouds (`*.ply`), STEP/STL over 50 MB (listed by name in `.gitignore`), solver output (`*.frd`, `*.vtu`, `*.12d`, `*.cvg`, `*.sta`, big `.npz` meshes) under the iteration folders, and run folders (`runs/`, `sim-runs/`). Files already committed before these rules stay as they are.
+Venvs, `__pycache__`, `local.toml`, every part and model format (STEP, STL, PLY, F3D, SolidWorks and the rest; models live in the models folder), solver output (`*.frd`, `*.vtu`, `.npz`/`.npy` arrays, solver decks under `examples/` and `sim/` except the smoke references), archives, logs and run folders (`runs/`, `out/`, `sim-runs/`). Files already committed before these rules stay as they are.
