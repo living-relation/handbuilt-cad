@@ -45,6 +45,7 @@ jobs:
       - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
         with:
           python-version: "3.12"
+      - run: python tests/probe_url.py
       - run: python -m pip install --quiet pytest==9.1.1
       - run: python -m pytest -q -rs --noconftest tests/test_window_cleanup.py
   guard:
