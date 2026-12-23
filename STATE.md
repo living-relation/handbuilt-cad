@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 6322d47
-Updated: 2026-12-23 -- Claude (tests use Chrome, never Edge, one window for every try)
+Last_Verified_SHA: 7d9a955
+Updated: 2026-12-23 -- Claude (template refresh: no label skips the trunk state check)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-23 -- Claude (tests use Chrome, never Edge, one window for ever
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-23 Tests use Chrome and never Edge; 2026-12-23 Sheet 1's SIZE box prints just B; 2026-12-23 Title block and strip text changes if and only if it is too long for its box (DECISIONS.md)
+- Latest_ADR: 2026-12-23 No label skips the state-fresh check; 2026-12-23 Tests use Chrome and never Edge; 2026-12-23 Sheet 1's SIZE box prints just B (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
