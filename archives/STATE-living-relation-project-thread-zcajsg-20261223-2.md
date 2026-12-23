@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: living-relation/project-thread-zcajsg
-Last_Verified_SHA: 1c3fa4a
+Last_Verified_SHA: a22225c
 Updated: 2026-12-23 -- Claude (faceted curves get no chamfer callouts; warnings for text over text)
 
 ## Current Goal
