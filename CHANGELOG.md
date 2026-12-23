@@ -6,6 +6,12 @@
 - Tested with 108 sample questions on the six main CAD skills.
 - Nothing to do on a PC.
 
+## 2026-12-23: The plugin update line is short and shows no ID codes
+
+- The line at the end of a reply now reads `HB updated: <what changed>`. The ID codes and version numbers are gone, and a long title is cut short.
+- A brand-new session shows no update line. A chat you already had open still shows one line per update.
+- Nothing to do on a PC.
+
 ## 2026-12-23: Scan-fitted parts no longer fill the drawing with tiny edge sizes
 
 - A curved edge made of many short flats, as on a part fitted from a scan, used to get a size callout for every flat, which buried the view. Those are now left off. Real chamfers keep their sizes.

@@ -3,8 +3,8 @@ name: cad-drawing
 description: >-
   Use when making, regenerating or marking up (redlining) a drawing of a finished, checked STEP: an assembly
   drawing package (build order, installation, printed-parts list) or an 11x17 part drawing for a machined or
-  printed part, even if the user just says "draw it up" or "make the PDF". No DXF unless asked. Runs on the
-  user's machine.
+  printed part, even if the user just says "draw it up" or "make the PDF". Makes PDF sheets, not a DXF on its
+  own. Runs on the user's machine.
 ---
 A project's own rules win over this skill, including where it files its CAD and drawings. The CAD and drawing rules are handbuilt-cad's `CAD-RULES.md` "CAD and drawing rules" and `$CAD_HOME/drawing/DRAWING-RULES.md`; this skill only says how to run the engine and what to look at. Model checks are cnc-part-check; filing is publish-to-models.
 
