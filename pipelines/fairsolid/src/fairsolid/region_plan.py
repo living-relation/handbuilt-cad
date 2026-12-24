@@ -347,10 +347,11 @@ def iron(net: Net, rids) -> int:
     return done
 
 
-def smooth_ground(net: Net, spots) -> set[int]:
+def smooth_ground(net: Net, spots, wider=None) -> set[int]:
     """Smooth the scan within a few triangles of each spot, and give that ground to
     one patch, so no corner is left on it. Fitted flats and rounds are not touched.
-    Returns the freeform regions whose ground moved."""
+    `wider` stretches the ground round each spot. Returns the freeform regions
+    whose ground moved."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
     spots = list(spots)
@@ -368,10 +369,10 @@ def smooth_ground(net: Net, spots) -> set[int]:
     free = np.isin(net.lab, [r for r, s in net.surf.items() if s is None])
     held = np.zeros(len(V), bool)
     held[F[~free]] = True
-    room = GROUND_EDGES * net.edge_mm
     moved: set[int] = set()
     ground = np.zeros(len(F), bool)
-    for x in spots:
+    for x, grow in zip(spots, wider or [1.0] * len(spots)):
+        room = GROUND_EDGES * net.edge_mm * grow
         away = dijkstra(G, indices=int(np.linalg.norm(V0 - x, axis=1).argmin()), limit=room)
         pull = np.where(held, 0.0, np.clip(1.5 * (1 - away / room), 0, 1))
         k = np.flatnonzero(pull > 0)

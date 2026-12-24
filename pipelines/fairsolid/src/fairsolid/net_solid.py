@@ -63,6 +63,8 @@ EASE_APART_MM = 0.5
 PULL_EDGES = 4.0
 TAIL_WIDTH_EDGES = 0.25
 IRON_ROUNDS = 4
+# How much wider the smoothed ground gets each time the same spot fails again.
+GROUND_WIDER = (1.0, 1.5, 2.25)
 TIED_KNOT_MM = 2.0
 UNTANGLE_PASSES = 8
 JOINT_PASSES = 3
@@ -375,7 +377,8 @@ def fill_all(net: Net, en: EdgeNet, trials, cap: float, cache: dict,
         if s is not None:
             continue
         if rid not in trials:
-            failed[rid] = FillError("the patch does not lay flat as one piece")
+            failed[rid] = FillError("the patch does not lay flat as one piece",
+                                    np.asarray(net.mesh.triangles_center)[net.lab == rid].mean(0))
             continue
         border = _region_borders(en, rid)
         P = np.vstack([en.edges[i].points for i, _ in border])
@@ -687,6 +690,28 @@ def _pull_corner(net: Net, en: EdgeNet, corner: int, X, plain: dict[int, np.ndar
     return True
 
 
+def _flat_outline(s: Exact, en: EdgeNet, loops) -> list[np.ndarray]:
+    """The borders of a flat or round in its own flat layout, one array per border."""
+    out = []
+    for loop in loops:
+        runs = [en.edges[i].points if fwd else en.edges[i].points[::-1] for i, fwd in loop]
+        flat = np.split(flat_coords(s, np.vstack(runs)), np.cumsum([len(P) for P in runs])[:-1])
+        out += [q if fwd else q[::-1] for q, (_, fwd) in zip(flat, loop)]
+    return out
+
+
+def _runs_clean(loops, uv) -> bool:
+    """True when no loop crosses itself or another one. `uv` lists the borders of
+    all loops, one after the other."""
+    from shapely import LinearRing
+    rings, k = [], 0
+    for loop in loops:
+        run = [q if fwd else q[::-1] for q, (_, fwd) in zip(uv[k:k + len(loop)], loop)]
+        k += len(loop)
+        rings.append(LinearRing(np.vstack([q[:-1] for q in run])))
+    return all(a.is_simple for a in rings) and not any(a.intersects(b) for j, a in enumerate(rings) for b in rings[:j])
+
+
 def _thin_tails(en: EdgeNet, loop, uv, near: float, width: float):
     """Corners where two borders of a patch run side by side, closer than `width`,
     before they meet: (corner, the point where they part)."""
@@ -710,7 +735,7 @@ def _thin_tails(en: EdgeNet, loop, uv, near: float, width: float):
 
 
 def _untangle(net: Net, en: EdgeNet, trials, plain: dict[int, np.ndarray], pulled: dict[int, int]) -> int:
-    """Calm the borders of patches whose outline crosses itself.
+    """Calm the borders of regions whose outline crosses itself.
 
     Where two surfaces meet at a shallow angle their crossing wanders, and near a
     corner two borders can then swap sides. Those borders go back to where the
@@ -734,17 +759,21 @@ def _untangle(net: Net, en: EdgeNet, trials, plain: dict[int, np.ndarray], pulle
     for _ in range(UNTANGLE_PASSES):
         hit: set[int] = set()
         tails: dict[int, tuple] = {}
-        for r in trials:
-            loops = en.loops(r) if net.surf.get(r, 0) is None else []
-            if len(loops) != 1:
+        for r, surf in net.surf.items():
+            loops = en.loops(r)
+            if surf is not None:
+                uv = _flat_outline(surf, en, loops)
+            elif r in trials and len(loops) == 1:
+                uv = outline_uv(net, en, trials[r], loops[0], lay)
+                for c, X in _thin_tails(en, loops[0], uv, near, TAIL_WIDTH_EDGES * net.edge_mm):
+                    if c not in pulled:
+                        tails[c] = X,
+            else:
                 continue
-            uv = outline_uv(net, en, trials[r], loops[0], lay)
-            for c, X in _thin_tails(en, loops[0], uv, near, TAIL_WIDTH_EDGES * net.edge_mm):
-                if c not in pulled:
-                    tails[c] = X,
-            if _outline_ok([q if fwd else q[::-1] for q, (_, fwd) in zip(uv, loops[0])]):
+            border = [x for loop in loops for x in loop]
+            if _runs_clean(loops, uv):
                 continue
-            ids = [i for i, _ in loops[0]]
+            ids = [i for i, _ in border]
             lines = [LineString(q) for q in uv]
             for a in range(len(ids)):
                 if not lines[a].is_simple:
@@ -876,11 +905,18 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
                      and not any(np.linalg.norm(x.where - c) < CALM_NEW_MM for c in calm)}
             calm += spots.values()
             # Trouble that comes back in the same place is in the scan, not in the
-            # cut: the ground there is crumpled. It is smoothed once, only there.
-            rough = {r: x.where for r, x in failed.items() if r not in spots and x.where is not None
-                     and not any(np.linalg.norm(x.where - c) < 2 * net.edge_mm for c in worn)}
+            # cut: the ground there is crumpled. It is smoothed, only there, and a
+            # little wider each time it is still in the way.
+            rough, wider = {}, []
+            for r, x in failed.items():
+                if r in spots or x.where is None:
+                    continue
+                tries = sum(np.linalg.norm(x.where - c) < 2 * net.edge_mm for c in worn)
+                if tries < len(GROUND_WIDER):
+                    rough[r] = x.where
+                    wider.append(GROUND_WIDER[tries])
             worn += rough.values()
-            for r in smooth_ground(net, rough.values()):
+            for r in smooth_ground(net, rough.values(), wider):
                 trials.pop(r, None)
             trials = _cut(net, trials, [r for r in failed if r not in spots and r not in rough] + again,
                           cap, min_area, was)

@@ -427,12 +427,12 @@ def test_a_patch_round_a_neighbour_is_cut_at_its_neck():
 
 
 def _ridge():
-    """A flat with a rounded ridge across it, 3 mm wide and 2 mm high."""
+    """A flat with a rounded ridge across it, 5 mm wide and 2 mm high."""
     x, y = np.arange(-8, 8.01, 0.5), np.arange(0, 30.01, 0.5)
     X, Y = (a.ravel() for a in np.meshgrid(x, y, indexing="ij"))
     i = np.arange(len(X)).reshape(len(x), len(y))
     p, q, s, t = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
-    Z = 2.0 * np.sqrt(np.clip(1 - (X / 1.5) ** 2, 0, None))
+    Z = 2.0 * np.sqrt(np.clip(1 - (X / 2.5) ** 2, 0, None))
     mesh = trimesh.Trimesh(np.column_stack([X, Y, Z]),
                            np.vstack([np.column_stack([p, q, s]), np.column_stack([p, s, t])]), process=False)
     flat = Exact("plane", 1, n=np.array([0.0, 0.0, 1.0]), d=0.0)
@@ -459,3 +459,19 @@ def test_a_cluster_of_specks_is_not_given_to_a_flat_far_below_it():
     tidy(net, 20.0, smooth=False)
     top = set(net.lab[C[:, 2] > 1.0].tolist())
     assert len(top) == 1 and net.surf[top.pop()] is None
+
+
+def test_a_flat_whose_edge_crosses_itself_is_straightened_not_given_up():
+    """Two borders of a flat that swap sides near a corner go back to the scan's."""
+    flat = Exact("plane", 9, n=np.array([0.0, 0.0, 1.0]), d=0.0)
+    pos = [np.array(p, float) for p in ([0, 0, 0], [20, 0, 0], [20, 1, 0], [0, 20, 0])]
+    t = np.linspace(0, 1, 41)[:, None]
+    runs = [(1 - t) * pos[k] + t * pos[(k + 1) % 4] for k in range(4)]
+    plain = {k: P.copy() for k, P in enumerate(runs)}
+    runs[0] = runs[0] + np.sin(np.pi * t) * [0, 12.0, 0]                  # bulges across the slanted side
+    edges = [Edge(0, 1, k, (k + 1) % 4, np.arange(3), kind="drawn", points=P) for k, P in enumerate(runs)]
+    en = EdgeNet([Corner(k, [0, 1], p) for k, p in enumerate(pos)], edges)
+    net = SimpleNamespace(surf={0: flat, 1: None}, edge_mm=0.5)
+    assert not net_solid._runs_clean(en.loops(0), net_solid._flat_outline(flat, en, en.loops(0)))
+    assert net_solid._untangle(net, en, {}, plain, {})
+    assert net_solid._runs_clean(en.loops(0), net_solid._flat_outline(flat, en, en.loops(0)))

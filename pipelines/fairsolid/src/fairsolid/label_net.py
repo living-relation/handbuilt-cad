@@ -31,6 +31,8 @@ JOIN_ANGLE_DEG = 35.0
 BAND_WIDTH_FACES = 4.0
 # Scan faces further than this off a flat or round, in scan edges, are not part of it.
 STRAY_EDGES = 1.0
+# A strip of them narrower than this many scan edges can't hold a patch.
+STRIP_WIDTH_FACES = 2.0
 
 # Border smoothing: what one face width of extra border costs, against one
 # tolerance of extra distance to the owner's surface.
@@ -369,11 +371,12 @@ def _smooth_borders(lab, adj, seg, cost, edge_mm) -> None:
         lab[faces[r[first]]] = new
 
 
-def _absorb_small(lab, adj, surf, farea, cost, min_area, reach: float) -> int:
+def _absorb_small(lab, adj, seg, surf, farea, cost, min_area, reach: float, narrow: float) -> int:
     """Pieces under `min_area` go to their neighbours. Returns how many went.
 
     A cluster of them that lies further than `reach` mm off the flats and rounds
-    beside it becomes one freeform region instead, if together they are big enough."""
+    beside it becomes one freeform region instead, if together they are big enough and wider
+    than `narrow`."""
     gone = 0
     for _ in range(6):
         comp = components(np.ones(len(lab), bool), adj, lab)
@@ -387,7 +390,9 @@ def _absorb_small(lab, adj, surf, farea, cost, min_area, reach: float) -> int:
         gone += int(small.sum())
         _grow(lab, adj, cost, forced=kill, reach=reach)
         left = components(lab < 0, adj)
-        for c in np.flatnonzero(np.bincount(left[left >= 0], farea[left >= 0]) >= min_area):
+        size = np.bincount(left[left >= 0], farea[left >= 0])
+        width = 2.0 * size / np.maximum(_border_len(left, adj, seg, len(size)), 1e-9)
+        for c in np.flatnonzero((size >= min_area) & (width > narrow)):
             k = left == c
             names = np.bincount(was[k], farea[k])
             names[[r for r in range(len(names)) if surf.get(r, 0) is not None]] = 0
@@ -509,7 +514,8 @@ def tidy(net: Net, min_area: float, *, smooth: bool = True, only=None) -> None:
         _smooth_borders(net.lab, adj, seg, cost, net.edge_mm)
     net.log["tongue_faces"] = net.log.get("tongue_faces", 0) + _trim_tongues(net, net.lab, adj, cost, only)
     net.log["specks_absorbed"] = net.log.get("specks_absorbed", 0) + \
-        _absorb_small(net.lab, adj, net.surf, farea, cost, min_area, STRAY_EDGES * net.edge_mm)
+        _absorb_small(net.lab, adj, seg, net.surf, farea, cost, min_area, STRAY_EDGES * net.edge_mm,
+                      STRIP_WIDTH_FACES * net.edge_mm)
     fix_pinches(m, net.lab, cost)
     comp = components(np.ones(len(net.lab), bool), adj, net.lab)
     seen: set[int] = set()
@@ -583,7 +589,9 @@ def build_net(mesh: trimesh.Trimesh, labels, areas: list[dict], tol: float, *,
     _grow(lab, adj, cost, forced=everywhere, reach=STRAY_EDGES * edge_mm)
     comp = components(lab < 0, adj)
     strips = 0
-    for c in np.flatnonzero(np.bincount(comp[comp >= 0], farea[comp >= 0]) >= min_area):
+    area = np.bincount(comp[comp >= 0], farea[comp >= 0])
+    width = 2.0 * area / np.maximum(_border_len(comp, adj, seg, len(area)), 1e-9)
+    for c in np.flatnonzero((area >= min_area) & (width > STRIP_WIDTH_FACES * edge_mm)):
         rid = max(surf) + 1
         surf[rid], src[rid] = None, []
         lab[comp == c] = rid
