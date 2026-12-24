@@ -132,6 +132,24 @@ class Net:
         self.normals = smooth_normals(self.mesh)
         self.__dict__.pop("scan_tree", None)
 
+    def close_tunnels(self, near) -> set[int]:
+        """Close false tunnels again; smoothed ground draws a wide one narrow.
+        Returns the freeform regions whose ground changed."""
+        old = np.asarray(self.mesh.triangles)
+        rounds = [r for r, s in self.surf.items() if s is not None and s.kind == "round"]
+        mesh, lab, necks = close_tunnels(self.mesh, self.lab, rounds, near)
+        if not necks:
+            return set()
+        self.mesh, self.lab = mesh, lab
+        self.normals = smooth_normals(mesh)
+        self.__dict__.pop("scan_tree", None)
+        done = self.log.setdefault("tunnels_closed", {"count": 0, "longest_neck_mm": 0.0})
+        done["count"] += len(necks)
+        done["longest_neck_mm"] = round(max(done["longest_neck_mm"], *necks), 2)
+        same = (np.asarray(mesh.triangles)[:len(old)] == old).all((1, 2))
+        hit = set(lab[:len(old)][~same].tolist()) | set(lab[len(old):].tolist())
+        return {r for r in hit if self.surf.get(r, 0) is None}
+
     def region_ids(self) -> list[int]:
         return [int(x) for x in np.unique(self.lab)]
 

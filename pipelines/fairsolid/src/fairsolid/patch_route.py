@@ -82,6 +82,7 @@ def assemble_patches(scan: trimesh.Trimesh, labels: np.ndarray, areas: list[dict
     done = apply_fillets(solid, [a for a in areas if a.get("kind") == "fillet"], sources)
     done.report["faces_without_area"] = max(0, done.report["faces_without_area"] - len(patches))
     J = joints(net, en, patches)
+    farea = np.asarray(net.mesh.area_faces)          # smoothing and closing tunnels change the scan's copy
     smooth = [j for j in J if j["smooth"]]
     report = {
         "scan_volume_mm3": float(mesh.volume),
@@ -94,6 +95,8 @@ def assemble_patches(scan: trimesh.Trimesh, labels: np.ndarray, areas: list[dict
                            "crumple_mm2": round(p.fold_mm2, 3)}
                           for r, p in sorted(patches.items()) if p.fold_mm2 > 0],
         "surfaces_given_up": net.log.get("given_up", []),
+        # Bad scan that was smoothed over. The grade still uses the scan as it came.
+        "scan_repairs": {k: net.log[k] for k in ("burrs_flattened", "ground_smoothed", "tunnels_closed") if k in net.log},
         "joints": {
             "count": len(J), "smooth": len(smooth),
             "max_gap_mm": max((j["gap_mm"] for j in J), default=0.0),

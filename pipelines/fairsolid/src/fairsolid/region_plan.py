@@ -412,9 +412,11 @@ def smooth_ground(net: Net, spots, wider=None) -> set[int]:
     old = net.log.get("ground_smoothed", {"count": 0, "area_mm2": 0.0, "farthest_mm": 0.0})
     net.log["ground_smoothed"] = {
         "count": old["count"] + len(spots),
+        "at_mm": old.get("at_mm", []) + [np.round(x, 1).tolist() for x in spots],
         "area_mm2": round(old["area_mm2"] + float(np.asarray(m.area_faces)[ground].sum()), 1),
         "farthest_mm": round(max(old["farthest_mm"], far), 2)}
     net.reshape(V)
+    moved |= net.close_tunnels([int(np.linalg.norm(V - x, axis=1).argmin()) for x in spots])
     return {r for r in moved if net.surf.get(r, 0) is None}
 
 

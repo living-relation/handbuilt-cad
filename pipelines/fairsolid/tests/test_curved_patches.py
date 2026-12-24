@@ -395,7 +395,7 @@ def test_crumpled_ground_is_smoothed_only_where_it_is():
     C = mesh.triangles_center
     lab = np.where(C[:, 0] < 10, 1, 2)
     lab[C[:, 1] < 9] = 3                                     # a fitted flat close by
-    net = Net(mesh, lab.copy(), {1: None, 2: None, 3: object()}, {1: [], 2: [], 3: []}, mesh.face_normals, TOL, 0.5)
+    net = Net(mesh, lab.copy(), {1: None, 2: None, 3: Exact("plane", 3, n=np.array([0.0, 0.0, 1.0]))}, {1: [], 2: [], 3: []}, mesh.face_normals, TOL, 0.5)
     assert smooth_ground(net, [spot]) == {1, 2}
     got = np.asarray(net.mesh.vertices)
     assert np.abs(got[near, 2]).max() < 0.08

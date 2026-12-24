@@ -7,8 +7,8 @@ stage 60 would cut that ground into crumbs. The loop round a tunnel's neck, or
 round a thread, is cut, both ends are capped, and the ground round each cap is
 drawn tight, so a filled tunnel is wall again and not two pits back to back.
 
-Only a neck too short to be a hole the scan can show is closed, and never one
-that a fitted hole or boss owns.
+Only a neck too short, or a slit too narrow, to be a hole the scan can show is
+closed, and never one that a fitted hole or boss owns.
 """
 from __future__ import annotations
 
@@ -17,7 +17,10 @@ import trimesh
 
 # A neck this many typical scan edges round, or less: a hole under two edges across.
 NECK_EDGES = 6.0
-MAX_PASSES = 30
+# A longer slit counts too, up to this far round, if it is this narrow or less.
+SLIT_EDGES = 12.0
+SLIT_WIDTH_EDGES = 2.0
+MAX_PASSES = 60
 IDLE_PASSES = 3
 TIGHT_RINGS = 2            # this many edges round a cap are drawn tight
 
@@ -57,6 +60,13 @@ def necks(mesh: trimesh.Trimesh, limit: float, roots) -> tuple[list[tuple[float,
         if length <= limit and len(a) + len(b) - 1 >= 3:
             out.append((length, np.array(a + b[-2::-1])))
     return sorted(out, key=lambda x: x[0]), E[k[over], 0]
+
+
+def _slit(P, N, wide: float) -> bool:
+    """True when a loop runs round air, not round a rib, and is narrower than `wide`."""
+    off = P - P.mean(0)
+    across = np.linalg.svd(off, full_matrices=False)[2][1]
+    return float(np.ptp(off @ across)) <= wide and float(np.einsum("ij,ij->i", off, N).mean()) < 0
 
 
 def _spread(P, apart: float) -> np.ndarray:
@@ -130,15 +140,19 @@ def _draw_tight(mesh: trimesh.Trimesh, caps: np.ndarray) -> None:
     mesh.vertices = V
 
 
-def close_tunnels(mesh: trimesh.Trimesh, labels, keep=()):
+def close_tunnels(mesh: trimesh.Trimesh, labels, keep=(), near=None):
     """The scan without its false tunnels: (mesh, labels, neck lengths in mm).
 
-    Faces with a label in `keep` are never cut."""
+    Faces with a label in `keep` are never cut. New faces come after the old ones,
+    which keep their numbers. `near` lists vertices to look round first."""
     lab = np.asarray(labels)
-    limit = NECK_EDGES * float(np.median(mesh.edges_unique_length))
+    edge = float(np.median(mesh.edges_unique_length))
+    limit = SLIT_EDGES * edge
     closed: list[float] = []
     caps = [np.zeros(0, int)]
-    roots, idle = np.asarray(mesh.faces)[:1, 0], 0
+    start = np.asarray(mesh.faces)[:1, 0] if near is None else np.unique(near)
+    idle = before = 0
+    roots = start
     for _ in range(MAX_PASSES):
         V, F = list(np.asarray(mesh.vertices)), np.asarray(mesh.faces).copy()
         around = mesh.vertex_faces
@@ -147,6 +161,9 @@ def close_tunnels(mesh: trimesh.Trimesh, labels, keep=()):
         new, who, n = [], [], len(closed)
         loops, spots = necks(mesh, limit, roots)
         for length, loop in loops:
+            if length > NECK_EDGES * edge and not _slit(
+                    np.asarray(mesh.vertices)[loop], np.asarray(mesh.vertex_normals)[loop], SLIT_WIDTH_EDGES * edge):
+                continue
             near = np.unique(np.asarray(mesh.faces)[np.unique(around[loop][around[loop] >= 0])])
             if len(set(loop.tolist())) < len(loop) or busy[near].any():
                 continue
@@ -166,7 +183,11 @@ def close_tunnels(mesh: trimesh.Trimesh, labels, keep=()):
             mesh = trimesh.Trimesh(np.array(V), np.vstack([F, *new]), process=False)
             lab = np.r_[lab, lab[who]]
         elif (idle := idle + 1) == IDLE_PASSES:
-            break
+            # The roots gather round the wide holes that stay. A tight one can hide
+            # from them, so look once more from the start.
+            if len(closed) == before:
+                break
+            roots, idle, before = start, 0, len(closed)
     if closed:
         _draw_tight(mesh, np.concatenate(caps))
     return mesh, lab, closed

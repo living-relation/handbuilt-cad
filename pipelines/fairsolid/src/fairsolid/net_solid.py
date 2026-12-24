@@ -959,6 +959,7 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
             wider = [GROUND_WIDER[min(k, len(GROUND_WIDER) - 1)] for k in tries]
             for r in smooth_ground(net, rough.values(), wider):
                 trials.pop(r, None)
+            was = np.r_[was, net.lab[len(was):]]            # closed tunnels add faces
             trials = _cut(net, trials, [r for r in failed if r not in spots and r not in rough and net.surf[r] is None] + again,
                           cap, min_area, was)
             continue
