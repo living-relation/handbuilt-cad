@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24: A large, ragged casting gets the rounds it needs
+
+- From the raw scan the bezel was refused at the limit of 30 repair rounds with 1 of its 679 faces open. Two rounds more close it. The limit is now 60 rounds and 5 hours.
+- A part that makes no progress for 8 rounds still stops early, as before.
+- Nothing to do on a PC.
+
 ## 2026-12-24: Holes that run at a slant are called out
 
 - A hole that leans away from every flat view used to be left off a part drawing with no word about it. A strut lost four countersinks that way. Each slanted direction now gets its own small view looking straight into the hole (VIEW A), with an arrow A on the main view and the full callout beside it.
