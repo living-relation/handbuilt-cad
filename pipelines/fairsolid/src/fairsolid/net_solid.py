@@ -50,8 +50,7 @@ PATCH_EDGES = 23.0
 REFINE_ROUNDS = 2
 # Sharp tips whose borders cross again within TIP_LOOK_MM of the corner lose this many
 # scan edges, in up to so many rounds.
-TIP_LOOK_MM = 0.6
-TIP_COS = 0.0
+TIP_LOOK_MM = 2.5
 TIP_EDGES = 2.0
 TIP_ROUNDS = 3
 CALM_NEW_MM = 1.0
@@ -619,14 +618,13 @@ def to_solid(net: Net, en: EdgeNet, signs, patches: dict[int, Patch]):
 
 
 def _knotted_tips(net: Net, en: EdgeNet, patches) -> list[tuple[int, int]]:
-    """Sharp tips where the two borders cross once more just past the corner they
-    share: (region, corner). The crossing is a hair wide and CAD calls the face
-    valid, but a program that turns it into triangles can leave the face out."""
+    """Tips where the two borders cross once more past the corner they share:
+    (region, corner). The crossing is often a hair wide and CAD calls the face valid, but a program that turns it into triangles can leave the face out."""
     def leaving(rid, i, from_start):
         """The first stretch of a border away from its corner, on the face's layout."""
         e = en.edges[i]
-        reach = min(1.0, TIP_LOOK_MM / max(_arc_mm(e.points)[-1], 1e-9))
-        x = np.linspace(0, reach, 150) if from_start else np.linspace(1, 1 - reach, 150)
+        reach = min(0.98, TIP_LOOK_MM / max(_arc_mm(e.points)[-1], 1e-9))
+        x = np.linspace(0, reach, 250) if from_start else np.linspace(1, 1 - reach, 250)
         if net.surf[rid] is None:
             return _eval(*patches[rid].pcurves[i], x)
         if e.kind == "drawn":
@@ -644,9 +642,6 @@ def _knotted_tips(net: Net, en: EdgeNet, patches) -> list[tuple[int, int]]:
         for loop in en.loops(rid):
             for (i, fwd_i), (j, fwd_j) in zip(loop, loop[1:] + loop[:1]):
                 a, b = leaving(rid, i, not fwd_i), leaving(rid, j, fwd_j)
-                u, v = a[-1] - a[0], b[-1] - b[0]
-                if u @ v < TIP_COS * np.linalg.norm(u) * np.linalg.norm(v):
-                    continue
                 # The first steps share the corner itself; they are left out.
                 p, q, r, z = a[1:-1, None], a[2:, None], b[None, 1:-1], b[None, 2:]
                 if ((side(p, q, r) * side(p, q, z) < 0) & (side(r, z, p) * side(r, z, q) < 0)).any():
@@ -676,9 +671,24 @@ def _blunt(net: Net, en: EdgeNet, tips, tries: list) -> bool:
     return changed
 
 
-def _swallow(net: Net, rids) -> set[int]:
+def _swallow(net: Net, rids, tries: list) -> set[int]:
     """Iron out these crumbs and give each to the patch it shares most border with.
-    One with no patch beside it stays. Returns the ones that are gone."""
+    A crumb whose place had one before takes in the ground around it first, a ring
+    of triangles more each time: its rim is crumpled too. One with no patch beside
+    it stays. Returns the ones that are gone."""
+    F = np.asarray(net.mesh.faces)
+    C = np.asarray(net.mesh.triangles_center)
+    free = np.array([net.surf[int(r)] is None for r in net.lab])
+    for rid in rids:
+        spot = C[net.lab == rid].mean(axis=0)
+        rings = sum(np.linalg.norm(spot - x) < GROUND_NEAR_EDGES * net.edge_mm for x in tries)
+        tries.append(spot)
+        mask = net.lab == rid
+        for _ in range(rings):
+            mask = np.isin(F, F[mask]).any(axis=1) & free
+        # A patch is never taken whole: something has to be left to join.
+        whole = {int(r) for r in np.unique(net.lab[mask]) if r != rid and mask[net.lab == r].all()}
+        net.lab[mask & ~np.isin(net.lab, list(whole))] = rid
     iron(net, rids)
     gone = set()
     for rid in rids:
@@ -996,6 +1006,7 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
     stuck, fewest, idle, turn = {}, math.inf, 0, 0
     closed: list[tuple] = []             # (sharp tips left, a finished solid)
     blunted: list[np.ndarray] = []
+    crumbs: list[np.ndarray] = []
     while turn < MAX_ROUNDS and idle < (TIP_ROUNDS if closed else IDLE_ROUNDS):
         turn += 1
         en = settle(net, cuts, slack)
@@ -1033,7 +1044,7 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
             # A crumb that cannot be filled is a burr; smoothing round it only feeds it.
             small = [r for r in failed if net.surf[r] is None and trials.get(r) is not None
                      and trials[r].area < CRUMB_AREAS * min_area]
-            gone = _swallow(net, small) if small else set()
+            gone = _swallow(net, small, crumbs) if small else set()
             failed = {r: x for r, x in failed.items() if r not in gone}
             # A knot in one corner stays in that corner however the patch is cut,
             # so the first answer to it is a calmer border there.
