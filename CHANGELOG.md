@@ -2,10 +2,11 @@
 
 ## 2026-12-24: More curved castings close, with fewer patches
 
-- The steering knuckle and pump hanger scans now each become one closed solid, with 91.6% and 91.2% of it within 0.2 mm of the scan. Neither was ever finished before.
-- The fuel pump needs 221 curved patches instead of 338 and grades 93.4% (94.9% before). The pedal adapter needs 291 instead of 456 and grades 85.7% (86.6% before).
+- The steering knuckle and pump hanger scans now each become one closed solid, with 91.7% and 91.1% of it within 0.2 mm of the scan. Neither was ever finished before.
+- The fuel pump needs 223 curved patches instead of 338 and grades 93.4% (94.9% before). The pedal adapter needs 258 instead of 456 and grades 85.2% (86.6% before).
 - Bad spots in a scan (false pinholes, tiny burrs, crumpled ground) are smoothed over, only where they are. The report lists every spot, its size and how far it moved. The grade is still taken against the scan as it came.
 - A few faces could go missing in a print or STL export even though CAD called them valid. The cause is fixed. Every solid is now saved, opened again and tested face by face before it counts as done, and the grade counts any face it can't measure as a miss instead of skipping it.
+- The STEP file now says how close its borders really are (0.02 mm). It used to claim 0.005 mm, and a CAD program opening it redrew a few borders up to 0.5 mm wrong.
 - A mostly flat part keeps its true flats: dents where the scanner saw nothing are no longer copied into the solid.
 - A rounded edge that keeps the CAD engine busy without end is stopped after 30 seconds. One that leaves a corner open is taken back. Both stay sharp and are listed as left out.
 - The bezel and the pump hanger are still refused, with the open places named.
