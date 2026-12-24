@@ -23,7 +23,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 9907cee46c6b 2026-12-24: Slots and cut-outs in bent sheet metal are sized and placed on the flat pattern sheet (DRAWING-RULES 81a) (PR 238)
+- 83d175b193d2 2026-12-24: Slots and cut-outs in bent sheet metal are sized and placed on the flat pattern sheet (DRAWING-RULES 81a) (PR 238)
+- 1551a9297ff2 2026-12-24: A part made by more than one process: machining tighter than the first steps gets a MACHINED (MACH) column in the tolerance block, only for dimensions marked MACH; shared rows on request; two drawings only for a third set (DRAWING-RULES 58b) (PR 237)
 - 55c2c91c0e5e 2026-12-24: The header says a copy is updated once the user says yes to one question (no copy change) (PR 231)
 - 92ec6a7e1a41 2026-12-24: Sizes print the model's own number, a tolerance beside one is only the engineer's, a hole is just a hole: no PEM callouts, no guessed threads (DRAWING-RULES 21a, 43, 50a, 58, 81, 86b, 88, 99) (PR 236)
 - e80420183fc2 2026-12-24: Holes in angled faces get an auxiliary view; sizes never on a trimetric or an oval; one leader per hole, only on a hole the view shows (left, bottom or back view, BOTH SIDES); holes in bent sheet metal sized on the flat pattern only, every bent size on the formed views; the count first on radii; a bore with a core in it reads as open; look up drawing practice online first (DRAWING-RULES 21a, 21b, 21c, 21d, 45, 49, 54, 80, 81, 86b, 109, 110) (PR 234)

@@ -280,7 +280,7 @@ def test_copper_bar_takes_its_size_from_the_model():
     assert g['bar'] and sm['_stock'] == 'bar' and (g['t_mm'], g['width_mm']) == (pytest.approx(3), pytest.approx(15))
     assert spec['material'] == '3.00 x 15.00 COPPER C110\nFLAT BAR, UNS C11000, ASTM B187'
     assert '±' not in spec['material'] and 'SHEET' not in spec['notes'][0]       # no stock tolerance: none was read
-    assert spec['tol'] == dwg.tol_block('mm', 'mill, press_brake') and sm['_problems'] == [] and sm['_warnings'] == []
+    assert spec['tol'] == dwg.tol_block('mm', 'saw, press_brake') and sm['_problems'] == [] and sm['_warnings'] == []
     assert sm['grain'] == 'x'
     for missing in ('radius', 'k'):
         with pytest.raises(SM.GaugeError, match=missing):
@@ -355,7 +355,7 @@ def test_only_problems_accepted_by_name_leave_the_stop_list():
     acc = _accept_all(_fb117()); assert len(acc) == 5
     spec = _bar(accepted=acc, **_slit_bar(.5, 0)); SM.part_setup(spec); sm = spec['sheet_metal']      # no mode: a release drawing
     assert sm['_problems'] == [] and len(sm['_accepted']) == 5 and sm['_mode'] is None and sm['_unused'] == []
-    assert spec['tol'] == dwg.tol_block('mm', 'mill, press_brake') and SM.DRAFT_NOTE not in spec['notes']
+    assert spec['tol'] == dwg.tol_block('mm', 'saw, press_brake') and SM.DRAFT_NOTE not in spec['notes']
     with pytest.raises(SM.SheetMetalQuestion) as q:                               # one left out: it alone stops the drawing
         SM.part_setup(_bar(accepted=acc[:-1], **_slit_bar(.5, 0)))
     assert 'fails 1 sheet metal' in str(q.value) and 'HOLE TOO CLOSE TO BEND B2: 4.70 (MIN 6.00) at [56.7, 7.5]' in str(q.value)

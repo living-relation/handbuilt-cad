@@ -123,12 +123,22 @@ def test_tolerance_decimals_match_the_row_and_no_two_rows_share_a_value():
             for t_mm in (None, 2.0, 6.0):
                 for mat in (None, 'DELRIN'):
                     p = ', '.join(combo)
-                    i, m = rows(dwg.tol_block('in', p, mat, t_mm)), rows(dwg.tol_block('mm', p, mat, t_mm))
-                    assert [len(v.split('.')[1]) for v in i] == [1, 2, 3], (p, i)
-                    assert '.' not in m[0] and [len(v.split('.')[1]) for v in m[1:]] == [1, 2], (p, m)
-                    assert float(i[0]) > float(i[1]) > float(i[2]) and float(m[0]) > float(m[1]) > float(m[2]), (p, i, m)
-                    for d, (a, b) in enumerate(zip(i, m)):   # the owner: mm and inch blocks allow the same per row
-                        assert abs(float(a) * 25.4 - float(b)) <= 1.3 * 10 ** -d, (p, a, b)   # inch = mm value rounded to the row
+                    for i, m in zip(columns(dwg.tol_block('in', p, mat, t_mm)), columns(dwg.tol_block('mm', p, mat, t_mm))):
+                        _rows_ok(p, i, m)
+
+
+def columns(t):
+    """each value column of a block's three rows: one, or two when machining has its own column (DRAWING-RULES 58b)."""
+    cells = [[v.strip() for v in l.split('±')[1:]] for l in t.split('\n') if l.strip().startswith(('.X', 'X ', 'X.X'))]
+    return [list(c) for c in zip(*cells)]
+
+
+def _rows_ok(p, i, m):
+    assert [len(v.split('.')[1]) for v in i] == [1, 2, 3], (p, i)
+    assert '.' not in m[0] and [len(v.split('.')[1]) for v in m[1:]] == [1, 2], (p, m)
+    assert float(i[0]) > float(i[1]) > float(i[2]) and float(m[0]) > float(m[1]) > float(m[2]), (p, i, m)
+    for d, (a, b) in enumerate(zip(i, m)):   # the owner: mm and inch blocks allow the same per row
+        assert abs(float(a) * 25.4 - float(b)) <= 1.3 * 10 ** -d, (p, a, b)   # inch = mm value rounded to the row
 
 
 def test_thick_metal_cut_takes_the_coarse_class():
