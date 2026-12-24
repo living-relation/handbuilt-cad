@@ -178,8 +178,10 @@ def mouth(h,hi):
             if (t.mean()>(lo+top)/2)==hi: rim.append(p)
     return (np.vstack(rim) if rim else np.zeros((0,3))),sweep>2*math.pi-0.1
 
+SLIP=1e-3      # mm: metal thinner than this is a slip in the model (two faces that should be one), never a floor or a wall
+
 class _Line:
-    """where straight lines cross the faces of a solid: exact, so metal of any thickness is found."""
+    """where straight lines cross the faces of a solid: exact, so a floor is found however thin."""
     def __init__(self,solid):
         from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
         self.solid=solid; self.x=IntCurvesFace_ShapeIntersector(); self.x.Load(solid.wrapped,1e-6)
@@ -189,9 +191,9 @@ class _Line:
         self.x.Perform(gp_Lin(gp_Pnt(*map(float,p)),gp_Dir(*map(float,d))),float(t0),float(t1))
         return sorted(((self.x.WParameter(i),self.x.Face(i)) for i in range(1,self.x.NbPnt()+1)),key=lambda q:q[0])
     def metal(self,p,d,t0,t1):
-        """is there metal anywhere on the line from t0 to t1?"""
+        """is there metal anywhere on the line from t0 to t1, SLIP thick or more?"""
         ts=[t0,*(t for t,_ in self.cuts(p,d,t0,t1)),t1]
-        return any(b-a>1e-4 and self.solid.is_inside(Vector(*(p+(a+b)/2*d)),1e-6) for a,b in zip(ts,ts[1:]))
+        return any(b-a>SLIP and self.solid.is_inside(Vector(*(p+(a+b)/2*d)),1e-6) for a,b in zip(ts,ts[1:]))
 
 def _apart(line,g):
     """the faces of one axis, parted where solid metal lies across it between two full round holes: two blind holes drilled
@@ -199,13 +201,13 @@ def _apart(line,g):
     def bored(q): return any(sum(c['span'] for c in q if c['kind']=='cyl' and abs(c['r']-r)<1e-3)>2*math.pi-0.05 for r in {c['r'] for c in q if c['kind']=='cyl'})
     out=[[]]; top=None; order=sorted(g,key=lambda c:c['t0'])
     for k,c in enumerate(order):
-        if top is not None and c['t0']>top+1e-3 and bored(out[-1]) and bored(order[k:]) and line.metal(g[0]['base'],g[0]['d'],top,c['t0']): out.append([])
+        if top is not None and c['t0']>top+SLIP and bored(out[-1]) and bored(order[k:]) and line.metal(g[0]['base'],g[0]['d'],top,c['t0']): out.append([])
         out[-1].append(c); top=c['t1'] if top is None else max(top,c['t1'])
     return out
 
 def _open(line,h,hi):
     """is a hole open at its high or low end? Followed on a line inside its smallest bore, from the middle of it to a little
-    past the end: any metal there is a floor, however thin. So is a ball end, which is farther off on that line."""
+    past the end: metal there is a floor, down to SLIP. So is a ball end, which is farther off on that line."""
     from OCP.GeomAbs import GeomAbs_Sphere
     d=h['d'] if hi else -h['d']; r=min(h['segs']); a,b=h['segs'][r]; end=h['hi'] if hi else -h['lo']; mid=(a+b)/2*(1 if hi else -1)
     e1=np.cross(d,[1,0,0] if abs(d[0])<0.9 else [0,1,0]); e1/=np.linalg.norm(e1); p=h['base']+0.5*r*(0.8*e1+0.6*np.cross(d,e1))      # off any seam

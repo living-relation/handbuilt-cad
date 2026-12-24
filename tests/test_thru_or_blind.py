@@ -86,3 +86,29 @@ def test_steps_on_both_ends_of_a_real_through_hole_stay_with_it():
 def test_slanted_blind_holes_across_a_round_part():
     p = Cylinder(40, 30).cut(*[Rot(0, 0, a) * Pos(39, 0, 0) * bore(0, 8, 22) for a in (20, 200)]).solids()[0]
     assert [h['through'] for _, hs in slant.holes(p) for h in hs] == [False, False]
+
+
+@pytest.mark.parametrize('skin, text', [(.00015, '⌀8.0 THRU'), (.0009, '⌀8.0 THRU'), (.002, '⌀8.0 ↧60.0'), (.005, '⌀8.0 ↧60.0')])
+def test_a_slip_in_the_model_is_not_a_floor(skin, text):
+    """two faces 0.00015 mm apart that should be one leave a skin over the exit (a flange at Spark Robotic Projects)."""
+    assert callouts(bore(30, 8, 2 * (60 - skin))) == [(text, 1)]
+
+
+def test_a_slip_between_two_bores_is_not_a_wall():
+    assert callouts(bore(30, 8, 60), bore(-30, 8, 60 - .0003)) == [('⌀8.0 THRU', 1)]
+
+
+def test_an_exit_through_two_faces_a_hair_apart():
+    for step in (.00015, .3):
+        half = Pos(15, 0, -15 - step / 2) * Box(30, 40, step)
+        assert holes(Box(60, 40, 30).fuse(half).cut(Cylinder(3, 80))) == [(6, True)]
+
+
+def test_facing_tapped_holes_keep_their_own_thread_and_depth():
+    def tapped(*tools):
+        s = Box(60, 40, 30).cut(*tools).solids()[0]
+        spec = dict(units='mm', threads={3.3: ('M4X0.7', .7), 5.0: ('M6X1', 1.0)}, thread_depth={3.3: 8, 5.0: 9})
+        return sorted((t, len(ii)) for (_, t), ii in part.hole_callouts(s, 'machined', spec)[0].items())
+    assert tapped(bore(30, 3.3, 24), bore(-30, 3.3, 30)) == [('M4X0.7-6H ↧8.0\n⌀3.3 ↧12.0', 1), ('M4X0.7-6H ↧8.0\n⌀3.3 ↧15.0\n(FROM -X SIDE)', 1)]
+    assert tapped(bore(30, 3.3, 24), bore(-30, 5, 24)) == [('M4X0.7-6H ↧8.0\n⌀3.3 ↧12.0', 1), ('M6X1-6H ↧9.0\n⌀5.0 ↧12.0\n(FROM -X SIDE)', 1)]
+    assert tapped(bore(0, 3.3, 80)) == [('M4X0.7-6H THRU', 1)]
