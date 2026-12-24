@@ -199,7 +199,7 @@ def prepare(
 
 PASSING = ("PASS", "MARGINAL")
 # A big casting with torn scan can take many rounds; past this it is stopped.
-ASSEMBLE_S = 3 * 3600
+ASSEMBLE_S = 5 * 3600
 
 # Keys finish() owns. Cleared before each finish so a re-run never inherits a
 # stale "primary" (or a stale failure) from an earlier attempt. A new

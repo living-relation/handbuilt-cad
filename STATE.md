@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 700c6f8
+Last_Verified_SHA: 698d194
 Updated: 2026-12-24 -- Claude (a hole reads the same on the flat pattern)
 
 ## Current Goal
@@ -13,7 +13,7 @@ Updated: 2026-12-24 -- Claude (a hole reads the same on the flat pattern)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] The curved castings follow-ups from BACKLOG.md (bumps at tight corners, speed, the bezel in one go).
+- [NEXT] The curved castings follow-ups from BACKLOG.md (bumps at tight corners, speed).
 
 ## Pointers
 - Branch_States: none
