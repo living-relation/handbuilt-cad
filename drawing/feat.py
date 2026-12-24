@@ -188,7 +188,7 @@ def analyze(solid):
         # merge cylinders with same radius & overlapping t
         segs={}
         for c in cyls:
-            k=round(c['r'],3); s=segs.setdefault(k,[c['t0'],c['t1'],0.0]); s[0]=min(s[0],c['t0']); s[1]=max(s[1],c['t1']); s[2]+=c['span']
+            k=next((q for q in segs if abs(q-c['r'])<1e-3),float(c['r'])); s=segs.setdefault(k,[c['t0'],c['t1'],0.0]); s[0]=min(s[0],c['t0']); s[1]=max(s[1],c['t1']); s[2]+=c['span']
         full_circle = all(v[2]>2*math.pi-0.05 for v in segs.values())
         cones=[c for c in g if c['kind']=='cone' and c['concave']]
         rec=dict(axis=g[0]['axis'],d=g[0]['d'],base=g[0]['base'],segs={k:v[:2] for k,v in segs.items()},cones=[(c['t0'],c['t1'],c['half']) for c in cones],sinks=_sinks(cones),concave=concave,full=full_circle,span=max(v[2] for v in segs.values()),faces=[c['face'] for c in cyls])

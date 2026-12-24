@@ -124,7 +124,7 @@ def _sheet_metal(tmp_path, units, **kw):
 
 
 @pytest.mark.parametrize('units, blank, holes, table, fine', [
-    ('in', 'BLANK 6.77 x 3.89', '4X ⌀.20 THRU', ('R.071', '.149', '.113'), 3), ('mm', 'BLANK 172.1 x 98.7', '4X ⌀5.1 THRU', ('R1.80', '3.79', '2.86'), 2)])
+    ('in', 'BLANK 6.78 x 3.89', '4X ⌀.20 THRU', ('R.071', '.149', '.113'), 3), ('mm', 'BLANK 172.1 x 98.7', '4X ⌀5.1 THRU', ('R1.80', '3.79', '2.86'), 2)])
 def test_sheet_metal_prints_like_the_other_drawings(tmp_path, units, blank, holes, table, fine):
     """rule 50a (the owner, 2026-12-24, G3 a): 2 places in inches and 1 in mm on both sheets; only the bend table keeps one more."""
     s1, s2 = _sheet_metal(tmp_path, units)
@@ -142,11 +142,11 @@ def test_tight_holes_of_a_sheet_metal_part(tmp_path):
     for t in (s1, s2):
         assert '⌀.375 THRU' in t and '⌀.27 THRU' in t
     rows = s2.split('\n')
-    assert '3.387' in rows and '3.487' in rows and '3.39' not in rows and '.50' in rows
+    assert '3.388' in rows and '3.488' in rows and '3.39' not in rows and '.50' in rows
 
 
 def test_inch_places_puts_three_back_on_sheet_metal(tmp_path):
-    assert 'BLANK 6.775 x 3.887' in _sheet_metal(tmp_path, 'in', inch_places=3)[1]
+    assert 'BLANK 6.775 x 3.888' in _sheet_metal(tmp_path, 'in', inch_places=3)[1]
 
 
 def test_two_flat_pattern_locations_that_print_alike_are_one_line():
@@ -155,3 +155,71 @@ def test_two_flat_pattern_locations_that_print_alike_are_one_line():
     with dwg.places(2, 1):
         assert SM._printed([0.0, 25.4, 25.5, 50.8], []) == ([0.0, 25.4, 50.8], ['.00', '1.00', '2.00'])
         assert SM._printed([0.0, 25.4, 25.5], [25.5])[1] == ['.00', '1.00', '1.004']        # a tight hole keeps its own
+
+
+# ---------------------------------------------------------------- rounded once, from the model's own value (Spark Robotic report, 2026-12-24)
+@pytest.mark.parametrize('u, mm, tight, want', [
+    ('mm', 143.047, False, '143.0'), ('mm', 143.0499, False, '143.0'), ('mm', 143.05, False, '143.1'), ('mm', 12.3499, False, '12.3'),
+    ('mm', 6.0449, True, '6.04'), ('mm', 6.045, True, '6.05'), ('mm', 12.25, False, '12.3'), ('mm', 12.35, False, '12.4'),
+    ('in', 1.2349 * 25.4, False, '1.23'), ('in', 1.235 * 25.4, False, '1.24'), ('in', 1.23449 * 25.4, True, '1.234'),
+    ('in', .125 * 25.4, False, '.13'), ('in', .625 * 25.4, False, '.63'), ('in', 6.774995 * 25.4, False, '6.77')])
+def test_a_size_is_rounded_once_and_a_half_goes_up(u, mm, tight, want):
+    with dwg.places(2, 1):
+        for noise in (0, 6e-7, -6e-7):                                            # what a CAD kernel leaves behind
+            assert dwg.dlen(mm + noise, u=u, tight=tight) == want
+
+
+def test_flat_pattern_values_are_not_rounded_before_they_print():
+    """143.047 went to 143.05 and then to 143.1; every value of the flat pattern now reaches the printer as it is."""
+    import sheetmetal as SM
+    b = [dict(id='B3', p0=(113.047, 110.0), p1=(143.047, 80.0)), dict(id='B1', p0=(20.0449, 0.0), p1=(20.0449, 50.0))]
+    x, _ = SM.bend_ordinates(b)
+    with dwg.places(2, 1):
+        assert [(dwg.dlen(v, u='mm'), n) for v, n in x] == [('20.0', 'B1'), ('113.0', 'B3 LEFT'), ('143.0', 'B3 RIGHT')]
+
+
+def _blank(units):
+    """texts of a flat pattern sheet drawn straight from a blank whose sizes all sit just under a half."""
+    import sheetmetal as SM
+    k = 25.4 if units == 'in' else 1.0
+    n = (3.2349, 2.2349, .7349, .2349) if units == 'in' else (100.047, 60.047, 20.047, 6.047)
+    W, H, at, d = (q * k for q in n)
+    f = Pos(W / 2, H / 2, .75) * Box(W, H, 1.5) - Pos(at, at, .75) * Cylinder(d / 2, 5)
+    f -= Pos(W - at / 2, H - at / 2, .75) * Box(at, at, 5)                        # a notch, so an inside corner prints too
+    sh = dwg.Sheet(); dwg.set_units(units); g = dict(SM.gauge('steel', 16))
+    bends = [dict(id='B1', angle=90.0, dir='UP', p0=(W / 2 + .001, 0.0), p1=(W / 2 + .001, H))]
+    with dwg.places(2, 1):
+        SM.flat_pattern_sheet(sh, f, bends, g, 1.80496, dict(pn='T', title='T'), 2, 2, {'_flat_side': 'same'}, units)
+    return [str(it[3]) for it in sh.items if it[0] == 'tx']
+
+
+@pytest.mark.parametrize('units, want, wrong', [
+    ('mm', ('BLANK 100.0 x 60.0', '⌀6.0 THRU', '20.0', '80.0', '40.0', 'R1.80'), ('100.1', '60.1', '20.1', '6.1')),
+    ('in', ('BLANK 3.23 x 2.23', '⌀.23 THRU', '.73', '2.50', '1.50', 'R.071'), ('3.24', '2.24', '.74', '.24'))])
+def test_a_blank_just_under_a_half(units, want, wrong):
+    t = _blank(units); s = ' | '.join(t)
+    assert all(w in s for w in want), s
+    assert not any(re.search(r'(?<![\d.])' + re.escape(w) + r'(?!\d)', s) for w in wrong), s
+
+
+@pytest.mark.parametrize('units', ['mm', 'in'])
+def test_a_machined_plate_just_under_a_half(tmp_path, monkeypatch, units):
+    """the engine's own ordinates, hole callout and corner radius, tight hole and not."""
+    from build123d import Axis, fillet
+    k = 25.4 if units == 'in' else 1.0
+    n = dict(mm=(100, 60, 20.047, 30.047, 6.0499, 5.0499), **{'in': (4, 3, .7349, 1.2349, .2349, .2349)})[units]
+    W, H, x, y, d, r = (q * k for q in n)
+    p = Pos(W / 2, H / 2, 5) * Box(W, H, 10); p = fillet(p.edges().filter_by(Axis.Z).sort_by(Axis.X)[-1:], r)
+    p -= Pos(x, y, 5) * Cylinder(d / 2, 20)
+    f = str(tmp_path / 'p.step'); export_step(p, f); got = {}
+    for tight in (False, True):
+        real = part.render; sheets = []
+        monkeypatch.setattr(part, 'render', lambda s, *a, **kw: (sheets.extend(s), real(s, *a, **kw))[1])
+        part.make_part(dict(file=f, pn='T-1', title='PLATE', material='6061-T6 ALUMINUM', process='machined', process_confirmed=True,
+                            model_units=units, units=units, drawn='TT', ordinates=True, tight_holes=[d] if tight else []), str(tmp_path / 'a.pdf'))
+        monkeypatch.setattr(part, 'render', real)
+        got[tight] = [str(it[3]) for it in sheets[0].items if it[0] == 'tx']
+    want = dict(mm=(('20.0', '30.0', '⌀6.0 THRU', 'R5.0'), ('20.05', '30.05', '⌀6.05 THRU', 'R5.0')),
+                **{'in': (('.73', '1.23', '⌀.23 THRU', 'R.23'), ('.735', '1.235', '⌀.235 THRU', 'R.23'))})[units]
+    for w, t in zip(want, (got[False], got[True])):
+        assert all(any(q == x or x.startswith(q + ' ') for x in t) for q in w), (w, t)

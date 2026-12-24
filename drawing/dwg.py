@@ -447,20 +447,29 @@ def places(inch,mm):
     try: yield
     finally: INCH_PLACES,MM_PLACES=old
 
+def places_text(v,n,clean=5):
+    """v with n decimals, rounded once; a half goes up (6.775 -> 6.78), as in the tolerance block and the gauge sizes. A CAD
+    kernel gives 6.775 as 6.77499997, so what is under a hundred-thousandth of a mm is cleaned off first (clean: decimals kept,
+    5 for mm, 7 for inches): two equal sizes never print differently."""
+    from decimal import Decimal, ROUND_HALF_UP
+    return str(Decimal(repr(round(float(v),clean))).quantize(Decimal(1).scaleb(-n),ROUND_HALF_UP))
+
 def dlen(x_mm,dec=2,u=None,tight=False):
     """a printed length from a value in mm, in the drawing's units.
     Inches: INCH_PLACES decimals (tight, a tight-fit hole's size or location: 3), no leading zero (ASME Y14.5), e.g. .25, 1.00;
     3 places .250, 1.000.
     mm: MM_PLACES decimals, always that many (tight: 2 at least): 50 -> 50.0, 31.39 -> 31.4. Not set (no drawing being
-    made): up to `dec` decimals with trailing zeros dropped, but never fewer than one: 50 -> 50.0, 12.50 -> 12.5."""
+    made): up to `dec` decimals with trailing zeros dropped, but never fewer than one: 50 -> 50.0, 12.50 -> 12.5.
+    Give it the model's own value, never one already rounded: 143.047 is 143.0, but rounded to 143.05 first it prints 143.1
+    (DRAWING-RULES 50a)."""
     if (units_key(u) or UNITS)=='in':
         n=3 if tight else INCH_PLACES
-        s=f"{x_mm/MM_PER_IN:.{n}f}"
+        s=places_text(round(float(x_mm),5)/MM_PER_IN,n,7)
         if s.startswith('0.'): s=s[1:]
         elif s.startswith('-0.'): s='-'+s[2:]
         return s[1:] if s.startswith('-') and not s.strip('-.0') else s
     if MM_PLACES is not None:
-        s=f"{x_mm:.{max(2,MM_PLACES) if tight else MM_PLACES}f}"
+        s=places_text(x_mm,max(2,MM_PLACES) if tight else MM_PLACES)
     else:
         s=fmt(x_mm,max(1,dec)); s=s if '.' in s else s+'.0'
     return s[1:] if s.startswith('-') and not s.strip('-.0') else s
@@ -1175,8 +1184,15 @@ def section_view(solid,view,origin,scale,name):
     return v
 
 # ---------------- dimensions ----------------
+def near_same(vals,tol=0.005):
+    """the values in order, those within tol of the one before it left out; each kept as the model has it, not rounded."""
+    out=[]
+    for v in sorted(float(q) for q in vals):
+        if not out or v-out[-1]>tol: out.append(v)
+    return out
+
 def fmt(x,dec=1):
-    s=f"{x:.{dec}f}"
+    s=places_text(x,dec)
     if dec>0: s=s.rstrip('0').rstrip('.') if '.' in s else s
     return s
 

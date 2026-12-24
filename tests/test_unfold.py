@@ -252,7 +252,7 @@ def test_flat_pattern_sheet_of_a_slanted_flange(tmp_path):
     table 2."""
     (t,), ck = _texts(tmp_path, tray(), units='mm', model_units='mm')
     for want in ('0,0 (OFF PART)', 'ZERO ON METAL USE THE CORNER AT X 22.1, Y 0.0', '20.0 B1', '27.0 B2', '113.0 B3 LEFT',
-                 '143.1 B3 RIGHT', '110.0 B3 LEFT', '80.0 B3 RIGHT', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3X ⌀6.0 THRU', 'R2.00',
+                 '143.0 B3 RIGHT', '110.0 B3 LEFT', '80.0 B3 RIGHT', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3X ⌀6.0 THRU', 'R2.00',
                  'FORMED DIMENSIONS ON SHEET 1 GOVERN', 'SAME SIDE AS TOP VIEW, SHEET 1'):
         assert want in t, want
     assert ck['origin_on_part'] is False and ck['side'] == 'same' and ck['formed_sheets'] == [1]
