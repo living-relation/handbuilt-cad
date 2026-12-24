@@ -20,7 +20,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 623401b2a381 2026-12-24: A sheet metal size matches a model only inside its own printed tolerance, nothing added; metric sizes that fit none are asked about, no metric table (DRAWING-RULES 74, 75)
+- 623401b2a381 2026-12-24: A sheet metal size matches a model only inside its own printed tolerance, nothing added; metric sizes that fit none are asked about, no metric table (DRAWING-RULES 74, 75) (PR 211)
 - feccabf6836b 2026-12-23: Faceted curves are not chamfers; warnings for text over text and lines through text (DRAWING-RULES 13a, 19, 109) (PR 199)
 - d3399987f003 2026-12-23: The blank and bend list are unfolded from the formed model when no flat pattern is supplied; a slanted bend line is placed by both ends; clinch hardware (PEM) callouts and table on the flat pattern sheet, checked against the maker's limits (DRAWING-RULES 81, 83, 86a, 86b, 99) (PR 197)
 - aeb2727eedfa 2026-12-23: Drafting-practice check on part drawings, inside and outside radii as two callouts, edge wording off assembly and weldment notes, stainless fasteners by default (DRAWING-RULES 19, 47-50, 53-55, 62-64, 72, 104, 107, 109) (PR 198)
