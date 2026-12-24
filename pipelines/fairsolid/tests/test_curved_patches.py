@@ -144,7 +144,7 @@ def test_joints_have_no_gap_and_no_false_crease(built):
         # The dome meets four walls and a hole at a real edge: those edges must stay.
         # Only the two cuts across the ring-shaped dome itself are smooth.
         assert len(smooth) <= 2 and max(smooth) < 1.0
-        assert min(b["angle_deg"] for b in borders) > 60
+        assert min(b["angle_deg"] for b in borders if not b["smooth"]) > 60
     else:
         assert smooth and max(smooth) < 3.0
 
