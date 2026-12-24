@@ -198,6 +198,8 @@ def prepare(
 
 
 PASSING = ("PASS", "MARGINAL")
+# A big casting with torn scan can take many rounds; past this it is stopped.
+ASSEMBLE_S = 3 * 3600
 
 # Keys finish() owns. Cleared before each finish so a re-run never inherits a
 # stale "primary" (or a stale failure) from an earlier attempt. A new
@@ -378,7 +380,7 @@ def assemble(run_dir: Path, *, tol: float | None = None, margin: float | None = 
         args += ["--margin", str(margin)]
     out: dict = {}
     try:
-        out["assemble"] = run_module("fairsolid.stages.s60_assemble", args, timeout=3600)
+        out["assemble"] = run_module("fairsolid.stages.s60_assemble", args, timeout=ASSEMBLE_S)
         out["assemble_deviation"] = _grade(run, run.step_assembled, tol)
     except Exception as exc:
         out["assemble_error"] = _clip_error(exc)

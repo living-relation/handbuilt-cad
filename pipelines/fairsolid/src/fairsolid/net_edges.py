@@ -28,6 +28,9 @@ MIN_CROSS_DEG = 12.0
 MAX_MOVE_TOL = 8.0
 # Border curves bend no tighter than about this, mm (knot spacing).
 CURVE_KNOT_MM = 4.0
+# A border held close to the scan's own zigzag: the finer of what a curve can carry.
+CLOSE_KNOT_MM = 1.2
+CLOSE_KNOT_EDGES = 1.5
 ON_SURFACE_MM = 1e-7
 # How far along a curve to look for the way it really leaves its corner, mm.
 HOOK_LOOK_MM = 2.0
@@ -441,6 +444,23 @@ def stiffer(net: Net, e: Edge, P) -> np.ndarray:
     q = q if s is None else from_flat(s, q)
     q[0], q[-1] = P[0], P[-1]
     return q
+
+
+def closer(net: Net, en: EdgeNet, e: Edge, count: int) -> np.ndarray:
+    """A drawn border again, held closer to the scan's own border.
+
+    That one never crosses itself; a smooth curve cuts its tight bends short, and
+    round a small neighbour with a narrow neck it can cut right across."""
+    s = net.surf[e.left] or net.surf[e.right]
+    p0, p1 = en.corners[e.start].pos, en.corners[e.end].pos
+    P = np.asarray(net.mesh.vertices)[e.verts]
+    knot = max(CLOSE_KNOT_MM, CLOSE_KNOT_EDGES * net.edge_mm)
+    if s is None:
+        return smooth_curve(P, p0, p1, count, knot_mm=knot)
+    q = flat_coords(s, np.vstack([p0, s.project(P), p1]))
+    out = from_flat(s, smooth_curve(q[1:-1], q[0], q[-1], count, knot_mm=knot))
+    out[0], out[-1] = p0, p1
+    return out
 
 
 def _farthest(P, path) -> float:
