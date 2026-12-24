@@ -30,13 +30,15 @@ def job(tmp_path):
     """A program that runs from <venv>/bin/python, like a part build."""
     started = []
 
-    def start(venv: Path):
+    def start(venv: Path, count=1):
         exe = venv / "bin" / "python"
         exe.parent.mkdir(parents=True)
-        shutil.copy2(shutil.which("sleep"), exe)
-        p = subprocess.Popen([str(exe), "60"])
-        started.append(p)
+        shutil.copy2(shutil.which("bash"), exe)  # not sleep: some Ubuntus have one coreutils program that looks at its name
+        for _ in range(count):
+            p = subprocess.Popen([str(exe), "-c", "read -t 60 x; :"], stdin=subprocess.PIPE)
+            started.append(p)
         time.sleep(0.2)
+        assert p.poll() is None, "the stand-in job runs"
         return p
     yield start
     for p in started:
@@ -67,16 +69,9 @@ def test_a_job_in_a_cad_environment_is_named_and_not_touched(tmp_path, job, wher
 @linux
 def test_workers_of_one_job_are_named_once(tmp_path, job):
     """A real build on the home PC showed as 13 equal lines (2026-12-23)."""
-    venv = tmp_path / ".venvs" / "handbuilt-cad"
-    job(venv)
-    more = [subprocess.Popen([str(venv / "bin" / "python"), "60"]) for _ in range(3)]
-    try:
-        time.sleep(0.2)
-        r = sh(tmp_path)
-        assert r.returncode == 7 and len(r.stdout.splitlines()) == 1, r.stdout
-    finally:
-        for p in more:
-            p.kill(); p.wait()
+    job(tmp_path / ".venvs" / "handbuilt-cad", count=4)
+    r = sh(tmp_path)
+    assert r.returncode == 7 and len(r.stdout.splitlines()) == 1, r.stdout
 
 
 @linux
