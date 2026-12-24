@@ -14,6 +14,8 @@ import trimesh
 from curved_parts import CURVED_PARTS
 from fairsolid.geom import Frame
 from fairsolid.label_net import NetError, closed_scan, split_long_edges
+from fairsolid.net_edges import _farthest, smooth_curve
+from fairsolid.net_solid import _crossing, _folded_area, _outline_ok
 from fairsolid.patch_fill import FillError, fill, unroll
 from fairsolid.scan_local import ScanSurface
 from fairsolid.stages import s60_assemble
@@ -183,3 +185,38 @@ def test_scan_average_does_not_shoot_off_with_too_few_points():
     top = np.flatnonzero(box.face_normals[:, 2] > 0.9)
     pos, n, _ = ScanSurface(net).at(P, top, 14)
     assert np.allclose(pos[:, 2], 1.5, atol=1e-6) and np.allclose(n, [0, 0, 1], atol=1e-6)
+
+
+def test_crossed_outline_is_caught_and_located():
+    t = np.linspace(0, 2 * np.pi, 80, endpoint=False)
+    eight = np.column_stack([10 * np.sin(t), 5 * np.sin(2 * t + 0.02)])
+    assert not _outline_ok([np.vstack([eight, eight[:1]])])
+    spot = _crossing(eight, np.column_stack([eight, np.full(80, 7.0)]))
+    assert np.linalg.norm(spot - [0, 0, 7]) < 1.0
+
+
+def test_edge_that_takes_the_long_way_round_is_seen_from_its_own_side():
+    """Every scan point is near the full circle; most of the circle is not near the scan."""
+    a = np.linspace(0, 0.5, 20)
+    scan = np.column_stack([np.cos(a), np.sin(a), np.zeros(20)]) * 10
+    b = np.linspace(-0.05, 2 * np.pi, 200)
+    long = np.column_stack([np.cos(b), np.sin(b), np.zeros(200)]) * 10
+    assert _farthest(scan, long) < 0.01 and _farthest(long, scan) > 15
+
+
+def test_wild_border_point_does_not_break_the_curve():
+    P = np.column_stack([np.linspace(0, 10, 25), np.zeros((25, 2))])
+    P[12, 1] = 900.0
+    out = smooth_curve(P, P[0], P[-1], 100, knot_mm=2.0)
+    assert out.shape == (101, 3) and np.isfinite(out).all()
+
+
+def test_fold_is_measured_where_the_surface_faces_back():
+    V, F, i, _ = _bent_sheet(60)
+    flat = unroll(V, F)
+    good = fill(flat, V, np.ones(len(V)), area=120.0).surface
+    back = type(good)(good.tu, good.tv, good.poles[::-1])
+    mid = flat.uv.mean(0)
+    box = mid + np.array([[-2, -2], [2, -2], [2, 2], [-2, 2.0]])
+    assert _folded_area(good, good, box, mid) == 0
+    assert _folded_area(back, good, box, mid) == pytest.approx(16.0, rel=0.1)

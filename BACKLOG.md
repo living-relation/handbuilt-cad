@@ -2,7 +2,6 @@
 
 Migrated 2026-11-23 from the old root `STATE.md` "Open" section (Dan's 2026-11-22 decision, live state in each repo). Lines are copied as written; the full old file is `archives/STATE-pre-v1-20261123.md`.
 
-- [BKLG] 2026-12-09 (PR #106) Freeform phase B: fill each freeform patch between its fitted neighbours' edges (60_borders.json / 60_borders.step from the closed-solid step), G1 to them, so patches can fold and joints have no gap or crease. Waits for the closed-solid PR.
 - [BKLG] 2026-12-18 (drawing review rules PR) Rotated sections (DRAWING-RULES 46): the engine only places sections in line with their parent (right / top / front slot), so it never draws a rotated one; if a project needs one, add the caption's curved turn arrow and degrees to the engine.
 - [BKLG] 2026-12-20 (skills spec PR) Run `python scripts/skill_trigger_eval.py` (signed-in Claude Code CLI, a few dollars of model calls) for the six skills with trigger queries, and tune any description below 0.5 on its should-trigger queries or above it on its near misses. Not run in the PR: the cloud box has no signed-in CLI.
 - [BKLG] 2026-12-20 (skills spec PR) Gotchas reported from earlier work but not shown by anything in this repo, so left out of the skills: a half-installed apt package in WSL (interrupted upgrade) breaking the sim step (`dpkg --audit`, `apt-get install --reinstall <pkg>`); starting long WSL runs with `Start-Process wsl.exe -ArgumentList '-e','bash','<script>'`. Add them to cad-setup / cad-job-runner Gotchas if they are seen again on a PC.

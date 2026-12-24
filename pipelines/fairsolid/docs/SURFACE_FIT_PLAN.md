@@ -122,6 +122,10 @@ Built, phase B (2026-12-23): each patch is filled between its neighbours' edges.
   3 mm wide is left out; a 6 mm radius is followed to 0.03 mm.
 - **A patch that misses the scan is cut in two, never made softer.** Patches still off after the
   last round are listed with their distance (`patches_off_scan`).
+- **Tight corners.** Where a patch would fold over at a corner, its borders there go back to where
+  the scan has them and the slope is not forced. A crumple under 0.25 mm2 that is still left is
+  listed in `tight_corners`; a bigger fold, a bulge over scan-free ground or a gap over 0.02 mm is
+  refused and the patch is cut.
 - **Checked:** `60_assemble.json` gives the largest gap and the largest crease over all smooth
   joints, and `60_borders.json` gives both for every border.
 - The scan-to-parametric skill still asks the user before any freeform surface is used.
@@ -167,8 +171,9 @@ replaces the open-body and rough-fill bullets above:
   Gaps the scan never saw are never guessed: they show up as a failed or flagged run.
 - **First real-scan check (2026-12-09).** Five archived castings (pedal adapter, bezel, fuel pump,
   knuckle, dash housing) were all refused: about 60% of their areas are freeform, so the flats and
-  rounds alone enclose only scraps. Next: feed the stage-30 B-spline patches (`30_freeform.step`)
-  in as cell walls. Until then the agent uses stage 60 only for mostly flat-and-round parts.
+  rounds alone enclose only scraps. That is why
+  curved areas are now filled between shared edges (part 4, phase B).
+- **Second real-scan check (2026-12-24).** @@PLAN@@
 
 ## 7. Output (decided 2026-10-08)
 - A STEP file of the solid, always.

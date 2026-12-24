@@ -150,11 +150,14 @@ def _folded_area(surface, trial, outline, at) -> float:
 
 def _crossing(uv, P):
     """The border point nearest to where this outline crosses itself."""
-    from shapely import LinearRing, node, get_coordinates
-    from scipy.spatial import cKDTree
-    ring = LinearRing(uv)
-    extra = [c for c in get_coordinates(node(ring)) if np.abs(uv - c).sum(1).min() > 1e-9]
-    return P[int(cKDTree(uv).query(extra[0])[1])] if extra else None
+    from shapely import STRtree, linestrings
+    seg = linestrings(np.stack([uv, np.roll(uv, -1, axis=0)], axis=1))
+    a, b = STRtree(seg).query(seg, predicate="intersects")
+    # Neighbours along the outline share a point; everything else is a crossing.
+    apart = np.minimum((a - b) % len(uv), (b - a) % len(uv))
+    long = np.linalg.norm(np.roll(uv, -1, axis=0) - uv, axis=1) > 1e-9
+    hit = np.flatnonzero((apart > 2) & long[a] & long[b])
+    return P[int(a[hit[0]])] if len(hit) else None
 
 
 def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=()) -> Patch:
@@ -226,7 +229,8 @@ def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=
                  fold)
 
 
-def fill_all(net: Net, en: EdgeNet, trials, cap: float, cache: dict, calm=()) -> tuple[dict[int, Patch], dict[int, FillError]]:
+def fill_all(net: Net, en: EdgeNet, trials, cap: float, cache: dict,
+             calm=()) -> tuple[dict[int, Patch], dict[int, FillError]]:
     from concurrent.futures import ThreadPoolExecutor
     done, failed, keys, near = {}, {}, {}, {}
     for rid, s in net.surf.items():

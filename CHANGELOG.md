@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-23: Scans with curved areas become one closed solid
+
+- Turning a scan into a solid used to stop at parts that are mostly curved. Now each curved area is filled between its neighbours' edges, smooth where the part is smooth, so the result is one closed solid you can open and machine. It holds true surfaces, never triangles.
+- Tried on two of your archived castings: @@RESULT@@
+- A part that can't be closed this way is still refused, with the reason. Every curved patch that sits off the scan, and every tight corner that is not quite smooth, is listed in the report.
+- The accuracy grade was too harsh on big curved faces, because it measured them on a coarse mesh. It now measures the real surface.
+- A curved casting takes about 10 to 20 minutes. Nothing to do on a PC.
+
 ## 2026-12-23: The plugin update line is short and shows no ID codes
 
 - The line at the end of a reply now reads `HB updated: <what changed>`. The ID codes and version numbers are gone, and a long title is cut short.
