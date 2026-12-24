@@ -1343,12 +1343,29 @@ def tol_text_h(lines):
     if th<TOL_TEXT_MIN: print(f"WARNING: tolerance block text {th} mm is under {TOL_TEXT_MIN} mm: shorten the block (DRAWING-RULES 46, 58)")
     return th
 
+def initials_only(v,box):
+    """the value of a DRAWN BY or APPROVED BY box: a person's initials (2-4 letters) and nothing else (the owner,
+    2026-12-24; DRAWING-RULES 43, 57). Blank stays blank. Initials followed by a date ('DG 2026-12-22') lose the date
+    with a warning: the title block has one date, the DATE box right of APPROVED BY. Anything else (a full name, an
+    agent or tool name, two people) stops the drawing."""
+    import settings as _S
+    s=str(v or '').strip()
+    if not s: return ''
+    m=re.match(r'^([A-Za-z]{2,4})[\s,;:/(-]+\d[\d\s./)-]*$',s)
+    if m:
+        print(f"WARNING: {box} {s!r}: initials only, the date is dropped (the DATE box holds the one date; DRAWING-RULES 43)")
+        s=m.group(1)
+    try: return _S.check_initials(s)
+    except ValueError as e:
+        raise ValueError(f"{box} box: {e}. It holds a person's initials only; the one date goes in the DATE box (DRAWING-RULES 43, 57)") from None
+
 def BOTTOM_ROW(info,sheet_no,n_sheets):
-    """the title block's bottom row, left to right: (label, width mm, value, bold). Same as SR Drawing (rule 43)."""
+    """the title block's bottom row, left to right: (label, width mm, value, bold). Same as SR Drawing (rule 43).
+    DRAWN BY and APPROVED BY hold initials only; DATE, right of APPROVED BY, is the row's one date."""
     u=units_label(info.get('units'))
     return [('SCALE',26,str(info.get('scale','-')),False),('UNITS',20,u,False),('SIZE',20,'B',True),
-            ('SHEET',26,f"{sheet_no} OF {n_sheets}",False),('DRAWN BY',25,str(info['drawn']),False),
-            ('APPROVED BY',34,str(info.get('approved') or ''),False),
+            ('SHEET',26,f"{sheet_no} OF {n_sheets}",False),('DRAWN BY',25,initials_only(info['drawn'],'DRAWN BY'),False),
+            ('APPROVED BY',34,initials_only(info.get('approved'),'APPROVED BY'),False),
             ('DATE',27,str(info.get('date',datetime.date.today().isoformat())),False)]
 
 def projection_box(sh,a,b,c,d,pk):
@@ -1502,7 +1519,7 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     box(x0+110,y1-34,x1,y1-24,'MATERIAL',mat,mh,dy=-1.0 if '\n' in mat else -1.2)
     # one standard value size (VALUE_H) in every box; the title larger, the source file name smaller; part number bold
     # bottom row (the owner 2026-12-22, same order and widths as SR Drawing): SCALE, UNITS, SIZE, SHEET, then DRAWN BY,
-    # APPROVED BY (room for initials and the approval date) and DATE last (DRAWING-RULES 43)
+    # APPROVED BY (initials only, like DRAWN BY) and DATE last, the one date (DRAWING-RULES 43)
     xs=x0
     for lab,w,val,bold in BOTTOM_ROW(info,sheet_no,n_sheets):
         box(xs,y0+8,xs+w,y1-34,lab,val,VALUE_H,bold)   # APPROVED BY: blank unless named (rules 43, 57)
