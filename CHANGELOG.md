@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24: Holes that run at a slant are called out
+
+- A hole that leans away from every flat view used to be left off a part drawing with no word about it. A strut lost four countersinks that way. Each slanted direction now gets its own small view looking straight into the hole (VIEW A), with an arrow A on the main view and the full callout beside it.
+- No room on the sheet: the callout points at the oval the hole shows as, and the checks say so. A hole that no sheet calls out is always listed as a warning.
+- Where the face is not square to the hole, a depth or countersink width differs round the rim, so no number is printed and the checks ask for a note.
+- The hole's place and angle still come from your own dimensions or the "3D model defines" note; the checks warn when there is neither.
+- Drawings with straight holes only do not change. Nothing to do on a PC.
+
 ## 2026-12-24: The PC has its own update switch
 
 - All your projects on a PC share one CAD setup, so its automatic updates now have one switch for the whole PC. A repo's switch covers only that repo's own copy of the drawing template. Both are off until you choose.
