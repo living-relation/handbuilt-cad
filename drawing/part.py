@@ -212,6 +212,7 @@ def hole_callouts(solid,process,spec,only=None,near=None):
         txt='\n'.join(lines)
         ovt=spec.get('hole_text',{}).get((ax,dk))
         if ovt=='skip': continue
+        if h['id'] in ((spec.get('sheet_metal') or {}).get('_after') or ()): txt+='\nAFTER BENDING'; ovt=ovt and ovt+'\nAFTER BENDING'
         if ovt: txt=ovt
         else: unread+=[(ax,f"{w} in the ⌀{dlen(d0,2)} hole",why) for w,why in probs]
         center=h['base']+entry*h['d']
@@ -514,6 +515,8 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'),t_mm=t_mm)
     elif not info['tol']:
         info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'))   # by process and material (DRAWING-RULES 58)
+    if sm:      # hole sizes and places go on the flat pattern, where the holes are made; the formed views don't repeat them (DRAWING-RULES 81)
+        sm_calls=_SM.formed_callouts(spec,proc,sm,_SM.typed_sizes([spec]+extra)); sm['_told']=_SM.flat_tells(sm_calls,sm)
     sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
     labels=auxview.used_labels([spec]+extra); ord_on=bool(spec.get('ordinates',proc=='machined'))
     for i,ov in enumerate([None]+extra):
@@ -521,7 +524,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         sp=spec if ov is None else _sheet_spec(spec,ov,no)
         sp['_labels']=labels; sp['_ord_on']=ord_on
         got=_part_sheet(sp,no,n,info,revrows if no==1 else None,proc)
-        want=[] if sm else sorted({k for q in got[0].holes_far for k in q['want'][-1:]}-set(got[1]))
+        want=sorted({k for q in got[0].holes_far for k in q['want'][-1:]}-set(got[1]))
         if want and i==0 and not extra and not spec.get('hide_views'):      # holes no view here shows: the view that looks at them, on this sheet when it stays readable
             sp2=dict(sp,views=list(spec.get('views',['front','top','right']))+want); g2=_part_sheet(sp2,no,n,info,revrows,proc)
             if g2[0].views_fit and g2[2]>=.6*got[2] and set(want)<=g2[0].holes_on: got=g2; sp['_hole_flags'],sp['_hole_unread'],sp['_view_modes']=(sp2.get(k) for k in ('_hole_flags','_hole_unread','_view_modes'))
@@ -558,10 +561,10 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     def far_todo():      # holes along X, Y or Z called out nowhere yet, because no view on their sheet shows them (DRAWING-RULES 21d)
         done=set().union(*[s_.holes_done for s_ in sheets]); out=[]
         for q in (q for s_ in sheets for q in s_.holes_far):
-            hs=[h for h in q['holes'] if h['id'] not in done and not (sm and h['through'])]; done|={h['id'] for h in hs}      # sheet metal: the flat pattern has those (rule 81)
+            hs=[h for h in q['holes'] if h['id'] not in done]; done|={h['id'] for h in hs}
             if hs: out.append(dict(q,holes=hs))
         return out
-    todo=[] if sm else far_todo(); want=sorted({k for q in todo for k in q['want']}); ids={h['id'] for q in todo for h in q['holes']}
+    todo=far_todo(); want=sorted({k for q in todo for k in q['want']}); ids={h['id'] for q in todo for h in q['holes']}
     while want:      # the views that look at them, on a sheet of their own
         up=[k for k in ('front','top','right') if k=='front' or k in want or (k=='right' and 'back' in want)]      # the back view lines up beyond the right one
         got=more(dict(views=['front','top','right']+[k for k in want if k not in up],hide_views=[k for k in ('top','right') if k not in up],hole_callouts=True,
@@ -589,7 +592,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         res=_SM.flat_pattern_sheet(fsh,flat,bends,g,sm['_r'],dict(info,scale=scale_str(s1),revlog=None,_s1=s1),no,n,sm,info['units'],
                                    formed=[i for i,s_ in enumerate(sheets,1) if s_.leaders or any(it[0]=='pl' and it[2]=='dim' for it in s_.items)],
                                    top_sheet=(shown.get('top') or [1])[0],tight=lambda d:tight_hole(spec.get('tight_holes'),d),
-                                   callouts=_SM.formed_callouts(spec,proc,sm,sheets),
+                                   callouts=sm_calls,
                                    callout_sheet=next((i for i,s_ in enumerate([spec]+[_sheet_spec(spec,o,1) for o in extra],1) if s_.get('hole_callouts',True)),1))
         sheets.append(fsh); res.pop('view',None)
         bb=flat.bounding_box()
@@ -855,7 +858,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         if rv is not None:
             overall_dim(sh,rv,'h',paren(dlen(D,2)),('below','above'),lambda sd,pr:side_pos(rv,sd,probe=pr),dim_x)
     # manual dims; each is recorded for the clear-view check (DRAWING-RULES 49: dimension only where the feature is seen)
-    recs=[]; ovals=[]; pending=[]; sh.aux_noted=set()
+    recs=[]; ovals=[]; pending=[]; sh.aux_noted=set(); angled=auxview.angled(solid)
+    told=(spec.get('sheet_metal') or {}).get('_told') or set()      # holes the flat pattern sheet sizes and places
     vn_ok=lambda d:d[1] in V and d[1]!=secslot
     for d in spec.get('dims',[]):
         kind=d[0]
@@ -874,7 +878,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         elif kind=='note':
             _,vn,p,text,dx,dy=d[:6]; v=V[vn]; tip=v.P(p)
             hid=auxview.hole_at(solid,p) if auxview.SIZED.search(str(text)) else None
-            if hid is not None:      # the size of a hole in an angled face: in a section through it, never on the oval a standard view shows
+            if hid is not None and hid in told and vn!=secslot: continue      # its words are on the flat pattern (sheetmetal.typed_sizes)
+            if hid is not None and hid in angled:      # the size of a hole in an angled face: in a section through it, never on the oval a standard view shows
                 if vn==secslot: sh.aux_noted.add(hid)
                 else: ovals.append((vn,str(text).split('\n')[0],'left off')); continue
             if dx is None: pending.append((v,tip,text,tip[0]>=v.cx,None)); continue      # placed with the hole callouts
@@ -885,8 +890,13 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     # named ordinates, hole tables, angle dimensions (DRAWING-RULES 51, 52, 65)
     import partdims
     dl=spec.get('dims',[])
+    if told:      # hole places and hole table rows the flat pattern gives
+        on=lambda p: auxview.hole_at(solid,p,.05) in told
+        dl=[(*d[:3],q,*d[4:]) if d[0]=='htable' else (*d[:5],q,*d[6:]) if d[0]=='ord' else d for d in dl
+            if (q:=[it for it in d[3] if not on(it[1])] if d[0]=='htable' else [it for it in d[5] if not on(it[0])] if d[0]=='ord' else True)]
     where=hole_views(V,spec,solid,secslot); only=spec.get('_far_only')      # the sheet added for the holes sheet 1 can't show
     groups,rgroups,hole_flags=hole_callouts(solid,proc,spec,near={k:w['hi'] for k,w in where.items()})
+    if told: groups={k:q for k,ii in groups.items() if (q:=[i for i in ii if i['hole']['id'] not in told])}
     if only is not None: groups={k:q for k,ii in groups.items() if (q:=[i for i in ii if i['hole']['id'] in only])}
     sh.tight_at=[(i['c'],ax) for (ax,_t),inst in groups.items() for i in inst if i['tight']]   # partdims gives these one more place (rule 50a)
     _with_rec(partdims.ords,sh,V,dl,recs)
@@ -898,7 +908,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                 for k in range(3): sh.size_cover['XYZ'[k]].append(float(np.asarray(p_,float)[k]))
             except Exception: pass
     ovals+=[(r_['view'],f"hole table {r_.get('name')}",'printed') for r_ in recs if r_['kind']=='htable' and r_['view']!=secslot
-            and any(auxview.hole_at(solid,p_) is not None for p_ in r_.get('points') or [])]
+            and any(auxview.hole_at(solid,p_) in angled for p_ in r_.get('points') or [])]
     import dimview      # sections and details are the owner's exceptions (DRAWING-RULES 49); a warning, never a fail
     sh.unclear_dims=dimview.check(sh,V,solid,recs,skip_views=(secslot,) if secslot else (),spec=spec)
     sh.edge_ords={vn:{a:sorted({round(float(q[k]),3) for q in qs}|{round(float((V[vn].umin,V[vn].vmin)[k]),3)}) for k,a in enumerate('xy')}

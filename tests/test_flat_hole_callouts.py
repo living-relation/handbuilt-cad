@@ -113,3 +113,85 @@ def test_a_long_callout_stays_off_holes_bend_lines_and_other_callouts():
     tip, off = SM._callout_spot(pts, 4., FIT, (12, 12), (20, 20, 140, 100), [((130, 20), (130, 100))], holes, taken=[other])
     t = SM._callout_box(tip, off, FIT, 2.5)
     assert not t.intersects(other) and t.bounds[2] < 130 and all(Point(*c).distance(t) > r for c, r in holes)
+
+
+# --- holes are sized and placed on the flat pattern only (rule 81) -------------------------------------------------------
+
+def sheets(tmp_path):
+    import pymupdf
+    with pymupdf.open(tmp_path / 'p.pdf') as d:
+        return [' '.join(pg.get_text().split()) for pg in d]
+
+
+def slanted(d, *more):
+    """a base 60 long with a flange 40 high at 45 deg, and a hole in the middle of that flange."""
+    import math
+    a = math.radians(45); x = 60 + 4 * math.sin(a) + 20 * math.cos(a); z = 4 * (1 - math.cos(a)) + 20 * math.sin(a)
+    return TU.strip([60, 45, 40], w=50, t=TT, r=2.0).cut(Pos(x, 25, z) * Rot(0, -45, 0) * Cylinder(d / 2, 12), *more).solids()[0]
+
+
+def test_the_formed_sheets_carry_no_hole_sizes_or_places(tmp_path):
+    draw(tmp_path, angle(hole(31, 27, 8), in_flange(5), hole(10, 12, 3.3)), threads={3.3: ('M4X0.7', .7)}, hole_text={('Z', 8.0): FIT})
+    formed, flat = sheets(tmp_path)
+    assert '⌀' not in formed and 'M4' not in formed
+    for place in ('31.0', '27.0', '12.0'):
+        assert place in flat and place not in formed
+    assert 'HOLE SIZES AND LOCATIONS, FLAT PATTERN AND BEND TABLE' in formed and 'HOLES ARE SIZED AND PLACED HERE, BEFORE BENDING.' in flat
+    ck = json.load(open(tmp_path / 'p.checks.json'))
+    assert not ck['drafting_warnings'] and not ck['aux_views']
+
+
+def test_an_angled_flange_needs_no_auxiliary_view(tmp_path):
+    """its holes are cut while the sheet is flat."""
+    got, _, _ = draw(tmp_path, slanted(6)); ck = json.load(open(tmp_path / 'p.checks.json'))
+    assert got == {'⌀6.0 THRU': 1} and not ck['aux_views'] and 'VIEW A' not in sheets(tmp_path)[0]
+    assert not [w for w in ck['drafting_warnings'] if 'hole' in str(w)]
+
+
+@pytest.mark.parametrize('by', ['size', 'point'])
+def test_a_hole_made_after_bending_is_on_the_formed_part_not_in_the_blank(tmp_path, by):
+    solid = angle(hole(31, 27, 8), hole(10, 12, 5))
+    given = 8.0 if by == 'size' else (31 - 42, 27 - 35, 0)          # the engine centres the part
+    got, _, _ = draw(tmp_path, solid, sm=dict(after_bend=[given])); formed, flat = sheets(tmp_path)
+    assert got == {'⌀5.0 THRU': 1} and '⌀8.0' not in flat and '31.0' not in flat
+    assert '⌀8.0 THRU AFTER BENDING' in formed and '31.0' in formed and '⌀5.0' not in formed
+    assert '1 HOLE MADE AFTER BENDING IS NOT IN THIS BLANK; SEE SHEET 1.' in flat
+
+
+def test_a_hole_made_after_bending_in_an_angled_flange_gets_the_auxiliary_view(tmp_path):
+    got, _, _ = draw(tmp_path, slanted(6, hole(20, 25, 5)), sm=dict(after_bend=[6.0])); ck = json.load(open(tmp_path / 'p.checks.json'))
+    assert got == {'⌀5.0 THRU': 1} and [a['callouts'] for a in ck['aux_views']] == [['⌀6.0 THRU\nAFTER BENDING']]
+
+
+def test_after_bend_names_a_real_hole(tmp_path):
+    with pytest.raises(SM.GaugeError, match='no hole at 9'):
+        draw(tmp_path, angle(hole(40, 35, 8)), sm=dict(after_bend=[9.0]))
+
+
+def test_holes_a_supplied_blank_cannot_tell_apart_stay_on_the_formed_part(tmp_path):
+    solid = angle(hole(31, 27, 8), in_flange(8), hole(10, 12, 5)); r = U.unfold(solid, .42)
+    draw(tmp_path, solid, sm=dict(flat=r.flat, bends=r.bends), hole_text={('Z', 8.0): FIT}); formed, flat = sheets(tmp_path)
+    assert FIT in formed and '31.0' in formed and '⌀5.0' not in formed and '⌀5.0 THRU' in flat
+
+
+def test_a_size_typed_on_a_formed_view_moves_to_the_flat_pattern(tmp_path):
+    lone = '⌀5.0 ±0.05 THRU'
+    draw(tmp_path, angle(hole(10, 12, 5)), hole_callouts=False, auto_align=False, dims=[('note', 'top', (10 - 42, 12 - 35, TT), lone, 30, 30)])
+    formed, flat = sheets(tmp_path)
+    assert lone in flat and '⌀' not in formed
+
+
+def test_one_drill_through_two_flanges_is_two_holes_in_the_blank(tmp_path):
+    got, ck, _ = draw(tmp_path, TU.strip([40, 90, 50, 90, 40], w=60, t=TT, r=2.0).cut(Pos(20, 25, 0) * Cylinder(3, 200)).solids()[0])
+    assert got == {'⌀6.0 THRU': 2} and ck['holes_see_sheet'] == []
+
+
+def test_callout_text_keeps_off_the_blanks_edge_and_leaders_do_not_cross():
+    import numpy as np
+    box_, ring = (20, 20, 140, 100), [(20, 20), (140, 20), (140, 100), (20, 100)]; edge = list(zip(ring, ring[1:] + ring[:1]))
+    p = np.array([125., 60.]); tip, off = SM._callout_spot([p], 3., '⌀6.0 THRU', (12, 10), box_, [], [(p, 3.)], outline=edge)
+    from shapely.geometry import LineString
+    t = SM._callout_box(tip, off, '⌀6.0 THRU', 2.5); assert not any(LineString(e).intersects(t) for e in edge)
+    first = SM._callout_lead(tip, off, 3.); q = np.array([110., 60.])
+    tip2, off2 = SM._callout_spot([q], 3., '⌀5.0 THRU', (40, 45), box_, [], [(p, 3.), (q, 3.)], outline=edge, leads=[list(first.coords)], taken=[t])
+    assert not SM._callout_lead(tip2, off2, 3.).intersects(first)

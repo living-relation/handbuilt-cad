@@ -107,4 +107,4 @@ def test_the_sheets_name_the_hardware(tmp_path, monkeypatch):
     s1, s2 = (' '.join(pg.get_text().split()) for pg in pymupdf.open(out))
     assert 'CLINCH HARDWARE' in s2 and 'XN-10' in s2 and '4X ⌀.201 +.003/-.000 THRU, H1' in s2
     assert 'CLINCH HARDWARE (H1, H2) ON THE FLAT PATTERN SHEET' in s1
-    assert '4X ⌀.201 +.003/-.000 THRU, H1' in s1 and 'XN-10' not in s1       # one hole, one size on both sheets
+    assert 'HOLE SIZES AND LOCATIONS, FLAT PATTERN' in s1 and '⌀' not in s1 and 'XN-10' not in s1      # the holes are sized on the flat pattern only (rule 81)

@@ -117,13 +117,9 @@ def holes(solid):
     return out
 
 
-def _plain(h):
-    return h['through'] and len(h['segs']) == 1 and not h['cones'] and not h['broken']
-
-
 def _on_flat(spec, h):
-    """a plain hole square through sheet metal: the flat pattern sheet sizes and places it where it is round (rule 81)."""
-    return bool(spec.get('sheet_metal')) and _plain(h) and feat.mouth(h, True)[1]
+    """is this a sheet metal hole that the flat pattern sheet sizes and places, where it is round (rule 81)?"""
+    return h['id'] in ((spec.get('sheet_metal') or {}).get('_told') or ())
 
 
 def _count(text, n):
@@ -575,14 +571,19 @@ def section_sheet(todo, label):
 SIZED = re.compile(r'⌀|↧|⌴|⌵|\bM\d|#\d')
 
 
-def hole_at(solid, p):
-    """the id of the angled hole this model point is on or in, or None."""
-    for f, hs in holes(solid):
-        q = np.array([np.asarray(p, float) @ a for a in (f.r, f.u, f.c)])
-        for h in hs:
-            if np.hypot(*(q - h['base'])[:2]) <= 1.6 * max(h['segs']) and h['lo'] - .2 <= q[2] <= h['hi'] + .2:
-                return h['id']
+def hole_at(solid, p, reach=1.6):
+    """the id of the hole this model point is on or in, or None. reach: how far from its axis, in hole radii."""
+    p = np.asarray(p, float)
+    for h, q in [(h, np.array([p @ a for a in (f.r, f.u, f.c)])) for f, hs in holes(solid) for h in hs] + [(h, p) for h in feat.analyze(solid)[0] if h['axis']]:
+        t = q @ h['d']; off = q - h['base'] - t * h['d']
+        if np.linalg.norm(off) <= reach * max(h['segs']) + .01 and h['lo'] - .2 <= t <= h['hi'] + .2:
+            return h['id']
     return None
+
+
+def angled(solid):
+    """ids of the holes in angled faces."""
+    return {h['id'] for _, hs in holes(solid) for h in hs}
 
 
 def unfinished(spec, solid, sheets, by_model):

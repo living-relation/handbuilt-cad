@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24: Bent sheet metal parts size their holes on the flat pattern only
+- Holes in a bent part are cut while the sheet is still flat, so their sizes, tolerances, threads, countersinks and places are now on the flat pattern sheet and nowhere else. The sheets of the bent part keep the bent sizes and angles, and a note points to the flat pattern.
+- A hole that is made after bending can be named in the job. It is then left out of the flat pattern, sized on the bent part, and marked AFTER BENDING.
+- One drill through two flanges is now counted as two holes in the flat blank.
+- A hole size on the flat pattern no longer sits across the blank's edge, and its leader no longer crosses another one.
+
 ## 2026-12-24: Holes are sized the way a machinist reads them
 - A hole in an angled face now gets a proper auxiliary view: a view square to that face, lined up with it, showing just the face, its hole sizes and where the holes sit. The angle of the face is given in the view that shows it edge-on.
 - Nothing is sized on a trimetric or on a hole that shows as an oval any more. When a sheet has no room, the view goes on another sheet. When no view can show the hole, a section does.
