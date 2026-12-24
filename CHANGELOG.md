@@ -8,6 +8,14 @@
 - The accuracy grade was too harsh on big curved faces, because it measured them on a coarse mesh. It now measures the real surface.
 - A curved casting takes about 10 to 30 minutes. Nothing to do on a PC.
 
+## 2026-12-23: CAD PC setup waits for running CAD jobs
+
+- Setup no longer runs while a CAD job is running, because both use the same Python. It names the job, changes nothing and stops.
+- When Claude's auto mode refuses the automatic setup update, Claude now tells you so, with the reason and how to do it yourself. Before, it could stay silent and the PC stayed behind.
+- The **handbuilt-cad setup** shortcut on the Desktop now also works on a PC that runs from a git clone: it updates the clone first.
+- An older plugin copy no longer says that a newer PC setup is behind.
+- To do on a PC: setup runs once more after this update. If Claude says it was refused, double-click **handbuilt-cad setup**.
+
 ## 2026-12-23: CAD skills start on more of the ways you ask
 
 - Asking for a redline of a drawing, one single check on a model (overlaps, hole sizes, thin walls), the next revision folder, or a model from photos plus a scan now starts the right skill. So does asking to build a part by hand after a failed Fairsolid run.

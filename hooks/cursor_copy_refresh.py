@@ -41,11 +41,12 @@ PLUGIN = Path(__file__).resolve().parents[1]
 REPO = "https://github.com/living-relation/handbuilt-cad"
 INCLUDE = (".cursor-plugin", "skills", "commands", "hooks")  # the same list as install-plugins.ps1 / .sh
 # Single files the Cursor hooks read from the plugin folder: the CAD rules the pointer hook names, the setup id
-# the setup check compares, and the drawing template log and copy list the drawing copy check reads. Without
+# the setup check compares with its history and its running-CAD-job check, and the drawing template log and copy list the drawing copy check reads. Without
 # them those hooks have nothing to say in Cursor. Only this refresh brings them: install-plugins makes the base
 # copy with no commit stamp, so the first Cursor session's pass adds them. (Adding them to install-plugins.ps1
 # would change SETUP-ID and make every PC re-run setup for nothing.)
-FILES = ("CAD-RULES.md", "SETUP-ID", "drawing/DRAWING-RULES.md", "drawing/TEMPLATE-LOG.md",
+FILES = ("CAD-RULES.md", "SETUP-ID", "SETUP-ID-HISTORY", "scripts/cad-jobs.ps1", "scripts/cad-jobs.sh",
+         "drawing/DRAWING-RULES.md", "drawing/TEMPLATE-LOG.md",
          "drawing/template-copies.json")
 STAMP = ".source-commit"
 STATE_NAME = "cursor-copy-refresh.json"

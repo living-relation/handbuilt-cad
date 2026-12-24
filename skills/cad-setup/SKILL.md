@@ -14,7 +14,7 @@ description: >-
 
 Paths: `${CLAUDE_PLUGIN_ROOT}` is this plugin's folder; Claude Code fills it in. Where it is not filled in (the Cursor copy), use the folder two levels above this skill's folder. `$CAD_HOME` is the CAD toolkit folder setup made (WSL/Linux).
 
-No clone is needed. `setup.ps1` copies the package into its own fixed folder, `%LOCALAPPDATA%\handbuilt-cad\package` (the package home), and runs from there. It always puts a **handbuilt-cad setup** shortcut on the Desktop for later re-runs (the owner, 2026-12-22). A PC that already keeps a git clone of handbuilt-cad (a plugin developer's PC) keeps using that clone: setup says so and stops; pull the clone and run its `setup.ps1` instead.
+No clone is needed. `setup.ps1` copies the package into its own fixed folder, `%LOCALAPPDATA%\handbuilt-cad\package` (the package home), and runs from there. It always puts a **handbuilt-cad setup** shortcut on the Desktop for later re-runs (the owner, 2026-12-22). A PC that already keeps a git clone of handbuilt-cad (a plugin developer's PC) keeps using that clone: `setup.ps1` from a plugin copy says so and stops; pull the clone and run its `setup.ps1` instead. The Desktop shortcut does both by itself when the clone is a clean `main`.
 
 ## The parts (every one is optional)
 | Part | What it sets up |
@@ -39,13 +39,17 @@ The checks (free disk space, the do-not-install marker), the Desktop shortcut an
 - PowerShell expands `$` and strips quotes in a command passed to WSL inline. Write a `.sh` file and run it: `wsl -e bash -c "tr -d '\r' < file.sh | bash"`.
 
 ## Steps
-0. **Behind notice: update at once, no questions** (the owner, 2026-12-22: out-of-date plugin pieces are updated automatically). Tell the user in one line that the CAD setup is re-running with the same parts as last time and takes a few minutes, run the command the notice gives (the last parts as `-Pieces`, no dry run), then step 6. Steps 3-5 are only for a first setup or when the user asks to change the parts.
+0. **Behind notice: update at once, no questions** (the owner, 2026-12-22: out-of-date plugin pieces are updated automatically). Tell the user in one line that the CAD setup is re-running with the same parts as last time and takes a few minutes, run the command the notice gives (the last parts as `-Pieces`, no dry run), then step 6. Two limits (DECISIONS 2026-12-23):
+   - **A CAD job is running:** setup and builds share the same Python, so look first, before any clone pull: `powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/scripts/cad-jobs.ps1"` (plain Linux: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/cad-jobs.sh"`). Exit 7 = running, 8 = could not check: do not pull or run setup, tell the user it waits for that job, never stop the job, look once more before your last reply, else leave it for the next session.
+   - **Auto mode, a permission check or the user refuses a command:** do not retry it, reword it or get it done another way, and do not touch a permission or auto mode setting. Say plainly that this PC's CAD setup is out of date, what refused the update and why, that nothing changed, and that a double-click on **handbuilt-cad setup** (Enter at each question) does it by hand.
+
+   Steps 3-5 are only for a first setup or when the user asks to change the parts.
 1. **Where:** a Windows PC only (plain Linux: `bash "${CLAUDE_PLUGIN_ROOT}/setup.sh"`). In a cloud session, say "run this on your PC" and stop.
 2. **Never on a small-disk PC.** Setup refuses by itself (exit 4) when `%LOCALAPPDATA%\handbuilt-cad-no-install` exists, or on a first setup when the drive has less than 20 GB free. Never override that (no `-MinFreeGB 0`) without the user's explicit yes for that PC.
 3. **Dry run first:** `powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/setup.ps1" -WhatIf`. Show the plan as a short list in plain words.
 4. **Ask once** which parts to set up: the parts above as choices, the last choice (from the notice, or all) marked as the pick. Say it can take many minutes (the `sim` and `freecad` parts most). In the same round ask, as their own questions: install Fusion (only when the dry run says `ASK fusion`), and any other CAD program to record.
 5. **Run** with exactly the chosen parts: `powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/setup.ps1" -Pieces <a,b,c> [-InstallFusion] [-OtherCad '<names>'|none]`.
-6. **Report:** what was set up, every WARN in plain words, then run `bash "$CAD_HOME/scripts/verify-install.sh"` (in WSL) when `wsl` was chosen. Exit 5 = clone PC (see above), exit 4 = refused (disk or marker), exit 6 = WSL needs a restart or its first user name: tell the user to finish that, then double-click **handbuilt-cad setup**.
+6. **Report:** what was set up, every WARN in plain words, then run `bash "$CAD_HOME/scripts/verify-install.sh"` (in WSL) when `wsl` was chosen. Exit 7 = a CAD job is running, nothing changed: run it again when the job is done. Exit 5 = clone PC (see above), exit 4 = refused (disk or marker), exit 6 = WSL needs a restart or its first user name: tell the user to finish that, then double-click **handbuilt-cad setup**.
 
 ## Hard rules
 - Nothing without the user's yes after the dry run, except the automatic re-run of the same parts after a behind notice (step 0). No backups, no `--no-verify`, no admin window, except the one Windows permission prompt that installing WSL needs.
