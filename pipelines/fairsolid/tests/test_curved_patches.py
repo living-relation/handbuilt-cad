@@ -15,7 +15,7 @@ from curved_parts import CURVED_PARTS
 from fairsolid.geom import Frame
 from fairsolid.label_net import NetError, closed_scan, split_long_edges
 from fairsolid.net_edges import _farthest, smooth_curve
-from fairsolid.net_solid import _crossing, _folded_area, _outline_ok
+from fairsolid.net_solid import _between, _crossing, _folded_area, _outline_ok, _worst
 from fairsolid.patch_fill import FillError, fill, unroll
 from fairsolid.scan_local import ScanSurface
 from fairsolid.stages import s60_assemble
@@ -209,6 +209,19 @@ def test_wild_border_point_does_not_break_the_curve():
     P[12, 1] = 900.0
     out = smooth_curve(P, P[0], P[-1], 100, knot_mm=2.0)
     assert out.shape == (101, 3) and np.isfinite(out).all()
+
+
+def test_surface_that_leaves_its_border_between_samples_is_seen():
+    """One real patch met its border at every sample and swung 2.3 mm between them."""
+    knots, ctrl = np.repeat([0.0, 1.0], 4), np.outer(np.arange(4), [10 / 3, 0, 0])
+    edge = SimpleNamespace(points=np.column_stack([np.linspace(0, 10, 11), np.zeros((11, 2))]),
+                           spline=(knots, ctrl), smooth=False)
+    wavy = SimpleNamespace(at=lambda uv: np.column_stack([uv, 0.5 * np.sin(np.pi * uv[:, 0])]))
+    at_samples = edge.points[:, :2], edge.points
+    assert _worst(wavy, at_samples)[0] < 1e-9
+    gap, spot = _worst(wavy, _between(SimpleNamespace(edges=[edge]), {0: (knots, ctrl[:, :2])}))
+    assert gap > 0.4
+    assert abs(spot[0] - round(spot[0])) > 0.2
 
 
 def test_fold_is_measured_where_the_surface_faces_back():

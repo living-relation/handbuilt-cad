@@ -14,7 +14,7 @@ import hashlib
 import math
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -30,7 +30,7 @@ from .solid_tidy import AssemblyError
 
 # A joint further apart than this, mm, is a gap: the patch is cut and refilled.
 MAX_GAP_MM = 0.02
-MAX_ROUNDS = 12
+MAX_ROUNDS = 20
 # A curved area that leaves a flat or round at less than this is taken to flow out
 # of it, and their border is moved back to where the scan starts to lean.
 PULL_BACK_DEG = 40.0
@@ -43,6 +43,7 @@ REFINE_ROUNDS = 2
 CALM_NEW_MM = 1.0
 MAX_TURN_DEG = 60.0
 BULGE_TOL = 4.0
+BORDER_FINER = 3
 # At a tight corner three borders can ask for more than one smooth surface can do.
 # A crumple smaller than this is kept and listed; a bigger one is refused.
 MAX_FOLD_MM2 = 0.25
@@ -124,6 +125,27 @@ def _outline_ok(loops_uv) -> bool:
     return bool(p.is_valid and p.exterior.is_ccw)
 
 
+def _between(en: EdgeNet, pcurves):
+    """A patch's border sampled BORDER_FINER times as closely: (uv, points, normals)."""
+    uv, P, N = [], [], []
+    for i, (kn, c) in pcurves.items():
+        e = en.edges[i]
+        x = np.linspace(0, 1, BORDER_FINER * (len(e.points) - 1) + 1)
+        uv.append(_eval(kn, c, x))
+        P.append(_eval(*e.spline, x))
+        n = np.full((len(x), 3), np.nan)
+        if e.smooth:
+            n = np.column_stack([np.interp(x, np.linspace(0, 1, len(e.points)), e.normals[:, k]) for k in range(3)])
+            n = n / np.linalg.norm(n, axis=1)[:, None]
+        N.append(n)
+    return np.vstack(uv), np.vstack(P), np.vstack(N)
+
+
+def _worst(surface, border) -> tuple[float, np.ndarray]:
+    d = np.linalg.norm(surface.at(border[0]) - border[1], axis=1)
+    return float(d.max()), border[1][int(d.argmax())]
+
+
 def _inside(outline, step: float) -> np.ndarray:
     """Layout points on an even grid inside an outline."""
     from shapely import contains_xy
@@ -187,8 +209,8 @@ def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=
     if not _outline_ok(outline):
         run = [P if fwd else P[::-1] for P, (_, fwd) in zip(pts, loops[0])]
         raise FillError("the patch outline crosses itself", _crossing(np.vstack(outline), np.vstack(run)))
-    border = (np.vstack(uvs), np.vstack(pts), np.vstack(nrm),
-              np.vstack([en.corners[c].pos for c in ends] + list(calm)))
+    corners = np.vstack([en.corners[c].pos for c in ends] + list(calm))
+    border = np.vstack(uvs), np.vstack(pts), np.vstack(nrm), corners
     from scipy.spatial import cKDTree
     band = RIM_FACES * net.edge_mm
     w = vertex_weights(net.mesh, trial.verts, flat.F)
@@ -196,6 +218,12 @@ def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=
     d = cKDTree(sharp).query(flat.V)[0] if len(sharp) else np.full(len(flat.V), np.inf)
     w = inner_weights(w, d, net.edge_mm)
     got = fill(flat, flat.V, w, area=trial.area, border=border)
+    # Held only at its sample points, a fine surface can still swing between them.
+    border = *_between(en, pcurves), corners
+    if _worst(got.surface, border)[0] > MAX_GAP_MM:
+        got = fill(flat, flat.V, w, area=trial.area, border=border)
+        gap, spot = _worst(got.surface, border)
+        got = replace(got, border_gap_mm=gap, gap_at=spot)
     fold = 0.0
     if got.border_angle_deg > MAX_TURN_DEG:
         fold = _folded_area(got.surface, trial.filled.surface, np.vstack([u[:-1] for u in outline]),
