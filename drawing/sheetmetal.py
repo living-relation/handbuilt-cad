@@ -506,15 +506,17 @@ def _walls(h):
 
 def bent_sizes(solid):
     """the sizes only bending makes, so the formed part's sheets must give them (rule 80): how far each bent flat reaches from
-    its bend, and where it stands. Each: what, at (a point on it), along (the bend's direction), any ([(axis, position,
-    point)]: one of them given is enough; a flat has two faces, an angled one two axes)."""
+    its bend, and where it stands. (items, angled). items, for flats and ends square to X, Y or Z: what, at (a point on it),
+    along (the bend's direction), any ([(axis, position, point)]: one of them given is enough, a flat has two faces). angled:
+    angled.Angled, for the rest: what fixes one of those depends on the other sizes given."""
+    import angled
     import feat
     import unfold as U
     faces = [U._Face(f) for f in solid.faces()]
     try:
         t = U._thickness(faces, solid)
     except U.UnfoldError:
-        return []
+        return [], None
     near = {}; out = []; mid = np.array(tuple(solid.bounding_box().center()))
     for i, f in enumerate(faces):
         for e in f.edges:
@@ -534,29 +536,58 @@ def bent_sizes(solid):
             if any(q in bent for _, q in end):               # it bends on from there: the next flat's place says it
                 continue
             p = np.mean([p for p, _ in end], axis=0); k = ax(m)
-            put(dict(what='end', at=p, turn=m, along=g.d, any=[(k, float(p @ feat.AX[k]), p)] if k else
-                     [(k, float(p @ w), p) for k, w in feat.AX.items() if abs(g.d @ w) < 1e-6]))
+            if k:
+                put(dict(what='end', at=p, turn=m, along=g.d, any=[(k, float(p @ feat.AX[k]), p)]))
         k = ax(f.n)
         if k:
             p = U._inside(f); skins = sorted((p, p - t * f.n), key=lambda q: -abs((q - mid) @ f.n))      # the outside of the part first
             put(dict(what='face', at=p, turn=np.abs(f.n), along=g.d, any=[(k, float(q @ feat.AX[k]), q) for q in skins]))
-    return out
+    return out, angled.Angled(faces, near, t)
 
 
-def bent_ordinates(items, given, V):
-    """[(view, 0 across or 1 up, (u, v))]: an ordinate for each bent size the sheet does not give yet, in a view where it is
-    drawn, first the one that looks along the bend. given(axis, position): does a dimension give it?"""
+def bent_ordinates(sizes, given, V):
+    """([(view, 0 across or 1 up, (u, v))], corners): an ordinate for each bent size the sheet does not give yet, in a view where
+    it is drawn, first the one that looks along the bend. given(axis, position): does a dimension give it? corners: [(view, end of
+    one face, end of the other, where they would meet)] of the bends sized to the sharp corner their two faces would make."""
     import feat
-    out = []
+    out = []; items, ang = sizes; corners = []; placed = []
     for q in items:
         if any(given(k, x) for k, x, _ in q['any']):
             continue
-        views = sorted((v for v in ('front', 'top', 'right') if v in V), key=lambda v: abs(np.cross(V[v].r, V[v].u) @ q['along']) < .999)
-        hit = next(((vn, i, s) for vn in views for k, x, p in q['any'] for i, w in enumerate((V[vn].r, V[vn].u)) if abs(abs(w @ feat.AX[k]) - 1) < 1e-6
+        views = _along(V, q['along'])
+        hit = next(((vn, i, s, k, x) for vn in views for k, x, p in q['any'] for i, w in enumerate((V[vn].r, V[vn].u)) if abs(abs(w @ feat.AX[k]) - 1) < 1e-6
                     for s in [_drawn_at(V[vn], i, V[vn].uv(p))] if s is not None), None)
         if hit and not any(vn == hit[0] and i == hit[1] and abs(s[i] - hit[2][i]) < .01 for vn, i, s in out):
-            out.append(hit)
-    return out
+            out.append(hit[:3])
+        if hit:
+            placed.append(hit[3:])
+
+    def spot(q):
+        for vn in _along(V, q.along):
+            v = V[vn]; i = next((i for i, w in enumerate((v.r, v.u)) if abs(abs(w @ feat.AX[q.k]) - 1) < 1e-6), None); p = np.asarray(v.uv(q.p), float)
+            if i is None:
+                continue
+            if abs(np.cross(v.r, v.u) @ q.along) > .999:       # seen along the bend: the point itself
+                if all(_on_line(v, v.uv(o)) for o in (q.legs if q.kind == 'meet' else [q.p])):
+                    return vn, i, p
+            elif q.kind == 'end' and (s := _drawn_at(v, i, p)) is not None:
+                return vn, i, s
+    for q in ang.plan(lambda k, x: given(k, x) or any(k == a and abs(x - b) <= .03 for a, b in placed), spot) if ang else []:
+        vn, i, s = spot(q); out.append((vn, i, s))
+        if q.kind == 'meet':
+            corners.append((vn, *(np.asarray(V[vn].uv(o), float) for o in (*q.legs, q.p))))
+    return out, corners
+
+
+def _along(V, d):
+    """the standard views, the one that looks along d first."""
+    return sorted((v for v in ('front', 'top', 'right') if v in V), key=lambda v: abs(np.cross(V[v].r, V[v].u) @ d) < .999)
+
+
+def _on_line(v, p, near=.05):
+    """is page point p on a line the view shows?"""
+    from shapely.geometry import LineString, Point
+    return any(len(q) > 1 and LineString(np.asarray(q, float)).distance(Point(*p)) < near for q in v.vis)
 
 
 def _drawn_at(v, i, p, near=.05):
@@ -575,11 +606,16 @@ def bent_missing(spec, solid, sheets, tol=.03):
         return []
     bb = solid.bounding_box(); lo = dict(X=bb.min.X, Y=bb.min.Y, Z=bb.min.Z); out = []
     given = lambda k, x: any(abs(x - q) <= tol for s in sheets for q in getattr(s, 'size_cover', {}).get(k, [])) or any(str(a).upper() == k and abs(float(c) - x) <= tol for a, c in spec.get('sizes_ok', []))
-    for q in bent_sizes(solid):
+    items, ang = bent_sizes(solid)
+    for q in items:
         if not any(given(k, x) for k, x, _ in q['any']):
             k, x, _ = q['any'][0]; d = dlen(x - lo[k])
             out.append(dict(axis=k, position_mm=round(x, 3), from_low_side=d,
                             text=f"the {'end' if q['what'] == 'end' else 'face'} of a bent flange at {k} = {d} from the low side has no dimension on the formed part"))
+    for q in ang.plan(given) if ang else []:
+        d = dlen(q.x - lo[q.k]); what = {'end': 'the end of an angled flange', 'top': 'the outside of the bend of an angled flat'}.get(q.kind, 'the bend of an angled flat (its outside faces taken to a sharp corner)')
+        out.append(dict(axis=q.k, position_mm=round(q.x, 3), from_low_side=d,
+                        text=f"{what} at {q.k} = {d} from the low side has no dimension on the formed part, so its angle and the other sizes do not fix its length"))
     out = [q for i, q in enumerate(out) if q['text'] not in [o['text'] for o in out[:i]]]
     for q in out:
         print(f"WARNING: {spec.get('pn')}: {q['text']} (DRAWING-RULES 80)")
