@@ -12,6 +12,7 @@ import pytest
 
 from fairsolid.cell_pick import pick_cells
 from fairsolid.cell_split import make_cells
+from fairsolid import fillet_apply
 from fairsolid.fillet_apply import apply_fillets
 from fairsolid.occ_surfaces import area_margins, face_for_area
 from fairsolid.solid_tidy import fuse_cells
@@ -35,11 +36,12 @@ def part(request):
     return FILLET_PARTS[request.param]()
 
 
-def test_fillets_bring_the_sharp_solid_to_the_true_part(part):
+@pytest.mark.parametrize("apart", [False, True])
+def test_fillets_bring_the_sharp_solid_to_the_true_part(part, apart):
     solid, mesh, flats, support, fillets = part
     sharp, faces = _sharp(flats, support, mesh, fillets)
     assert sharp.report["volume_mm3"] != pytest.approx(solid.Volume(), rel=1e-4)
-    out = apply_fillets(sharp.shape, fillets, faces)
+    out = apply_fillets(sharp.shape, fillets, faces, apart=apart)
     assert out.report["applied"] == sorted(f["id"] for f in fillets)
     assert out.report["skipped"] == []
     assert out.report["valid"] and out.report["closed"] and out.report["n_solids"] == 1
@@ -55,6 +57,18 @@ def test_impossible_fillet_is_skipped_and_listed_and_solid_survives():
     out = apply_fillets(sharp.shape, [huge] + fillets[1:], faces)
     assert [s["area"] for s in out.report["skipped"]] == [huge["id"]]
     assert out.report["skipped"][0]["reason"]
+    assert out.report["valid"] and out.report["n_solids"] == 1
+
+
+def test_a_fillet_that_never_ends_is_stopped_and_listed(monkeypatch):
+    solid, mesh, flats, support, fillets = FILLET_PARTS["plate"]()
+    sharp, faces = _sharp(flats, support, mesh, fillets)
+    monkeypatch.setattr(fillet_apply, "FILLET_S", 0.01)
+    out = apply_fillets(sharp.shape, fillets[:1], faces, apart=True)
+    assert out.report["applied"] == [] and "still busy" in out.report["skipped"][0]["reason"]
+    monkeypatch.setattr(fillet_apply, "FILLETS_S", 0.0)
+    out = apply_fillets(sharp.shape, fillets[:1], faces, apart=True)
+    assert "not tried" in out.report["skipped"][0]["reason"]
     assert out.report["valid"] and out.report["n_solids"] == 1
 
 

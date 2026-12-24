@@ -79,7 +79,7 @@ def assemble_patches(scan: trimesh.Trimesh, labels: np.ndarray, areas: list[dict
     for rid, f in faces.items():
         if net.surf[rid] is not None:
             sources.setdefault(net.surf[rid].area, f)
-    done = apply_fillets(solid, [a for a in areas if a.get("kind") == "fillet"], sources)
+    done = apply_fillets(solid, [a for a in areas if a.get("kind") == "fillet"], sources, apart=True)
     done.report["faces_without_area"] = max(0, done.report["faces_without_area"] - len(patches))
     J = joints(net, en, patches)
     farea = np.asarray(net.mesh.area_faces)          # smoothing and closing tunnels change the scan's copy
