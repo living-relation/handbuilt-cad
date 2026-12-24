@@ -247,5 +247,9 @@ if [ -f SETUP-ID ]; then
   mkdir -p "$HOME/.config/handbuilt-cad"
   printf '{\n  "owner": "handbuilt-cad setup",\n  "setup_id": "%s",\n  "clone": "%s"\n}\n' "$(tr -d '\r\n ' < SETUP-ID)" "$ROOT" > "$HOME/.config/handbuilt-cad/setup-id.json"
   echo "setup stamp: $HOME/.config/handbuilt-cad/setup-id.json"
+  # The on/off switch of 2026-12-24 is gone: drop its saved choice, but keep a file that names a Claude settings file it
+  # changed, so uninstall can undo that. Setup itself never changes Claude's settings.
+  rm -f "$HOME/.config/handbuilt-cad/auto-update-asked.txt"
+  grep -q 'settings\.json' "$HOME/.config/handbuilt-cad/auto-update.json" 2>/dev/null || rm -f "$HOME/.config/handbuilt-cad/auto-update.json"
 fi
 echo "Done."

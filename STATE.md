@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 73653a0
+Last_Verified_SHA: 9dd59fb
 Updated: 2026-12-24 -- Claude (slots and cut-outs sized on the flat pattern)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-24 -- Claude (slots and cut-outs sized on the flat pattern)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-24 Drawings never decide a tolerance or a precision; 2026-12-24 A hole on a part drawing is just a hole; 2026-12-24 Slots and cut-outs in bent sheet metal are sized on the flat pattern (DECISIONS.md)
+- Latest_ADR: 2026-12-24 Slots and cut-outs in bent sheet metal are sized on the flat pattern; 2026-12-24 One yes/no question; 2026-12-24 Drawings never decide a tolerance or a precision (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
