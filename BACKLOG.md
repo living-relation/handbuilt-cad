@@ -22,4 +22,4 @@ Migrated 2026-11-23 from the old root `STATE.md` "Open" section (Dan's 2026-11-2
 - [BKLG] 2026-12-24 (slanted hole arrow PR) The CAD kernel's hidden-line pass hands back an ellipse seen at an angle as 15 straight pieces, so a slanted hole whose mouth is not square to it looks like a 14-sided shape in VIEW A and at larger scales. The number is right, the picture is not smooth. Asking the kernel for the same edges in 3D gives the true ellipse (tried on one sample): use those points in `dwg.project`.
 
 ## Open questions
-None open.
+- 2026-12-24 **V2 CAD setup on DansPC:** it is out of date and its automatic update switch has not been answered, so it acts as off and does not update by itself. a) ⭐ update it once now · b) turn automatic CAD updates on for that PC from now on, and update it now (adds one sentence to Claude's settings there) · c) not now · d) other (type your answer)
