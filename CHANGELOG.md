@@ -3,6 +3,7 @@
 ## 2026-12-24: Bent sheet metal parts size their holes on the flat pattern only
 - Holes in a bent part are cut while the sheet is still flat, so their sizes, tolerances, threads, countersinks and places are now on the flat pattern sheet and nowhere else. The sheets of the bent part keep the bent sizes and angles, and a note points to the flat pattern.
 - A hole that is made after bending can be named in the job. It is then left out of the flat pattern, sized on the bent part, and marked AFTER BENDING.
+- Every bent flange now gets its height and place on the bent part's sheet by itself, and a missing one is a warning. Before, only the overall sizes were placed, plus a stray number where a bend starts.
 - One drill through two flanges is now counted as two holes in the flat blank.
 - A hole size on the flat pattern no longer sits across the blank's edge, and its leader no longer crosses another one.
 

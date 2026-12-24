@@ -8,6 +8,7 @@ from build123d import Box, Cone, Cylinder, Pos, Rot, export_step
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'drawing'))
 sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'examples', 'sheetmetal'))
 import part
 import sheetmetal as SM
 import test_unfold as TU
@@ -195,3 +196,27 @@ def test_callout_text_keeps_off_the_blanks_edge_and_leaders_do_not_cross():
     first = SM._callout_lead(tip, off, 3.); q = np.array([110., 60.])
     tip2, off2 = SM._callout_spot([q], 3., '⌀5.0 THRU', (40, 45), box_, [], [(p, 3.), (q, 3.)], outline=edge, leads=[list(first.coords)], taken=[t])
     assert not SM._callout_lead(tip2, off2, 3.).intersects(first)
+
+
+# --- the formed part's sheets give every bent size (rule 80) ------------------------------------------------------------
+
+@pytest.mark.parametrize('segs, want', [
+    ([40, 90, 35, -90, 30], {'43.0', '44.0', '76.0'}),                                   # a zee: its web too
+    ([25, 90, 30, -90, 50, -90, 30, 90, 25], {'38.0', '27.0', '85.0', '112.0'}),         # a hat: both webs, on their outside
+    ([15, 90, 40, 90, 60, 90, 25], {'48.0', '68.0', '19.0', '49.0'}),                    # a channel with two unequal ends
+    ([90, 60, 50], {'46.3', '118.5'})])                                                  # an angled flange: no second corner of its end
+def test_every_bent_flange_gets_its_reach_and_place(tmp_path, segs, want):
+    draw(tmp_path, TU.strip(segs, w=61, t=TT, r=2.0), radii=False)
+    import re
+    ck = json.load(open(tmp_path / 'p.checks.json')); got = set(re.findall(r'(?<![\d.])\d+\.\d(?!\d)', sheets(tmp_path)[0]))
+    assert ck['sizes_missing'] == [] and got - {'0.0', '61.0', '0.8', '1.5', '14.5'} == want       # not the width, the tolerance row, a scale, Y14.5
+
+
+def test_a_missing_bent_height_is_a_warning(tmp_path, monkeypatch):
+    """the sample bracket's back tab had none (found by the coordinator)."""
+    monkeypatch.setenv('DRAWING_INITIALS', 'DG')
+    import make_sample as M
+    for dims, n in ((None, 0), ([], 1)):
+        sp = M.sm101_spec(str(tmp_path)); sp.update({} if dims is None else dict(dims=dims))
+        part.make_part(sp, str(tmp_path / 'p.pdf')); got = json.load(open(tmp_path / 'p.checks.json'))['sizes_missing']
+        assert len(got) == n and all('bent flange at Z = 1.00' in q['text'] for q in got)

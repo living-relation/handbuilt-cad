@@ -636,7 +636,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     ucd=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'unclear_dims',[])]
     dcx=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'dim_crossings',[])]   # DRAWING-RULES 62
     per=lambda a:[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,a,[])]
-    szm=sizes_missing(spec,_load_solid(dict(spec)),sheets) if not sm and getattr(sheets[0],'size_ord',False) else []
+    szm=_SM.bent_missing(spec,_load_solid(dict(spec)),sheets) if sm else sizes_missing(spec,_load_solid(dict(spec)),sheets) if getattr(sheets[0],'size_ord',False) else []
     edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),faceted_edges=per('faceted_edges'),aux_views=per('aux_views'),
                  dims_made_ordinate=per('converted_dims'),sizes_missing=szm)
     import draftcheck
@@ -836,6 +836,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     # all from the view's bottom-left 0,0
     ord_on=bool(spec.get('ordinates',proc=='machined'))
     ord_uv=defaultdict(list); sh.converted_dims=[]
+    ord_one=defaultdict(list)      # {view: [(0 across or 1 up, point)]}: ordinates that give one of a point's two places
     sh.size_ord=ord_on
     sh.size_cover=defaultdict(list)   # model positions along X, Y, Z that a dimension on this sheet gives
     def edge_uv(v,axis):
@@ -846,8 +847,12 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         k=0 if axis=='u' else 1; ex=pts[:,k].max(); Q=pts[pts[:,k]>=ex-1e-5]
         return Q[Q[:,1-k].argmin()]
     if ord_on and spec.get('overall',True) and 'front' in V:
-        ord_uv['front']+=[edge_uv(V['front'],'u'),edge_uv(V['front'],'v')]
-        if 'right' in V: ord_uv['right'].append(edge_uv(V['right'],'u'))
+        if spec.get('sheet_metal'):      # only the overall place of each point: the other one is where a bend happens to start
+            ord_one['front']+=[(0,edge_uv(V['front'],'u')),(1,edge_uv(V['front'],'v'))]
+            if 'right' in V: ord_one['right'].append((0,edge_uv(V['right'],'u')))
+        else:
+            ord_uv['front']+=[edge_uv(V['front'],'u'),edge_uv(V['front'],'v')]
+            if 'right' in V: ord_uv['right'].append(edge_uv(V['right'],'u'))
     # overall dims
     if not ord_on and spec.get('overall',True) and 'front' in V:
         # from the real edges, on the side whose extension lines cross the fewest lines (DRAWING-RULES 62)
@@ -857,7 +862,12 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         rv=V.get('right')
         if rv is not None:
             overall_dim(sh,rv,'h',paren(dlen(D,2)),('below','above'),lambda sd,pr:side_pos(rv,sd,probe=pr),dim_x)
+        for k in 'XZY'[:3 if rv is not None else 2]: sh.size_cover[k]+=[getattr(bb.min,k),getattr(bb.max,k)]
     # manual dims; each is recorded for the clear-view check (DRAWING-RULES 49: dimension only where the feature is seen)
+    def cover(v,i,uvs):
+        """these page places across (i 0) or up (i 1) a view are given: the model positions they stand for."""
+        w=(v.r,v.u)[i]; k=int(np.argmax(np.abs(w)))
+        if abs(abs(w[k])-1)<1e-6: sh.size_cover['XYZ'[k]]+=[float(q[i]*w[k]) for q in uvs]
     recs=[]; ovals=[]; pending=[]; sh.aux_noted=set(); angled=auxview.angled(solid)
     told=(spec.get('sheet_metal') or {}).get('_told') or set()      # holes the flat pattern sheet sizes and places
     vn_ok=lambda d:d[1] in V and d[1]!=secslot
@@ -876,6 +886,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             if proc!='machined' and not o.get('text'): t=f"({t})"
             n1=len(sh.items)
             at=side_pos(v,side,o.get('tier')); dim_lin(sh,a,b,orient,at,t+o.get('suffix',''))
+            cover(v,0 if orient=='h' else 1,[v.uv(p1),v.uv(p2)])
             recs.append(dict(kind='lin',view=vn,name=o.get('name') or t,value=t,points=[p1,p2],items=sh.items[n1:],orient=orient,side=side,at=at,opts=o))
         elif kind=='note':
             _,vn,p,text,dx,dy=d[:6]; v=V[vn]; tip=v.P(p)
@@ -911,6 +922,14 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             except Exception: pass
     ovals+=[(r_['view'],f"hole table {r_.get('name')}",'printed') for r_ in recs if r_['kind']=='htable' and r_['view']!=secslot
             and any(auxview.hole_at(solid,p_) in angled for p_ in r_.get('points') or [])]
+    if spec.get('sheet_metal') and ord_on:
+        import sheetmetal as _SM
+        std={k:v for k,v in V.items() if k in ('front','top','right') and k!=secslot}
+        got=sh.size_cover; own=defaultdict(list)
+        for vn in {*ord_uv,*ord_one}:
+            for i,w in enumerate((V[vn].r,V[vn].u)):
+                k=int(np.argmax(np.abs(w))); own['XYZ'[k]]+=[float(q[i]*w[k]) for q in ord_uv.get(vn,[])+[q for j,q in ord_one.get(vn,[]) if j==i]+[(V[vn].umin,V[vn].vmin)]]
+        for vn,i,q in _SM.bent_ordinates(_SM.bent_sizes(solid),lambda k,x:any(abs(x-q)<=.03 for q in got[k]+own[k]),std): ord_one[vn].append((i,q))
     import dimview      # sections and details are the owner's exceptions (DRAWING-RULES 49); a warning, never a fail
     sh.unclear_dims=dimview.check(sh,V,solid,recs,skip_views=(secslot,) if secslot else (),spec=spec)
     sh.edge_ords={vn:{a:sorted({round(float(q[k]),3) for q in qs}|{round(float((V[vn].umin,V[vn].vmin)[k]),3)}) for k,a in enumerate('xy')}
@@ -960,10 +979,11 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     if spec.get('ordinates',proc=='machined'):
         if spec.get('datum_center'):
             print(f"WARNING: {spec.get('pn')}: datum_center gives negative ordinates; put 0,0 at the bottom-left (DRAWING-RULES 65)")
-        for vn in list(dict.fromkeys(list(ordpts)+list(ord_uv))):
+        for vn in list(dict.fromkeys(list(ordpts)+list(ord_uv)+list(ord_one))):
             v=V[vn]; x0_,y0_,x1_,y1_=v.bbox()
-            uvs=np.array([v.uv(p) for p in ordpts.get(vn,[])]+[np.asarray(q,float) for q in ord_uv.get(vn,[])])
-            ux=near_same(uvs[:,0]); uy=near_same(uvs[:,1])      # the model's own values: they are rounded once, when printed
+            uvs=np.array([v.uv(p) for p in ordpts.get(vn,[])]+[np.asarray(q,float) for q in ord_uv.get(vn,[])]+[np.asarray(q,float) for _,q in ord_one.get(vn,[])])
+            one=[None]*(len(uvs)-len(ord_one.get(vn,[])))+[i for i,_ in ord_one.get(vn,[])]
+            ux,uy=(near_same(uvs[[k!=1-i for k in one],i]) for i in (0,1))      # the model's own values: they are rounded once, when printed
             datum=np.array([v.umin,v.vmin])
             if spec.get('datum_center'): datum=np.array([(v.umin+v.umax)/2,(v.vmin+v.vmax)/2])
             for vec,vals_ in ((v.r,[datum[0]]+ux),(v.u,[datum[1]]+uy)):   # the model positions these lines give (sizes_missing)
