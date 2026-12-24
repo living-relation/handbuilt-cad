@@ -105,14 +105,21 @@ def test_fillet_faces_are_counted_not_reported_as_orphans(part):
     assert out.report["faces_without_area"] == 0
 
 
-def test_a_fillet_that_leaves_a_face_with_crossed_edges_is_refused():
-    """The validity check passes such a face, an STL export drops it."""
+def test_a_fillet_that_leaves_a_corner_open_is_refused(monkeypatch):
+    """OCC hides the gap in the corner's tolerance and calls the solid valid; the
+    STEP file loses the tolerance and the faces there cross themselves."""
     import cadquery as cq
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS
     box = cq.Workplane().box(10, 10, 10).val()
-    rounded = box.fillet(1.0, box.Edges()[:1])
-    assert not fillet_apply._no_triangles(box.wrapped, rounded.wrapped)
-    corners = [(20, 0, 0), (30, 10, 0), (30, 0, 0), (20, 10, 0), (20, 0, 0)]          # a bow tie
-    bow = cq.Face.makeFromWires(cq.Wire.makePolygon([cq.Vector(*p) for p in corners]))
-    both = cq.Compound.makeCompound([rounded, bow])
-    assert fillet_apply._no_triangles(box.wrapped, both.wrapped)
-    assert not fillet_apply._no_triangles(both.wrapped, both.wrapped)                 # not this fillet's doing
+    rounded, _ = fillet_apply._try_fillet(box.wrapped, [0], 1.0)
+    assert fillet_apply._open_corner(box.wrapped, rounded) < 1e-3
+    kept = {v.hashCode() for v in box.Vertices()}
+    corner = next(v for v in cq.Shape.cast(rounded).Vertices() if v.hashCode() not in kept)
+    BRep_Builder().UpdateVertex(TopoDS.Vertex_s(corner.wrapped), 0.7)
+    assert fillet_apply._open_corner(box.wrapped, rounded) == pytest.approx(0.7)
+    assert fillet_apply._open_corner(rounded, rounded) == 0.0                         # not this fillet's doing
+    monkeypatch.setattr(fillet_apply, "_open_corner", lambda before, after: 0.7)
+    with pytest.raises(ValueError, match="open by 0.70 mm"):
+        fillet_apply._try_fillet(box.wrapped, [0], 1.0)
+

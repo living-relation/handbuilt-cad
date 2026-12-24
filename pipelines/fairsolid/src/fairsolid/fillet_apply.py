@@ -30,8 +30,7 @@ from .solid_tidy import Assembled, describe, face_areas
 MAX_RADIUS_MM = 1.0e4
 FILLET_S = 30.0
 FILLETS_S = 180.0
-CHECK_MESH_MM = 0.05
-CHECK_MESH_RAD = 0.3
+CORNER_GAP_MM = 0.05
 
 
 def _radius(rec: dict) -> float:
@@ -75,28 +74,20 @@ def _edge_owners(shape, sources: dict) -> list[set]:
     return [{areas.get(faces.FindIndex(f)) for f in fs} for _, fs in _edges(shape)]
 
 
-def _no_triangles(before, after) -> bool:
-    """True when a face the fillet made or trimmed cannot be turned into triangles:
-    its edges cross. OCC's validity check passes such a face, an export drops it."""
+def _open_corner(before, after) -> float:
+    """The widest gap (mm) at a corner the fillet made. OCC only records such a gap as
+    a looser tolerance and calls the solid valid; a STEP file does not carry that
+    tolerance, and the faces there then cross themselves."""
     from OCP.BRep import BRep_Tool
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopAbs import TopAbs_VERTEX
     from OCP.TopExp import TopExp
-    from OCP.TopLoc import TopLoc_Location
     from OCP.TopTools import TopTools_IndexedMapOfShape
     from OCP.TopoDS import TopoDS
     old, new = TopTools_IndexedMapOfShape(), TopTools_IndexedMapOfShape()
-    TopExp.MapShapes_s(before, TopAbs_FACE, old)
-    TopExp.MapShapes_s(after, TopAbs_FACE, new)
-    for i in range(1, new.Extent() + 1):
-        if old.Contains(new.FindKey(i)):
-            continue
-        face = TopoDS.Face_s(BRepBuilderAPI_Copy(new.FindKey(i), True, False).Shape())
-        BRepMesh_IncrementalMesh(face, CHECK_MESH_MM, False, CHECK_MESH_RAD, False)
-        if BRep_Tool.Triangulation_s(face, TopLoc_Location()) is None:
-            return True
-    return False
+    TopExp.MapShapes_s(before, TopAbs_VERTEX, old)
+    TopExp.MapShapes_s(after, TopAbs_VERTEX, new)
+    return max((BRep_Tool.Tolerance_s(TopoDS.Vertex_s(new.FindKey(i))) for i in range(1, new.Extent() + 1)
+                if not old.Contains(new.FindKey(i))), default=0.0)
 
 
 def _try_fillet(shape, numbers, radius):
@@ -125,8 +116,9 @@ def _try_fillet(shape, numbers, radius):
         ex.Next()
     if n != 1 or not BRepCheck_Analyzer(out).IsValid():
         raise ValueError("the fillet left the solid invalid")
-    if _no_triangles(shape, out):
-        raise ValueError("the fillet left a face whose edges cross")
+    gap = _open_corner(shape, out)
+    if gap > CORNER_GAP_MM:
+        raise ValueError(f"the fillet left a corner open by {gap:.2f} mm")
     return out, made
 
 

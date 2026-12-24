@@ -1089,6 +1089,7 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
             trials = _cut(net, trials, torn + tired + again, cap, min_area, was)
             continue
         # More cuts do not always help; the closest round is the one to keep.
+        idle = 0                         # every patch closed: whatever opens next is new trouble
         bad: set[int] = set()
         broken: list[int] = []
         tips = None
@@ -1107,7 +1108,7 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
                 bad |= {was.surf[r].area for r in exc.args[0]}
         good.clear()
         if tips is not None:
-            before, idle = net.lab.copy(), 0
+            before = net.lab.copy()
             if not tips or len(closed) > TIP_ROUNDS or not _blunt(net, en, tips, blunted):
                 break
             trials = _refit_changed(net, trials, cap, min_area, before)
