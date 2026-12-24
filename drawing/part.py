@@ -545,6 +545,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'),sets=spec.get('tol_sets'))   # by process and material (DRAWING-RULES 58)
     if sm:      # hole sizes and places go on the flat pattern, where the holes are made; the formed views don't repeat them (DRAWING-RULES 81)
         sm_calls=_SM.formed_callouts(spec,proc,sm,_SM.typed_sizes([spec]+extra)); sm['_told']=_SM.flat_tells(sm_calls,sm)
+        _SM.cutouts_told([spec]+extra,sm)
     sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
     labels=auxview.used_labels([spec]+extra); ord_on=bool(spec.get('ordinates',proc=='machined'))
     for i,ov in enumerate([None]+extra):
@@ -640,6 +641,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         for w in uf['warnings']: print(f"WARNING: {spec['pn']}: unfolding the model: {w} (DRAWING-RULES 86a)")
         for w in uf['differences']: print(f"WARNING: {spec['pn']}: the supplied flat pattern does not match the model: {w} (DRAWING-RULES 86a)")
         for w in sm_ck['holes_see_sheet']: print(f"WARNING: {spec['pn']}: flat pattern: the callouts of the {w} holes could not be told apart, so it points to the formed part's sheet: say which is which in sheet_metal 'flat_notes_add' (DRAWING-RULES 81)")
+        for w in sm_ck['cutouts_not_sized']: print(f"WARNING: {spec['pn']}: flat pattern: a cutout {w} has a curved side that is no arc, so its sizes don't fully give its shape: the note on it points to the 3D model (DRAWING-RULES 81a)")
         for w in sm_ck['stock_warnings']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 75)")
         for p in sm_ck['accepted']: print(f"NOTE: {spec['pn']}: accepted as designed by {p['by']} {p['date']}: {p['text']} (DRAWING-RULES 99)")
         for a in sm_ck['accepted_unused']: print(f"WARNING: {spec['pn']}: accepted problem not found as written, so not used: {a['check']} (DRAWING-RULES 99)")
@@ -899,6 +901,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         if abs(abs(w[k])-1)<1e-6: sh.size_cover['XYZ'[k]]+=[float(q[i]*w[k]) for q in uvs]
     recs=[]; ovals=[]; pending=[]; sh.typed_differs=[]; sh.aux_noted=set(); angled=auxview.angled(solid)
     told=(spec.get('sheet_metal') or {}).get('_told') or set()      # holes the flat pattern sheet sizes and places
+    cuts=(spec.get('sheet_metal') or {}).get('_cuts'); moved=(spec.get('sheet_metal') or {}).get('_cut_moved') or ()      # slots and cut-outs: the same
     vn_ok=lambda d:d[1] in V and d[1]!=secslot
     if ord_on and spec.get('hole_callouts',True) and spec.get('aux_views') is not False and not spec.get('_aux_only') and not spec.get('_far_only'):      # where an angled face starts: its angle alone does not place it
         for vn,q in auxview.face_ends(solid,{k:q for k,q in V.items() if k!=secslot},told,spec.get('dims',[])): ord_uv[vn].append(q)
@@ -927,6 +930,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             _,vn,p,text,dx,dy=d[:6]; v=V[vn]; tip=v.P(p)
             hid=auxview.hole_at(solid,p) if auxview.SIZED.search(str(text)) else None
             if hid is not None and hid in told and vn!=secslot: continue      # its words are on the flat pattern (sheetmetal.typed_sizes)
+            if moved and vn!=secslot and (id(cuts.find(p)),str(text)) in moved: continue
             if hid is not None and hid in angled:      # the size of a hole in an angled face: in a section through it, never on the oval a standard view shows
                 if vn==secslot: sh.aux_noted.add(hid)
                 else: ovals.append((vn,str(text).split('\n')[0],'left off')); continue
@@ -937,8 +941,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             _,x,y,text=d[:4]; sh.txt(x,y,text,h=d[4] if len(d)>4 else TH,ha='left',va='top')
     # named ordinates, hole tables, angle dimensions (DRAWING-RULES 51, 52, 65)
     import partdims
-    if told:      # hole places and hole table rows the flat pattern gives
-        on=lambda p: auxview.hole_at(solid,p,.05) in told
+    if told or cuts:      # places and hole table rows of holes and cut-outs the flat pattern gives
+        on=lambda p: auxview.hole_at(solid,p,.05) in told or bool(cuts and cuts.find(p))
         dl=[(*d[:3],q,*d[4:]) if d[0]=='htable' else (*d[:5],q,*d[6:]) if d[0]=='ord' else d for d in dl
             if (q:=[it for it in d[3] if not on(it[1])] if d[0]=='htable' else [it for it in d[5] if not on(it[0])] if d[0]=='ord' else True)]
     where=hole_views(V,spec,solid,secslot); only=spec.get('_far_only')      # the sheet added for the holes sheet 1 can't show
@@ -1049,6 +1053,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     # radii
     sh.radii_not_shown=[]
     rlist=[]
+    if cuts: rgroups={k:q for k,ii in rgroups.items() if (q:=[i for i in ii if not cuts.arc(i['face'],feat.AX[k[0]])])}      # the corners and round ends of cut-outs
     for (ax,rr),inst in sorted(rgroups.items()):   # an inside and an outside radius of one size are two callouts (DRAWING-RULES 54)
         ins=[i for i in inst if i['face'].get('concave')]; outs=[i for i in inst if not i['face'].get('concave')]
         if ins and outs and rr not in spec.get('radius_text',{}): rlist+=[(ax,rr,ins,' INSIDE'),(ax,rr,outs,' OUTSIDE')]
