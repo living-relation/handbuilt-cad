@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- a995194ee301 2026-12-24: Two blind holes facing each other on one line are two holes with their depths, and a thin floor is a floor: THRU only when the hole goes through (DRAWING-RULES 21a) (PR 227)
 - 95987cfcd7f7 2026-12-24: The viewing arrow of a slanted hole's view goes near whichever hole has room, one that is seen on the near side; a tip more than 3 mm from its hole gets a thin centre line to it (DRAWING-RULES 21c) (PR 226)
 - 6658d8efc50c 2026-12-24: The flat pattern prints each hole's own tolerance, thread, counterbore and countersink, the same as the formed part's sheets; same-size holes with different callouts are counted apart (DRAWING-RULES 81) (PR 224)
 - 7613b1f04301 2026-12-24: Holes at a slant get a view straight into them, never a silent miss (DRAWING-RULES 21c) (PR 223)

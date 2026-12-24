@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: THRU only on holes that go through
+
+- Two blind holes drilled toward each other from opposite sides, with solid metal between them, were called out as one hole: `THRU`, or `THRU` with a counterbore when their sizes differ. A shop would have drilled through the part. Each now gets its own callout with its depth.
+- A blind hole with a very thin floor (1 mm under an 8 mm hole) also read `THRU`. It now gives its depth.
+- **Check older drawings** of parts with holes facing each other from two sides, or with a thin floor under a hole. Make those drawings again.
+- Nothing to do on a PC.
+
 ## 2026-12-24: The arrow for a slanted hole stays with its hole
 
 - The viewing arrow of a slanted hole could land 18 to 30 mm from the part with nothing showing which hole it meant. It now goes to whichever hole of the view has room, close to it.

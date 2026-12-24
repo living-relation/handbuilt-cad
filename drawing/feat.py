@@ -178,6 +178,20 @@ def mouth(h,hi):
             if (t.mean()>(lo+top)/2)==hi: rim.append(p)
     return (np.vstack(rim) if rim else np.zeros((0,3))),sweep>2*math.pi-0.1
 
+def _apart(solid,g):
+    """the faces of one axis, parted where solid metal lies across it between two full round holes: two blind holes drilled
+    toward each other are two holes, never one through hole. A gap of air (a clevis, a slot, a cross bore) keeps them one."""
+    def bored(q): return any(sum(c['span'] for c in q if c['kind']=='cyl' and abs(c['r']-r)<1e-3)>2*math.pi-0.05 for r in {c['r'] for c in q if c['kind']=='cyl'})
+    out=[[]]; top=None; d,base=g[0]['d'],g[0]['base']; cuts=None
+    order=sorted(g,key=lambda c:c['t0'])
+    for k,c in enumerate(order):
+        if top is not None and c['t0']>top+0.01 and bored(out[-1]) and bored(order[k:]):
+            if cuts is None: cuts=sorted(float(np.array(tuple(p))@d) for p,_ in solid.find_intersection_points(Axis(tuple(base),tuple(d))))
+            ts=[top,*(t for t in cuts if top<t<c['t0']),c['t0']]
+            if any(b-a>1e-3 and inside(solid,base+(a+b)/2*d) for a,b in zip(ts,ts[1:])): out.append([])
+        out[-1].append(c); top=c['t1'] if top is None else max(top,c['t1'])
+    return out
+
 def analyze(solid,broken=False):
     """(holes, radii, bosses). broken: a hole stays a hole when a wider step of it runs off an edge or a slanted face; that step
     is left out of 'segs' and listed in 'broken' {r: (t0, t1)} (holes at a slant, DRAWING-RULES 21c)."""
@@ -197,7 +211,7 @@ def analyze(solid,broken=False):
         # countersink (2026-12-22 SR Drawing fix), so a convex cone is left out of the hole's group
         cc=[c for c in g if c['concave']]
         cv=[c for c in g if c['kind']=='cyl' and not c['concave']]
-        if cc: newg.append(cc)
+        if cc: newg+=_apart(solid,cc)
         for c in cv: newg.append([c])
     groups=newg
     for g in groups:
@@ -227,8 +241,9 @@ def analyze(solid,broken=False):
         S=[*h['segs'].values(),*h['broken'].values()]; lo=min([v[0] for v in S]+[c[0] for c in h['cones']]); hi=max([v[1] for v in S]+[c[1] for c in h['cones']])
         perp=np.cross(d,[1,0,0] if abs(d[0])<0.9 else [0,1,0]); perp/=np.linalg.norm(perp)
         probe=0.35*rmin+0.1; off=perp*0.5*rmin
-        open_lo = not inside(solid,h['base']+off+(lo-probe)*d)
-        open_hi = not inside(solid,h['base']+off+(hi+probe)*d)
+        # just past the end too: a floor thinner than the probe is still a floor
+        open_lo = not any(inside(solid,h['base']+off+(lo-q)*d) for q in (0.03,probe))
+        open_hi = not any(inside(solid,h['base']+off+(hi+q)*d) for q in (0.03,probe))
         h['open_lo']=open_lo; h['open_hi']=open_hi; h['lo']=lo; h['hi']=hi
         h['through']=open_lo and open_hi
         h['dia']=2*rmin; h['len']=t1-t0
