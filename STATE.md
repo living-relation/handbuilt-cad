@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: cdf54d3
-Updated: 2026-12-23 -- Claude (CAD skills start on more of the ways the owner asks)
+Updated: 2026-12-23 -- Claude (the status board entry is out of the repo profile; the board lives only in the project's artifacts library)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
