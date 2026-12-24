@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 1690fa2
-Updated: 2026-12-24 -- Claude (a tiny model slip no longer turns a through hole blind)
+Last_Verified_SHA: db80b92
+Updated: 2026-12-24 -- Claude (auxiliary views for angled faces, one leader per visible hole)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-24 -- Claude (a tiny model slip no longer turns a through hole 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-24 Metal thinner than 0.001 mm across a hole is a slip in the model; 2026-12-24 Holes on one line are parted where solid metal lies across it; 2026-12-24 The viewing arrow of a slanted hole's view scores every hole and every place (DECISIONS.md)
+- Latest_ADR: 2026-12-24 Sizes go only in a view where the feature is parallel to the screen; 2026-12-24 One leader per hole, only on a hole the view shows; 2026-12-24 Drawing practice is looked up online (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
