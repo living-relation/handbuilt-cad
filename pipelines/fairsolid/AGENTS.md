@@ -44,7 +44,7 @@ Fairsolid is Grok Bot's private helper tool (see README). It is not meant for ma
 - Always run `fit`, then `assemble` (stage 60, closed solid) beside the stage-50 result; the better
   passing one becomes `"primary"` (the owner, 2026-12-09). Stage 60 picks its own way: cells for flats
   and rounds, filled patches for a part with curved areas (`method` in `60_assemble.json`). A curved
-  casting takes 10 to 20 minutes. Report the numbers from `60_assemble.json`: how many patches, the
+  casting takes 10 to 30 minutes. Report the numbers from `60_assemble.json`: how many patches, the
   largest gap and crease at a smooth joint, and `patches_off_scan`. If it is refused, the reason is in
   `FAILED.md`; use the faceted fallback and say so. Ask the user before a result with freeform patches
   goes any further than a check (scan-to-parametric skill).
