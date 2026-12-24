@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 1690fa2
-Updated: 2026-12-24 -- Claude (a tiny model slip no longer turns a through hole blind)
+Updated: 2026-12-24 -- Claude (open question V2, CAD setup on DansPC, is in BACKLOG.md)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
