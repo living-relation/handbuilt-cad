@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 223892b
-Updated: 2026-12-23 -- Claude (the close-out check no longer stops at a letter Windows can't print)
+Last_Verified_SHA: 999ef52
+Updated: 2026-12-24 -- Claude (workstation-core project files checked: all current, version stamp brought up to date)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
