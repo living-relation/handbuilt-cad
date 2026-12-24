@@ -17,7 +17,7 @@ def cyl_faces(solid):
         t=a.GetType()
         if t not in (GeomAbs_Cylinder,GeomAbs_Cone): continue
         if t==GeomAbs_Cylinder:
-            c=a.Cylinder(); ax=c.Axis(); r=c.Radius(); half=None
+            c=a.Cylinder(); ax=c.Axis(); r=c.Radius(); half=None; ends=None
         else:
             c=a.Cone(); ax=c.Axis(); r=c.RefRadius(); half=abs(c.SemiAngle())   # OCC gives the angle a sign by which way the cone opens; a countersink callout needs its size
         loc=np.array([ax.Location().X(),ax.Location().Y(),ax.Location().Z()])
@@ -36,9 +36,12 @@ def cyl_faces(solid):
             rad=pc-base-((pc-base)@d)*d if False else None
         except Exception: pc=None
         base0=loc-(loc@d)*d
+        if half is not None:      # the cone's radius at its low and high end along the axis: which way it opens, and how wide
+            sa=c.SemiAngle(); s=1.0 if ax.Direction().X()*d[0]+ax.Direction().Y()*d[1]+ax.Direction().Z()*d[2]>0 else -1.0
+            q=sorted((float(loc@d)+s*v*math.cos(sa),abs(r+v*math.sin(sa))) for v in (v0,v1)); ends=(q[0][1],q[1][1])
         radial=(pc-base0)-((pc-base0)@d)*d
         concave=bool(nn@radial<0)
-        out.append(dict(concave=concave,face=f,kind='cyl' if half is None else 'cone',r=r,axis=n,d=d,base=base,t0=t0,t1=t1,span=u1-u0,half=half,bb=bb))
+        out.append(dict(concave=concave,face=f,kind='cyl' if half is None else 'cone',r=r,axis=n,d=d,base=base,t0=t0,t1=t1,span=u1-u0,half=half,ends=ends,bb=bb))
     return out
 
 CURVE_TURN=20.0     # degrees: a flat face that turns less than this at both of its long edges is part of a curve
@@ -131,6 +134,30 @@ def steps(solid,min_area=0.5):
 def inside(solid,p):
     return solid.is_inside(Vector(*p),0.01)
 
+def _sinks(cones):
+    """the cones of one axis, a cone cut into several faces (a STEP file often holds two halves) joined into one. Each:
+    t0, t1 (its ends along the axis), r0, r1 (its radius at each end), half (deg, half its angle), up (it opens toward
+    the high end), span (rad round the axis)."""
+    out=[]
+    for c in cones:
+        q=dict(t0=c['t0'],t1=c['t1'],r0=c['ends'][0],r1=c['ends'][1],half=math.degrees(c['half']),up=c['ends'][1]>c['ends'][0],span=c['span'])
+        o=next((o for o in out if o['up']==q['up'] and all(abs(o[k]-q[k])<0.01 for k in ('t0','t1','r0','r1'))),None)
+        if o: o['span']+=q['span']
+        else: out.append(q)
+    return out
+
+def lone_cones(solid):
+    """full round cones that face inward and have no straight bore on their axis (a countersink that takes up the whole
+    sheet, a spot-drilled point): analyze() finds no hole there. Each: axis, base, and the keys of _sinks."""
+    groups=[]
+    for c in cyl_faces(solid):
+        if not c['concave']: continue
+        g=next((g for g in groups if g[0]['axis']==c['axis'] and np.linalg.norm(g[0]['base']-c['base'])<0.01),None)
+        if g is None: groups.append([c])
+        else: g.append(c)
+    return [dict(k,axis=g[0]['axis'],base=g[0]['base']) for g in groups if all(c['kind']=='cone' for c in g)
+            for k in _sinks(g) if k['span']>2*math.pi-0.05]
+
 def analyze(solid):
     cf=cyl_faces(solid)
     holes=[];radii=[];bosses=[]
@@ -164,7 +191,7 @@ def analyze(solid):
             k=round(c['r'],3); s=segs.setdefault(k,[c['t0'],c['t1'],0.0]); s[0]=min(s[0],c['t0']); s[1]=max(s[1],c['t1']); s[2]+=c['span']
         full_circle = all(v[2]>2*math.pi-0.05 for v in segs.values())
         cones=[c for c in g if c['kind']=='cone' and c['concave']]
-        rec=dict(axis=g[0]['axis'],d=g[0]['d'],base=g[0]['base'],segs={k:v[:2] for k,v in segs.items()},cones=[(c['t0'],c['t1'],c['half']) for c in cones],concave=concave,full=full_circle,span=max(v[2] for v in segs.values()),faces=[c['face'] for c in cyls])
+        rec=dict(axis=g[0]['axis'],d=g[0]['d'],base=g[0]['base'],segs={k:v[:2] for k,v in segs.items()},cones=[(c['t0'],c['t1'],c['half']) for c in cones],sinks=_sinks(cones),concave=concave,full=full_circle,span=max(v[2] for v in segs.values()),faces=[c['face'] for c in cyls])
         if full_circle and concave: holes.append(rec)
         elif full_circle: bosses.append(rec)
         else: radii.append(rec)

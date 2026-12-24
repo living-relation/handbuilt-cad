@@ -22,6 +22,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- 9fea71cd5519 2026-12-24: Counterbores and countersinks print from the face the callout's view looks at, the other face's end in FAR SIDE, for countersinks too, a line for each face; countersinks are 60 to 120 degrees; whatever is found in a hole and not printed (taper, edge break, undercut) is a warning (DRAWING-RULES 21b, 109) (PR 217)
 - 3b0a8a47d6aa 2026-12-24: Inch weldment drawings print 2 places on every size and cut length (.XX ±.08); weld leg sizes and root gaps keep 3 (DRAWING-RULES 50a, 88) (PR 216)
 - e94285de6306 2026-12-24: Metric drawings that are not sheet metal (parts, assemblies, weldments) print 1 place on every size, 2 only for tight-fit holes, end zeros kept; a tight hole keeps its extra place in named ordinates and hole tables too, inch and mm (DRAWING-RULES 50a) (PR 215)
 - 8fd1bf9a4fb3 2026-12-24: When nobody can tell which side a supplied flat pattern shows, the title names no side, a note says it is not confirmed, and bend directions and hardware sides print a dash with a line that says so; a bend supplied with no direction prints a dash, not UP (DRAWING-RULES 80, 83, 86a, 86b) (PR 213)

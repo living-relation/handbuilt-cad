@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24: Countersinks print at every angle and name the right side
+
+- Countersinks of 110° and 120° never printed on part drawings, and 100° only sometimes. Now every one from 60° to 120° prints.
+- A countersink or counterbore cut only in the far face used to read as if it were in the near face. With a counterbore on each face, FAR SIDE stood on the wrong one. Both now say FAR SIDE where it belongs, and a hole countersunk on both faces gets a line for each.
+- A tapered bore no longer prints as a countersink. Anything found in a hole that the callout can't give now shows up as a warning.
+- Look again at drawings of parts with steps on the far face made before today: their callouts may name the wrong side.
+- Nothing to do on a PC.
+
 ## 2026-12-24: Inch weldment drawings print two decimals
 
 - Sizes and cut lengths on inch weldment drawings now print 6.00, not 6.000. The welding shop gets ±.08 in on them, the same as on the metric drawing of the same part. Before it was ±.039 in.
