@@ -25,7 +25,7 @@ from .net_edges import (EdgeNet, _newton, build_edges, closer, draw_edges, flat_
 from .net_joints import (_arc_mm, _ease, _eval, classify, crease_points, outward_sign, refine_corners, refine_curves,
                          set_joints, spline_through)
 from .patch_fill import FillError, Filled, fill
-from .region_plan import (Trial, RIM_FACES, cut_neck, half_shells, inner_weights, iron, join_patches, judge,
+from .region_plan import (Trial, RIM_FACES, cut_neck, half_shells, inner_weights, iron, is_disc, join_patches, judge,
                           pull_back, recut, refit, smooth_ground, split_region, split_until_filled, try_fill,
                           vertex_weights)
 from .scan_local import ScanSurface
@@ -64,6 +64,7 @@ FOLD_LOOK_MM = 3.0
 FOLD_STEP_MM = 0.05
 ABSORB_MIN_AREAS = 3.0
 CRUMB_AREAS = 0.25
+CRUMB_RINGS = 3
 CORNER_SHIFT_MM = 4.0
 LET_GO_DEG = 45.0
 # How often a patch may let go of the slope it was asked for, and how far apart, mm.
@@ -673,33 +674,37 @@ def _blunt(net: Net, en: EdgeNet, tips, tries: list) -> bool:
 
 def _swallow(net: Net, rids, tries: list) -> set[int]:
     """Iron out these crumbs and give each to the patch it shares most border with.
-    A crumb whose place had one before takes in the ground around it first, a ring
-    of triangles more each time: its rim is crumpled too. One with no patch beside
-    it stays. Returns the ones that are gone."""
+    A crumb whose place had one in an earlier round takes in the ground around it
+    first, a ring of triangles more each time: its rim is crumpled too. One with no
+    patch beside it stays. Returns the regions that are gone."""
+    adj = np.asarray(net.mesh.face_adjacency)
     F = np.asarray(net.mesh.faces)
-    C = np.asarray(net.mesh.triangles_center)
     free = np.array([net.surf[int(r)] is None for r in net.lab])
+    before, gone = list(tries), set()
     for rid in rids:
-        spot = C[net.lab == rid].mean(axis=0)
-        rings = sum(np.linalg.norm(spot - x) < GROUND_NEAR_EDGES * net.edge_mm for x in tries)
-        tries.append(spot)
+        if rid in gone:                                    # a crumb beside it took it along
+            continue
         mask = net.lab == rid
-        for _ in range(rings):
+        spot = np.asarray(net.mesh.triangles_center)[mask].mean(axis=0)
+        tries.append(spot)
+        rings = sum(np.linalg.norm(spot - x) < GROUND_NEAR_EDGES * net.edge_mm for x in before)
+        for k in range(rings + CRUMB_RINGS):
+            if k >= rings and is_disc(F[mask]):
+                break
             mask = np.isin(F, F[mask]).any(axis=1) & free
-        # A patch is never taken whole: something has to be left to join.
-        whole = {int(r) for r in np.unique(net.lab[mask]) if r != rid and mask[net.lab == r].all()}
-        net.lab[mask & ~np.isin(net.lab, list(whole))] = rid
-    iron(net, rids)
-    gone = set()
-    for rid in rids:
-        a, b = net.lab[np.asarray(net.mesh.face_adjacency)].T
-        near = np.r_[b[(a == rid) & (b != rid)], a[(b == rid) & (a != rid)]]
+        a, b = adj[mask[adj[:, 0]] != mask[adj[:, 1]]].T
+        near = net.lab[np.where(mask[a], b, a)]
         near = near[[net.surf[int(r)] is None for r in near]]
-        if len(near):
-            ids, n = np.unique(near, return_counts=True)
-            net.lab[net.lab == rid] = ids[n.argmax()]
-            del net.surf[rid], net.areas[rid]
-            gone.add(rid)
+        if not len(near):
+            continue
+        ids, n = np.unique(near, return_counts=True)
+        inside = {int(r) for r in np.unique(net.lab[mask])}
+        net.lab[mask] = rid
+        iron(net, [rid])
+        net.lab[mask] = ids[n.argmax()]
+        for r in inside - set(np.unique(net.lab).tolist()):
+            del net.surf[r], net.areas[r]
+            gone.add(r)
     return gone
 
 
@@ -1045,6 +1050,7 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
             small = [r for r in failed if net.surf[r] is None and trials.get(r) is not None
                      and trials[r].area < CRUMB_AREAS * min_area]
             gone = _swallow(net, small, crumbs) if small else set()
+            trials = {r: x for r, x in trials.items() if r not in gone}
             failed = {r: x for r, x in failed.items() if r not in gone}
             # A knot in one corner stays in that corner however the patch is cut,
             # so the first answer to it is a calmer border there.

@@ -172,6 +172,21 @@ def test_failed_patches_leave_no_step_and_say_why(tmp_path, monkeypatch):
     assert not list(tmp_path.glob("60_*"))
 
 
+def test_dents_in_a_flat_part_are_not_taken_for_curves():
+    """Little curved ground that no smooth surface fits is scan damage; a real
+    curve of the same size keeps the patch route."""
+    box = trimesh.creation.box((30.0, 20.0, 10.0)).subdivide_to_size(1.0)
+    labels = np.zeros(len(box.faces), int)
+    labels[(box.triangles_center[:, 2] > 4.9) & (np.linalg.norm(box.triangles_center[:, :2], axis=1) < 4)] = 1
+    areas = [{"id": 0, "kind": "plane", "within_tol": True}, {"id": 1, "kind": "spline", "within_tol": False}]
+    assert s60_assemble._only_dents(box, labels, areas, [1])
+    areas[1]["within_tol"] = True
+    assert not s60_assemble._only_dents(box, labels, areas, [1])
+    areas[1]["within_tol"] = False
+    labels[box.triangles_center[:, 2] > 4.9] = 1                     # a whole side: not a dent
+    assert not s60_assemble._only_dents(box, labels, areas, [1])
+
+
 def test_long_scan_edges_are_split_without_opening_the_scan():
     box = trimesh.creation.box((30.0, 20.0, 3.0))
     fine, lab = split_long_edges(box, np.arange(12), 2.0)
