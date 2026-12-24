@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-24: A part made by more than one process gets both tolerance sets in one block
+
+- A part that is cut or bent (or welded, or printed) and then machined now shows two columns in its tolerance block when machining holds tighter: the first steps' tolerances, then `MACHINED (MACH)`. Same block size, same text size, same three rows.
+- The machined column applies only to dimensions marked `MACH` (for example `1.00 MACH`). The engineer says which dimensions are machined; nothing guesses. A dimension with no mark takes the first column.
+- A two-column block with no marked dimension still draws, with a warning in the check file.
+- One shared set (each row the loosest step) is still there on request. Steps with the same tolerances (laser cut and milled, for example) keep the one set as before.
+- Two drawings are only for a part that would need a third set. The second drawing can name the first with a `MADE FROM` note.
+- Every value comes from the approved table; none is new.
+- Nothing to do on a PC.
+
 ## 2026-12-24: Drawings show the size you modeled, and add no tolerance of their own
 
 - A dimension now shows the model's own number. A hole made at 2.15 mm prints 2.15; it used to print 2.2, or 2.15 only when someone marked it as a tight fit. The same goes for places, depths, radii, hole tables, the flat pattern, assemblies and weldments.
