@@ -9,7 +9,11 @@ tool calls) and counts a run as triggered when Claude calls the Skill tool for t
 or reads its SKILL.md. The trigger rate is triggered runs / runs. A should_trigger query passes at a rate of at
 least --threshold (default 0.5); a should-not query passes below it.
 
-Runs are kept short and harmless: --max-turns 2, no Bash, Edit, Write or web tools, no saved session.
+Runs are kept short and harmless: --max-turns 2, the Skill tool only, no MCP servers or connectors
+(--strict-mcp-config), no saved session, started in an empty folder. With connectors a query like "file this
+revision" could act for real; with file tools a run spends its turns looking for "this bracket" on the PC before it
+picks a skill, which reads as a miss. On the CLI's default model a run costs far more than on a small one: screen
+with --model haiku first.
 
     python scripts/skill_trigger_eval.py cad-doctor                  # every query, 3 runs each
     python scripts/skill_trigger_eval.py cad-setup --runs 5 --split train
@@ -28,11 +32,12 @@ import random
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = "handbuilt-cad"
-BLOCKED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"]
+ONLY_TOOLS = "Skill"   # an allow list: a run can pick a skill, and nothing else
 
 
 def load_queries(skill: str) -> list[dict]:
@@ -71,10 +76,12 @@ def triggered(events: list[dict], skill: str) -> bool:
 
 def run_once(claude: str, query: str, skill: str, timeout: int, model: str | None) -> bool:
     cmd = [claude, "-p", query, "--output-format", "stream-json", "--verbose", "--max-turns", "2",
-           "--plugin-dir", str(ROOT), "--no-session-persistence", "--disallowedTools", *BLOCKED_TOOLS]
+           "--plugin-dir", str(ROOT), "--no-session-persistence", "--strict-mcp-config", "--tools", ONLY_TOOLS]
     if model:
         cmd += ["--model", model]
-    out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, cwd=Path.home(), check=False)
+    with tempfile.TemporaryDirectory(prefix="trigger-eval-", ignore_cleanup_errors=True) as empty:
+        out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                             cwd=empty, stdin=subprocess.DEVNULL, check=False)
     events = []
     for line in (out.stdout or "").splitlines():
         try:
