@@ -10,9 +10,9 @@ sr-tools) commits a stamp, `hb-drawing-template.json`, anywhere in the repo, wit
 This hook, run in that repo:
   - stamp id = HB's newest id: silent;
   - HB is newer: tells the agent what changed since the stamp (the log lines above it) and to bring the copy up to
-    date through that repo's own branch, PR and checks, setting the stamp in the same PR. It does so without asking only
-    where automatic updates are on for that repo (hooks/auto_update.py, DECISIONS 2026-12-24); else the agent tells the
-    user in one line and waits for their word.
+    date through that repo's own branch, PR and checks, setting the stamp in the same PR, once the user says yes to one
+    question (DECISIONS 2026-12-24, one yes/no question, no switch). One session asks, once per version, and a no holds until the next
+    version (hooks/update_ask.py). This question has no time limit.
     Silent when every newer line says "(no copy change)";
   - stamp id is not in this plugin's log: when the stamp was matched on or after the log's newest day, this plugin may be
     the older one (a session that has not synced yet), so it says it can't tell, names HB's log on GitHub to check, and
@@ -38,7 +38,7 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN / "hooks"))
-import auto_update  # noqa: E402
+import update_ask  # noqa: E402
 
 LOG = Path("drawing") / "TEMPLATE-LOG.md"
 RULES = Path("drawing") / "DRAWING-RULES.md"
@@ -53,8 +53,7 @@ HB_LOG_URL = "https://github.com/living-relation/handbuilt-cad/blob/main/drawing
 MAX_LINES = 12
 KEEP_DAYS = 14
 GIT_TIMEOUT_S = 5
-OFF_LINE = ("This repo's copy of the drawing template is out of date. Say \"update the drawing template\" to do it once, or "
-            "\"turn automatic CAD updates on for this repo\" to have it done by itself.")
+ASK_LINE = "this repo's copy of the HB drawing template is out of date. Claude will ask you once whether to update it now."
 
 
 def _read(p: Path) -> str:
@@ -110,11 +109,6 @@ def known_copy(plugin: Path, name: str) -> dict:
     return {}
 
 
-def keeps_copy(plugin: Path, root: Path) -> bool:
-    """Does this repo keep its own copy of the drawing template (a stamp, or listed as a known copy)?"""
-    return not (root / LOG).is_file() and bool(stamps(root) or known_copy(plugin, repo_name(root)))
-
-
 def _since(lines: list[tuple[str, str, str]], have: str) -> tuple[list[tuple[str, str, str]], bool]:
     """Log lines newer than `have`, and whether `have` was found in the log."""
     for i, (lid, _, _) in enumerate(lines):
@@ -137,7 +131,7 @@ def _plugin_may_be_older(stamp: dict, have: str, newest_day: str) -> bool:
     return bool(STAMP_ID.fullmatch(have) and DAY.fullmatch(day) and day >= newest_day)
 
 
-def findings(plugin: Path, root: Path, auto: bool = False) -> tuple[str, str, bool]:
+def findings(plugin: Path, root: Path) -> tuple[str, str, bool]:
     """(notice text, state key, whether the copy is known to need work). Empty text when there is nothing to say."""
     lines = log_lines(plugin)
     if not lines or (root / LOG).is_file():  # no log in this copy, or this is the handbuilt-cad repo itself
@@ -149,17 +143,20 @@ def findings(plugin: Path, root: Path, auto: bool = False) -> tuple[str, str, bo
     key = want + "|" + ",".join("%s=%s" % (s, d.get("template_id", "")) for s, d in data.items())
 
     def act(what: str) -> str:
-        if auto:
-            return "%s now, without asking the owner (automatic CAD updates are on for this repo)." % what
-        return ("Automatic CAD updates are not on for this repo, so do NOT change anything by yourself. Tell the user in one "
-                "line of your next reply: '%s' On \"update the drawing template\": %s. On the other: run `python \"%s\" on` in "
-                "this repo, then do the same." % (OFF_LINE, what[0].lower() + what[1:], PLUGIN / "hooks" / "auto_update.py"))
+        return ("Ask the user before you change anything. Do the user's request first, then ask once, on a question card where "
+                "there is a card tool; if this chat, the project or an open pull request already covers it, don't ask. In a "
+                "claude.ai project thread, tell the main chat in one line instead; it asks once. The question: \"This repo's copy "
+                "of the CAD drawing template is out of date. Update it now?\" a) \u2b50 Yes: I update it through this repo's own pull "
+                "request and checks. b) No: I ask again only when the next version is out. No time limit: wait for the answer. "
+                "No: run `python \"%s\" not-now --repo \"%s\"` and leave the copy alone. Yes: %s."
+                % (PLUGIN / "hooks" / "update_ask.py", root, what[0].lower() + what[1:]))
 
     how = ("on a branch, change the copy to match each item, run this repo's own tests and checks, set `template_id` "
            "to %s and `matched` to today's date in the stamp in the same PR, and open and close out the PR by this "
            "repo's own rules. Tell the owner in one line that the copy is being brought up to HB's template %s. A "
            "deliberate difference stays only if this repo's own decisions record it; list it in the stamp's "
-           "`kept_differences`. HB's full rules: %s; the log: %s." % (want, want, rules, log))
+           "`kept_differences`. Take an `auto_update` line out of `.handbuilt-cad.json` in the same PR if it has one (the old "
+           "switch; nothing reads it). HB's full rules: %s; the log: %s." % (want, want, rules, log))
     if found:
         parts, unsure = [], []
         for s in found:
@@ -240,17 +237,20 @@ def check(payload: dict, plugin: Path = PLUGIN) -> tuple[str, str]:
     root = repo_root(_cwd(payload))
     if root is None:
         return "", ""
-    auto = auto_update.choice(root) == "on"
-    text, key, work = findings(plugin, root, auto)
-    key = key and key + ("|auto" if auto else "")
+    text, key, work = findings(plugin, root)
     shown = "handbuilt-cad: " + (
         "this repo's copy of the HB drawing template names a version this session's plugin does not know, so the plugin is "
         "probably the older one." if not work else
-        "this repo's copy of the HB drawing template is behind HB; the agent will bring it up to date through a PR." if auto
-        else OFF_LINE)
+        ASK_LINE)
+    session = str(payload.get("session_id") or payload.get("conversation_id") or "")
+
+    def mine() -> bool:
+        """Work to do: may this session ask about it? (The user's no, and another session's question, keep this one quiet.)"""
+        version = key.split("|")[0]
+        return not work or (not update_ask.repo_said_no(root, version) and update_ask.claim_ask(session, version, root))
+
     if is_cursor(payload):
-        return text, shown
-    session = str(payload.get("session_id") or "")
+        return (text, shown) if text and mine() else ("", "")
     event = str(payload.get("hook_event_name") or "")
     path = store_dir() / ("%s.%s" % (_safe(session), STATE_SUFFIX)) if session else None
     seen = _json(path).get("key") if path else None
@@ -261,7 +261,7 @@ def check(payload: dict, plugin: Path = PLUGIN) -> tuple[str, str]:
             _prune(path.parent)
         except OSError:
             pass
-    if event == "UserPromptSubmit" and key == seen:
+    if not text or (event == "UserPromptSubmit" and key == seen) or not mine():
         return "", ""
     return text, shown
 

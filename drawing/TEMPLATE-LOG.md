@@ -13,8 +13,8 @@ stamp file named `hb-drawing-template.json` next to their copy:
 
 At each session start, and when HB changes during a session, the handbuilt-cad plugin compares the stamp with the
 newest id here. When HB is newer it tells that session what changed since the stamp, and the session brings its copy up
-to date through that repo's own PR and checks, by itself where automatic CAD updates are on for that repo, else when the user says so
-(DECISIONS 2026-12-24, automatic update switch).
+to date through that repo's own PR and checks, once the user says yes to one question
+(DECISIONS 2026-12-24, one yes/no question, no switch).
 A stamp id the plugin's own log does not have, matched on or after the log's newest day, may simply be newer than the plugin:
 the session is then sent to this log on GitHub to check, never told to go back.
 `kept_differences` lists deliberate differences that repo's own decisions record.
@@ -23,7 +23,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 2c6bd1a58a75 2026-12-24: A part made by more than one process: machining tighter than the first steps gets a MACHINED (MACH) column in the tolerance block, only for dimensions marked MACH; shared rows on request; two drawings only for a third set (DRAWING-RULES 58b) (PR 237)
+- 1551a9297ff2 2026-12-24: A part made by more than one process: machining tighter than the first steps gets a MACHINED (MACH) column in the tolerance block, only for dimensions marked MACH; shared rows on request; two drawings only for a third set (DRAWING-RULES 58b) (PR 237)
+- 55c2c91c0e5e 2026-12-24: The header says a copy is updated once the user says yes to one question (no copy change) (PR 231)
 - 92ec6a7e1a41 2026-12-24: Sizes print the model's own number, a tolerance beside one is only the engineer's, a hole is just a hole: no PEM callouts, no guessed threads (DRAWING-RULES 21a, 43, 50a, 58, 81, 86b, 88, 99) (PR 236)
 - e80420183fc2 2026-12-24: Holes in angled faces get an auxiliary view; sizes never on a trimetric or an oval; one leader per hole, only on a hole the view shows (left, bottom or back view, BOTH SIDES); holes in bent sheet metal sized on the flat pattern only, every bent size on the formed views; the count first on radii; a bore with a core in it reads as open; look up drawing practice online first (DRAWING-RULES 21a, 21b, 21c, 21d, 45, 49, 54, 80, 81, 86b, 109, 110) (PR 234)
 - 6edc688066f7 2026-12-24: DRAWN BY and APPROVED BY hold initials only; the one date is the DATE box right of APPROVED BY (DRAWING-RULES 43, 57) (PR 235)

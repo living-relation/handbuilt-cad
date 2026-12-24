@@ -9,6 +9,14 @@
 - Two drawings are only for a part that would need a third set. The second drawing can name the first with a `MADE FROM` note.
 - Every value comes from the approved table; none is new.
 - Nothing to do on a PC.
+## 2026-12-24: One yes or no question when something is out of date
+
+- The on/off switch for automatic CAD updates is gone. When the CAD setup on your PC is out of date, Claude asks "Update it now?" and you tap Yes or No. On Yes, Claude does all of it. On No, it asks again only when the next version is out.
+- Only one session per PC asks, however many projects you have open. A repo that keeps its own copy of the drawing template gets the same question about that copy.
+- In a claude.ai project thread, no answer in 10 minutes counts as Yes, and the card says so. In the Claude Code app or terminal the question waits for you.
+- Setup still never runs while a CAD job does.
+- If you had answered the old switch, that answer no longer counts and the next setup clears it. Nothing is added to Claude's settings any more.
+- The setup itself changed, so each PC shows as out of date once.
 
 ## 2026-12-24: Drawings show the size you modeled, and add no tolerance of their own
 

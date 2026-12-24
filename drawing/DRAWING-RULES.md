@@ -8,7 +8,7 @@ template updates these rules, the engine, its tests and the engine rule date (`e
 together, plus one plain line in `TEMPLATE-LOG.md` (`python scripts/markers.py drawing-log "..."`; a test fails
 without it). A repo that keeps its own copy commits an `hb-drawing-template.json` stamp with the log id it matched; the
 plugin tells that repo's next session what changed whenever this file is newer, and the copy follows through that
-repo's own PR: by itself where automatic CAD updates are on for that repo, else when the user says so (DECISIONS 2026-12-24).
+repo's own PR, once the user says yes to one question (DECISIONS 2026-12-24, one yes/no question, no switch).
 
 ## Revisions
 1. **The model drives the letter and the drawing matches.** The model generates the drawing; model and drawing letters are always the same. **(engine)** the title-block letter must equal the newest rev log entry, or the run fails.

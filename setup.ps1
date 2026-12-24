@@ -619,6 +619,11 @@ if (Test-Path -LiteralPath $idFile) {
   $stamp = [ordered]@{ owner = 'handbuilt-cad setup'; setup_id = ([IO.File]::ReadAllText($idFile).Trim()); clone = $Root; pieces = @($Chosen); offered = @($PartText.Keys) }
   [IO.File]::WriteAllText($StampFile, ((ConvertTo-Json -InputObject ([pscustomobject]$stamp)) + "`r`n"), (New-Object Text.UTF8Encoding $false))
   Write-Host "setup stamp: $StampFile (setup_id $($stamp.setup_id))"
+  # The on/off switch of 2026-12-24 is gone: drop its saved choice, but keep a file that names a Claude settings file it
+  # changed, so uninstall can undo that. Setup itself never changes Claude's settings.
+  Remove-Item -LiteralPath (Join-Path $StampDir 'auto-update-asked.txt') -Force -ErrorAction SilentlyContinue
+  $oldChoice = Join-Path $StampDir 'auto-update.json'
+  if ((Test-Path -LiteralPath $oldChoice) -and -not (Select-String -LiteralPath $oldChoice -SimpleMatch 'settings.json' -Quiet)) { Remove-Item -LiteralPath $oldChoice -Force }
 }
 $null = $Quiet
 Write-Host "Optional: setx MODELS_DIR `"$models`"  (setup does not change user env vars)"

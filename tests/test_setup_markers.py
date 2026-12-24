@@ -8,7 +8,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'hooks'))
-import auto_update  # noqa: E402
 import markers  # noqa: E402
 
 HOOK = ROOT / 'hooks' / 'setup_check.py'
@@ -17,7 +16,7 @@ OLD = markers.setup_history()[0]
 
 
 def env(home, local=None, **extra):
-    e = {k: v for k, v in os.environ.items() if k not in ('LOCALAPPDATA', 'HBCAD_SETUP_CHECK', 'CLAUDE_CONFIG_DIR', 'HOME', 'USERPROFILE', 'CURSOR_VERSION')}
+    e = {k: v for k, v in os.environ.items() if k not in ('LOCALAPPDATA', 'HBCAD_SETUP_CHECK', 'CLAUDE_CONFIG_DIR', 'HOME', 'USERPROFILE', 'CURSOR_VERSION', 'WSL_DISTRO_NAME')}
     e['HOME'] = str(home)
     e['USERPROFILE'] = str(home)
     if local is not None:
@@ -27,23 +26,15 @@ def env(home, local=None, **extra):
 
 
 def hook(home, local=None, payload=None, **extra):
-    p = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload) if payload else '', capture_output=True,
+    payload = payload or {'session_id': 's1'}
+    p = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True,
                        text=True, env=env(home, local, **extra), timeout=30)
     assert p.returncode == 0, p.stderr
     return json.loads(p.stdout) if p.stdout.strip() else None
 
 
-def on(tmp_path):
-    """A repo on a PC whose own switch is on, allowed in this Claude profile."""
-    repo = tmp_path / 'repo'
-    repo.mkdir()
-    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
-    for d in (tmp_path / 'local' / 'handbuilt-cad', tmp_path / '.config' / 'handbuilt-cad'):
-        if d.is_dir():
-            (d / 'auto-update.json').write_text('{"pc": "on"}')
-    (tmp_path / '.claude').mkdir()
-    (tmp_path / '.claude' / 'settings.json').write_text(json.dumps({'autoMode': {'allow': ['$defaults', auto_update.ALLOW]}}))
-    return {'cwd': str(repo)}
+def agent(out):
+    return out['hookSpecificOutput']['additionalContext']
 
 
 def stamp(path, setup_id, clone='/clone'):
@@ -90,17 +81,18 @@ def test_matching_stamp_is_silent(tmp_path):
 
 def test_behind_stamp_speaks_on_linux_side(tmp_path):
     stamp(tmp_path / '.config' / 'handbuilt-cad' / 'setup-id.json', OLD, '/c/clone')
-    out = hook(tmp_path, payload=on(tmp_path))
-    text = out['systemMessage']
+    out = hook(tmp_path)
+    text = agent(out)
     assert 'PC setup is behind' in text and 'bash "/c/clone/setup.sh"' in text
-    assert 'without asking' in text and 'once per PC' in text and 'Ask the user' not in text
+    assert 'Ask the user before you update it' in text and 'once per PC' in text and 'without asking' not in text
+    assert 'SETUP-ID' not in out['systemMessage'], 'the screen shows one plain line'
     assert out['hookSpecificOutput']['hookEventName'] == 'SessionStart'
 
 
 def test_behind_stamp_speaks_on_windows_side(tmp_path):
     local = tmp_path / 'local'
     stamp(local / 'handbuilt-cad' / 'setup-id.json', OLD, 'C:\\hb')
-    text = hook(tmp_path, local, on(tmp_path))['systemMessage']
+    text = agent(hook(tmp_path, local))
     assert 'setup.ps1' in text and 'C:\\hb' in text and '-Pieces' in text and '-WhatIf' not in text
     assert '-NoPopup -IfBehind' in text and 'another session is already running the setup. Skip it' in text
 
@@ -110,7 +102,7 @@ def test_notice_waits_for_cad_jobs_and_takes_a_refusal_as_the_answer(tmp_path):
     local = tmp_path / 'local'
     stamp(local / 'handbuilt-cad' / 'setup-id.json', OLD, str(tmp_path / 'hb'))
     (tmp_path / 'hb' / '.git').mkdir(parents=True)
-    text = hook(tmp_path, local, on(tmp_path))['systemMessage']
+    text = agent(hook(tmp_path, local))
     assert text.index('cad-jobs.ps1') < text.index('pull --ff-only') < text.index('setup.ps1'), 'jobs, then pull, then setup'
     assert 'Exit 7' in text and 'never stop the job' in text
     assert 'auto mode' in text and 'Do not retry it, reword it' in text and 'nothing changed' in text
@@ -128,11 +120,11 @@ def test_pc_set_up_by_a_newer_version_is_left_alone(tmp_path):
 
 def test_cursor_gets_additional_context(tmp_path):
     stamp(tmp_path / '.config' / 'handbuilt-cad' / 'setup-id.json', OLD, '/c/clone')
-    for out in (hook(tmp_path, CURSOR_VERSION='1.7'), hook(tmp_path, payload={'cursor_version': '1.7'}),
-                hook(tmp_path, payload={'conversation_id': 'c1'})):
+    for extra, payload in (({'CURSOR_VERSION': '1.7'}, {'conversation_id': 'c1'}), ({}, {'cursor_version': '1.7', 'conversation_id': 'c1'}),
+                           ({}, {'conversation_id': 'c1'})):
+        out = hook(tmp_path, payload=payload, **extra)
         assert set(out) == {'additional_context'}
         assert 'PC setup is behind' in out['additional_context']
-    assert 'systemMessage' in hook(tmp_path, payload={'cwd': str(tmp_path)})
 
 
 def test_off_switch(tmp_path):

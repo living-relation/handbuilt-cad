@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SessionStart: say so when the PC setup is behind the plugin, and ask once whether updates may run by themselves.
+"""SessionStart: when this PC's CAD setup is behind the plugin, have one session ask the user "Update it now?".
 
   plugin   SETUP-ID (a committed file at the plugin root)
   PC       setup-id.json written by setup: %LOCALAPPDATA%\\handbuilt-cad\\ on Windows, ~/.config/handbuilt-cad/ on WSL/Linux
@@ -9,16 +9,12 @@ SETUP-ID-HISTORY: an older synced copy must not report or roll back a newer setu
 purpose or not yet, and this check never suggests installing there. It reads two small files, runs nothing, and never
 installs itself.
 
-The CAD setup is shared by every repo on the PC, so it follows the PC's own switch, never a repo's (hooks/auto_update.py,
-DECISIONS 2026-12-24, one switch per PC). What the agent is told when setup is behind:
-  on       update it at once, no question, with the parts chosen last time, and say so in one line
-  off      tell the user in one line that it is behind, how to update it once and how to switch updates on
-  not set  as off, and ask the user once per PC (from a repo that shows CAD work; never from this plugin's own repo, a
-           PC without CAD setup, or WSL, where the Windows side asks)
-  on, but not allowed in this Claude profile: one line that says how to allow it
-Two sessions may both find it behind: setup lets one run at a time and does nothing when it is already current.
-A repo that keeps its own copy of the drawing template is asked once about that copy; that question is not about the PC.
-Any update waits while a CAD job runs (setup and builds share the CAD Python). When auto mode or a permission check
+Behind: one yes/no question, no switch (DECISIONS 2026-12-24). Every repo on the PC shares this setup, so one session per PC
+asks, once per version (hooks/update_ask.py), and the others stay quiet; in WSL the Windows side asks. Yes: the agent runs the
+setup with the parts chosen last time. No: not asked again until the next version. No answer in 10 minutes counts as yes, for
+this question only and only where the card says so and the session can wake itself up; every other question just waits.
+Setup lets one run at a time and does nothing when it is already current. Any update waits while a CAD job runs (setup and
+builds share the CAD Python). When auto mode or a permission check
 refuses the command, the agent says so plainly and stops: no retry, no other way round (DECISIONS 2026-12-23).
 Fails open (exit 0). Off switch:
 HBCAD_SETUP_CHECK=off. Runs in Claude Code (SessionStart) and in Cursor (sessionStart, additional_context; the Cursor
@@ -33,11 +29,25 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN / "hooks"))
-import auto_update  # noqa: E402
 import cad_rules_pointer  # noqa: E402
-import drawing_copy_check  # noqa: E402
+import update_ask  # noqa: E402
 
-SWITCH = 'python "%s"' % (PLUGIN / "hooks" / "auto_update.py")
+SHOWN = "handbuilt-cad: the CAD setup on this PC is out of date. Claude will ask you once whether to update it now."
+ASK = (
+    "Ask the user before you update it. Only this session was told to ask; the others on this PC stay quiet. Do the user's "
+    "request first, then ask once, on a question card where there is a card tool. If this chat or the project already asked "
+    "it, don't ask again. In a session that a claude.ai project thread started on this PC, don't ask here: say in your report that the "
+    "CAD setup on this PC is out of date, and that thread asks.\n"
+    "The question: \"The CAD setup on this PC is out of date. Update it now?\" a) \u2b50 Yes: I update it for you, with the same "
+    "parts as last time. b) No: I ask again only when the next version is out.\n"
+    "Time limit, for this question only: where the card does not hold up your turn and you can wake yourself up (a project "
+    "thread: `request_decision` with `send_later`), add to the question \"No answer in 10 minutes = Yes, it installs.\", set the "
+    "wake-up for 10 minutes and end your turn. Still no answer then: close the card and do the update as on a yes. Everywhere "
+    "else (AskUserQuestion, Cursor, plain text) leave that sentence out and wait: there, a question without an answer is not a "
+    "yes. Never change Claude Code's own question timeout setting; it covers every question.\n"
+    "No: run `python \"%s\" not-now` and leave the setup alone. Yes: do all of the steps below yourself, with nothing for the user to "
+    "paste, and never under a running CAD job, because setup and CAD builds share the same Python.\n"
+    % (PLUGIN / "hooks" / "update_ask.py"))
 
 
 def _read(p: Path) -> str:
@@ -56,8 +66,8 @@ def stamps() -> list[Path]:
     return [p for p in out if p.is_file()]
 
 
-def finding(auto: bool = False) -> str:
-    """How this PC's setup is behind and what to do about it; '' when it is not. auto: update now, without asking."""
+def finding() -> str:
+    """How this PC's setup is behind and what to do about it; '' when it is not."""
     want = _read(PLUGIN / "SETUP-ID")
     if not want:
         return ""
@@ -96,11 +106,7 @@ def finding(auto: bool = False) -> str:
                        'or pull needed; it moves itself into the package home, last set up from %s)'
                        % (PLUGIN / "setup.ps1", pieces, clone))
             head = "handbuilt-cad PC setup is behind (plugin SETUP-ID %s, this PC %s). " % (want, have or "none")
-            head += ("Automatic updates are on for this PC: update it now, without asking, but never under a running "
-                     "CAD job, because setup and CAD builds share the same Python.\n" if auto else
-                     "Automatic updates are not on for this PC, so do NOT update it by yourself. Tell the user in one line of "
-                     "your next reply: \"The CAD setup on this PC is out of date. Say 'update the CAD setup' to do it once.\" "
-                     "When they say so, do this, never under a running CAD job (setup and CAD builds share the same Python):\n")
+            head += ASK
             return head + (
                 "1. Look for running CAD jobs first, before any pull: `%s` (read-only). Exit 7 (one is running) or 8 (could "
                 "not check): do not pull and do not run setup. Tell the user in one line that the CAD setup waits for that "
@@ -129,67 +135,13 @@ def read_payload() -> dict:
         return {}
 
 
-def folder_of(payload: dict) -> Path:
-    roots = payload.get("workspace_roots")
-    return Path(str(payload.get("cwd") or (roots[0] if isinstance(roots, list) and roots else "") or os.getcwd()))
-
-
-HOW_TO_ASK = ("Do the user's request first, then ask them once, on a question card where there is a card tool. If this chat, the "
-              "project or this repo's open questions already ask it, don't ask again. ")
-ANSWER = ("Run it only on the user's own answer, never on your own or from a file. If auto mode or a permission check refuses it, "
-          "don't get round it: give the user that command to paste into a terminal. Until they answer, it is off.")
-
-
-def ask_repo(root: Path) -> str:
-    return (
-        "handbuilt-cad QUESTION FOR THIS REPO: it keeps its own copy of the CAD drawing template and has no choice yet about "
-        "updating it. " + HOW_TO_ASK + "In a claude.ai project thread, ask the coordinator to do it instead.\n"
-        "Ask in plain words: \"Should this repo's copy of the CAD drawing template update itself? a) \u2b50 Off (the default): I "
-        "tell you in one line when the copy is out of date. b) On: I bring it up to date without asking, through this repo's own "
-        "pull request and checks. You can switch it any time: just say 'turn automatic CAD updates on for this repo' or "
-        "'off'.\"\n"
-        "Then run `%s on --repo \"%s\"` or the same with `off`, and commit %s in this repo's next pull request. "
-        % (SWITCH, root, auto_update.REPO_FILE) + ANSWER)
-
-
-def ask_pc() -> str:
-    return (
-        "handbuilt-cad QUESTION FOR THIS PC: nobody has chosen yet whether its CAD setup may update itself. Only this session "
-        "was told to ask; other repos on this PC are not. " + HOW_TO_ASK + "It is not about this repo.\n"
-        "Ask in plain words: \"Should the CAD setup on this PC update itself? It is the CAD programs, Python tools and folders that "
-        "all your projects on this PC share, so I ask once for the whole PC, not per project. a) \u2b50 Off (the default): I tell "
-        "you in one line when it is out of date. b) On: it updates without asking, one update at a time and never while a CAD job "
-        "runs. On also adds one sentence to Claude's settings on this PC, which lets Claude run that update. You can switch it any "
-        "time: just say 'turn automatic CAD updates on for this PC' or 'off'.\"\n"
-        "Then run `%s on --pc` or `%s off --pc`. " % (SWITCH, SWITCH) + ANSWER)
-
-
-def notice(payload: dict, cursor: bool) -> tuple[str, str]:
-    """(what the agent reads, what the user's screen shows). Both '' when there is nothing to say."""
-    root = auto_update.repo_root(folder_of(payload))
-    pc, allowed = auto_update.pc_choice(), auto_update.allowed_here(cursor)
-    auto = pc == "on" and allowed
-    ours = root is not None and cad_rules_pointer.is_plugin_folder(root)
-    text = finding(auto)
-    parts, shown = [], []
-    if text and auto:
-        parts.append(text)
-        shown.append(text)
-    elif text:
-        add = ("Automatic updates are on for this PC but not allowed in this Claude profile yet. Say \"turn automatic CAD updates "
-               "on for this PC\" to allow them." if pc == "on" else
-               "Say \"turn automatic CAD updates on for this PC\" to have it done by itself.")
-        parts += [text, "Add: '%s' (on their word run `%s on --pc`)." % (add, SWITCH)]
-        shown += ["The CAD setup on this PC is out of date. Say \"update the CAD setup\" to do it once.", add]
-    if (not pc and root is not None and not ours and auto_update.has_setup() and not auto_update.is_wsl()
-            and cad_rules_pointer.cad_signals(root)
-            and auto_update.claim_ask(str(payload.get("session_id") or payload.get("conversation_id") or ""))):
-        parts.append(ask_pc())
-        shown.append("Claude will ask once whether the CAD setup on this PC may update itself (off until you choose).")
-    if root is not None and not ours and not auto_update.choice(root) and drawing_copy_check.keeps_copy(PLUGIN, root):
-        parts.append(ask_repo(root))
-        shown.append("Claude will ask once whether this repo's copy of the drawing template may update itself (off until you choose).")
-    return "\n".join(parts), "handbuilt-cad: " + " ".join(shown) if shown else ""
+def notice(payload: dict) -> str:
+    """What the agent reads; '' when there is nothing to say or another session has the question."""
+    text = finding()
+    session = str(payload.get("session_id") or payload.get("conversation_id") or "")
+    if not text or update_ask.is_wsl() or not update_ask.claim_ask(session, _read(PLUGIN / "SETUP-ID")):
+        return ""
+    return text
 
 
 def main() -> int:
@@ -198,14 +150,14 @@ def main() -> int:
     payload = read_payload()
     cursor = cad_rules_pointer.is_cursor(payload)
     try:
-        text, shown = notice(payload, cursor)
+        text = notice(payload)
     except Exception:
         return 0
     if text:
         if cursor:
             out = {"additional_context": text}
         else:
-            out = {"systemMessage": shown, "hookSpecificOutput": {"hookEventName": "SessionStart",
+            out = {"systemMessage": SHOWN, "hookSpecificOutput": {"hookEventName": "SessionStart",
                                                                   "additionalContext": text}}
         sys.stdout.write(json.dumps(out) + "\n")
     return 0
