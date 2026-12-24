@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24: A hole reads the same on the flat pattern
+
+- The flat pattern sheet used to print only a hole's size. A tolerance given to that hole, its thread, and its counterbore or countersink were on the dimension sheet only, so a shop cutting from the flat pattern could miss them. Both sheets now say the same.
+- Two holes of one size with different callouts are no longer counted together (`2X`) on the flat pattern.
+- A tapped hole shows the size to cut, then the thread. A countersink says FAR SIDE when it is on the back of the blank as drawn.
+- With a flat pattern you supply yourself, if it is not clear which hole is which, the callout says SEE SHEET 1 and the checks warn you.
+- Drawings whose holes are all plain keep their words. Nothing to do on a PC.
+
 ## 2026-12-24: Holes that run at a slant are called out
 
 - A hole that leans away from every flat view used to be left off a part drawing with no word about it. A strut lost four countersinks that way. Each slanted direction now gets its own small view looking straight into the hole (VIEW A), with an arrow A on the main view and the full callout beside it.
