@@ -137,6 +137,13 @@ Built, phase B (2026-12-23): each patch is filled between its neighbours' edges.
   the scan has them and the slope is not forced. A crumple under 0.25 mm2 that is still left is
   listed in `tight_corners`; a bigger fold, a bulge over scan-free ground or a gap over 0.02 mm is
   refused and the patch is cut.
+- **Sharp tips.** Two borders that leave a corner side by side can cross again a hair further on.
+  CAD calls such a face valid, yet a program that turns it into triangles (a viewer, an STL export)
+  can leave it out. Border curves get enough knots not to hook at their ends, and a tip that still
+  crosses goes to the patch beside it. The grade counts a face it could not sample as a miss
+  (`not_sampled_mm2`).
+- **Fillets beside patches** are tried one at a time, each in its own process with a time limit:
+  OCC can work on one of them without end. One that is stopped is listed with the rest that were skipped.
 - **Checked:** `60_assemble.json` gives the largest gap and the largest crease over all smooth
   joints, and `60_borders.json` gives both for every border.
 - The scan-to-parametric skill still asks the user before any freeform surface is used.

@@ -588,3 +588,18 @@ def test_a_sharp_tip_whose_borders_cross_again_is_found_and_blunted():
     changed = net.lab != lab
     assert changed.any() and (net.lab[changed] == 2).all()
     assert np.linalg.norm(C[changed] - [5, 10, 0], axis=1).max() < 2.0
+
+
+def test_a_crumb_that_cannot_be_filled_goes_to_the_patch_round_it():
+    x = np.arange(0, 10.01, 0.5)
+    X, Y = (a.ravel() for a in np.meshgrid(x, x, indexing="ij"))
+    i = np.arange(len(X)).reshape(len(x), len(x))
+    p, q, s, t = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
+    F = np.vstack([np.column_stack([p, q, s]), np.column_stack([p, s, t])])
+    V = np.column_stack([X, Y, np.where(np.hypot(X - 5, Y - 5) < 0.8, 1.5, 0.0)])       # a burr
+    mesh = trimesh.Trimesh(V, F, process=False)
+    lab = np.where(np.linalg.norm(mesh.triangles_center[:, :2] - 5, axis=1) < 1.7, 7, 1)
+    net = Net(mesh, lab, {1: None, 7: None}, {1: [], 7: []}, mesh.face_normals, TOL, 0.5)
+    assert net_solid._swallow(net, [7]) == {7}
+    assert set(net.lab.tolist()) == {1} and set(net.surf) == {1}
+    assert np.abs(np.asarray(net.mesh.vertices)[:, 2]).max() < 0.1

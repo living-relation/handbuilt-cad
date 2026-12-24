@@ -64,6 +64,7 @@ MAX_FOLD_MM2 = 0.25
 FOLD_LOOK_MM = 3.0
 FOLD_STEP_MM = 0.05
 ABSORB_MIN_AREAS = 3.0
+CRUMB_AREAS = 0.25
 CORNER_SHIFT_MM = 4.0
 LET_GO_DEG = 45.0
 # How often a patch may let go of the slope it was asked for, and how far apart, mm.
@@ -675,6 +676,23 @@ def _blunt(net: Net, en: EdgeNet, tips, tries: list) -> bool:
     return changed
 
 
+def _swallow(net: Net, rids) -> set[int]:
+    """Iron out these crumbs and give each to the patch it shares most border with.
+    One with no patch beside it stays. Returns the ones that are gone."""
+    iron(net, rids)
+    gone = set()
+    for rid in rids:
+        a, b = net.lab[np.asarray(net.mesh.face_adjacency)].T
+        near = np.r_[b[(a == rid) & (b != rid)], a[(b == rid) & (a != rid)]]
+        near = near[[net.surf[int(r)] is None for r in near]]
+        if len(near):
+            ids, n = np.unique(near, return_counts=True)
+            net.lab[net.lab == rid] = ids[n.argmax()]
+            del net.surf[rid], net.areas[rid]
+            gone.add(rid)
+    return gone
+
+
 def _absorb(net: Net, rid: int, cap: float) -> bool:
     """Give a small patch to the neighbouring patch it fits best, if it fits one."""
     a, b = net.lab[np.asarray(net.mesh.face_adjacency)].T
@@ -1012,6 +1030,11 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
             necks = {r for r, x in failed.items() if x.where is not None and "patch outline crosses" in str(x)
                      and cut_neck(net, r, x.where)}
             failed = {r: x for r, x in failed.items() if r not in necks}
+            # A crumb that cannot be filled is a burr; smoothing round it only feeds it.
+            small = [r for r in failed if net.surf[r] is None and trials.get(r) is not None
+                     and trials[r].area < CRUMB_AREAS * min_area]
+            gone = _swallow(net, small) if small else set()
+            failed = {r: x for r, x in failed.items() if r not in gone}
             # A knot in one corner stays in that corner however the patch is cut,
             # so the first answer to it is a calmer border there.
             spots = {r: x.where for r, x in failed.items() if x.where is not None
