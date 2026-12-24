@@ -42,9 +42,9 @@ def sm101_spec(out):
                                  details=[dict(label='A', center=(G.fx(G.TX1) + G.RW / 2, G.D - 2, G.T), radius=7, scale=4,
                                                at=(318, 205),
                                                dims=[('lin', (G.fx(G.TX1), G.D - G.TR - G.REX, G.T),
-                                                      (G.fx(G.TX1) + G.RW, G.D - G.TR - G.REX, G.T), 'h', -6, f'2X {(G.RW / IN):.3f} RELIEF'.replace('0.', '.')),
+                                                      (G.fx(G.TX1) + G.RW, G.D - G.TR - G.REX, G.T), 'h', -6, f'2X {(G.RW / IN):.2f} RELIEF'.replace('0.', '.')),
                                                      ('lin', (G.fx(G.TX1) + G.RW, G.D - G.TR - G.REX, G.T),
-                                                      (G.fx(G.TX1) + G.RW, G.D, G.T), 'v', 8, f'{((G.TR + G.REX) / IN):.3f}'.replace('0.', '.'))])]))
+                                                      (G.fx(G.TX1) + G.RW, G.D, G.T), 'v', 8, f'{((G.TR + G.REX) / IN):.2f}'.replace('0.', '.'))])]))
 
 
 def cb102_spec(out):

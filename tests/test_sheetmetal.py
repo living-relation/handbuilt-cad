@@ -468,7 +468,7 @@ def test_copper_bar_drawing(tmp_path):
     import fitz
     pages = [p.get_text() for p in fitz.open(str(tmp_path / 'CB-102.pdf'))]
     assert '40.0' in pages[0] and '39.96' not in pages[0]     # the overall height, not a point on the corner arc
-    assert 'BEND TABLE' in pages[1] and 'FLAT PATTERN' in pages[1] and '89.38' in pages[1]
+    assert 'BEND TABLE' in pages[1] and 'FLAT PATTERN' in pages[1] and '89.4' in pages[1] and '89.38' not in pages[1]
 
 
 def test_hole_callout_keeps_off_the_bend_line():

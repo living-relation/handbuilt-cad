@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: Sheet metal drawings print two decimals
+
+- Sheet metal sizes now print two decimals in inches and one in metric, on the formed views and the flat pattern, like the other drawings. A laser cut and bent part gets ±.03 in or ±0.8 mm on them. Before it was ±.020 in or ±0.50 mm.
+- Holes you mark as tight fits print one more decimal, for their size and their location, on the flat pattern too.
+- The bend table and the bend radius note keep their extra decimal, because the shop works out the blank from them. Holes for pressed-in hardware keep the maker's size.
+- Nothing to do on a PC.
+
 ## 2026-12-24: Countersinks print at every angle and name the right side
 
 - Countersinks of 110° and 120° never printed on part drawings, and 100° only sometimes. Now every one from 60° to 120° prints.
