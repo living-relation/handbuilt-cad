@@ -12,6 +12,13 @@
 - The bezel and the pump hanger are still refused, with the open places named.
 - A curved casting takes about 10 to 60 minutes. Nothing to do on a PC.
 
+## 2026-12-24: Metric drawings print one decimal on every size
+
+- Machined, printed, assembly and weldment drawings in millimeters now print 17.0 and 31.4, not 17.0 and 31.39. Two sizes of one slot no longer get different tolerances just because one is a round number.
+- Holes you mark as tight fits print two decimals, for their size and their location. That now also works in hole tables and named locations, on inch drawings too (three decimals there).
+- Sheet metal stays at two decimals.
+- Nothing to do on a PC.
+
 ## 2026-12-24: A drawing template copy that is ahead is no longer called behind
 
 - A project with its own copy of the drawing template (SR Drawing) could be newer than the plugin installed in that chat. The notice then called the copy behind and told Claude to set it back to the older version. Nothing was set back.

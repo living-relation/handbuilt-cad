@@ -48,10 +48,10 @@ def hole_callouts(solid,process,spec):
     holes,radii,_=feat.analyze(solid)
     tmap=spec.get('threads',{})
     groups=defaultdict(list); flags=[]
-    th=spec.get('tight_holes')   # holes the user marked as tight fits (mil connectors, press fits): 3-place size and location
+    th=spec.get('tight_holes')   # holes the user marked as tight fits (mil connectors, press fits): size and location to one more place
     tight=lambda d:th is True or any(abs(d-k)<0.08 for k in (th or []) if not isinstance(th,bool))
     for h in holes:
-        ks=sorted(h['segs']); r0=ks[0]; d0=2*r0; ipl=3 if tight(d0) else None
+        ks=sorted(h['segs']); r0=ks[0]; d0=2*r0; fit=tight(d0)
         t0,t1=h['segs'][r0]
         ax=h['axis']
         # entry side
@@ -115,7 +115,7 @@ def hole_callouts(solid,process,spec):
                     if tdep+1e-9 < 1.5*D:
                         flags.append(dict(kind='thread_under_1_5D',thread=tn,thread_depth=tdep,major=D,min=1.5*D,axis=ax))
         else:
-            lines.append(f"⌀{dlen(d0,2,ip=ipl)} " + ("THRU" if h['through'] else f"↧{dlen(depth,1)}"))
+            lines.append(f"⌀{dlen(d0,2,tight=fit)} " + ("THRU" if h['through'] else f"↧{dlen(depth,1)}"))
         hw=(spec.get('sheet_metal') or {}).get('_hardware')     # clinch hardware holes read as on the flat pattern (DRAWING-RULES 86b)
         if hw and h['through'] and not thr:
             import sheetmetal as _SM
@@ -131,7 +131,7 @@ def hole_callouts(solid,process,spec):
         if ovt: txt=ovt
         center=h['base']+entry*h['d']
         side = '' if entry_hi else ' FAR SIDE'
-        groups[(ax,txt+('' if (entry_hi or h['through']) else '\n(FROM '+{'Z':'BOTTOM','X':'-X SIDE','Y':'-Y SIDE'}[ax]+')'))].append(dict(c=center,r=r0,rmax=max(ks) if not csk else csk[0]/2,entry_hi=entry_hi,tight=ipl==3))
+        groups[(ax,txt+('' if (entry_hi or h['through']) else '\n(FROM '+{'Z':'BOTTOM','X':'-X SIDE','Y':'-Y SIDE'}[ax]+')'))].append(dict(c=center,r=r0,rmax=max(ks) if not csk else csk[0]/2,entry_hi=entry_hi,tight=fit))
     rgroups=defaultdict(list)
     for r in radii:
         rr=min(r['segs']); 
@@ -357,14 +357,11 @@ def edge_notes(spec):
     return keep,refused,trimmed
 
 def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
-    """Part drawing, inch values to 2 places (.XX) except tight-fit holes (DRAWING-RULES 50a); sheet metal prints 3 in
-    inches and always 2 in mm, the same tolerance row. See _make_part."""
+    """Part drawing, sizes to 2 places in inches (.XX) and 1 in mm (X.X), one more for tight-fit holes (DRAWING-RULES 50a);
+    sheet metal prints 3 in inches and 2 in mm, the same tolerance row. See _make_part."""
     import dwg as _dwg
-    old=_dwg.INCH_PLACES,_dwg.MM_PLACES
-    _dwg.INCH_PLACES=3 if spec.get('sheet_metal') else int(spec.get('inch_places',2))
-    _dwg.MM_PLACES=2 if spec.get('sheet_metal') else None
-    try: return _make_part(spec,out_pdf,out_dxf,png_prefix)
-    finally: _dwg.INCH_PLACES,_dwg.MM_PLACES=old
+    n=(3,2) if spec.get('sheet_metal') else (int(spec.get('inch_places',2)),int(spec.get('mm_places',1)))
+    with _dwg.places(*n): return _make_part(spec,out_pdf,out_dxf,png_prefix)
 
 def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     """Part drawing: sheet 1 (the display sheet), then one sheet per spec['extra_sheets'] entry (overrides of the spec:
@@ -702,6 +699,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     # named ordinates, hole tables, angle dimensions (DRAWING-RULES 51, 52, 65)
     import partdims
     dl=spec.get('dims',[])
+    groups,rgroups,hole_flags=hole_callouts(solid,proc,spec)
+    sh.tight_at=[(i['c'],ax) for (ax,_t),inst in groups.items() for i in inst if i['tight']]   # partdims gives these one more place (rule 50a)
     _with_rec(partdims.ords,sh,V,dl,recs)
     for r_ in _with_rec(partdims.htable,sh,V,dl,recs): occ.add(r_)
     _with_rec(partdims.angs,sh,V,dl,recs)
@@ -715,7 +714,6 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     sh.edge_ords={vn:{a:sorted({round(float(q[k]),3) for q in qs}|{round(float((V[vn].umin,V[vn].vmin)[k]),3)}) for k,a in enumerate('xy')}
                   for vn,qs in ord_uv.items()}   # the unnamed ordinates on edges, not holes (draftcheck near_equal)
     # holes
-    groups,rgroups,hole_flags=hole_callouts(solid,proc,spec)
     for f in hole_flags:
         if f.get('kind')=='missing_thread_depth':
             print(f"WARNING: {spec.get('pn','')}: blind {f['thread']} is missing thread_depth; callout has no invented depth")
@@ -782,7 +780,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             seen=set();PP=[];VV=[]
             for p,val,x in zip(P,vals,[datum[0]]+ux):
                 if round(val,2) in seen: continue
-                seen.add(round(val,2)); PP.append(p); VV.append(dlen(val,2,ip=3 if any(abs(x-t)<0.01 for t in tx) else None))
+                seen.add(round(val,2)); PP.append(p); VV.append(dlen(val,2,tight=any(abs(x-t)<0.01 for t in tx)))
             ordinate(sh,PP,'x',None,atx,VV)
             occ.add((x0_,min(y1_,atx-4),x1_,atx+16) if ax_side=='above' else (x0_,atx-16,x1_,max(y0_,atx+4)))
             P=[];vals=[]
@@ -794,7 +792,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             seen=set();PP=[];VV=[]
             for p,val,y in zip(P,vals,[datum[1]]+uy):
                 if round(val,2) in seen: continue
-                seen.add(round(val,2)); PP.append(p); VV.append(dlen(val,2,ip=3 if any(abs(y-t)<0.01 for t in ty) else None))
+                seen.add(round(val,2)); PP.append(p); VV.append(dlen(val,2,tight=any(abs(y-t)<0.01 for t in ty)))
             ordinate(sh,PP,'y',None,aty,VV)
             occ.add((aty-14,y0_,min(x0_,aty+3),y1_) if ay_side=='left' else (max(x1_,aty-3),y0_,aty+14,y1_))
     # radii
