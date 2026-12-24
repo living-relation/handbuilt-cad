@@ -417,7 +417,7 @@ def smooth_ground(net: Net, spots, wider=None) -> tuple[set[int], np.ndarray]:
         "farthest_mm": round(max(old["farthest_mm"], far), 2)}
     net.reshape(V)
     moved = {r for r in moved if net.surf.get(r, 0) is None}
-    changed, came = net.mend(spots)
+    changed, came = net.mend(spots, V0)
     return moved | changed, came
 
 

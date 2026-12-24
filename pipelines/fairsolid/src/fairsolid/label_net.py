@@ -138,16 +138,20 @@ class Net:
         P = np.asarray(self.mesh.vertices)[used]
         return [int(used[np.linalg.norm(P - x, axis=1).argmin()]) for x in spots]
 
-    def mend(self, spots) -> tuple[set[int], np.ndarray]:
+    def mend(self, spots, before) -> tuple[set[int], np.ndarray]:
         """Clean up after the ground near these spots was smoothed: close the tunnels
-        it drew narrow, and join points it drew together. Returns the freeform
+        it drew narrow, and join points it drew together (`before` has them as they
+        were; the rest of the scan is not touched). Returns the freeform
         regions whose ground changed, and for each face the number it had before
         (-1 for a new one)."""
         n = len(self.lab)
         old, lab0 = np.asarray(self.mesh.triangles), self.lab
         rounds = [r for r, s in self.surf.items() if s is not None and s.kind == "round"]
         mesh, lab, necks = close_tunnels(self.mesh, self.lab, rounds, self.points_near(spots))
-        mesh, left = drop_short_edges(mesh, SHORT_EDGES * self.edge_mm)
+        V = np.asarray(mesh.vertices)
+        loose = np.ones(len(V), bool)
+        loose[:len(before)] = (V[:len(before)] != before).any(1)
+        mesh, left = drop_short_edges(mesh, SHORT_EDGES * self.edge_mm, loose)
         came = np.where(left < n, left, -1)
         if mesh is self.mesh:
             return set(), came

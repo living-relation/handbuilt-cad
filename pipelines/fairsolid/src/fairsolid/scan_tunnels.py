@@ -197,16 +197,16 @@ def close_tunnels(mesh: trimesh.Trimesh, labels, keep=(), near=None):
     return mesh, lab, closed
 
 
-def drop_short_edges(mesh: trimesh.Trimesh, limit: float):
+def drop_short_edges(mesh: trimesh.Trimesh, limit: float, only=None):
     """The same closed surface without edges under `limit`: (mesh, numbers of the
     faces that are left). Vertices keep their numbers; the ones no longer used stay
-    in the list."""
+    in the list. `only` marks the vertices that may be joined."""
     V, F = np.asarray(mesh.vertices).copy(), np.asarray(mesh.faces).copy()
     alive = np.ones(len(F), bool)
     for _ in range(SHORT_PASSES):
         E = np.unique(np.sort(np.vstack([F[alive][:, [0, 1]], F[alive][:, [1, 2]], F[alive][:, [2, 0]]]), axis=1), axis=0)
         d = np.linalg.norm(V[E[:, 0]] - V[E[:, 1]], axis=1)
-        k = np.flatnonzero(d < limit)
+        k = np.flatnonzero((d < limit) & (True if only is None else only[E].all(1)))
         ends = np.unique(E[k])
         near = np.zeros(len(V), bool)
         near[ends] = True

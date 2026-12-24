@@ -309,6 +309,8 @@ def _lay_flat(scan, F, V) -> Unrolled:
     A = _uv_area(uv, F)
     if float(np.abs(A[A < 0]).sum()) > 0.002 * float(np.abs(A).sum()):
         raise FillError("the region curls too much to lay flat in one piece")
+    if not float(A.sum()) > 0 or not total > 0:
+        raise FillError("the region is drawn together into one spot")
     uv *= np.sqrt(total / float(A.sum()))
     w = area[ok] / np.maximum(np.abs(_uv_area(uv, F))[ok], 1e-12)
     if float(np.percentile(w, 95) / max(np.percentile(w, 5), 1e-12)) > 60.0:
