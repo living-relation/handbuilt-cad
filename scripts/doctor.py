@@ -28,7 +28,7 @@ REMOTE = "https://github.com/living-relation/handbuilt-cad"
 
 def latest_main() -> str:
     try:
-        out = subprocess.run(["git", "ls-remote", REMOTE, "refs/heads/main"], capture_output=True, text=True,
+        out = subprocess.run(["git", "ls-remote", REMOTE, "refs/heads/main"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                              timeout=15).stdout.split()
         return out[0] if out else ""
     except Exception:
@@ -38,7 +38,7 @@ def latest_main() -> str:
 def this_copy() -> str:
     if (ROOT / ".git").exists():
         try:
-            return subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True,
+            return subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   timeout=10).stdout.strip()
         except Exception:
             pass

@@ -111,7 +111,7 @@ def git_ignored_untracked(p: Path) -> bool:
     """True only when git ignores the folder and tracks nothing in it (a runs/ folder in .gitignore)."""
     try:
         ignored = subprocess.run(["git", "-C", str(p.parent), "check-ignore", "-q", p.name], capture_output=True)
-        tracked = subprocess.run(["git", "-C", str(p), "ls-files"], capture_output=True, text=True)
+        tracked = subprocess.run(["git", "-C", str(p), "ls-files"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError:
         return False
     return ignored.returncode == 0 and tracked.returncode == 0 and not tracked.stdout.strip()
