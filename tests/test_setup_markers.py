@@ -99,7 +99,7 @@ def test_notice_waits_for_cad_jobs_and_takes_a_refusal_as_the_answer(tmp_path):
     assert 'Exit 7' in text and 'never stop the job' in text
     assert 'auto mode' in text and 'Do not retry it, reword it' in text and 'nothing changed' in text
     assert 'do not change a permission or auto mode setting' in ' '.join(text.split())
-    assert 'handbuilt-cad setup" on the Desktop' in text, 'the user can do it by hand'
+    assert 'pull --ff-only` into PowerShell, then double-click "handbuilt-cad setup" on the Desktop' in text, 'by hand'
 
 
 def test_pc_set_up_by_a_newer_version_is_left_alone(tmp_path):

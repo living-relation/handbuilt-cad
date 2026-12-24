@@ -65,6 +65,8 @@ def finding() -> str:
             else:
                 check = 'bash "%s"' % (PLUGIN / "scripts" / "cad-jobs.sh")
                 by_hand = 'run `bash "%s/setup.sh"` in a terminal' % clone
+            if win and (Path(clone) / ".git").exists():  # a clone older than 2026-12-23 has a shortcut that stops there
+                by_hand = 'paste `git -C "%s" pull --ff-only` into PowerShell, then %s' % (clone, by_hand)
             if not win:
                 how = ('`bash "%s/setup.sh"` (plain Linux; on WSL the Windows setup.ps1 does both halves)' % clone)
             elif (Path(clone) / ".git").exists():
