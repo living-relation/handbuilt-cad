@@ -3,9 +3,17 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File cad-jobs.ps1 [-Root <toolkit folder>] [-WslDistro Ubuntu]
 # Windows side: programs that run from the toolkit's .venv. WSL side: scripts/cad-jobs.sh, only when the distro is
 # already running (a stopped distro runs no job, and this check never starts it).
-# Exit 0: none running. Exit 7: at least one is running. Exit 8: the WSL side could not be checked.
+# A CAD setup that runs right now counts too: a git pull or a second setup must not change files under it.
+# Exit 0: none running. Exit 7: at least one job is running. Exit 8: the WSL side could not be checked. Exit 9: a CAD setup is running.
 param([string]$Root = '', [string]$WslDistro = 'Ubuntu')
 $ErrorActionPreference = 'Continue'
+try {   # setup.ps1 holds this lock; it calls this script itself, and its own lock never stops it
+  $lock = New-Object System.Threading.Mutex($false, 'Global\handbuilt-cad-setup')
+  try { $free = $lock.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $free = $true }
+  if ($free) { $lock.ReleaseMutex() }
+  $lock.Dispose()
+} catch { $free = $true }
+if (-not $free) { Write-Output 'Another CAD setup is running on this PC.'; exit 9 }
 $local = $env:LOCALAPPDATA; if (-not $local) { $local = Join-Path $HOME 'AppData\Local' }
 $state = Join-Path $local 'handbuilt-cad'
 $roots = @($Root, (Split-Path $PSScriptRoot -Parent), (Join-Path $state 'package'))

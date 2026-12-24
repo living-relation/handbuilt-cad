@@ -14,7 +14,7 @@
   setup.ps1 copies the package into the package home and runs from there. Every part stays optional: setup.ps1 shows
   a menu when started here. On a PC that keeps a git clone of handbuilt-cad (a plugin developer's PC) it updates that
   clone (only a clean main, git pull --ff-only) and runs the clone's setup.ps1 instead, unless -UsePackageHome or
-  -Download. It waits for a running CAD job: exit 7 and nothing changed.
+  -Download. It waits for a running CAD job or another CAD setup: exit 7 or 9 and nothing changed.
 
   First run on a new PC: ask Claude "set up this PC for CAD" (skill handbuilt-cad:cad-setup), or run the one line in
   INSTALL.md, which downloads this file and runs it.
@@ -121,7 +121,9 @@ if ($clone) {
     $check = Join-Path (Join-Path $PSScriptRoot 'scripts') 'cad-jobs.ps1'
     if (Test-Path -LiteralPath $check) {
       $jobs = @(& $check -Root $clone)
-      if ($LASTEXITCODE) {
+      $busy = $LASTEXITCODE
+      if ($busy -eq 9) { Write-Host 'SKIPPED: another CAD setup is already running on this PC. Nothing changed; there is nothing to do here.'; Wait-Close; exit 9 }
+      if ($busy) {
         foreach ($j in $jobs) { Write-Host $j }
         Write-Host 'WAIT: nothing changed: a CAD job uses the same toolkit (or could not be ruled out). Run this again when it has finished.' -ForegroundColor Yellow
         Wait-Close; exit 7

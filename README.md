@@ -30,7 +30,7 @@ No clone is needed (DECISIONS 2026-12-18). Ask Claude "set up this PC for CAD" (
 $f = "$env:TEMP\hb-pc-setup.ps1"; Invoke-WebRequest https://raw.githubusercontent.com/living-relation/handbuilt-cad/main/pc-setup.ps1 -OutFile $f -UseBasicParsing; powershell -NoProfile -ExecutionPolicy Bypass -File $f; Remove-Item $f
 ```
 
-Every part is optional and `-WhatIf` changes nothing. Setup also puts **handbuilt-cad setup** on the Desktop for later re-runs and updates. What each part installs, the CAD programs it finds or installs, and when setup refuses to run: [INSTALL.md](INSTALL.md#pc-setup-without-a-clone-windows). Whether setup may update itself later is your choice per repo, off by default: [Automatic updates](INSTALL.md#automatic-updates-on-or-off). A clone is only for changing this repo; the commands below cover it.
+Every part is optional and `-WhatIf` changes nothing. Setup also puts **handbuilt-cad setup** on the Desktop for later re-runs and updates. What each part installs, the CAD programs it finds or installs, and when setup refuses to run: [INSTALL.md](INSTALL.md#pc-setup-without-a-clone-windows). Whether setup may update itself later is your choice per PC, off by default: [Automatic updates](INSTALL.md#automatic-updates-on-or-off). A clone is only for changing this repo; the commands below cover it.
 
 ## Setup from a clone (changing this repo)
 

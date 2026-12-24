@@ -23,7 +23,7 @@ $f = "$env:TEMP\hb-pc-setup.ps1"; Invoke-WebRequest https://raw.githubuserconten
 - The `cleanup` part removes the extra command-line plugin copy older setups added, only where the claude.ai copy is already there (claude.ai sync is the only plugin channel).
 - Setup refuses (exit 4) on a PC with the file `%LOCALAPPDATA%\handbuilt-cad-no-install`, and a first setup on a drive with less than 20 GB free. Put that file on a PC that must never get the CAD toolkit.
 - A PC that already runs the toolkit from a git clone keeps that clone. The **handbuilt-cad setup** shortcut updates the clone (only a clean `main`) and runs its setup. `setup.ps1` started from a plugin copy only says so (exit 5): pull the clone and run its `setup.ps1`, or add `-UsePackageHome` to move.
-- Setup never runs under a CAD job, because both use the same Python: it lists the running job, changes nothing and stops (exit 7). Run it again when the job is done. `scripts/cad-jobs.ps1` (Windows with WSL) and `scripts/cad-jobs.sh` (Linux) only show what is running.
+- Setup never runs under a CAD job, because both use the same Python: it lists the running job, changes nothing and stops (exit 7). Run it again when the job is done. A second setup on the same PC stops the same way (exit 9). `scripts/cad-jobs.ps1` (Windows with WSL) and `scripts/cad-jobs.sh` (Linux) only show what is running.
 - A clone is only for changing this repo; the sections below cover it.
 
 ## 1. Installer or shortcut
@@ -151,20 +151,27 @@ Set up handbuilt-cad on this PC, then stop for the plugin steps. Skills come onl
 
 6. Updates: re-run the same setup command for the toolkit. That is a full reinstall of the toolkit pieces setup manages, and it still must not copy skills onto this machine. On claude.ai, Turn Sync automatically on. Updates arrive automatically after merges to main. Check for updates in the catalog forces it sooner. The Cursor local copy still updates by re-running the install-plugins script, which replaces the old copy. Leave Cursor Auto Refresh off.
 
-7. Ask me whether the CAD tools may update themselves in the repo I am working in: off (the default) or on, and say I can switch it any time ("turn automatic CAD updates on" or "off"). Then run hooks/auto_update.py on or off for that repo, as the cad-doctor skill says. On also adds one sentence to Claude's settings on this PC. Not in a repo: say you will ask in the first CAD repo I open.
+7. Ask me whether the CAD setup on this PC may update itself: off (the default) or on. Say that all my projects on this PC share it, so you ask once for the whole PC, and that I can switch it any time ("turn automatic CAD updates on for this PC" or "off"). Then run hooks/auto_update.py on --pc or off --pc, as the cad-doctor skill says. On also adds one sentence to Claude's settings on this PC.
 
 8. Finish with a short report: what you ran, the exit code, which plugin clicks are still mine, and anything you could not run.
 ```
 
 ## Automatic updates: on or off
 
-The plugin itself always updates through claude.ai sync. Two things it leaves behind can go out of date: the **PC setup**, and a repo's own copy of the drawing template (`hb-drawing-template.json`), if it keeps one. You choose per repo whether those update by themselves. **Off is the default**, and Claude asks once in each repo with CAD work and after every setup.
+The plugin itself always updates through claude.ai sync. Two things it leaves behind can go out of date, and each has its own switch. **Both are off until you choose**, and neither changes the other.
 
-- **Switch it any time:** tell Claude "turn automatic CAD updates on" or "turn automatic CAD updates off" in that repo. By hand: `python <plugin or clone>/hooks/auto_update.py on` (or `off`, `status`) from the repo folder.
+| | This PC | This repo |
+|---|---|---|
+| Covers | the CAD setup, which all your projects on the PC share | the repo's own copy of the drawing template (`hb-drawing-template.json`) |
+| Asked | once per PC, and after every setup you do | once, only in a repo that keeps such a copy |
+| Tell Claude | "turn automatic CAD updates on for this PC" (or "off") | "turn automatic CAD updates on for this repo" (or "off") |
+| By hand | `python <plugin or clone>/hooks/auto_update.py on --pc` (or `off --pc`) | the same without `--pc`, from the repo folder |
+| Saved in | the setup's own folder on that PC | `.handbuilt-cad.json` in the repo |
+
 - **Off:** one line tells you when something is out of date. "Update the CAD setup" does it once.
-- **On:** it updates with no question at the start of a session, never while a CAD job runs. The choice is saved in `.handbuilt-cad.json` in the repo.
-- **What On adds to your PC:** one sentence under `autoMode.allow` in Claude's own settings (`~/.claude/settings.json`, and any other Claude Code profile you have). Without it Claude's auto mode refuses to re-run setup by itself. A repo can't add it for you, so say "turn automatic CAD updates on" once on each PC. Off takes the sentence out again once no repo switched on there is left; uninstall does too.
-- **Several repos on one PC:** the PC setup updates when you open any repo that is on. A repo that is off never starts it.
+- **On for this PC:** the setup updates with no question at the start of a session, never while a CAD job runs. Only one setup runs at a time: when two sessions both find it out of date, the second one skips it.
+- **What On adds to your PC:** one sentence under `autoMode.allow` in Claude's own settings (`~/.claude/settings.json`, and any other Claude Code profile you have). Without it Claude's auto mode refuses to re-run setup by itself. Off and uninstall take it out again.
+- **On for a repo:** the copy is brought up to date through that repo's own pull request and checks.
 
 ## 4. Manual steps
 

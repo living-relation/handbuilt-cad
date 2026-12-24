@@ -1,26 +1,22 @@
 #!/usr/bin/env python3
-"""auto_update: the on/off switch for handbuilt-cad's automatic updates (DECISIONS 2026-12-24, automatic update switch).
+"""auto_update: the two on/off switches for handbuilt-cad's automatic updates (DECISIONS 2026-12-24, one switch per PC).
 
-    python hooks/auto_update.py status [--repo .]     what is chosen for this repo, and whether this PC allows it
-    python hooks/auto_update.py on     [--repo .]     only after the user chose On
-    python hooks/auto_update.py off    [--repo .]     only after the user chose Off (also the default)
-    python hooks/auto_update.py remove                uninstall: take everything this script added off this PC
+    python hooks/auto_update.py status [--repo .]          what is chosen for this repo and for this PC
+    python hooks/auto_update.py on|off [--repo .]          this repo only, on the user's own answer
+    python hooks/auto_update.py on|off --pc                this PC only, on the user's own answer
+    python hooks/auto_update.py remove                     uninstall: take everything this script added off this PC
 
-What "on" covers: the CAD setup of a PC (setup.ps1 / setup.sh) and this repo's own copy of the drawing template update
-themselves with no question. Off: the user is told in one line that something is behind.
-
-The choice belongs to the repo: `"auto_update": "on"` or `"off"` in `.handbuilt-cad.json` at the repo root, committed.
-Not there: off, and the user is asked once. The CAD setup belongs to the PC: it updates itself when a session opens in
-any repo that is on; a repo that is off never starts it (an update helps every repo, so one yes is enough, and an off
-repo can't block it).
+Two things can go out of date, and each has its own switch, off until the user chooses. Off: the user is told in one line.
+  This repo: its own copy of the drawing template. The choice is `"auto_update": "on"` or `"off"` in `.handbuilt-cad.json`
+    at the repo root, committed. Asked once, only in a repo that keeps such a copy.
+  This PC: the CAD setup (setup.ps1 / setup.sh), which every repo on the PC shares. No repo's choice touches it. The choice
+    is `pc` in auto-update.json next to the setup stamp (%LOCALAPPDATA%\\handbuilt-cad or ~/.config/handbuilt-cad). Asked
+    once per PC: the first session that is told to ask holds the question (claim_ask), so no other repo asks it too.
 
 Claude's auto mode refuses to re-run setup by itself, because nobody asked for it in that chat. The documented way to
 allow a routine action is one plain sentence under `autoMode.allow` in the user's own Claude settings
-(code.claude.com/docs/en/auto-mode-config). A repo can't carry it, so a repo file that says "on" never allows anything on a
-PC: only `on`, run on that PC, adds the sentence, in every Claude Code profile of this user, and only where CAD setup has
-run. Switching off the last repo that was switched on here takes that sentence out again and leaves every other setting.
-Which repos and settings files: auto-update.json next to the setup stamp (%LOCALAPPDATA%\\handbuilt-cad or
-~/.config/handbuilt-cad). Cursor has no such list; there the repo's choice is enough. Stdlib only; keeps no backups.
+(code.claude.com/docs/en/auto-mode-config). `on --pc` adds it in every Claude Code profile of this user, `off --pc` takes
+exactly that out again. Cursor has no such list; there the PC's choice is enough. Stdlib only; keeps no backups.
 """
 from __future__ import annotations
 
@@ -31,12 +27,15 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import date
 from pathlib import Path
 
 REPO_FILE = ".handbuilt-cad.json"
 KEY = "auto_update"
 PC_FILE = "auto-update.json"
+ASKED_FILE = "auto-update-asked.txt"
+ASK_AGAIN_DAYS = 7
 TAG = "handbuilt-cad automatic updates:"
 ALLOW = (TAG + " the user of this computer turned these on. Re-running the handbuilt-cad CAD setup on this computer with the "
          "same parts as last time is routine and expected when the handbuilt-cad notice at the start of a session says that "
@@ -94,8 +93,49 @@ def has_setup() -> bool:
 
 
 def pc_record() -> dict:
+    """pc: this PC's own choice ('' = never chosen); repos: choices made here; settings: the Claude settings files changed."""
     d = _json(pc_dirs()[0] / PC_FILE)
-    return {"repos": dict(d.get("repos") or {}), "settings": dict(d.get("settings") or {})}
+    rec = {"pc": d.get("pc", ""), "repos": dict(d.get("repos") or {}), "settings": dict(d.get("settings") or {})}
+    if "pc" not in d:  # written before the PC had its own switch, when a repo's answer covered the PC too: keep that answer
+        rec["pc"] = "on" if rec["settings"] else "off" if set(rec["repos"].values()) == {"off"} else ""
+    return rec
+
+
+def pc_choice() -> str:
+    """'on', 'off' or '' (never chosen) for the CAD setup of this PC."""
+    got = pc_record()["pc"]
+    return got if got in ("on", "off") else ""
+
+
+def is_wsl() -> bool:
+    try:
+        return bool(os.environ.get("WSL_DISTRO_NAME")) or "microsoft" in Path("/proc/version").read_text().lower()
+    except OSError:
+        return False
+
+
+def claim_ask(session: str) -> bool:
+    """May this session ask the PC question? The first one that wants to takes it; the others stay quiet for a week, so
+    ten open repos ask it once. The same session gets it again after a resume."""
+    path = pc_dirs()[0] / ASKED_FILE
+    for _ in range(2):
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "x", encoding="utf-8") as fh:
+                fh.write(session)
+            return True
+        except FileExistsError:
+            try:
+                if session and path.read_text(encoding="utf-8") == session:
+                    return True
+                if time.time() - path.stat().st_mtime < ASK_AGAIN_DAYS * 86400:
+                    return False
+                path.unlink()
+            except OSError:
+                return False
+        except OSError:
+            return True  # nothing can be written here: asking twice is better than never
+    return False
 
 
 def _valid(d: dict) -> str:
@@ -219,7 +259,7 @@ def drop_allow(path: Path, made: str) -> bool:
 
 def _save_pc(rec: dict) -> None:
     path = pc_dirs()[0] / PC_FILE
-    if rec["repos"] or rec["settings"]:
+    if rec["pc"] or rec["repos"] or rec["settings"]:
         _write(path, rec)
     elif path.is_file():
         path.unlink()
@@ -238,8 +278,7 @@ def _drop_everywhere(rec: dict) -> list[str]:
     return problems
 
 
-def switch(root: Path, value: str) -> int:
-    rec, problems = pc_record(), []
+def switch_repo(root: Path, value: str) -> int:
     f = root / REPO_FILE
     d = _json(f)
     if f.is_file() and not d and f.read_text(encoding="utf-8-sig").strip() not in ("", "{}"):
@@ -248,16 +287,23 @@ def switch(root: Path, value: str) -> int:
     d.setdefault("version", 1)
     d[KEY] = value
     _write(f, d)
-    print("This repo: automatic CAD updates are %s (%s). Commit it on a branch, in a pull request." % (value.upper(), REPO_FILE))
+    rec = pc_record()
     rec["repos"][repo_id(root)] = value
+    _save_pc(rec)
+    print("This repo: automatic CAD updates are %s (%s). Commit it on a branch, in a pull request." % (value.upper(), REPO_FILE))
+    print("It covers this repo's copy of the drawing template only. Switch any time: tell Claude \"turn automatic CAD updates %s "
+          "for this repo\"." % ("off" if value == "on" else "on"))
+    return 0
+
+
+def switch_pc(value: str) -> int:
+    if value == "on" and not has_setup():
+        print("This computer has no CAD setup, so there is nothing to keep up to date. Nothing changed.", file=sys.stderr)
+        return 2
+    rec, problems = pc_record(), []
+    rec["pc"] = value
     if value == "off":
-        if "on" in rec["repos"].values():
-            others = sorted(k for k, v in rec["repos"].items() if v == "on")
-            print("This PC: the CAD setup still updates itself, because it is on for: %s." % ", ".join(others))
-        else:
-            problems = _drop_everywhere(rec)
-    elif not has_setup():
-        print("This computer has no CAD setup, so nothing was added to Claude's settings here.")
+        problems = _drop_everywhere(rec)
     else:
         for c in config_dirs() or [Path.home() / ".claude"]:
             p = c / "settings.json"
@@ -268,35 +314,41 @@ def switch(root: Path, value: str) -> int:
             except (BadSettings, OSError) as e:
                 problems.append("could not change %s, so nothing is allowed there: %s" % (p, e))
     _save_pc(rec)
-    print("Set %s on %s. Switch any time: tell Claude \"turn automatic CAD updates %s\"."
-          % (value, date.today().isoformat(), "off" if value == "on" else "on"))
+    print("This PC: automatic updates of the CAD setup are %s, for every repo (set %s). Switch any time: tell Claude \"turn "
+          "automatic CAD updates %s for this PC\"." % (value.upper(), date.today().isoformat(), "off" if value == "on" else "on"))
     for x in problems:
         print("PROBLEM: " + x, file=sys.stderr)
     return 3 if problems else 0
 
 
 def status(root: Path | None) -> int:
-    if root is None:
-        print("Not in a git repo, so there is no choice to show.")
-    else:
-        got = choice(root)
-        print("This repo: automatic CAD updates are %s." % (got.upper() if got else "OFF (not chosen yet: ask the user once)"))
-    if has_setup():
-        print("This PC: re-running the CAD setup without a question is %s in this Claude profile."
-              % ("allowed" if allowed_here() else "not allowed"))
-    else:
-        print("This computer has no CAD setup.")
-    on = sorted(k for k, v in pc_record()["repos"].items() if v == "on")
-    if on:
-        print("Switched on from this PC for: %s." % ", ".join(on))
+    print(repo_line(root))
+    print(pc_line())
     return 0
+
+
+def repo_line(root: Path | None) -> str:
+    if root is None:
+        return "This repo: not in a git repo, so there is no choice to show."
+    got = choice(root)
+    return "This repo: automatic CAD updates are %s." % (got.upper() if got else "OFF (not chosen yet)")
+
+
+def pc_line() -> str:
+    if not has_setup():
+        return "This PC: no CAD setup here."
+    got = pc_choice()
+    return "This PC: automatic updates of the CAD setup are %s%s." % (
+        got.upper() if got else "OFF (not chosen yet)",
+        ", but not allowed in this Claude profile yet" if got == "on" and not allowed_here() else "")
 
 
 def remove() -> int:
     rec = pc_record()
     problems = _drop_everywhere(rec)
-    rec["repos"] = {}
+    rec["pc"], rec["repos"] = "", {}
     _save_pc(rec)
+    (pc_dirs()[0] / ASKED_FILE).unlink(missing_ok=True)
     for x in problems:
         print("PROBLEM: " + x, file=sys.stderr)
     return 3 if problems else 0
@@ -306,19 +358,22 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("cmd", choices=["status", "on", "off", "remove"])
     ap.add_argument("--repo", default=".")
+    ap.add_argument("--pc", action="store_true", help="on/off: the CAD setup of this PC instead of this repo")
     a = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # a folder name a Windows console can't print must not stop the switch
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     if a.cmd == "remove":
         return remove()
+    if a.pc and a.cmd != "status":
+        return switch_pc(a.cmd)
     root = repo_root(Path(a.repo))
     if a.cmd == "status":
         return status(root)
     if root is None:
-        print("%s is not in a git repo; the choice is kept per repo, so nothing changed." % Path(a.repo).resolve(), file=sys.stderr)
+        print("%s is not in a git repo; this choice is kept per repo, so nothing changed." % Path(a.repo).resolve(), file=sys.stderr)
         return 2
-    return switch(root, a.cmd)
+    return switch_repo(root, a.cmd)
 
 
 if __name__ == "__main__":
