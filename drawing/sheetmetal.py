@@ -94,7 +94,8 @@ CUT_NO_THICK_FLOOR = ('router',)   # an end mill holds its tolerance through the
 STOCK_SHEETS_IN = ((48, 96), (48, 120), (60, 120))        # US standard sheets; 60 x 120 only when needed
 STOCK_SHEETS_MM = ((1000, 2000), (1250, 2500), (1500, 3000))
 THIN_LIMIT_IN = 0.13                                       # sheet tolerance rows change above this thickness
-MODEL_SLOP_IN = .0005                                      # rounding allowed on a thickness measured from a model
+ROUNDING_IN = .00002                                       # number noise only (a thickness kept to .001 mm), never extra tolerance
+BAR_SLOP_IN = .0005                                        # rounding allowed on a blank's width against its bar
 
 
 class GaugeError(ValueError):
@@ -159,11 +160,18 @@ def gauges(material='steel'):
     return [_row(mk, *r) for r in MATERIALS[mk]['table']]
 
 
+def in_band(r, t):
+    """whether a gauge row's own tolerance (the one MATERIAL prints) holds a thickness t (in)."""
+    return abs(t - r['t']) <= r['tol'] + ROUNDING_IN
+
+
 def match_gauge(material, t_mm):
-    """standard sizes whose thickness band (nominal +/- tolerance, plus model rounding) holds a thickness measured from
+    """standard sizes whose own thickness band (nominal +/- tolerance, nothing added) holds a thickness measured from
     the model (rule 74): one row = that gauge; two or more = ask the user; none = not standard stock (rule 75)."""
-    t = t_mm / IN
-    return [r for r in gauges(material) if abs(t - r['t']) <= r['tol'] + MODEL_SLOP_IN]
+    return [r for r in gauges(material) if in_band(r, t_mm / IN)]
+
+
+CONFIRM_ODD = 'confirm the odd thickness (nonstandard)'
 
 
 def gauge_from_model(material, t_mm, named=None):
@@ -172,9 +180,10 @@ def gauge_from_model(material, t_mm, named=None):
     mk = material_key(material); m = MATERIALS[mk]; t = t_mm / IN
     if named is not None:
         r = gauge(mk, named)
-        if abs(t - r['t']) > r['tol'] + MODEL_SLOP_IN:
-            raise SheetMetalQuestion(f"The model is {t:.4f} in thick, outside {r['name']} ({r['t']:.4f} ±{r['tol']}).",
-                                     'gauge', [f"redo the model at {r['name']}"] + [x['name'] for x in match_gauge(mk, t_mm)])
+        if not in_band(r, t):
+            fits = [x['name'] for x in match_gauge(mk, t_mm)]
+            raise SheetMetalQuestion(f"The model is {t:.4f} in ({t_mm:.2f} mm) thick, outside {r['name']} ({r['t']:.4f} ±{r['tol']}).",
+                                     'gauge', [f"redo the model at {r['name']}"] + (fits or [CONFIRM_ODD]))
         return r
     hits = match_gauge(mk, t_mm)
     if len(hits) == 1:
@@ -183,9 +192,9 @@ def gauge_from_model(material, t_mm, named=None):
         raise SheetMetalQuestion(f"The model is {t:.4f} in thick, which fits more than one {m['name']} size.",
                                  'gauge', [h['name'] for h in sorted(hits, key=lambda h: abs(h['t'] - t))])
     near = sorted(gauges(mk), key=lambda h: abs(h['t'] - t))[:2]
-    raise SheetMetalQuestion(f"The model is {t:.4f} in thick: not a standard {m['name']} size. The user must confirm the "
+    raise SheetMetalQuestion(f"The model is {t:.4f} in ({t_mm:.2f} mm) thick: not a standard {m['name']} size. The user must confirm the "
                              f"odd thickness or redo the model.", 'gauge',
-                             [f"redo the model at {h['name']}" for h in near] + ['confirm the odd thickness (nonstandard)'])
+                             [f"redo the model at {h['name']}" for h in near] + [CONFIRM_ODD])
 
 
 def pick_gauge(material='steel', min_t_mm=None):
@@ -900,7 +909,7 @@ def model_problems(sm, g, units=None):
             return out                                   # a bad angle breaks the flat-pattern math below
         bb = flat.bounding_box()
         if g.get('bar'):
-            if bar_width(flat, sm.get('bends')) > g['width_mm'] + MODEL_SLOP_IN * IN:
+            if bar_width(flat, sm.get('bends')) > g['width_mm'] + BAR_SLOP_IN * IN:
                 out.append(dict(what=f"flat blank is wider than the {bar_size(g, units)} bar", where=None, value=None, min=None))
         elif stock_fit(bb.size.X, bb.size.Y, units) is None:
             out.append(dict(what='flat blank fits no standard sheet', where=None, value=None, min=None))
