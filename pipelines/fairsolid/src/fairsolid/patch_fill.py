@@ -128,6 +128,10 @@ def _conformal(V, F):
     return uv
 
 
+def _length_along(P) -> np.ndarray:
+    return np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+
+
 @dataclass
 class Unrolled:
     """A flat layout of a disc-shaped piece of the scan, true size on average."""
@@ -167,6 +171,60 @@ class Unrolled:
             hit = dist < best_d
             best_d[hit], out[hit] = dist[hit], uv[hit]
         return out
+
+    def follow(self, P, path, reach: float) -> np.ndarray:
+        """(u, v) of a border curve, found by walking the scan border it came from.
+
+        `path` numbers the piece's own points along that border. The nearest
+        triangle to a point just off the piece jumps about where the ground is
+        ragged or doubles back, and an outline laid out that way ties itself in a
+        knot. Here every point is carried over by the turn and scale that the ground
+        round its place on the border has in the layout, averaged over `reach` mm."""
+        if self.basis is not None:
+            return self.locate(P)
+        from scipy.sparse.csgraph import dijkstra
+        P, path = np.asarray(P, float), np.asarray(path)
+        V, F = self.V, self.F
+        ij = np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+        length = np.linalg.norm(V[ij[:, 0]] - V[ij[:, 1]], axis=1)
+        far = 6.0 * reach
+        graph = sp.coo_matrix((np.maximum(length, 1e-9), ij.T), shape=(len(V), len(V))).tocsr()
+        graph.data /= np.maximum(sp.coo_matrix((np.ones(len(ij)), ij.T), shape=graph.shape).tocsr().data, 1.0)
+        along = np.minimum(dijkstra(graph, directed=False, indices=path, limit=far), far)
+        # Where on the scan border each point belongs, never running backwards.
+        s = _length_along(V[path])
+        t = _length_along(P)
+        t = t * (s[-1] / max(t[-1], 1e-12))
+        fine = np.linspace(0.0, s[-1], max(2, int(4 * s[-1] / reach) + 1))
+        Q = np.column_stack([np.interp(fine, s, V[path, k]) for k in range(3)])
+        d = np.linalg.norm(P[:, None] - Q, axis=2)
+        d[np.abs(t[:, None] - fine) > max(2.0 * reach, 0.1 * s[-1])] = np.inf
+        at = np.maximum.accumulate(fine[d.argmin(1)])
+        at[0], at[-1] = 0.0, s[-1]
+        i = np.clip(np.searchsorted(s, at, side="right") - 1, 0, len(s) - 2)
+        x = ((at - s[i]) / np.maximum(s[i + 1] - s[i], 1e-12))[:, None]
+        G = (1 - x) * along[i] + x * along[i + 1]
+        away = np.linalg.norm(P[:, None] - V, axis=2)
+        away = away ** 2 - away.min(1, keepdims=True) ** 2
+        w = np.exp(-away / (2 * reach ** 2) - G ** 2 / (8 * reach ** 2)) + 1e-300
+        w /= w.sum(1, keepdims=True)
+        n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+        N = np.zeros_like(V)
+        for k in range(3):
+            np.add.at(N, F[:, k], n)
+        N = w @ N
+        N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
+        e1 = np.cross(N, np.eye(3)[np.abs(N).argmin(1)])
+        e1 /= np.linalg.norm(e1, axis=1)[:, None]
+        e2 = np.cross(N, e1)
+        mean, flat = w @ V, w @ self.uv
+        z = (np.einsum("ijk,ik->ij", V[None] - mean[:, None], e1)
+             + 1j * np.einsum("ijk,ik->ij", V[None] - mean[:, None], e2))
+        q = (self.uv[None, :, 0] - flat[:, None, 0]) + 1j * (self.uv[None, :, 1] - flat[:, None, 1])
+        turn = (w * z.conj() * q).sum(1) / np.maximum((w * np.abs(z) ** 2).sum(1), 1e-12)
+        off = P - mean
+        out = turn * (np.einsum("ij,ij->i", off, e1) + 1j * np.einsum("ij,ij->i", off, e2))
+        return flat + np.column_stack([out.real, out.imag])
 
 
 def unroll(V, F) -> Unrolled:

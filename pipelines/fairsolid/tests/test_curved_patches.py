@@ -14,9 +14,10 @@ import trimesh
 from curved_parts import CURVED_PARTS
 from fairsolid.geom import Frame
 from fairsolid.label_net import NetError, closed_scan, split_long_edges
-from fairsolid.net_edges import _farthest, smooth_curve
+from fairsolid import net_solid
+from fairsolid.net_edges import Corner, Edge, EdgeNet, _farthest, smooth_curve
 from fairsolid.net_solid import _between, _crossing, _folded_area, _outline_ok, _worst
-from fairsolid.patch_fill import FillError, fill, unroll
+from fairsolid.patch_fill import FillError, Unrolled, fill, unroll
 from fairsolid.region_plan import is_disc, recut, split_region
 from fairsolid.scan_local import ScanSurface
 from fairsolid.scan_tunnels import close_tunnels
@@ -303,3 +304,57 @@ def test_curved_ground_on_a_coarse_scan_is_not_cut_into_crumbs():
         return [mesh.area_faces[net.lab == r].sum() for r in net.surf]
     assert np.median(cut(0.0)) < 5.0
     assert np.median(cut(10.0)) > 10.0
+
+
+def test_border_of_a_wall_that_doubles_back_stays_on_its_own_side():
+    """Two sides 0.4 mm apart: the nearest triangle to a border point can be on the
+    wrong one, a long way off in the flat layout."""
+    gap, long, step = 0.4, 12.0, 0.4
+    x = np.arange(0, long, step)
+    turn = np.linspace(-np.pi / 2, np.pi / 2, 7)[1:-1]
+    line = np.vstack([np.column_stack([x, np.zeros(len(x))]),
+                      np.column_stack([long + gap / 2 * np.cos(turn), gap / 2 * (1 + np.sin(turn))]),
+                      np.column_stack([x[::-1], np.full(len(x), gap)])])
+    z = np.arange(0, 8, step)
+    V = np.column_stack([np.repeat(line, len(z), 0), np.tile(z, len(line))])
+    i = np.arange(len(V)).reshape(len(line), len(z))
+    p, q, s, t = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
+    flat = unroll(V, np.vstack([np.column_stack([p, q, s]), np.column_stack([p, s, t])]))
+    path = i[:, 0]
+    P = V[path].copy()
+    near = slice(4, 24)
+    P[near, 1] += 0.25                       # nearer to the far side than to its own
+    away = [np.linalg.norm(uv - flat.uv[path], axis=1).max() for uv in (flat.locate(P), flat.follow(P, path, step))]
+    assert away[0] > 5
+    assert away[1] < 0.5
+
+
+def test_patch_is_fitted_again_when_tidying_moves_its_border(monkeypatch):
+    """A fit made for the old border describes ground the patch no longer has."""
+    net = SimpleNamespace(lab=np.array([1, 1, 2, 2, 3]), surf={1: None, 2: None, 3: None})
+    monkeypatch.setattr(net_solid, "tidy", lambda net, *a, **k: net.lab.__setitem__(1, 2))
+    monkeypatch.setattr(net_solid, "split_until_filled", lambda net, cap, min_area, only: dict.fromkeys(only, "new"))
+    assert net_solid._refit_changed(net, dict.fromkeys((1, 2, 3), "old"), 1.0, 1.0) == {1: "new", 2: "new", 3: "old"}
+
+
+def test_corner_moves_back_to_where_its_borders_cross():
+    """Two borders that cross just short of their corner leave a tail behind it."""
+    at = np.array([[0, 0, 0], [12, 0, 0], [6, 10, 0]], float)
+    side = [np.array([[0, 0, 0], [0.6, 1.0, 0], [1.6, 0.6, 0]] + [[x, 0, 0] for x in np.arange(3, 12.1)], float),
+            np.linspace(at[1], at[2], 14),
+            np.vstack([np.linspace(at[2], [2.4, 4, 0], 10), [[1.8, 2.2, 0], [1.3, 0.4, 0], [0.6, 0, 0], [0, 0, 0]]])]
+    en = EdgeNet([Corner(k, [1, 2], p.copy()) for k, p in enumerate(at)],
+                 [Edge(1, 2, k, (k + 1) % 3, np.array([k, (k + 1) % 3]), "free", P) for k, P in enumerate(side)])
+    flat = Unrolled(at, np.array([[0, 1, 2]]), at[:, :2], False, (np.zeros(3), np.eye(3)[0], np.eye(3)[1]))
+    trial = SimpleNamespace(flat=flat, verts=np.arange(3))
+    net = SimpleNamespace(surf={1: None, 2: None}, mesh=SimpleNamespace(vertices=at), edge_mm=1.0, log={})
+
+    def outline():
+        return [e.points[:, :2] for e in en.edges]
+    assert not _outline_ok(outline())
+    net_solid._untangle(net, en, {1: trial}, {k: P.copy() for k, P in enumerate(side)})
+    assert _outline_ok(outline())
+    assert net.log["corners_pulled"] == 1
+    assert 0.5 < np.linalg.norm(en.corners[0].pos) < 2.5
+    for k, e in enumerate(en.edges):
+        assert np.allclose(e.points[[0, -1]], [en.corners[e.start].pos, en.corners[e.end].pos])
