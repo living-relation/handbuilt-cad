@@ -13,7 +13,7 @@ import trimesh
 
 from curved_parts import CURVED_PARTS
 from fairsolid.geom import Frame
-from fairsolid.label_net import Exact, Net, NetError, build_net, closed_scan, split_long_edges, tidy
+from fairsolid.label_net import Exact, Net, NetError, build_net, closed_scan, smooth_normals, split_long_edges, tidy
 from fairsolid import net_solid
 from fairsolid.net_edges import Corner, Edge, EdgeNet, _farthest, smooth_curve
 from fairsolid.net_solid import _between, _crossing, _folded_area, _outline_ok, _worst
@@ -285,7 +285,7 @@ def test_a_fitted_hole_is_never_closed():
 def test_a_ring_is_cut_through_its_hole():
     mesh, lab = _pierced_plate([(3, 3, 2)])
     net = SimpleNamespace(lab=lab.copy(), mesh=mesh, surf={0: None, 1: None, 2: None},
-                          areas={0: [], 1: [], 2: []}, new_id=lambda: 9)
+                          areas={0: [], 1: [], 2: []}, normals=mesh.face_normals, new_id=lambda: 9)
     assert not is_disc(np.asarray(mesh.faces)[net.lab == 0])
     for r in split_region(net, 0):
         assert is_disc(np.asarray(mesh.faces)[net.lab == r])
@@ -492,3 +492,18 @@ def test_a_flat_whose_edge_crosses_itself_is_straightened_not_given_up():
     assert not net_solid._runs_clean(en.loops(0), net_solid._flat_outline(flat, en, en.loops(0)))
     assert net_solid._untangle(net, en, {}, plain, {})
     assert net_solid._runs_clean(en.loops(0), net_solid._flat_outline(flat, en, en.loops(0)))
+
+
+def test_a_region_bent_over_an_edge_is_cut_along_the_edge():
+    """Both sides of a fold in one patch make it fold over itself."""
+    x, y = np.arange(-5, 5.01, 0.5), np.arange(0, 30.01, 0.5)
+    X, Y = (a.ravel() for a in np.meshgrid(x, y, indexing="ij"))
+    i = np.arange(len(X)).reshape(len(x), len(y))
+    p, q, s, t = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
+    mesh = trimesh.Trimesh(np.column_stack([np.abs(X), Y, 0.15 * X]),               # a blade, 30 mm long
+                           np.vstack([np.column_stack([p, q, s]), np.column_stack([p, s, t])]), process=False)
+    net = Net(mesh, np.ones(len(mesh.faces), int), {1: None}, {1: []}, smooth_normals(mesh), TOL, 0.5)
+    assert len(split_region(net, 1)) == 2
+    z = mesh.triangles_center[:, 2]
+    up, down = set(net.lab[z > 0.2].tolist()), set(net.lab[z < -0.2].tolist())
+    assert len(up) == len(down) == 1 and up != down

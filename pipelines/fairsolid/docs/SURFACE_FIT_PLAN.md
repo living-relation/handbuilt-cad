@@ -122,6 +122,15 @@ Built, phase B (2026-12-23): each patch is filled between its neighbours' edges.
   3 mm wide is left out; a 6 mm radius is followed to 0.03 mm.
 - **A patch that misses the scan is cut in two, never made softer.** Patches still off after the
   last round are listed with their distance (`patches_off_scan`).
+- **Patch size follows the scan** (2026-12-24). A patch is about 23 scan edges across, so a coarse
+  scan is not cut into crumbs. A narrow rounded strip that lies more than one scan edge off every
+  flat and round beside it becomes a patch of its own; before, a flat could be given scan up to
+  15 mm away from it. A piece that would lie over itself when unrolled is cut before the fill.
+- **Bad scan is smoothed, only where it is, and listed.** False pinholes through thin walls are
+  closed. A burr on a short stem is drawn flat (`burrs_flattened`). Where a patch keeps failing in
+  the same place, the scan there is crumpled or torn: it is smoothed over about four scan edges, and
+  wider and harder each time trouble comes back (`ground_smoothed`: how many, their area, the
+  farthest a point moved). The grade is always taken against the scan as it came.
 - **Tight corners.** Where a patch would fold over at a corner, its borders there go back to where
   the scan has them and the slope is not forced. A crumple under 0.25 mm2 that is still left is
   listed in `tight_corners`; a bigger fold, a bulge over scan-free ground or a gap over 0.02 mm is

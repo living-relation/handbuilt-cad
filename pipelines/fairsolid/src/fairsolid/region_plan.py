@@ -64,6 +64,8 @@ NECK_REACH_EDGES = (1.0, 1.5, 2.0, 3.0, 4.5)
 NECK_NEXT_EDGES = 2.5
 NECK_TRIES = 60
 GROUND_EDGES = 4.0
+# A region whose normals add up to less than this share of its area is folded double.
+FOLDED_DOUBLE = 0.5
 GROUND_SWEEPS = 10
 
 
@@ -264,8 +266,25 @@ def _across_neck(G, C, F, spot, edge_mm: float) -> tuple[int, int] | None:
     return None
 
 
+def _over_an_edge(G, N, area) -> np.ndarray | None:
+    """The faces on one side of a region that is folded double, such as both sides
+    of a loose flap of scan. None if it is not."""
+    from scipy.sparse.csgraph import connected_components
+    if float(np.linalg.norm(area @ N)) > FOLDED_DOUBLE * float(area.sum()):
+        return None
+    side = N @ np.linalg.eigh((N * area[:, None]).T @ N)[1][:, -1] > 0
+    for one in (True, False):                # specks on the wrong side change sides
+        k = np.flatnonzero(side == one)
+        n, own = connected_components(G[k][:, k], directed=False)
+        size = np.bincount(own, area[k], n)
+        side[k[size[own] < size.max(initial=0)]] = not one
+    big = float(area[side].sum() / area.sum())
+    return side if 0.15 < big < 0.85 else None
+
+
 def split_region(net: Net, rid: int, at=None) -> list[int]:
     """Cut a freeform region in two across its longest way, measured along the scan.
+    A region folded double over a thin edge is cut along that edge instead.
 
     Every face goes to the nearer of two faces, so both halves hang together; a
     straight cut through rough ground leaves loose crumbs. The two are the ones
@@ -282,13 +301,16 @@ def split_region(net: Net, rid: int, at=None) -> list[int]:
     C = np.asarray(net.mesh.triangles_center)[k]
     d = np.maximum(np.linalg.norm(C[a] - C[b], axis=1), 1e-9)
     G = coo_matrix((np.r_[d, d], (np.r_[a, b], np.r_[b, a])), shape=(len(k), len(k))).tocsr()
-    far = dijkstra(G, indices=0)
     out = [rid]
     neck = None if at is None else _across_neck(G, C, np.asarray(net.mesh.faces)[k], at, net.edge_mm)
     if at is not None and neck is None:
         return out
+    far = dijkstra(G, indices=0)
+    two_sided = _over_an_edge(G, net.normals[k], np.asarray(net.mesh.area_faces)[k]) if neck is None else None
     if np.isinf(far).any():                 # already in pieces: those are the cut
         part = np.isinf(far)
+    elif two_sided is not None:
+        part = two_sided
     else:
         ends = neck or _across_hole(np.asarray(net.mesh.faces)[k])
         one = dijkstra(G, indices=int(np.argmax(far)) if ends is None else ends[0])
@@ -436,6 +458,12 @@ def pull_back(net: Net, smooth_pairs: set[tuple[int, int]], scan) -> set[int]:
     return grown
 
 
+def _sharp(N, a, b) -> np.ndarray:
+    """0 where faces a and b lie smoothly side by side, up to 1 across a real edge."""
+    turn = np.degrees(np.arccos(np.clip(np.einsum("ij,ij->i", N[a], N[b]), -1, 1)))
+    return np.clip((turn - TURN_FREE_DEG) / TURN_FULL_DEG, 0, 1)
+
+
 def recut(net: Net, size: float, min_area: float = 0.0) -> int:
     """Cut all curved ground afresh into compact patches about `size` mm across.
 
@@ -456,10 +484,9 @@ def recut(net: Net, size: float, min_area: float = 0.0) -> int:
     pos[k] = np.arange(len(k))
     adj = pos[np.asarray(net.mesh.face_adjacency)]
     adj = adj[(adj >= 0).all(1)]
-    C, N = np.asarray(net.mesh.triangles_center)[k], net.normals[k]
+    C = np.asarray(net.mesh.triangles_center)[k]
     a, b = adj.T
-    turn = np.degrees(np.arccos(np.clip(np.einsum("ij,ij->i", N[a], N[b]), -1, 1)))
-    cost = np.linalg.norm(C[a] - C[b], axis=1) + size * np.clip((turn - TURN_FREE_DEG) / TURN_FULL_DEG, 0, 1)
+    cost = np.linalg.norm(C[a] - C[b], axis=1) + size * _sharp(net.normals[k], a, b)
     G = coo_matrix((np.r_[cost, cost], (np.r_[a, b], np.r_[b, a])), shape=(len(k), len(k))).tocsr()
 
     # Seeds: the farthest face from all seeds so far, until none is far.
