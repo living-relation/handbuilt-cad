@@ -26,6 +26,15 @@ else {
     if ($Apply) { Remove-Item -LiteralPath $dst -Force; "  removed: $dst" } else { "  would remove: $dst" }
   }
 }
+'Automatic updates (the sentence the on switch added to your Claude settings):'
+if (-not (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'handbuilt-cad\auto-update.json'))) { '  none' }
+elseif (-not $Apply) { '  would remove: that one sentence; every other setting stays' }
+else {
+  $py = @('py', 'python', 'python3') | ForEach-Object { Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue } | Select-Object -First 1
+  $ok = $false
+  if ($py) { & $py.Source (Join-Path $Root 'hooks\auto_update.py') remove; $ok = ($LASTEXITCODE -eq 0) }
+  if (-not $ok) { "  left alone: take the autoMode.allow line starting 'handbuilt-cad automatic updates:' out of ~\.claude\settings.json by hand" }
+}
 'App lock folder (lock files and logs made by tools\app-lock):'
 $lockDir = Join-Path $env:LOCALAPPDATA 'handbuilt-cad'
 if (-not (Test-Path -LiteralPath $lockDir)) { '  none' }

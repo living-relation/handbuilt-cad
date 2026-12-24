@@ -7,6 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(ROOT / 'hooks'))
+import auto_update  # noqa: E402
 import markers  # noqa: E402
 
 HOOK = ROOT / 'hooks' / 'setup_check.py'
@@ -15,7 +17,7 @@ OLD = markers.setup_history()[0]
 
 
 def env(home, local=None, **extra):
-    e = {k: v for k, v in os.environ.items() if k not in ('LOCALAPPDATA', 'HBCAD_SETUP_CHECK', 'HOME', 'USERPROFILE', 'CURSOR_VERSION')}
+    e = {k: v for k, v in os.environ.items() if k not in ('LOCALAPPDATA', 'HBCAD_SETUP_CHECK', 'CLAUDE_CONFIG_DIR', 'HOME', 'USERPROFILE', 'CURSOR_VERSION')}
     e['HOME'] = str(home)
     e['USERPROFILE'] = str(home)
     if local is not None:
@@ -29,6 +31,17 @@ def hook(home, local=None, payload=None, **extra):
                        text=True, env=env(home, local, **extra), timeout=30)
     assert p.returncode == 0, p.stderr
     return json.loads(p.stdout) if p.stdout.strip() else None
+
+
+def on(tmp_path):
+    """A repo with automatic updates on, on a PC where the user allowed them."""
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+    (repo / '.handbuilt-cad.json').write_text('{"auto_update": "on"}')
+    (tmp_path / '.claude').mkdir()
+    (tmp_path / '.claude' / 'settings.json').write_text(json.dumps({'autoMode': {'allow': ['$defaults', auto_update.ALLOW]}}))
+    return {'cwd': str(repo)}
 
 
 def stamp(path, setup_id, clone='/clone'):
@@ -75,7 +88,7 @@ def test_matching_stamp_is_silent(tmp_path):
 
 def test_behind_stamp_speaks_on_linux_side(tmp_path):
     stamp(tmp_path / '.config' / 'handbuilt-cad' / 'setup-id.json', OLD, '/c/clone')
-    out = hook(tmp_path)
+    out = hook(tmp_path, payload=on(tmp_path))
     text = out['systemMessage']
     assert 'PC setup is behind' in text and 'bash "/c/clone/setup.sh"' in text
     assert 'without asking' in text and 'once per PC' in text and 'Ask the user' not in text
@@ -85,7 +98,7 @@ def test_behind_stamp_speaks_on_linux_side(tmp_path):
 def test_behind_stamp_speaks_on_windows_side(tmp_path):
     local = tmp_path / 'local'
     stamp(local / 'handbuilt-cad' / 'setup-id.json', OLD, 'C:\\hb')
-    text = hook(tmp_path, local)['systemMessage']
+    text = hook(tmp_path, local, on(tmp_path))['systemMessage']
     assert 'setup.ps1' in text and 'C:\\hb' in text and '-Pieces' in text and '-WhatIf' not in text
 
 
@@ -94,7 +107,7 @@ def test_notice_waits_for_cad_jobs_and_takes_a_refusal_as_the_answer(tmp_path):
     local = tmp_path / 'local'
     stamp(local / 'handbuilt-cad' / 'setup-id.json', OLD, str(tmp_path / 'hb'))
     (tmp_path / 'hb' / '.git').mkdir(parents=True)
-    text = hook(tmp_path, local)['systemMessage']
+    text = hook(tmp_path, local, on(tmp_path))['systemMessage']
     assert text.index('cad-jobs.ps1') < text.index('pull --ff-only') < text.index('setup.ps1'), 'jobs, then pull, then setup'
     assert 'Exit 7' in text and 'never stop the job' in text
     assert 'auto mode' in text and 'Do not retry it, reword it' in text and 'nothing changed' in text

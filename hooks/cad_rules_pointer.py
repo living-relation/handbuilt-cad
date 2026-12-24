@@ -30,7 +30,7 @@ from pathlib import Path
 PLUGIN = Path(__file__).resolve().parent.parent
 MODEL_EXT = {'.step', '.stp', '.f3d', '.f3z', '.fcstd', '.3mf', '.stl', '.iges', '.igs', '.dxf', '.sldprt', '.sldasm',
              '.x_t', '.x_b', '.sat', '.ipt', '.iam'}
-MARKER_FILES = {'made-with.md', 'drawing-revs.md', 'build_fusion.py', 'revlog.md'}
+MARKER_FILES = {'hb-drawing-template.json', 'made-with.md', 'drawing-revs.md', 'build_fusion.py', 'revlog.md'}
 CAD_DIRS = {'cad', 'models', 'cad-parts', 'drawings'}
 SKIP_DIRS = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', '.claude', '.cursor', 'archives', '_archive'}
 MAX_DEPTH = 3

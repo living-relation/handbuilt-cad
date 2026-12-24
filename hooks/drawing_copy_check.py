@@ -10,7 +10,9 @@ sr-tools) commits a stamp, `hb-drawing-template.json`, anywhere in the repo, wit
 This hook, run in that repo:
   - stamp id = HB's newest id: silent;
   - HB is newer: tells the agent what changed since the stamp (the log lines above it) and to bring the copy up to
-    date through that repo's own branch, PR and checks, without asking the owner, setting the stamp in the same PR.
+    date through that repo's own branch, PR and checks, setting the stamp in the same PR. It does so without asking only
+    where automatic updates are on for that repo (hooks/auto_update.py, DECISIONS 2026-12-24); else the agent tells the
+    user in one line and waits for their word.
     Silent when every newer line says "(no copy change)";
   - stamp id is not in this plugin's log: when the stamp was matched on or after the log's newest day, this plugin may be
     the older one (a session that has not synced yet), so it says it can't tell, names HB's log on GitHub to check, and
@@ -35,6 +37,9 @@ import time
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PLUGIN / "hooks"))
+import auto_update  # noqa: E402
+
 LOG = Path("drawing") / "TEMPLATE-LOG.md"
 RULES = Path("drawing") / "DRAWING-RULES.md"
 COPIES = Path("drawing") / "template-copies.json"
@@ -48,6 +53,8 @@ HB_LOG_URL = "https://github.com/living-relation/handbuilt-cad/blob/main/drawing
 MAX_LINES = 12
 KEEP_DAYS = 14
 GIT_TIMEOUT_S = 5
+OFF_LINE = ("This repo's copy of the drawing template is out of date. Say \"update the drawing template\" to do it once, or "
+            "\"turn automatic CAD updates on\" to have it done by itself.")
 
 
 def _read(p: Path) -> str:
@@ -125,7 +132,7 @@ def _plugin_may_be_older(stamp: dict, have: str, newest_day: str) -> bool:
     return bool(STAMP_ID.fullmatch(have) and DAY.fullmatch(day) and day >= newest_day)
 
 
-def findings(plugin: Path, root: Path) -> tuple[str, str, bool]:
+def findings(plugin: Path, root: Path, auto: bool = False) -> tuple[str, str, bool]:
     """(notice text, state key, whether the copy is known to need work). Empty text when there is nothing to say."""
     lines = log_lines(plugin)
     if not lines or (root / LOG).is_file():  # no log in this copy, or this is the handbuilt-cad repo itself
@@ -135,6 +142,14 @@ def findings(plugin: Path, root: Path) -> tuple[str, str, bool]:
     found = stamps(root)
     data = {s: _json(root / s) for s in found}
     key = want + "|" + ",".join("%s=%s" % (s, d.get("template_id", "")) for s, d in data.items())
+
+    def act(what: str) -> str:
+        if auto:
+            return "%s now, without asking the owner (automatic CAD updates are on for this repo)." % what
+        return ("Automatic CAD updates are not on for this repo, so do NOT change anything by yourself. Tell the user in one "
+                "line of your next reply: '%s' On \"update the drawing template\": %s. On the other: run `python \"%s\" on` in "
+                "this repo, then do the same." % (OFF_LINE, what[0].lower() + what[1:], PLUGIN / "hooks" / "auto_update.py"))
+
     how = ("on a branch, change the copy to match each item, run this repo's own tests and checks, set `template_id` "
            "to %s and `matched` to today's date in the stamp in the same PR, and open and close out the PR by this "
            "repo's own rules. Tell the owner in one line that the copy is being brought up to HB's template %s. A "
@@ -169,20 +184,20 @@ def findings(plugin: Path, root: Path) -> tuple[str, str, bool]:
         if not parts:
             return ahead, key, False
         return ((ahead + "\n\n" if ahead else "") + "handbuilt-cad drawing template (DECISIONS 2026-12-22, copies follow HB): this repo keeps its own copy "
-                "of HB's drawing template and it is behind.\n" + "\n".join(parts) + "\nBring the copy up to date now, "
-                "without asking the owner (the owner, 2026-12-22: a copy looks in HB for updates every time HB "
-                "changes): " + how), key, True
+                "of HB's drawing template and it is behind.\n" + "\n".join(parts) + "\n" + act("Bring the copy up to date")
+                + "\nHow: " + how), key, True
     copy = known_copy(plugin, repo_name(root))
     if not copy:
         return "", "", False
     what = str(copy.get("what") or "its copy")
     return ("handbuilt-cad drawing template (DECISIONS 2026-12-22, copies follow HB): HB lists this repo (%s: %s) as "
             "keeping its own copy of HB's drawing template, but the repo has no `%s` stamp, so nothing tells it when "
-            "HB's template changes. Switch it on now, without asking the owner: compare the copy with HB's current "
+            "HB's template changes. %s\nHow: compare the copy with HB's current "
             "rules (this repo's own records name the HB version it last matched; HB's log lists every change since "
             "2026-12-21 with its id), bring the copy up to date, and add the stamp next to the copy "
             '(`{"template_id": "%s", "matched": "<today>", "copy": "<folder of the copy>", "kept_differences": []}`). '
-            "Newest HB changes:\n%s\nThen %s" % (repo_name(root), what, STAMP, want, _bullets(lines), how)), key, True
+            "Newest HB changes:\n%s\nThen %s" % (repo_name(root), what, STAMP, act("Bring the copy up to date and add the stamp"), want,
+                                                  _bullets(lines), how)), key, True
 
 
 def store_dir() -> Path:
@@ -215,14 +230,21 @@ def _cwd(payload: dict) -> Path:
     return Path(str(payload.get("cwd") or os.getcwd()))
 
 
-def check(payload: dict, plugin: Path = PLUGIN) -> tuple[str, bool]:
-    """(the notice to inject or '', whether the copy is known to need work)."""
+def check(payload: dict, plugin: Path = PLUGIN) -> tuple[str, str]:
+    """(the notice for the agent or '', the line for the user's screen)."""
     root = repo_root(_cwd(payload))
     if root is None:
-        return "", False
-    text, key, work = findings(plugin, root)
+        return "", ""
+    auto = auto_update.choice(root) == "on"
+    text, key, work = findings(plugin, root, auto)
+    key = key and key + ("|auto" if auto else "")
+    shown = "handbuilt-cad: " + (
+        "this repo's copy of the HB drawing template names a version this session's plugin does not know, so the plugin is "
+        "probably the older one." if not work else
+        "this repo's copy of the HB drawing template is behind HB; the agent will bring it up to date through a PR." if auto
+        else OFF_LINE)
     if is_cursor(payload):
-        return text, work
+        return text, shown
     session = str(payload.get("session_id") or "")
     event = str(payload.get("hook_event_name") or "")
     path = store_dir() / ("%s.%s" % (_safe(session), STATE_SUFFIX)) if session else None
@@ -235,8 +257,8 @@ def check(payload: dict, plugin: Path = PLUGIN) -> tuple[str, bool]:
         except OSError:
             pass
     if event == "UserPromptSubmit" and key == seen:
-        return "", False
-    return text, work
+        return "", ""
+    return text, shown
 
 
 def main() -> int:
@@ -247,17 +269,14 @@ def main() -> int:
         payload = json.loads(raw) if raw.strip() else {}
         if not isinstance(payload, dict):
             return 0
-        text, work = check(payload, Path(os.environ.get("HBCAD_DRAWING_COPY_PLUGIN") or PLUGIN))
+        text, shown = check(payload, Path(os.environ.get("HBCAD_DRAWING_COPY_PLUGIN") or PLUGIN))
         if not text:
             return 0
         if is_cursor(payload):
             out = {"additional_context": text}
         else:
             event = str(payload.get("hook_event_name") or "SessionStart")
-            out = {"systemMessage": "handbuilt-cad: this repo's copy of the HB drawing template is behind HB; the "
-                                    "agent will bring it up to date through a PR." if work else
-                                    "handbuilt-cad: this repo's copy of the HB drawing template names a version this "
-                                    "session's plugin does not know, so the plugin is probably the older one.",
+            out = {"systemMessage": shown,
                    "hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}
         sys.stdout.write(json.dumps(out) + "\n")
     except Exception:  # fail open: a notice must never block a session

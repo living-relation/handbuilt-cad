@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24: Automatic updates you can switch on and off
+
+- You now choose per repo whether the CAD tools update themselves: the CAD setup on your PC, and the repo's own copy of the drawing template if it keeps one. Off is the default.
+- Claude asks once in each repo with CAD work, and again whenever it sets up a PC. Say "turn automatic CAD updates on" or "off" any time to switch.
+- Off: one line tells you when something is out of date, and "update the CAD setup" does it once. Until you answer, updates are off, so nothing updates itself without your yes any more.
+- On: no questions, still never while a CAD job runs. It adds one sentence to Claude's settings on that PC, because Claude's own safety check refused the setup re-run without it. Off takes it out again. Say it once on each PC.
+- One PC, several repos: the PC setup updates when you open any repo that is on.
+
 ## 2026-12-24: Countersinks print at every angle and name the right side
 
 - Countersinks of 110° and 120° never printed on part drawings, and 100° only sometimes. Now every one from 60° to 120° prints.

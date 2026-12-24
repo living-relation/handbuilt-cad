@@ -7,6 +7,7 @@
   PC setup  plugin SETUP-ID vs the stamp setup wrote (Windows: %LOCALAPPDATA%\\handbuilt-cad\\setup-id.json,
             WSL/Linux: ~/.config/handbuilt-cad/setup-id.json). No stamp = setup never ran on this machine: reported,
             never suggested as a fix.
+  Updates   whether automatic updates are on for the repo in the current folder, and allowed on this PC
 
 Ends with "Up to date" or "Fix with: ...". Changes nothing. Exit 0 (a report); --strict exits 1 when behind.
 """
@@ -20,7 +21,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "hooks")]
+import auto_update  # noqa: E402
 import markers  # noqa: E402
 
 REMOTE = "https://github.com/living-relation/handbuilt-cad"
@@ -83,7 +85,14 @@ def run() -> tuple[list[tuple[str, str, str]], list[str]]:
             rows.append(("OK", "PC setup", "setup_id %s is newer than this plugin copy (%s): leave it (%s)" % (have, want, p)))
         else:
             rows.append(("BEHIND", "PC setup", "plugin %s, stamp %s (%s)" % (want, have or "none", p)))
-            fixes.append("PC setup: re-run now with the same parts, no questions, once no CAD job is running (cad-setup step 0: setup.ps1 -Pieces <last parts> from this plugin copy, Windows, does both halves; a clone PC pulls its clone first when on main and clean), or the handbuilt-cad setup shortcut; setup.sh on plain Linux; verify-install must pass. Once per PC.")
+            fixes.append("PC setup: re-run with the same parts (automatic updates on: now, no questions; else on the user's word), once no CAD job is running (cad-setup step 0: setup.ps1 -Pieces <last parts> from this plugin copy, Windows, does both halves; a clone PC pulls its clone first when on main and clean), or the handbuilt-cad setup shortcut; setup.sh on plain Linux; verify-install must pass. Once per PC.")
+    root = auto_update.repo_root(Path.cwd())
+    if root is not None:
+        got = auto_update.choice(root)
+        rows.append(("--", "Updates", {"on": "automatic CAD updates are on for this repo", "off": "automatic CAD updates are off for this repo"}.get(
+            got, "automatic CAD updates are off for this repo (not chosen yet)") + (
+            ", but not allowed on this PC yet" if got == "on" and found and not auto_update.allowed_here() else "")
+            + "; switch with hooks/auto_update.py on|off"))
     return rows, sorted(set(fixes), key=fixes.index)
 
 
