@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-24: Sheet metal and weldment drawings print only what the model or the engineer says
+
+- MATERIAL prints the model's own words with the gauge and stock thickness. `Stainless Steel` no longer turns into 304 with a standard and a 2B finish. The standard prints only when the grade is named in the model or picked by the engineer.
+- A model that says only `Steel` gets its gauge and thickness, with no stock tolerance and no standard, because hot rolled, cold rolled and galvanized sheet differ. A warning says which picks would give one.
+- The bend radius comes from the model. When nobody could read it, the drawing says so in place of a number.
+- The K factor is marked `ASSUMED, NOT FROM THE MODEL` unless the engineer gives it.
+- The weld process and weld quality print only when the engineer gives them (`weld_process`, `weld_quality`). A weldment no longer needs a material.
+- Gone: the notes on the shop's own bend deduction, the sheet size to cut from, the rolling direction, each item's piece drawing and bolted-on parts; and the grain arrow, unless the engineer sets a grain direction.
+- The material names `aluminum` and `copper` now mean just those metals. For the named grades use `al5052` and `c110`.
+- Nothing to do on a PC.
+
 ## 2026-12-24: Slots and cut-outs in bent sheet metal are sized on the flat pattern
 - The flat pattern sheet now gives the size and place of every slot, window and odd-shaped cut-out, like it already did for round holes. Before, they were drawn with no size, so a shop could not cut them from the drawing.
 - A slot reads `2X SLOT 6.0 X 20.0 OVERALL THRU` and a window `CUTOUT 12.0 WIDE X 30.0 HIGH THRU`, both placed by their center. Other shapes get their corners, arc centers and radii.

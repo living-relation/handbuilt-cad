@@ -19,9 +19,9 @@ IN = 25.4
 
 
 def test_gauge_table_standard_stock_only():
-    g = SM.gauge('steel', 16)
+    g = SM.gauge('steel_hr', 16)
     assert g['name'] == '16 GA' and g['t'] == pytest.approx(.0598) and g['tol'] == .0045
-    assert g['material'] == 'steel_hr'                        # mild steel defaults to hot rolled (owner, 2026-12-21)
+    assert g['material'] == 'steel_hr'                        # the usual pick when Claude makes the model (owner, 2026-12-21)
     assert g['v_die_mm'] == 12 and g['ri'] == pytest.approx(.071, abs=.001)
     assert SM.gauge('cold rolled', 16)['ri'] == pytest.approx(.076, abs=.001)
     assert g['min_flange'] == pytest.approx(4 * .0598, abs=.001)                 # universal 4t, no die-based limit
@@ -36,19 +36,50 @@ def test_gauge_table_standard_stock_only():
     assert SM.gauge('304', 16)['t'] == pytest.approx(.0625) and SM.gauge('304', 16)['k'] == .45
     assert any('6061-T6' in w for w in SM.stock_warnings(SM.gauge('6061-T6', '.063')))
     with pytest.raises(SM.GaugeError, match='seldom stocked'):
-        SM.gauge('steel', 20)
+        SM.gauge('steel_hr', 20)
     assert SM.gauge('crs', 20)['tol'] == .0015 and SM.gauge('galv', 14)['tol'] == .006
-    assert SM.stock_warnings(SM.gauge('steel', 16)) == []
+    assert SM.stock_warnings(SM.gauge('steel_hr', 16)) == []
+    assert 'steel_hr, steel_cr or galv' in SM.stock_warnings(SM.gauge('steel', 16))[0]      # too vague for a stock tolerance
     assert SM.pick_gauge('steel', 1.5)['name'] == '16 GA'
     assert SM.pick_gauge('aluminum', 2.0)['name'] == '.080'
 
 
-def test_material_line_two_lines_with_stock_tolerance():
-    assert SM.material_line('steel', '16 GA') == '16 GA (.060 ±.0045) STEEL\nHR, ASTM A1011 CS TYPE B'
-    assert SM.material_line('crs', '16 GA') == '16 GA (.060 ±.0025) STEEL\nCR, ASTM A1008 CS TYPE B'
-    assert SM.material_line('stainless', '16 GA').startswith('16 GA (.063 ±.004) SS 304\nASTM A240')
-    assert SM.material_line('aluminum', '.063') == 'AL 5052-H32 .063 ±.0035\nASTM B209'
-    assert SM.material_line('steel', '16 GA', 'mm').startswith('16 GA (1.52 ±0.11) STEEL')
+def test_material_prints_the_models_own_words():
+    """rule 76 (the owner, 2026-12-24: "if it's not in the model don't draw it don't annotate it don't guess"): the words, the
+    gauge and its stock tolerance; a standard only when the grade is named; plain steel gets no tolerance, because hot rolled,
+    cold rolled and galvanized sheet differ."""
+    line = lambda w, g='16 GA', u='in': SM.material_line(w, g, u)
+    assert line('Steel') == '16 GA (.060) STEEL' and line('Steel, Mild') == '16 GA (.060) STEEL, MILD'
+    assert line('Stainless Steel') == '16 GA (.063 ±.004) STAINLESS STEEL'
+    assert line('Stainless Steel AISI 304') == '16 GA (.063 ±.004)\nSTAINLESS STEEL AISI 304, ASTM A240'
+    assert line('316 Stainless') == '16 GA (.063 ±.004) 316 STAINLESS'                    # a grade whose standard was not read
+    assert line('Aluminum', '.063') == 'ALUMINUM .063 ±.0035' and line('5052', '.063') == 'AL 5052 .063 ±.0035\nASTM B209'
+    assert line('7075-T6 Aluminum', '.063') == '7075-T6 ALUMINUM .063'                    # its tolerance table was not read
+    assert line('Steel, Galvanized') == '16 GA (.064 ±.003) STEEL, GALVANIZED'
+    assert line('ASTM A1011 CS Type B', u='mm') == '16 GA (1.52 ±0.11) ASTM A1011 CS TYPE B'      # a standard already said is not said twice
+    assert SM.material_key('A1011 SS Grade 36') == 'steel_hr'                             # SS here is structural steel
+    for w in ('Steel', 'Stainless Steel', 'Aluminum', 'Copper', 'galvanized', 'crs', 'hot rolled steel'):
+        assert SM.read_material(w)['spec'] == '', w
+
+
+def test_a_picked_material_prints_its_standard():
+    assert SM.material_line('steel_hr', '16 GA') == '16 GA (.060 ±.0045) HOT ROLLED STEEL\nASTM A1011'
+    assert SM.material_line('steel_cr', '16 GA') == '16 GA (.060 ±.0025) COLD ROLLED STEEL\nASTM A1008'
+    assert SM.material_line('galv', '16 GA') == '16 GA (.064 ±.003) GALVANIZED STEEL\nASTM A653'
+    assert SM.material_line('ss304', '16 GA') == '16 GA (.063 ±.004) SS 304\nASTM A240'
+    assert SM.material_line('al5052', '.063') == 'AL 5052-H32 .063 ±.0035\nASTM B209'
+    assert SM.material_line('al6061', '.063') == 'AL 6061-T6 .063 ±.0035\nASTM B209'
+    for k in SM.MATERIAL_CHOICES:                                                         # never a finish, temper or type nobody named
+        assert not any(w in SM.read_material(k)['words'] + SM.read_material(k)['spec'] for w in ('2B', 'TYPE B', 'G90'))
+
+
+def test_plain_steel_prints_the_models_own_thickness():
+    """no tolerance is printed, so the drawing may not print the gauge's nominal in place of the model's size."""
+    g = SM.gauge_from_model('Steel', 1.5)
+    assert g['name'] == '16 GA' and SM.material_line('Steel', g, 'mm') == '16 GA (1.50) STEEL'
+    assert SM.gauge_from_model('Steel', .0359 * IN)['name'] == '20 GA'                    # only cold rolled comes this thin
+    with pytest.raises(SM.SheetMetalQuestion):
+        SM.gauge_from_model('Steel', 2.3)
 
 
 def test_sheet_tolerance_block_is_the_simple_block():
@@ -86,7 +117,8 @@ def test_gauge_and_material_come_from_the_model():
     assert 'R.12 INSIDE' in spec['notes'][1] and spec['sheet_metal']['_problems'] == []   # never flagged (no tooling checks)
     assert SM.gauge('steel', 16)['min_flange'] == round(4 * .0598, 3)          # universal 4t, no die-based limit
     ns = SM.nonstandard_row('steel', .090 * IN, .005)
-    assert SM.material_line('steel', ns) == '(.090 ±.005) STEEL, NONSTANDARD\nHR, ASTM A1011 CS TYPE B'
+    assert SM.material_line('steel', ns) == '(.090 ±.005) STEEL, NONSTANDARD'
+    assert SM.material_line('steel', SM.nonstandard_row('steel', .090 * IN)) == '(.090) STEEL, NONSTANDARD'      # no tolerance given
 
 
 def test_a_matched_gauge_always_holds_the_model():
@@ -227,7 +259,7 @@ def test_model_that_fails_checks_asks_then_draws_draft_or_override(tmp_path):
     assert ck['tol_block'] == dwg.NO_TOL_TEXT and ck['notes'][-1] == SM.OVERRIDE_NOTE
     assert not any('ASTM' in n or '±' in n for n in ck['notes'])
     g = SM.gauge('steel', 16)
-    assert SM.override_material_line(g, 'in') == '16 GA (.060) STEEL'
+    assert SM.material_line('steel_hr', SM.gauge('steel_hr', 16), 'in', tol=False) == '16 GA (.060) HOT ROLLED STEEL'
     with pytest.raises(ValueError):                                             # only draft or override
         part.make_part(spec('as-is'), str(tmp_path / 'x.pdf'))
 
@@ -238,10 +270,10 @@ def test_user_typing_edits_and_adds_to_generated_notes():
     assert SM.edit_notes(gen, {2: 'B EDITED.', '3': ''}, ['SEE SPEC 12.']) == ['A.', 'B EDITED.', 'SEE SPEC 12.']
     with pytest.raises(ValueError):
         SM.edit_notes(gen, {7: 'X'})
-    spec = dict(units='in', notes_add=['REF: CUSTOMER PRINT 4411.'], notes_edit={4: ''},
+    spec = dict(units='in', notes_add=['REF: CUSTOMER PRINT 4411.'], notes_edit={3: ''},
                 sheet_metal=dict(material='steel', cut='laser', thickness_mm=.0598 * IN))
     SM.part_setup(spec)
-    assert spec['notes'][-1] == 'REF: CUSTOMER PRINT 4411.' and len(spec['notes']) == 4
+    assert spec['notes'][-1] == 'REF: CUSTOMER PRINT 4411.' and len(spec['notes']) == 3
 
 
 def test_weld_table_numbers_and_merges_identical_welds(tmp_path):
@@ -269,7 +301,7 @@ def test_weld_table_numbers_and_merges_identical_welds(tmp_path):
 def _bar(**kw):
     import geom as G
     flat, bends = G.copper_flat()
-    sm = dict(material='copper', cut='saw', flat=flat, bends=bends, radius=G.CR, k=G.CK)
+    sm = dict(material='c110', cut='saw', flat=flat, bends=bends, radius=G.CR, k=G.CK)
     sm.update(kw)
     return dict(units='mm', sheet_metal={k: v for k, v in sm.items() if v is not None})
 
@@ -281,7 +313,7 @@ def test_copper_bar_takes_its_size_from_the_model():
     assert spec['material'] == '3.00 x 15.00 COPPER C110\nFLAT BAR, UNS C11000, ASTM B187'
     assert '±' not in spec['material'] and 'SHEET' not in spec['notes'][0]       # no stock tolerance: none was read
     assert spec['tol'] == dwg.tol_block('mm', 'saw, press_brake') and sm['_problems'] == [] and sm['_warnings'] == []
-    assert sm['grain'] == 'x'
+    assert 'grain' not in sm                                                      # never set by the program (rule 85)
     for missing in ('radius', 'k'):
         with pytest.raises(SM.GaugeError, match=missing):
             SM.part_setup(_bar(**{missing: None}))
@@ -481,9 +513,45 @@ def test_hole_callout_keeps_off_the_bend_line():
     assert SM._callout_spot(pts, 8.4, '2X ⌀8.4 THRU', (12, 10), box, [], holes) == (pts[0], (12, 10))
 
 
-def test_copper_weldment_stops_with_a_reason(tmp_path):
-    from build123d import Box, export_step
-    f = str(tmp_path / 'w.step'); export_step(Box(40, 15, 3), f)
-    with pytest.raises(SM.GaugeError, match='weld quality'):
-        SM.make_weldment(dict(file=f, pn='W-1', title='W', model_units='mm', material='copper', items=[], process='welded',
-                              process_confirmed=True), str(tmp_path / 'w.pdf'))
+def test_weldment_prints_no_process_or_quality_until_given():
+    """rules 89, 91: both are the engineer's. Without them the notes, the table and the key name neither."""
+    dwg.set_units('in'); welds = [dict(kind='fillet', size=('z', .125 * IN), places=2)]
+    said = ' '.join(SM.weld_notes())
+    assert not any(w in said for w in ('4063', '135', 'MAG', 'QUALITY', '5817', 'PIECE DRAWING', 'BOLTED'))
+    assert SM.weld_rows(welds, units='in')[1][0][6] == '-'
+    given = ' '.join(SM.weld_notes(['135', '141', '135'], 'ISO 5817-C'))
+    assert 'PROCESS NUMBERS PER ISO 4063 (135 = MAG, 141 = TIG). WELD QUALITY ISO 5817-C.' in given
+    assert '4063' not in ' '.join(SM.weld_notes(['GMAW']))                       # not an ISO 4063 number
+
+
+def test_weldment_draws_without_a_material(tmp_path):
+    import make_sample
+    tails = {}
+    for name, more in (('plain', {}), ('given', dict(weld_process='135', weld_quality='ISO 5817-C'))):
+        s = dict(make_sample.wm201_spec(str(tmp_path)), **more); SM.make_weldment(s, str(tmp_path / f'{name}.pdf'))
+        import fitz
+        tails[name] = '\n'.join(p.get_text() for p in fitz.open(str(tmp_path / f'{name}.pdf')))
+    assert '\n135' not in tails['plain'] and '4063' not in tails['plain'] and 'QUALITY' not in tails['plain'] and '2 PL' in tails['plain']
+    assert '135 2 PL' in tails['given'] and 'WELD QUALITY ISO 5817-C' in tails['given']
+
+
+def test_no_radius_no_number_and_an_assumed_k_says_so():
+    """rules 78, 83: a radius nobody read is not made up; the usual K is marked as assumed, the engineer's is not."""
+    dwg.set_units('in'); b = [dict(id='B1', angle=90, p0=(0, 0), p1=(0, 9), dir='UP')]
+    assert SM.bend_note(None, b) == 'ALL BENDS 90°. INSIDE RADIUS NOT READ FROM THE MODEL.'
+    assert SM.bend_note(None, [dict(b[0], r=1.0)]) == 'ALL BENDS 90°. INSIDE RADII PER BEND TABLE.'
+    spec = dict(units='in', sheet_metal=dict(material='Steel', cut='laser', thickness_mm=.0598 * IN, bends=b))
+    SM.part_setup(spec); sm = spec['sheet_metal']; said = ' '.join(spec['notes'])
+    assert sm['_r'] is None and any('no inside radius was read for B1' in w for w in sm['_warnings'])
+    assert 'K = .40, ASSUMED, NOT FROM THE MODEL.' in said
+    for gone in ('CUT FROM', 'ROLLING', 'OWN BEND', 'R.071'):
+        assert gone not in said
+    row = lambda g, r: [t[3] for t in _table_text(b, g, r)]
+    said = row(sm['_g'], None); assert 'NOT READ' in said and said.count('-') == 2 and any('ASSUMED' in t for t in said)
+    given = dict(units='in', sheet_metal=dict(material='Steel', cut='laser', thickness_mm=.0598 * IN, bends=b, radius=1.5, k=.44)); SM.part_setup(given)
+    assert 'K = .44.' in ' '.join(given['notes']) and 'ASSUMED' not in ' '.join(given['notes'] + row(given['sheet_metal']['_g'], 1.5))
+
+
+def _table_text(bends, g, r):
+    sh = dwg.Sheet(); SM.bend_table(sh, 100, 200, bends, g, r)
+    return [it for it in sh.items if it[0] == 'tx']

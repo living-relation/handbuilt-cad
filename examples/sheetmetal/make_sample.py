@@ -38,7 +38,7 @@ def sm101_spec(out):
                 revs=_revs(),
                 hole_callouts=False, ordinates=False, radii=False, auto_align=False,
                 dims=[('lin', 'front', (G.W / 2 - G.TR, 0, 0), (G.TX1 - G.W / 2, 0, G.HT), 'v', 'right')],      # the back tab's height; the part is centred in X and Y
-                sheet_metal=dict(material='steel_hr', gauge='16 GA', cut='laser', grain='x', order='B3, B1, B2',
+                sheet_metal=dict(material='steel_hr', gauge='16 GA', cut='laser', order='B3, B1, B2',
                                  bend_table_at=(262, 106),
                                  details=[dict(label='A', center=(G.fx(G.TX1) + G.RW / 2, G.D - 2, G.T), radius=7, scale=4,
                                                at=(318, 205),
@@ -54,7 +54,7 @@ def cb102_spec(out):
     step = os.path.join(out, 'CB-102.step'); export_step(G.copper_bar(), step); export_step(flat, os.path.join(out, 'CB-102-FLAT.step'))
     return dict(file=step, pn='CB-102', title='BENT BAR, 3 x 15', process='saw, press_brake', process_confirmed=True, model_units='mm',
                 revs=_revs(), dims=[('lin', 'front', (-xm, 0, 0), (G.CL1 - xm, 0, 0), 'h', 'below', dict(name='LOWER LEG'))],
-                sheet_metal=dict(material='copper', stock='bar', cut='saw', flat=flat, bends=bends, radius=G.CR, k=G.CK, order='B1, B2'))
+                sheet_metal=dict(material='c110', stock='bar', cut='saw', flat=flat, bends=bends, radius=G.CR, k=G.CK, order='B1, B2'))
 
 
 def wm201_spec(out):
@@ -68,8 +68,7 @@ def wm201_spec(out):
                   shapes=[P['up_l'], P['up_r']], balloon=(G.UX[0], G.YC - G.TS / 2, G.PT + 60), balloon_off=(-24, 8)),
              dict(item=3, qty=1, desc='TOP RAIL', stock=tube, length=G.UX[1] + G.TS - G.UX[0], angles=(45, 45),
                   shapes=[P['rail']], balloon=((G.UX[0] + G.UX[1]) / 2 + 10, G.YC - G.TS / 2, G.ZT - 10), balloon_off=(14, 22)),
-             dict(item=4, qty=2, desc='GUSSET 1.00 x 1.00', stock=sheetmetal.material_line('steel', '10 GA').split('\n')[0]
-                  .replace('STEEL', 'STEEL, HR, A1011 CS'), shapes=[P['g_l'], P['g_r']],
+             dict(item=4, qty=2, desc='GUSSET 1.00 x 1.00', stock=sheetmetal.material_line('steel_hr', '10 GA').replace('\n', ', '), shapes=[P['g_l'], P['g_r']],
                   balloon=(G.UX[0] + G.TS + G.G * 0.25, G.YC - G.GT / 2, G.PT + G.G * 0.3), balloon_off=(-22, -16))]
     xr = G.UX[1] + G.TS
     welds = [dict(at=(xr, 0, G.PT), ref=(14, 14), kind='fillet', size=('z', .08 * IN), all_around=True, places=2),
@@ -79,7 +78,7 @@ def wm201_spec(out):
             ('h', 'front', (G.UX[0], 0, G.ZT), (xr, 0, G.ZT), 8), ('h', 'front', (0, 0, 0), (G.UX[0], 0, G.PT), -18),
             ('v', 'top', (G.PLW, 0, G.PT), (G.PLW, G.PLD, G.PT), 9),
             ('v', 'top', (G.PLW, 0, G.PT), (G.PLW, G.YC - G.TS / 2, G.ZT), 19)]
-    return dict(file=step, pn='WM-201', title='BASE FRAME WELDMENT', model_units='in', material='steel', items=items, revs=_revs(),
+    return dict(file=step, pn='WM-201', title='BASE FRAME WELDMENT', model_units='in', items=items, revs=_revs(),
                 process='laser cut, welded', process_confirmed=True,   # asked before the first drawing (DRAWING-RULES 58a)
                 welds=welds, dims=dims)
 
