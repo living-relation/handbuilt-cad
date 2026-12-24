@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24: Automatic updates you can switch on and off
+
+- You now choose per repo whether the CAD tools update themselves: the CAD setup on your PC, and the repo's own copy of the drawing template if it keeps one. Off is the default.
+- Claude asks once in each repo with CAD work, and again whenever it sets up a PC. Say "turn automatic CAD updates on" or "off" any time to switch.
+- Off: one line tells you when something is out of date, and "update the CAD setup" does it once. Until you answer, updates are off, so nothing updates itself without your yes any more.
+- On: no questions, still never while a CAD job runs. It adds one sentence to Claude's settings on that PC, because Claude's own safety check refused the setup re-run without it. Off takes it out again. Say it once on each PC.
+- One PC, several repos: the PC setup updates when you open any repo that is on.
+
 ## 2026-12-24: Sheet metal drawings print two decimals
 
 - Sheet metal sizes now print two decimals in inches and one in metric, on the formed views and the flat pattern, like the other drawings. A laser cut and bent part gets ±.03 in or ±0.8 mm on them. Before it was ±.020 in or ±0.50 mm.

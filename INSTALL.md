@@ -4,7 +4,7 @@ Claude Chat, Cowork, and Claude Code get the skills when you add this repo's cat
 
 The Claude catalog is in this repo: `.claude-plugin/marketplace.json`, named `handbuilt-cad-plugins`. It lists only handbuilt-cad, with source `./` (this repo). On claude.ai you paste `living-relation/handbuilt-cad`. Do not add another plugin to that file. The Cursor marketplace at `.cursor-plugin/marketplace.json` also lists only this plugin (`"source": "."`). Do not add a marketplace here that lists other repos.
 
-Two words are used everywhere. **Plugin** is the handbuilt-cad copy from claude.ai; it updates itself and carries skills, hooks and rules. **PC setup** is running `setup.ps1` (from the plugin copy, the **handbuilt-cad setup** shortcut or a clone) or `setup.sh` on a computer (tools, venvs, WSL link); once per PC, no clone needed. A session-start notice says when the PC setup is behind the plugin (`SETUP-ID`), and the `cad-doctor` skill shows both. A machine where setup never ran gets no notice.
+Two words are used everywhere. **Plugin** is the handbuilt-cad copy from claude.ai; it updates itself and carries skills, hooks and rules. **PC setup** is running `setup.ps1` (from the plugin copy, the **handbuilt-cad setup** shortcut or a clone) or `setup.sh` on a computer (tools, venvs, WSL link); once per PC, no clone needed. A session-start notice says when the PC setup is behind the plugin (`SETUP-ID`), and the `cad-doctor` skill shows both. A machine where setup never ran gets no notice. Whether a behind setup updates itself is your choice per repo: [Automatic updates](#automatic-updates-on-or-off).
 
 `<projects>` means your Projects folder.
 
@@ -151,8 +151,20 @@ Set up handbuilt-cad on this PC, then stop for the plugin steps. Skills come onl
 
 6. Updates: re-run the same setup command for the toolkit. That is a full reinstall of the toolkit pieces setup manages, and it still must not copy skills onto this machine. On claude.ai, Turn Sync automatically on. Updates arrive automatically after merges to main. Check for updates in the catalog forces it sooner. The Cursor local copy still updates by re-running the install-plugins script, which replaces the old copy. Leave Cursor Auto Refresh off.
 
-7. Finish with a short report: what you ran, the exit code, which plugin clicks are still mine, and anything you could not run.
+7. Ask me whether the CAD tools may update themselves in the repo I am working in: off (the default) or on, and say I can switch it any time ("turn automatic CAD updates on" or "off"). Then run hooks/auto_update.py on or off for that repo, as the cad-doctor skill says. On also adds one sentence to Claude's settings on this PC. Not in a repo: say you will ask in the first CAD repo I open.
+
+8. Finish with a short report: what you ran, the exit code, which plugin clicks are still mine, and anything you could not run.
 ```
+
+## Automatic updates: on or off
+
+The plugin itself always updates through claude.ai sync. Two things it leaves behind can go out of date: the **PC setup**, and a repo's own copy of the drawing template (`hb-drawing-template.json`), if it keeps one. You choose per repo whether those update by themselves. **Off is the default**, and Claude asks once in each repo with CAD work and after every setup.
+
+- **Switch it any time:** tell Claude "turn automatic CAD updates on" or "turn automatic CAD updates off" in that repo. By hand: `python <plugin or clone>/hooks/auto_update.py on` (or `off`, `status`) from the repo folder.
+- **Off:** one line tells you when something is out of date. "Update the CAD setup" does it once.
+- **On:** it updates with no question at the start of a session, never while a CAD job runs. The choice is saved in `.handbuilt-cad.json` in the repo.
+- **What On adds to your PC:** one sentence under `autoMode.allow` in Claude's own settings (`~/.claude/settings.json`, and any other Claude Code profile you have). Without it Claude's auto mode refuses to re-run setup by itself. A repo can't add it for you, so say "turn automatic CAD updates on" once on each PC. Off takes the sentence out again once no repo switched on there is left; uninstall does too.
+- **Several repos on one PC:** the PC setup updates when you open any repo that is on. A repo that is off never starts it.
 
 ## 4. Manual steps
 

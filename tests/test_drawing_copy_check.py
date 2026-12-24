@@ -29,9 +29,11 @@ def plugin(tmp_path, log=LOG):
     return p
 
 
-def repo(tmp_path, name='work', origin=None, stamp=None, at='SRDrawing', matched=None):
+def repo(tmp_path, name='work', origin=None, stamp=None, at='SRDrawing', matched=None, auto='on'):
     r = tmp_path / name
     r.mkdir()
+    if auto:
+        (r / '.handbuilt-cad.json').write_text(json.dumps({'auto_update': auto}), encoding='utf-8')
     subprocess.run(['git', 'init', '-q', str(r)], check=True)
     if origin:
         subprocess.run(['git', '-C', str(r), 'remote', 'add', 'origin', origin], check=True)
@@ -67,6 +69,19 @@ def test_behind_copy_is_told_what_changed(tmp_path):
     assert 'First change' not in text, 'only lines newer than the stamp'
     assert 'without asking the owner' in text and 'cccccccccccc' in text
     assert 'systemMessage' in out
+
+
+def test_without_the_switch_on_the_user_is_only_told(tmp_path):
+    """DECISIONS 2026-12-24, automatic update switch: off, and never chosen, both leave the copy alone."""
+    for auto in ('off', None):
+        plug = plugin(tmp_path / str(auto))
+        for r in (repo(tmp_path, 'a%s' % auto, stamp='aaaaaaaaaaaa', auto=auto),
+                  repo(tmp_path, 'b%s' % auto, origin='https://github.com/x/sr-tools', auto=auto)):
+            out = run(tmp_path, plug, r, session=r.name)
+            text = context(out)
+            assert 'do NOT change anything by yourself' in text and 'without asking' not in text
+            assert 'update the drawing template' in out['systemMessage'] and 'turn automatic CAD updates on' in out['systemMessage']
+            assert 'cccccccccccc' in text, 'the steps are there for when the user says yes'
 
 
 def test_current_copy_and_no_copy_change_lines_are_quiet(tmp_path):

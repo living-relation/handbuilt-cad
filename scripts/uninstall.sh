@@ -39,6 +39,12 @@ done
 echo "Tool downloads inside the clone (pinned uv and gitleaks for this repo only):"
 if [ -d "$ROOT/.tools" ]; then remove_path "$ROOT/.tools"; else echo "  none"; fi
 
+echo "Automatic updates (the sentence the on switch added to your Claude settings):"
+if [ -f "$HOME/.config/handbuilt-cad/auto-update.json" ] && [ -f "$ROOT/hooks/auto_update.py" ]; then
+  if [ "$APPLY" = 1 ]; then python3 "$ROOT/hooks/auto_update.py" remove || keep "that sentence: take the autoMode.allow line starting 'handbuilt-cad automatic updates:' out by hand"
+  else echo "  would remove: that one sentence; every other setting stays"; fi
+else echo "  none"; fi
+
 echo "Settings file and login lines:"
 [ -d "$HOME/.config/handbuilt-cad" ] && remove_path "$HOME/.config/handbuilt-cad"
 for LF in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do

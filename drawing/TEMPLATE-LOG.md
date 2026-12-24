@@ -13,7 +13,8 @@ stamp file named `hb-drawing-template.json` next to their copy:
 
 At each session start, and when HB changes during a session, the handbuilt-cad plugin compares the stamp with the
 newest id here. When HB is newer it tells that session what changed since the stamp, and the session brings its copy up
-to date through that repo's own PR and checks, without asking the owner (DECISIONS 2026-12-22, copies follow HB).
+to date through that repo's own PR and checks, by itself where automatic CAD updates are on for that repo, else when the user says so
+(DECISIONS 2026-12-24, automatic update switch).
 A stamp id the plugin's own log does not have, matched on or after the log's newest day, may simply be newer than the plugin:
 the session is then sent to this log on GitHub to check, never told to go back.
 `kept_differences` lists deliberate differences that repo's own decisions record.
@@ -22,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- b17b7d072009 2026-12-24: The header says when a copy updates: by itself only where automatic CAD updates are on (no copy change)
 - e43f2790d8b6 2026-12-24: Sheet metal drawings print 2 places in inches and 1 in mm on the formed views and the flat pattern, one more only on tight-fit holes (size and location); the bend table's radius, allowance and deduction and the bend radius note keep 3 and 2; clinch hardware holes keep the maker's size; two flat pattern locations that print alike are one line (DRAWING-RULES 50a, 81) (PR 218)
 - 9fea71cd5519 2026-12-24: Counterbores and countersinks print from the face the callout's view looks at, the other face's end in FAR SIDE, for countersinks too, a line for each face; countersinks are 60 to 120 degrees; whatever is found in a hole and not printed (taper, edge break, undercut) is a warning (DRAWING-RULES 21b, 109) (PR 217)
 - 3b0a8a47d6aa 2026-12-24: Inch weldment drawings print 2 places on every size and cut length (.XX ±.08); weld leg sizes and root gaps keep 3 (DRAWING-RULES 50a, 88) (PR 216)
