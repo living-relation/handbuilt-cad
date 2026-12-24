@@ -382,7 +382,7 @@ def _slot_checks(solid, sheets, texts):
     out = []; bad = {}
     for s in slots(solid):
         r = s['r']; flat = [k for k in 'XYZ' if k != s['axis']]; key = (s['axis'], round(r, 2))
-        w = {dwg.dlen(2 * r, 2), dwg.dlen(2 * r, 2, ip=3)}; rr = {dwg.dlen(r, 2), dwg.dlen(r, 2, ip=3)}
+        w = {dwg.dlen(2 * r, 2, tight=t) for t in (False, True)}; rr = {dwg.dlen(r, 2, tight=t) for t in (False, True)}
         width = any(any(num(x).search(t) for x in w) or any(re.search(r'R\s*' + re.escape(x) + r'(?!\d)', t) for x in rr)
                     for t in texts)
         if not width:      # both sides of the slot on ordinates give its width too
