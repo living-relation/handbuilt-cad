@@ -472,6 +472,53 @@ def hardware_callout(rows, d_mm, units=None):
     return f"⌀{_size(d_mm, units)} THRU, SEE FLAT PATTERN"
 
 
+def formed_callouts(spec, proc, sm, sheets):
+    """what the formed part's sheets say about each through hole, for the flat pattern (rule 81): one hole, one callout.
+    [{'xy': its place on the model's own blank or None, 'd', 'text' (no count), 'own': worded by hand, 'thread', 'steps'}].
+    Counterbores and countersinks are worded from the side the flat pattern shows. A note or hole table row the user put on a
+    hole counts too, and 'see': True marks holes whose note does not say which of them it is for."""
+    import re
+
+    import feat
+    import part as _P
+    import slant
+    if not spec.get('file'):
+        return []
+    solid = _P._load_solid(dict(spec)); r = sm.get('_model'); back = sm.get('_flat_side') == 'opposite'
+    text = {k: v for k, v in (spec.get('hole_text') or {}).items() if v != 'skip'}
+    sp = dict(spec, hole_text=text, sheet_metal=None); sp.pop('hole_view', None)
+    same = lambda p: np.asarray(p, float)
+    todo = [(solid, same, [h for h in feat.analyze(solid)[0] if h['axis']], sp, None)]
+    todo += [(f.solid, f.back, hs, dict(sp, hole_text={('Z', k[1]): t for k, t in text.items() if k[0] == 'SLANT'}), {h['id'] for h in hs})
+             for f, hs in slant.holes(solid)]
+    out = []
+    for body, world, hs, s, only in todo:
+        near, at = {}, {}
+        for h in hs:
+            for hi in (True, False):
+                xy = r.at(world(h['base'] + (h['hi'] if hi else h['lo']) * h['d']), world(h['d'])) if r else None
+                if xy:
+                    near[h['id']] = hi != back; at[h['id']] = xy; break
+        for (_, t), ii in _P.hole_callouts(body, proc, s, only=only, near=near)[0].items():
+            for i in ii:
+                h = i['hole']
+                if h['through']:
+                    out.append(dict(xy=at.get(h['id']), d=2 * min(h['segs']), text=t, own=i['own'], thread=i['thread'], steps=i['steps'], see=False, hole=h, back=world))
+    for rec in (q for sh in sheets for q in (getattr(sh, 'draft', None) or {}).get('recs', [])):
+        t = str((rec.get('text') if rec['kind'] == 'note' else rec.get('size') if rec['kind'] == 'htable' else None) or '')
+        if not re.search(r'⌀\s*[\d.]|\bM\d|\d-\d+\s*UN', t):
+            continue
+        for c in out:
+            h, d = c['hole'], c['back'](c['hole']['d']); q = np.asarray(rec['points'][0], float) - c['back'](h['base'])
+            if np.linalg.norm(q - (q @ d) * d) <= 1.6 * max(h['segs']) and h['lo'] - .2 <= q @ d <= h['hi'] + .2:
+                n = re.match(r'(\d+)X\s+', t); say = dict(text=t[n.end():] if n else t, own='⌀' in t, thread='⌀' not in t, steps=False)
+                alike = [e for e in out if abs(e['d'] - c['d']) < .02]; n = int(n.group(1)) if n else 1
+                for e in [c] if n == 1 else alike:
+                    e.update(say if n in (1, len(alike)) else dict(see=True))
+                break
+    return out
+
+
 HARDWARE_COLS = (11, 11, 32, 52, 34, 13)
 
 
@@ -676,10 +723,11 @@ def origin_on_part(face, bb):
 
 
 def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, units=None, formed=(1,), top_sheet=1,
-                       tight=lambda d: False):
+                       tight=lambda d: False, callouts=(), callout_sheet=1):
     """the FLAT PATTERN sheet (rules 80-85): blank view with ordinates from its bottom-left 0,0, bend lines tagged
     B1..., hole callouts by size, bend table, grain arrow, notes; sm = the spec's sheet_metal dict. formed: the sheets that
-    carry the formed part's sizes; top_sheet: the sheet with the top view; tight(dia): is it a tight-fit hole (rule 50a).
+    carry the formed part's sizes; top_sheet: the sheet with the top view; tight(dia): is it a tight-fit hole (rule 50a);
+    callouts: formed_callouts(), so a hole reads the same on both sheets (rule 81), and callout_sheet the sheet they are on.
     Returns a dict for the check report."""
     frame(sh, info, sheet_no, n_sheets)
     bb = flat.bounding_box()
@@ -718,33 +766,53 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     marks = circle_marks(flat, V)
     for pc, rp, kind in marks:
         centermark(sh, pc, rp, arc=(kind != 'hole'))
-    groups = {}
+    groups = {}; own_blank = flat is sm.get('_unfolded'); hws = {r['tag']: r for r in sm.get('_hardware') or []}; see = set()
+
+    def say(pc, d, hw):
+        """the callout of one hole: its size (or the hardware's), and all the formed part's sheets say about it (rule 81)."""
+        first = f"⌀{dlen(d, tight=tight(d))} THRU"; tag = hw['tag'] if hw else ''
+        if hw:
+            off = any(math.dist(P(*h['c']), pc) < .05 for h in hw['off'])
+            first = (first if off else f"{hole_size(hw, units)} THRU") + f", {tag}"
+        alike = [c for c in callouts if abs(c['d'] - d) < .02]
+        c = next((c for c in alike if own_blank and c['xy'] and math.dist(P(bb.min.X + c['xy'][0], bb.min.Y + c['xy'][1]), pc) < .05), None)
+        if c is None and alike:                           # a supplied blank, or a hole in a bend: told by size alone
+            c = alike[0]
+            if len({q['text'] for q in alike}) > 1 or (c['steps'] and (not seen or not c['xy'])):
+                c = dict(c, see=True)
+        if c is None:
+            return first
+        if c['see']:
+            see.add(dlen(d, tight=tight(d))); return f"{first}, SEE SHEET {callout_sheet}"
+        if c['own']:
+            return c['text'] + (f", {tag}" if tag and tag not in c['text'] else '')
+        return '\n'.join([first] + c['text'].split('\n')[0 if c['thread'] else 1:])      # tapped: the size to cut, then the thread
     for pc, rp, kind in marks:
         if kind == 'hole':
             hw = next((r for r in sm.get('_hardware') or [] for c in r['pts'] if np.linalg.norm(P(*c) - pc) < .05), None)
-            d, tag = float(rp * 2 / s), hw['tag'] if hw else ''
-            groups.setdefault(next((k for k in groups if k[1] == tag and abs(k[0] - d) < 1e-3), (d, tag)), []).append(pc)
-    hws = {r['tag']: r for r in sm.get('_hardware') or []}
-    for i, ((dia, tag), pts) in enumerate(sorted(groups.items())):
+            d = float(rp * 2 / s); tag = hw['tag'] if hw else ''; t = say(pc, d, hw)
+            groups.setdefault(next((k for k in groups if k[1:] == (tag, t) and abs(k[0] - d) < 1e-3), (d, tag, t)), []).append(pc)
+    said = []; taken = []
+    for i, ((dia, tag, t), pts) in enumerate(sorted(groups.items())):
         pts = sorted(pts, key=lambda p: (p[1], p[0]))
         tip = pts[0]; r = dia * s / 2
-        n = len(pts); txt = (f"{n}X " if n > 1 else '') + (f"{hole_size(hws[tag], units)} THRU, {tag}" if tag and not any(math.dist(P(*h['c']), pts[0]) < .05 for h in hws[tag]['off'])
-                                                else f"⌀{dlen(dia, tight=tight(dia))} THRU" + (f", {tag}" if tag else ''))
+        n = len(pts); txt = (f"{n}X " if n > 1 else '') + t; said.append(dict(text=t, qty=n))
         co = sm.get('callout_off', {}); off = next((co[k] for k in (tag, dlen(dia), dlen(dia, tight=True), dwg.fmt(dia, 2)) if k and k in co), None)
         if off is None:
             tip, off = _callout_spot(pts, r, txt, (12 + 6 * i, 10 + 5 * i), (x0, y0, x1, y1),
                                      [(P(*b['p0']), P(*b['p1'])) for b in bends], [(pc, rp) for pc, rp, kd in marks if kd == 'hole'],
                                      ords=[((org[0] + v * s, y1), (org[0] + v * s, y1 + 10 + _tw(t, 2.4))) for v, t in bx]
-                                          + [((x1, org[1] + v * s), (x1 + 12 + _tw(t, 2.4), org[1] + v * s)) for v, t in by])
+                                          + [((x1, org[1] + v * s), (x1 + 12 + _tw(t, 2.4), org[1] + v * s)) for v, t in by], taken=taken)
         side = 1 if off[0] >= 0 else -1
         leader(sh, tip + np.array([0.7 * side, 0.7]) * r, tip + np.asarray(off, float), txt, h=2.5)
+        taken.append(_callout_box(tip, off, txt, 2.5))
     # ordinates from the bottom-left corner: X below, Y left (cut features), bend lines above / right
     face = max(flat.faces(), key=lambda f: f.center().Z)
     vx = sorted({float(v.X - bb.min.X) for v in face.outer_wire().vertices()} |
                 {float((p[0] - org[0]) / s) for pts in groups.values() for p in pts})
     vy = sorted({float(v.Y - bb.min.Y) for v in face.outer_wire().vertices()} |
                 {float((p[1] - org[1]) / s) for pts in groups.values() for p in pts})
-    fit = [[float((p[k] - org[k]) / s) for (dia, _), pts in groups.items() if tight(dia) for p in pts] for k in (0, 1)]
+    fit = [[float((p[k] - org[k]) / s) for (dia, *_), pts in groups.items() if tight(dia) for p in pts] for k in (0, 1)]
     vx, tx_ = _printed(_dedupe(vx), fit[0]); vy, ty_ = _printed(_dedupe(vy), fit[1])
     ordinate(sh, [org + [v * s, 0] for v in vx], 'x', org, y0 - 12, tx_, h=2.4)
     ordinate(sh, [org + [0, v * s] for v in vy], 'y', org, x0 - 12, ty_, h=2.4)
@@ -797,16 +865,24 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             at = (150, max(64, 24 + tall))
         put(sh, *sm.get('problems_at', at))
     return dict(blank=[round(W / IN, 3), round(H / IN, 3)], flat_scale=scale_str(s), bends=[b['id'] for b in bends],
-                bend_line_style=sty, side=seen or 'unknown', origin_on_part=off0 is None, formed_sheets=list(formed), view=V, hardware=[dict(tag=r['tag'], pn=r['pn'], qty=len(r['pts']), side=r['side'], source=r['source']) for r in hws.values()])
+                bend_line_style=sty, side=seen or 'unknown', origin_on_part=off0 is None, formed_sheets=list(formed), view=V, hole_callouts=said, holes_see_sheet=sorted(see), hardware=[dict(tag=r['tag'], pn=r['pn'], qty=len(r['pts']), side=r['side'], source=r['source']) for r in hws.values()])
 
 
-def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=()):
+def _callout_box(tip, off, txt, h):
+    """the room a callout's text takes (every line of it), written `off` from the hole."""
+    from shapely.geometry import box as sbox
+    x, y = np.asarray(tip, float) + np.asarray(off, float); ls = txt.split('\n')
+    w = max(_tw(q, h) for q in ls) + 1; up = h / 2 + .5 + .8 * h * (len(ls) - 1)
+    return sbox(*((x, y - up, x + w, y + up) if off[0] >= 0 else (x - w, y - up, x, y + up)))
+
+
+def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=()):
     """(hole, text offset) for a flat pattern hole callout: the first hole with the usual offset, unless its text would sit
-    on a bend line (or that line's ordinate); then the nearest spot above the blank that is clear, from any of the
-    equal holes, to the right or the left. Falls back to the usual one when nothing is clear."""
+    on a hole, a bend line (or that line's ordinate) or a callout already there (taken). Then the nearest clear spot above
+    the blank, else on it, from any of the equal holes. Falls back to the usual one when nothing is clear."""
     from shapely.geometry import LineString as SLine, Point as SPoint, box as sbox
-    x0, y0, x1, y1 = box; w = _tw(txt, h) + 1
-    lines = [SLine(o).buffer(1.5) for o in ords]          # the bend ordinates with their text
+    x0, y0, x1, y1 = box
+    lines = list(taken) + [SLine(o).buffer(1.5) for o in ords]          # the bend ordinates with their text
     for p, q in bends:
         p, q = np.asarray(p, float), np.asarray(q, float)
         lines.append(SLine([tuple(p), tuple(q)]))
@@ -814,20 +890,29 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=()):
             lines.append(SLine([(p[0], y1), (p[0], y1 + 26)]))
         elif abs(p[1] - q[1]) < 1e-6:
             lines.append(SLine([(x1, p[1]), (x1 + 28, p[1])]))
-    def text(tip, o):
-        x, y = tip + np.asarray(o, float)
-        return sbox(*((x, y - h / 2 - .5, x + w, y + h / 2 + .5) if o[0] >= 0 else (x - w, y - h / 2 - .5, x, y + h / 2 + .5)))
-    if not any(l.intersects(text(pts[0], off)) for l in lines):
+    text = lambda tip, o: _callout_box(tip, o, txt, h)
+    dots = [SPoint(tuple(c)).buffer(rr + .3) for c, rr in holes]
+    if not any(l.intersects(text(pts[0], off)) for l in lines + dots):
         return pts[0], off
     blank = sbox(x0, y0, x1, y1)
+
+    def clear(tip, o):
+        t = text(tip, o); side = 1 if o[0] > 0 else -1
+        lead = SLine([tuple(tip + np.array([.7 * side, .7]) * r), tuple(tip + np.array([o[0] - 4 * side, o[1]]))])
+        return (not any(l.intersects(t) or l.intersects(lead) for l in lines) and not any(q.intersects(t) for q in dots)
+                and not any(lead.distance(SPoint(tuple(c))) < rr - 1e-6 for c, rr in holes if np.linalg.norm(c - tip) > 1e-6)
+                and t.bounds[0] > dwg.FRAME_M + 2)
+    high = sorted(pts, key=lambda p: -p[1])
     for up in (6, 11, 16):
-        for tip in sorted(pts, key=lambda p: -p[1]):
+        for tip in high:
             for dx in (12, -12, 20, -20, 6, -6):
-                o = (dx, y1 + up - tip[1]); t = text(tip, o); side = 1 if dx > 0 else -1
-                lead = SLine([tuple(tip + np.array([.7 * side, .7]) * r), tuple(tip + np.array([dx - 4 * side, o[1]]))])
-                if (not any(l.intersects(t) or l.intersects(lead) for l in lines) and not t.intersects(blank)
-                        and not any(lead.distance(SPoint(tuple(c))) < rr - 1e-6 for c, rr in holes if np.linalg.norm(c - tip) > 1e-6)
-                        and t.bounds[0] > dwg.FRAME_M + 2):
+                o = (dx, y1 + up - tip[1])
+                if clear(tip, o) and not text(tip, o).intersects(blank):
+                    return tip, o
+    for d in range(10, 46, 5):                       # no room above: the nearest clear place on the blank
+        for tip in high:
+            for o in ((d, d * .6), (-d, d * .6), (d, d * .3), (-d, d * .3), (d, -d * .6), (-d, -d * .6)):
+                if clear(tip, o) and blank.contains(text(tip, o)):
                     return tip, o
     return pts[0], off
 

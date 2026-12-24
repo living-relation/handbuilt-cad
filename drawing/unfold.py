@@ -30,9 +30,20 @@ class UnfoldError(ValueError):
 
 class Unfolded:
     """flat: the blank; bends: [{'id', 'p0', 'p1', 'dir', 'angle', 'r'}] (mm, blank XY); radius_mm: the inside radius
-    most bends have; warnings: what the user should know about the blank."""
-    def __init__(self, flat, bends, t_mm, radius_mm, warnings):
+    most bends have; warnings: what the user should know about the blank; at(p, n): where a formed point lands on it."""
+    def __init__(self, flat, bends, t_mm, radius_mm, warnings, places=()):
         self.flat = flat; self.bends = bends; self.t_mm = t_mm; self.radius_mm = radius_mm; self.warnings = warnings
+        self._places = places
+
+    def at(self, p, n):
+        """the blank XY of a point p on a flat face of the side the blank shows, square to n; None when p is not on that side."""
+        from shapely.geometry import Point
+        for f, place, area, lo in self._places:
+            if abs(abs(np.dot(f.n, n)) - 1) < 1e-6 and abs(np.dot(p - f.o, f.n)) < TOL:
+                q = place(p)[0]
+                if area.contains(Point(q)):
+                    return tuple(map(float, q - lo))
+        return None
 
 
 def _v(p):
@@ -312,7 +323,9 @@ def unfold(solid, k):
         b['p0'], b['p1'] = (tuple(round(float(x), 6) for x in np.asarray(p) - lo) for p in (b['p0'], b['p1']))
     rs = Counter(round(b['r'], 3) for b in bends)
     main = rs.most_common(1)[0][0] if rs else None              # the radius most bends have, as the model has it
-    return Unfolded(flat, bends, t, next((b['r'] for b in bends if round(b['r'], 3) == main), None), warn)
+    from shapely.geometry import Polygon
+    places = [(faces[i], pl, Polygon(laid[0][i][1].exterior), lo) for i, pl in sides[0][0].items() if isinstance(pl, _Flat)]
+    return Unfolded(flat, bends, t, next((b['r'] for b in bends if round(b['r'], 3) == main), None), warn, places)
 
 
 def _under(faces, base, t):

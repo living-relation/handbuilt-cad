@@ -85,10 +85,11 @@ def tight_hole(th,d):
     """True when spec 'tight_holes' (True, or a list of diameters in mm) marks a hole of diameter d as a tight fit (rule 50a)."""
     return th is True or any(abs(d-k)<0.08 for k in (th or []) if not isinstance(th,bool))
 
-def hole_callouts(solid,process,spec,only=None):
+def hole_callouts(solid,process,spec,only=None,near=None):
     """the callouts of the holes along X, Y and Z. only: hole ids, for holes that run at a slant (slant.py turns the part so
     they run along Z, seen from +Z): just those, and what differs round a mouth that is not square to the hole is not printed
-    but listed (DRAWING-RULES 21c)."""
+    but listed (DRAWING-RULES 21c). near: {hole id: is the high end of its axis the near side}, for a callout on another view
+    (the flat pattern, DRAWING-RULES 81)."""
     holes,radii,_=feat.analyze(solid,broken=only is not None)
     if only is not None: holes=[h for h in holes if h['axis']=='Z' and h['id'] in only]; radii=[]
     unread=[]     # cones and bores no callout gives: (axis, words, why), one per hole
@@ -101,7 +102,7 @@ def hole_callouts(solid,process,spec,only=None):
         t0,t1=h['segs'][r0]
         ax=h['axis']
         # entry side: a through hole is read from the side its callout's view looks at
-        near=_near_hi(ax,spec); entry_hi=near if h['through'] else h['open_hi']
+        entry_hi=(near or {}).get(h['id'],_near_hi(ax,spec)) if h['through'] else h['open_hi']
         key=None; lines=[]
         dk=round(d0,1)
         thr=None; tapd=d0
@@ -164,7 +165,7 @@ def hole_callouts(solid,process,spec,only=None):
         if ovt: txt=ovt
         else: unread+=[(ax,f"{w} in the ⌀{dlen(d0,2)} hole",why) for w,why in probs]
         center=h['base']+entry*h['d']
-        groups[(ax,txt+('' if (entry_hi or h['through']) else '\n(FROM '+{'Z':'BOTTOM','X':'-X SIDE','Y':'-Y SIDE'}[ax]+')'))].append(dict(c=center,r=r0,rmax=max([r0]+[q[1]/2 for q in bores+sinks if q[0]==entry_hi]),entry_hi=entry_hi,tight=fit,hole=h))
+        groups[(ax,txt+('' if (entry_hi or h['through']) else '\n(FROM '+{'Z':'BOTTOM','X':'-X SIDE','Y':'-Y SIDE'}[ax]+')'))].append(dict(c=center,r=r0,rmax=max([r0]+[q[1]/2 for q in bores+sinks if q[0]==entry_hi]),entry_hi=entry_hi,tight=fit,hole=h,own=bool(ovt),thread=bool(thr),steps=bool(bores or sinks)))
     rgroups=defaultdict(list)
     for r in radii:
         rr=min(r['segs']); 
@@ -462,7 +463,9 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         fsh=Sheet(); no=1+len(extra)+1
         res=_SM.flat_pattern_sheet(fsh,flat,bends,g,sm['_r'],dict(info,scale=scale_str(s1),revlog=None,_s1=s1),no,n,sm,info['units'],
                                    formed=[i for i,s_ in enumerate(sheets,1) if s_.leaders or any(it[0]=='pl' and it[2]=='dim' for it in s_.items)],
-                                   top_sheet=(shown.get('top') or [1])[0],tight=lambda d:tight_hole(spec.get('tight_holes'),d))
+                                   top_sheet=(shown.get('top') or [1])[0],tight=lambda d:tight_hole(spec.get('tight_holes'),d),
+                                   callouts=_SM.formed_callouts(spec,proc,sm,sheets),
+                                   callout_sheet=next((i for i,s_ in enumerate([spec]+[_sheet_spec(spec,o,1) for o in extra],1) if s_.get('hole_callouts',True)),1))
         sheets.append(fsh); res.pop('view',None)
         bb=flat.bounding_box()
         sm_ck=dict(res,gauge=g['name'],material=g['material'],nonstandard=bool(g.get('nonstandard')),cut=sm['cut'],
@@ -480,6 +483,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         if uf['reason']: print(f"WARNING: {spec['pn']}: the supplied flat pattern was used and not checked: the model could not be unfolded: {uf['reason']} (DRAWING-RULES 86a)")
         for w in uf['warnings']: print(f"WARNING: {spec['pn']}: unfolding the model: {w} (DRAWING-RULES 86a)")
         for w in uf['differences']: print(f"WARNING: {spec['pn']}: the supplied flat pattern does not match the model: {w} (DRAWING-RULES 86a)")
+        for w in sm_ck['holes_see_sheet']: print(f"WARNING: {spec['pn']}: flat pattern: the callouts of the {w} holes could not be told apart, so it points to the formed part's sheet: say which is which in sheet_metal 'flat_notes_add' (DRAWING-RULES 81)")
         for w in sm_ck['stock_warnings']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 75)")
         for p in sm_ck['accepted']: print(f"NOTE: {spec['pn']}: accepted as designed by {p['by']} {p['date']}: {p['text']} (DRAWING-RULES 99)")
         for a in sm_ck['accepted_unused']: print(f"WARNING: {spec['pn']}: accepted problem not found as written, so not used: {a['check']} (DRAWING-RULES 99)")
