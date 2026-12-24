@@ -455,6 +455,88 @@ def _walls(h):
     return out
 
 
+def bent_sizes(solid):
+    """the sizes only bending makes, so the formed part's sheets must give them (rule 80): how far each bent flat reaches from
+    its bend, and where it stands. Each: what, at (a point on it), along (the bend's direction), any ([(axis, position,
+    point)]: one of them given is enough; a flat has two faces, an angled one two axes)."""
+    import feat
+    import unfold as U
+    faces = [U._Face(f) for f in solid.faces()]
+    try:
+        t = U._thickness(faces, solid)
+    except U.UnfoldError:
+        return []
+    near = {}; out = []; mid = np.array(tuple(solid.bounding_box().center()))
+    for i, f in enumerate(faces):
+        for e in f.edges:
+            near.setdefault(e, []).append(i)
+    ax = lambda v: next((k for k, w in feat.AX.items() if abs(abs(v @ w) - 1) < 1e-6), None)
+    put = lambda q: out.append(q) if not any(q['what'] == o['what'] and q['turn'] @ o['turn'] > 1 - 1e-6 and np.linalg.norm(q['at'] - o['at']) < 1.5 * t for o in out) else None
+    for i, f in enumerate(faces):
+        if f.kind != 'PLANE' or f.t is None or abs(f.t - t) > U.TOL:
+            continue
+        bent = {e: g for e in f.edges for j in near[e] if (g := faces[j]).kind == 'CYLINDER' and abs(g.d @ f.n) < 1e-6}
+        if not bent:
+            continue
+        pts = [(U._v(e.position_at(q)), e) for e in f.edges for q in (0, .5, 1)]
+        for e, g in bent.items():
+            m = np.cross(f.n, g.d); m /= np.linalg.norm(m); m *= np.sign((U._inside(f) - U._v(e.position_at(.5))) @ m)
+            top = max(p @ m for p, _ in pts); end = [(p, q) for p, q in pts if abs(p @ m - top) < 1e-3]
+            if any(q in bent for _, q in end):               # it bends on from there: the next flat's place says it
+                continue
+            p = np.mean([p for p, _ in end], axis=0); k = ax(m)
+            put(dict(what='end', at=p, turn=m, along=g.d, any=[(k, float(p @ feat.AX[k]), p)] if k else
+                     [(k, float(p @ w), p) for k, w in feat.AX.items() if abs(g.d @ w) < 1e-6]))
+        k = ax(f.n)
+        if k:
+            p = U._inside(f); skins = sorted((p, p - t * f.n), key=lambda q: -abs((q - mid) @ f.n))      # the outside of the part first
+            put(dict(what='face', at=p, turn=np.abs(f.n), along=g.d, any=[(k, float(q @ feat.AX[k]), q) for q in skins]))
+    return out
+
+
+def bent_ordinates(items, given, V):
+    """[(view, 0 across or 1 up, (u, v))]: an ordinate for each bent size the sheet does not give yet, in a view where it is
+    drawn, first the one that looks along the bend. given(axis, position): does a dimension give it?"""
+    import feat
+    out = []
+    for q in items:
+        if any(given(k, x) for k, x, _ in q['any']):
+            continue
+        views = sorted((v for v in ('front', 'top', 'right') if v in V), key=lambda v: abs(np.cross(V[v].r, V[v].u) @ q['along']) < .999)
+        hit = next(((vn, i, s) for vn in views for k, x, p in q['any'] for i, w in enumerate((V[vn].r, V[vn].u)) if abs(abs(w @ feat.AX[k]) - 1) < 1e-6
+                    for s in [_drawn_at(V[vn], i, V[vn].uv(p))] if s is not None), None)
+        if hit and not any(vn == hit[0] and i == hit[1] and abs(s[i] - hit[2][i]) < .01 for vn, i, s in out):
+            out.append(hit)
+    return out
+
+
+def _drawn_at(v, i, p, near=.05):
+    """the low end of a visible line that runs square to page axis i through p, or None."""
+    for q in v.vis:
+        q = np.asarray(q, float)
+        for a, b in zip(q, q[1:]):
+            if abs(a[i] - p[i]) < near and abs(b[i] - p[i]) < near and min(a[1 - i], b[1 - i]) - near <= p[1 - i] <= max(a[1 - i], b[1 - i]) + near and abs(a[1 - i] - b[1 - i]) > near:
+                return min((a, b), key=lambda e: e[1 - i])
+    return None
+
+
+def bent_missing(spec, solid, sheets, tol=.03):
+    """the bent sizes no formed sheet gives: an entry each for the checks (rule 80). Clear one with spec sizes_ok."""
+    if spec.get('sizes_check', True) is False:
+        return []
+    bb = solid.bounding_box(); lo = dict(X=bb.min.X, Y=bb.min.Y, Z=bb.min.Z); out = []
+    given = lambda k, x: any(abs(x - q) <= tol for s in sheets for q in getattr(s, 'size_cover', {}).get(k, [])) or any(str(a).upper() == k and abs(float(c) - x) <= tol for a, c in spec.get('sizes_ok', []))
+    for q in bent_sizes(solid):
+        if not any(given(k, x) for k, x, _ in q['any']):
+            k, x, _ = q['any'][0]; d = dlen(x - lo[k])
+            out.append(dict(axis=k, position_mm=round(x, 3), from_low_side=d,
+                            text=f"the {'end' if q['what'] == 'end' else 'face'} of a bent flange at {k} = {d} from the low side has no dimension on the formed part"))
+    out = [q for i, q in enumerate(out) if q['text'] not in [o['text'] for o in out[:i]]]
+    for q in out:
+        print(f"WARNING: {spec.get('pn')}: {q['text']} (DRAWING-RULES 80)")
+    return out
+
+
 def flat_tells(callouts, sm):
     """ids of the holes the flat pattern sheet sizes and places: the formed part's sheets don't repeat them (rule 81). Not among
     them: a hole that is not round in the blank (across a bend), one a supplied blank lacks or can't tell from another."""
