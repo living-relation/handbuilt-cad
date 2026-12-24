@@ -7,7 +7,7 @@
 
 ## 2026-12-23: Finished work is no longer called unfinished on Windows
 
-- The check that a pull request is fully wrapped up could say a file was missing when Windows had only failed to read GitHub's answer. It now reads the answer right, and says "not checked" when it can't.
+- The check that a pull request is fully wrapped up could say a file was missing when Windows had only failed to read GitHub's answer. It now reads the answer right, and says "not checked" when it can't. It also no longer stops halfway when it prints a letter Windows can't show.
 - The other scripts that read GitHub or git answers got the same fix.
 
 ## 2026-12-23: Scans with curved areas become one closed solid
