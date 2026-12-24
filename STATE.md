@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 0fdd041
-Updated: 2026-12-24 -- Claude (sheet metal and weldment drawings print only what the model or engineer says)
+Last_Verified_SHA: faf80ee
+Updated: 2026-12-24 -- Claude (folder notes for part names with a hyphen; the update question tried on a real PC)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.

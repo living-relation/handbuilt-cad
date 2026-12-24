@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24: Part folders with a hyphen in the name get their folder note
+
+- A part folder such as `press-jig_1130` was skipped: it got no note saying what is in it, and a warning said the name needed a date ending that it already had. Hyphens now count.
+- The next CAD setup or folder check adds the missing notes. Nothing already in a folder is changed.
+
 ## 2026-12-24: Sheet metal and weldment drawings print only what the model or the engineer says
 
 - MATERIAL prints the model's own words with the gauge and stock thickness. `Stainless Steel` no longer turns into 304 with a standard and a 2B finish. The standard prints only when the grade is named in the model or picked by the engineer.

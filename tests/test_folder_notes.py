@@ -110,6 +110,14 @@ def test_non_job_folders_warn(tmp_path):
     assert not (ph / "scratchpad" / "README.md").exists()
 
 
+def test_hyphen_in_the_part_name_is_a_job(tmp_path):
+    for name in ("press-jig_1130", "ssr-module_1128", "a_part_0101"):
+        (tmp_path / name).mkdir()
+    warned = []
+    assert [d.name for d in fn.jobs(tmp_path, warn=warned.append)] == ["a_part_0101", "press-jig_1130", "ssr-module_1128"]
+    assert warned == []
+
+
 def test_templates_mode_644():
     # Check the mode git records, not the file system: on a Windows drive seen from WSL (/mnt/c, the one-clone
     # layout) every file shows as executable.

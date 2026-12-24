@@ -25,7 +25,7 @@ import paths
 
 ROOT = Path(__file__).resolve().parents[1]
 TPL = ROOT / "templates" / "notes"
-LEGACY_JOB_RE = re.compile(r"^[a-z0-9][a-z0-9_]*_\d{4,6}$")
+LEGACY_JOB_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*_\d{4,6}$")
 MODELS_JOB_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*-rev(?:[A-HJ-NP-Z]+(?:\.[0-9]{2})?|[0-9]+[A-Za-z]*)$")
 
 
