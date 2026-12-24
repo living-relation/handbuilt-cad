@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: cdf54d3
-Updated: 2026-12-23 -- Claude (CAD skills start on more of the ways the owner asks)
+Last_Verified_SHA: 087aae4
+Updated: 2026-12-23 -- Claude (PC setup waits for running CAD jobs; a refused re-run is said out loud)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -13,11 +13,11 @@ Updated: 2026-12-23 -- Claude (CAD skills start on more of the ways the owner as
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Scan-to-parametric follow-ups from BACKLOG.md on their own branches (both PCs re-ran setup 2026-12-22 with FreeCAD).
+- [NEXT] When the owner answers V1 (BACKLOG.md, Open questions), build that way for PC setup to update itself; then the scan-to-parametric follow-ups from BACKLOG.md.
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-23 The skill trigger test measures only the skill choice; 2026-12-23 The plugin update line is short; 2026-12-23 Short flats of a faceted curve are never chamfers (DECISIONS.md)
+- Latest_ADR: 2026-12-23 PC setup waits for running CAD jobs; 2026-12-23 The skill trigger test measures only the skill choice; 2026-12-23 The plugin update line is short (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
