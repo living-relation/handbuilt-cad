@@ -184,7 +184,22 @@ class _Line:
     """where straight lines cross the faces of a solid: exact, so a floor is found however thin."""
     def __init__(self,solid):
         from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
-        self.solid=solid; self.x=IntCurvesFace_ShapeIntersector(); self.x.Load(solid.wrapped,1e-6)
+        from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+        self.x=IntCurvesFace_ShapeIntersector(); self.x.Load(solid.wrapped,1e-6)
+        self.c=[BRepClass3d_SolidClassifier(s.wrapped) for s in solid.solids() or [solid]]      # one tester per body: a new one per point takes seconds on a plate full of holes
+    def inside(self,p):
+        """is this point in metal (or on its skin)?"""
+        from OCP.gp import gp_Pnt
+        from OCP.TopAbs import TopAbs_IN,TopAbs_ON
+        q=gp_Pnt(*map(float,p))
+        for c in self.c:
+            c.Perform(q,1e-6)
+            if c.State() in (TopAbs_IN,TopAbs_ON): return True
+        return False
+    def gaps(self,p,d,t0,t1):
+        """[(t, t), ...]: the stretches of air on the line from t0 to t1."""
+        ts=[t0,*(t for t,_ in self.cuts(p,d,t0,t1)),t1]
+        return [(a,b) for a,b in zip(ts,ts[1:]) if b-a>SLIP and not self.inside(p+(a+b)/2*d)]
     def cuts(self,p,d,t0,t1):
         """[(t, face), ...] in order, for the points p+t*d with t from t0 to t1."""
         from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
@@ -193,7 +208,7 @@ class _Line:
     def metal(self,p,d,t0,t1):
         """is there metal anywhere on the line from t0 to t1, SLIP thick or more?"""
         ts=[t0,*(t for t,_ in self.cuts(p,d,t0,t1)),t1]
-        return any(b-a>SLIP and self.solid.is_inside(Vector(*(p+(a+b)/2*d)),1e-6) for a,b in zip(ts,ts[1:]))
+        return any(b-a>SLIP and self.inside(p+(a+b)/2*d) for a,b in zip(ts,ts[1:]))
 
 def _apart(line,g):
     """the faces of one axis, parted where solid metal lies across it between two full round holes: two blind holes drilled
@@ -205,12 +220,23 @@ def _apart(line,g):
         out[-1].append(c); top=c['t1'] if top is None else max(top,c['t1'])
     return out
 
+def _air(line,h):
+    """(place along the hole, point beside its axis) in the air next to its smallest bore, off any seam; None: metal on both
+    sides of that bore, so it is a face buried in the part and no hole. A core may stand in the bore (a ring groove): half
+    a radius out can be metal, so it moves out to just inside the wall."""
+    d=h['d']; r=min(h['segs']); a,b=max(h['runs'][r],key=lambda q:q[1]-q[0])
+    e1=np.cross(d,[1,0,0] if abs(d[0])<0.9 else [0,1,0]); e1/=np.linalg.norm(e1); w=0.8*e1+0.6*np.cross(d,e1)
+    for k in (0.5,0.97,0.999):
+        p=h['base']+k*r*w
+        air=max(line.gaps(p,d,a,b),key=lambda q:q[1]-q[0],default=None)
+        if air: return sum(air)/2,p
+    return None
+
 def _open(line,h,hi):
-    """is a hole open at its high or low end? Followed on a line inside its smallest bore, from the middle of it to a little
+    """is a hole open at its high or low end? Followed on a line inside its smallest bore, from the air in it (_air) to a little
     past the end: metal there is a floor, down to SLIP. So is a ball end, which is farther off on that line."""
     from OCP.GeomAbs import GeomAbs_Sphere
-    d=h['d'] if hi else -h['d']; r=min(h['segs']); a,b=h['segs'][r]; end=h['hi'] if hi else -h['lo']; mid=(a+b)/2*(1 if hi else -1)
-    e1=np.cross(d,[1,0,0] if abs(d[0])<0.9 else [0,1,0]); e1/=np.linalg.norm(e1); p=h['base']+0.5*r*(0.8*e1+0.6*np.cross(d,e1))      # off any seam
+    d=h['d'] if hi else -h['d']; r=min(h['segs']); end=h['hi'] if hi else -h['lo']; mid,p=h['air']; mid*=1 if hi else -1
     if line.metal(p,d,mid,end+0.35*r+0.1): return False
     for t,f in line.cuts(p,d,end,end+1.1*r)[:1]:
         s=BRepAdaptor_Surface(f)
@@ -263,6 +289,8 @@ def analyze(solid,broken=False):
         elif full_circle: bosses.append(rec)
         else: radii.append(rec)
     # characterize holes
+    for h in holes: h['air']=_air(line,h)
+    holes=[h for h in holes if h['air']]
     for h in holes:
         d=h['d']; ks=sorted(h['segs'])  # radii ascending
         rmin=ks[0]; t0,t1=h['segs'][rmin]

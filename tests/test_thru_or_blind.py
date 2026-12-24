@@ -112,3 +112,20 @@ def test_facing_tapped_holes_keep_their_own_thread_and_depth():
     assert tapped(bore(30, 3.3, 24), bore(-30, 3.3, 30)) == [('M4X0.7-6H ↧8.0\n⌀3.3 ↧12.0', 1), ('M4X0.7-6H ↧8.0\n⌀3.3 ↧15.0', 1)]
     assert tapped(bore(30, 3.3, 24), bore(-30, 5, 24)) == [('M4X0.7-6H ↧8.0\n⌀3.3 ↧12.0', 1), ('M6X1-6H ↧9.0\n⌀5.0 ↧12.0', 1)]
     assert tapped(bore(0, 3.3, 80)) == [('M4X0.7-6H THRU', 1)]
+
+
+@pytest.mark.parametrize('core', [2, 6, 9, 9.8])
+def test_a_ring_groove_is_open_and_blind(core):
+    """a core stands in the middle of the bore: the line beside it starts in air (reported by Spark Robotic Projects)."""
+    ring = Pos(0, 0, 6) * (Cylinder(10, 8) - Cylinder(core, 8))
+    (h,), _, _ = feat.analyze((Cylinder(20, 20) - ring).solids()[0])
+    assert h['open_hi'] and not h['open_lo'] and not h['through'] and round(h['len'], 3) == 8
+
+
+def test_a_bore_filled_by_another_body_is_no_hole():
+    """its wall has metal on both sides; filled half way it is a blind hole."""
+    from build123d import Compound
+    plate = (Box(40, 40, 20) - Cylinder(8, 30)).solids()[0]; plug = lambda z, L: Compound([plate, (Pos(0, 0, z) * Cylinder(8, L)).solids()[0]])
+    assert feat.analyze(plug(0, 20))[0] == []
+    (h,), _, _ = feat.analyze(plug(-5, 10))
+    assert h['open_hi'] and not h['open_lo']

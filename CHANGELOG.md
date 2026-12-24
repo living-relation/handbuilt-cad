@@ -11,7 +11,15 @@
 - Nothing is sized on a trimetric or on a hole that shows as an oval any more. When a sheet has no room, the view goes on another sheet. When no view can show the hole, a section does.
 - A hole gets one leader, in a view where you can see it. A hole on the far face used to be called out from the near side with "(FROM -X SIDE)", sometimes as a second leader on the same circle. Now the left, bottom or back view is added for it. Two equal holes facing each other get one callout that ends in BOTH SIDES.
 - Two equal counterbores on both faces of a plate used to print one wrong depth. Fixed.
+- A ring groove cut in a face (a bore with a core left standing in it) used to read as closed at both ends, so its depth was not called out in a normal view. It now reads as open, with its depth. Parts with hundreds of holes are read about four times faster.
+- The count comes first on every callout: `4X R5.0 INSIDE`, not `R5.0 INSIDE (4X)`.
 - Agents now look up drawing practice online before they answer or build, and link what they read.
+
+## 2026-12-24: Initials only in DRAWN BY and APPROVED BY
+
+- Both boxes now hold a person's initials and nothing else, on every drawing template. The title block has one date: the DATE box right of APPROVED BY.
+- Before, the APPROVED BY box also accepted a date typed after the initials, and the rule text said it had room for one. Now a date typed there is dropped with a warning, and a full name or an agent name stops the drawing.
+- Nothing to do on a PC.
 
 ## 2026-12-24: Test windows are closed by one plugin, not two
 

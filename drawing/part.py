@@ -1026,7 +1026,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         pick,tip=max(cand,key=lambda it:(it[1]-cpg)@np.array([-1,1.0]))
         ovt=spec.get('radius_text',{}).get(rr)
         if ovt=='skip': continue
-        nn=len(inst); t=(ovt or f"R{dlen(min(pick['face']['segs']),2)}{io}")+(f" ({nn}X)" if nn>1 else '')
+        nn=len(inst); t=(f"{nn}X " if nn>1 and not _re.match(r'\d+X ',ovt or '') else '')+(ovt or f"R{dlen(min(pick['face']['segs']),2)}{io}")      # the count first, as on every callout (rule 54)
         right=tip[0]>v.cx
         pending.append((v,tip,t,right,None))
     # modeled chamfers: dimensioned in the view that faces them, unless the user said they are a break-all-edges callout
