@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23: CAD skills start on more of the ways you ask
+
+- Asking for a redline of a drawing, one single check on a model (overlaps, hole sizes, thin walls), the next revision folder, or a model from photos plus a scan now starts the right skill. So does asking to build a part by hand after a failed Fairsolid run.
+- Tested with 108 sample questions on the six main CAD skills.
+- Nothing to do on a PC.
+
 ## 2026-12-23: The plugin update line is short and shows no ID codes
 
 - The line at the end of a reply now reads `HB updated: <what changed>`. The ID codes and version numbers are gone, and a long title is cut short.
