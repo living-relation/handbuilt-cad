@@ -3,7 +3,7 @@
 # Setup and CAD builds share the CAD Python environment, so setup must not change it under a running job.
 #   bash scripts/cad-jobs.sh [folder ...]     more Python environments to look at
 # Looks for programs that run from, or have files loaded from, the CAD environment or the sim environment, and for the
-# solvers setup installs. Prints one line per program. Exit 0: none. Exit 7: at least one is running.
+# solvers setup installs. Prints one line per job. Exit 0: none. Exit 7: at least one is running.
 set -u
 ENVF="$HOME/.config/handbuilt-cad/env.sh"
 # shellcheck disable=SC1090
@@ -12,7 +12,7 @@ dirs=()
 for d in "$@" "${UV_PROJECT_ENVIRONMENT:-}" "$HOME/.venvs/handbuilt-cad" "${SIM_VENV:-}" "$HOME/simvenv"; do
   [ -n "$d" ] && [ -d "$d" ] && dirs+=("${d%/}/" "$(readlink -f "$d")/")
 done
-found=0
+found=0; seen=$'\n'
 for p in /proc/[0-9]*; do
   pid=${p#/proc/}
   [ "$pid" = "$$" ] || [ "$pid" = "$PPID" ] && continue
@@ -28,6 +28,8 @@ for p in /proc/[0-9]*; do
   [ "$hit" = 1 ] || continue
   found=1
   line="${args[*]}"
+  case "$seen" in *$'\n'"$line"$'\n'*) continue;; esac   # workers of one job share its command line: name it once
+  seen+="$line"$'\n'
   printf 'CAD job running: process %s: %s\n' "$pid" "${line:0:200}"
 done
 [ "$found" = 0 ] || exit 7

@@ -65,6 +65,21 @@ def test_a_job_in_a_cad_environment_is_named_and_not_touched(tmp_path, job, wher
 
 
 @linux
+def test_workers_of_one_job_are_named_once(tmp_path, job):
+    """A real build on the home PC showed as 13 equal lines (2026-12-23)."""
+    venv = tmp_path / ".venvs" / "handbuilt-cad"
+    job(venv)
+    more = [subprocess.Popen([str(venv / "bin" / "python"), "60"]) for _ in range(3)]
+    try:
+        time.sleep(0.2)
+        r = sh(tmp_path)
+        assert r.returncode == 7 and len(r.stdout.splitlines()) == 1, r.stdout
+    finally:
+        for p in more:
+            p.kill(); p.wait()
+
+
+@linux
 def test_loaded_libraries_count_when_the_name_does_not_show_it(tmp_path):
     """`source activate; python build.py`: the command line says only `python`, but the libraries come from the venv."""
     venv = tmp_path / ".venvs" / "handbuilt-cad"
