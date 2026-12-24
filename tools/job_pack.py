@@ -147,7 +147,7 @@ def job_sources(job: str, project):
 
 
 def fairsolid_items():
-    tracked = subprocess.run(["git", "ls-files"], cwd=FAIRSOLID, capture_output=True, text=True, check=True).stdout
+    tracked = subprocess.run(["git", "ls-files"], cwd=FAIRSOLID, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
     for rel in tracked.splitlines():
         parts = Path(rel).parts
         if SKIP_PARTS & set(parts) or parts[0] in {"scripts", ".cursor", "mcp"}:

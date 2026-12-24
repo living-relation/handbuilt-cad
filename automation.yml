@@ -195,7 +195,7 @@ automations:
   - id: plugin-update-announce
     script: hooks/plugin_update_announce.py
     helpers: [hooks/hooks.json, hooks/cursor-hooks.json, hooks/cad_rules_pointer.py, tests/test_plugin_update_announce.py]
-    trigger: agent-hook:SessionStart (startup, resume) and UserPromptSubmit (hooks/hooks.json); agent-hook:sessionStart (Cursor hooks/cursor-hooks.json)
+    trigger: agent-hook:SessionStart (startup, resume), UserPromptSubmit and PostToolUse on a message sent to the user (hooks/hooks.json); agent-hook:sessionStart (Cursor hooks/cursor-hooks.json)
     reads: ["the running plugin copy: synced manifest.json counter, .source-commit, installed_plugins.json install commit or git HEAD, plugin.json, SETUP-ID, DECISIONS.md, CHANGELOG.md"]
     writes: ["<Claude config>/plugin-update-seen/<session id>.handbuilt-cad.json (removes its own files older than 14 days)", "one chat line through additionalContext when the plugin changed in this session"]
     committed: no

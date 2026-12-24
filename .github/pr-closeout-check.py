@@ -107,15 +107,18 @@ def gh_api(path: str, missing_ok: bool = False):
     """JSON from `gh api <path>`; None for a 404 when missing_ok."""
     try:
         proc = subprocess.run(_gh_cmd() + ["api", "-H", "Accept: application/vnd.github+json", path],
-                              capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+                              stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError) as exc:
         raise CheckError(f"gh api {path}: {exc}") from exc
     if proc.returncode != 0:
         if missing_ok and re.search(r"HTTP 404|Not Found", (proc.stderr or "") + (proc.stdout or "")):
             return None
         raise CheckError(f"gh api {path}: {(proc.stderr or proc.stdout).strip()[:200]}")
+    if not (proc.stdout or "").strip():  # lost or empty output is "could not read", never "nothing there"
+        raise CheckError(f"gh api {path}: no output, could not read it")
     try:
-        return json.loads(proc.stdout or "null")
+        return json.loads(proc.stdout)
     except ValueError as exc:
         raise CheckError(f"gh api {path}: not JSON") from exc
 
@@ -350,9 +353,11 @@ def evaluate(pr: dict, files: list[tuple[str, str]], folder: str, top: Path | No
 
 def files_from_git(base: str, head: str, top: Path) -> list[tuple[str, str]]:
     proc = subprocess.run(["git", "-C", str(top), "diff", "--name-status", "-M", f"{base}...{head}"],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         raise CheckError(f"cannot diff {base}...{head} (fetch the base with fetch-depth: 0): {proc.stderr.strip()[:200]}")
+    if proc.stdout is None:  # the reader died: "could not read", never "no files changed"
+        raise CheckError(f"cannot read the diff {base}...{head}")
     out = []
     for line in proc.stdout.splitlines():
         parts = line.split("\t")
@@ -486,7 +491,8 @@ def run(argv: list[str]) -> int:
         if (pr.get("user") or {}).get("type") == "Bot":
             print("pr-closeout-check: PR opened by a bot, skipped\nclose-out: complete")
             return 0
-        top = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or ".")
+        top = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace").stdout.strip() or ".")
         base = args.base or f"origin/{(pr.get('base') or {}).get('ref') or 'main'}"
         marks, waived, notes = evaluate(pr, files_from_git(base, "HEAD", top), folder, top,
                                         lambda: state_from_tree(top, folder),
@@ -518,6 +524,8 @@ def run(argv: list[str]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):  # a State line can hold a letter Windows' cp1252 can't print
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     try:
         return run(sys.argv[1:] if argv is None else argv)
     except CheckError as exc:

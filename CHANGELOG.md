@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-23: One plugin update line per reply
+
+- When several updates arrive before the next reply, the reply shows one `HB updated:` line: the newest change plus how many more there were. It used to show one line for each update.
+- Nothing to do on a PC.
+
+## 2026-12-23: Finished work is no longer called unfinished on Windows
+
+- The check that a pull request is fully wrapped up could say a file was missing when Windows had only failed to read GitHub's answer. It now reads the answer right, and says "not checked" when it can't. It also no longer stops halfway when it prints a letter Windows can't show.
+- The other scripts that read GitHub or git answers got the same fix.
+
 ## 2026-12-23: Scans with curved areas become one closed solid
 
 - Turning a scan into a solid used to stop at parts that are mostly curved. Now each curved area is filled between its neighbours' edges, smooth where the part is smooth, so the result is one closed solid you can open and machine. It holds true surfaces, never triangles.
