@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: SR Fasteners screws pass the release check
+
+- Filing an assembly with SR Fasteners screws inside used to fail, because the check only knew words like "screw" and not part numbers like `SSH-M3-0.5 x 12 18-8 SS`. Now it knows every SR Fasteners number, so no extra text is needed in the screw's name.
+- An ordinary part left inside the assembly still fails, and the message now names it. One screw in the Parts folder can no longer hide such a part, and neither can a part that is hollow.
+- New: a Fusion export (one file with everything in it) can be split into the assembly file plus one file per part. Every part stays where it was, repeats and subassemblies included, and the screws stay inside. The result is read back and compared with the export; if anything moved or is missing, nothing is filed.
+- Nothing to do on a PC.
+
 ## 2026-12-23: One plugin update line per reply
 
 - When several updates arrive before the next reply, the reply shows one `HB updated:` line: the newest change plus how many more there were. It used to show one line for each update.

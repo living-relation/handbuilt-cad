@@ -33,6 +33,12 @@ SR_PN_RE = re.compile(
     r'|(?:%s)-[0-9A-Z.]+-[0-9A-Z.]+)$'                           # PEM press-in
     % (_THREAD, _NUM, FINISH, _THREAD, FINISH, _NUM, FINISH, '|'.join(PEM_CODES)))
 
+# a body's name in a model or STEP file: the same number, maybe with what Fusion or a script put after it ("(1)" on a second
+# component of that name, "(SR Fastener)"). PEM_CODES are short enough to start ordinary part numbers (SS-100-A), so a
+# press-in name must also have the metric thread and length SR Fasteners writes (FHS-M5-12, SO-3.5M3-8ZI, LAS-M4-1MD)
+_NAME_TAIL_RE = re.compile(r'(?:\s*\((?:\d+|SR Fastener)\))+$', re.I)
+_PEM_PN_RE = re.compile(r'^(?:%s)-(?:\d\.\d)?M\d+(?:\.\d+)?-\d{1,2}(?:ZI|MD)?$' % '|'.join(PEM_CODES))
+
 # a standard's name, as SR Fasteners keeps out of its part numbers and descriptions
 STANDARD_RE = re.compile(r'\b(?:ISO|DIN|ASME|ANSI|ASTM|IFI|JIS)\s*-?\s*[A-Z]?\d', re.I)
 # the row's own kind of thing: the words before the first comma (SR: 'Socket Head Screw, M3 x 0.5, ...')
@@ -60,6 +66,13 @@ def is_fastener(it):
 def sr_part_number(pn):
     """True when pn has the shape SR Fasteners writes."""
     return bool(SR_PN_RE.match(str(pn or '').strip()))
+
+
+def sr_body_name(name):
+    """True when a body or component name is an SR Fasteners part number (release check and release STEP, CAD-RULES 21-22)."""
+    pn = _NAME_TAIL_RE.sub('', str(name or '').strip())
+    pem = re.match(r'(?:%s)-' % '|'.join(PEM_CODES), pn)
+    return bool((_PEM_PN_RE if pem else SR_PN_RE).match(pn))
 
 
 def problems(items):

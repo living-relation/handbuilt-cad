@@ -3,6 +3,8 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
 sys.path.insert(0, os.path.join(HERE, "..", "tools", "checks"))
@@ -102,6 +104,68 @@ def test_embedded_parts_warned_fasteners_may_stay(tmp_path):
     assert any("has 2 solids besides fasteners" in w for w in warns)
     _embedded(ver / "bracket.step", names=("leg", "SHCS M4", "washer M4"))
     assert rs.check_release(tmp_path) == []
+
+
+def _with_inside(ver, *names):
+    """An assembly with one external part and one inside body per name (the PDU enclosure's layout, 2026-12-24)."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    import step_release as sr
+    (ver / "Parts").mkdir(parents=True)
+    sr.write_shape(BRepPrimAPI_MakeBox(10.0, 20.0, 5.0).Shape(), ver / "Parts" / "leg.stp")
+    doc, tool = sr._new_doc()
+    top = sr._named(tool.NewShape(), "bracket")
+    empty = sr.TopoDS_Compound()
+    sr.BRep_Builder().MakeCompound(empty)
+    labels = [sr._named(tool.AddShape(empty, False), "leg")]
+    labels += [sr._named(tool.AddShape(BRepPrimAPI_MakeBox(4.0 + i, 4.0, 4.0).Shape(), False), n) for i, n in enumerate(names)]
+    for lab in labels:
+        tool.AddComponent(top, lab, sr.TopLoc_Location())
+    tool.UpdateAssemblies()
+    sr._write_label(top, ver / "bracket.step", {}, {"leg": "Parts/leg.stp"})
+
+
+@pytest.mark.parametrize("name", ["SSH-M3-0.5 x 12 18-8 SS", "SBH-M3-0.5 x 6 18-8 SS", "SSC-M3-0.5 x 10 18-8 SS",
+                                  "NHX-1/4-20 18-8 SS", "WGP-M5 x 10 18-8 SS", "FHS-M5-12",
+                                  "SSH-M3-0.5 x 12 18-8 SS (1)", "SSH-M3-0.5 x 12 18-8 SS (SR Fastener)", "SHCS M4"])
+def test_sr_fastener_may_stay_inside_an_assembly(tmp_path, name):
+    _with_inside(tmp_path / "revA", name)
+    assert rs.check_release(tmp_path) == []
+
+
+@pytest.mark.parametrize("name", ["cover", "SS-100-A", "AS-12-3", "SSH-BRACKET", "leg (1)"])
+def test_ordinary_part_inside_an_assembly_still_fails(tmp_path, name):
+    _with_inside(tmp_path / "revA", "SSH-M3-0.5 x 12 18-8 SS", name)
+    assert [f for f in rs.check_release(tmp_path) if f"embeds 1 non-fastener bodies ({name})" in f]
+
+
+def test_a_fastener_in_parts_does_not_excuse_an_inside_part(tmp_path):
+    """Bodies used to be counted against fastener names, so one name could cover any body."""
+    _with_inside(tmp_path / "revA", "cover")
+    root = tmp_path / "revA" / "bracket.step"
+    text = root.read_text().replace("PRODUCT('leg','leg'", "PRODUCT('SHCS M4','SHCS M4'")
+    root.write_text(text)
+    assert any("embeds 1 non-fastener bodies (cover)" in f for f in rs.check_release(tmp_path))
+
+
+def test_body_owner_is_found_through_a_linked_representation():
+    """Some CAD exports keep the solid in a second representation, linked to the product's own one."""
+    data = ("#1 = PRODUCT('SSH-M3-0.5 x 12 18-8 SS','SSH-M3-0.5 x 12 18-8 SS','it''s; #9',(#90));"
+            "#2=PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE('','',#1,.NOT_KNOWN.);#3=PRODUCT_DEFINITION('','',#2,#91);"
+            "#4=PRODUCT_DEFINITION_SHAPE('','',#3);#5=SHAPE_REPRESENTATION('',(#92),#93);#6=SHAPE_DEFINITION_REPRESENTATION(#4,#5);"
+            "#7=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#92,#8),#93);#8=MANIFOLD_SOLID_BREP('',#94);"
+            "#10=SHAPE_REPRESENTATION_RELATIONSHIP('','',#5,#7);#11=BREP_WITH_VOIDS('',#95,(#96));")
+    assert rs.body_products(data) == ["SSH-M3-0.5 x 12 18-8 SS", ""]
+
+
+def test_screw_filed_as_its_own_file_is_only_a_warning(tmp_path):
+    _release(tmp_path / "revA", parts=(("leg", 10.0), ("SSH-M3-0.5 x 12 18-8 SS", 3.0)))
+    part = tmp_path / "revA" / "Parts" / "SSH-M3-0.5 x 12 18-8 SS.stp"
+    import step_release as sr
+    _doc, tool = sr._new_doc()
+    sr._write_label(sr._named(tool.AddShape(sr.read_shape(part), False), part.stem), part, {}, {})
+    warns = []
+    assert rs.check_release(tmp_path, warns) == []
+    assert any("belong inside the assembly STEP" in w for w in warns)
 
 
 def test_missing_and_unused_parts_fail(tmp_path):
