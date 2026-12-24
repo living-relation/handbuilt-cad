@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: The arrow for a slanted hole stays with its hole
+
+- The viewing arrow of a slanted hole could land 18 to 30 mm from the part with nothing showing which hole it meant. It now goes to whichever hole of the view has room, close to it.
+- Where the hole is deep inside the part, the arrow stays outside and a thin center line joins it to the hole.
+- When even that leaves the letter on a line, the checks list it.
+- Nothing to do on a PC.
+
 ## 2026-12-24: A hole reads the same on the flat pattern
 
 - The flat pattern sheet used to print only a hole's size. A tolerance given to that hole, its thread, and its counterbore or countersink were on the dimension sheet only, so a shop cutting from the flat pattern could miss them. Both sheets now say the same.
