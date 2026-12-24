@@ -33,6 +33,10 @@ from .solid_tidy import AssemblyError
 # A joint further apart than this, mm, is a gap: the patch is cut and refilled.
 MAX_GAP_MM = 0.02
 MAX_ROUNDS = 20
+# Stop sooner when this many rounds in a row leave as many patches open as before.
+IDLE_ROUNDS = 8
+# Trouble spots closer together than this are named once.
+PLACE_MM = 10.0
 # A curved area that leaves a flat or round at less than this is taken to flow out
 # of it, and their border is moved back to where the scan starts to lean.
 PULL_BACK_DEG = 40.0
@@ -905,7 +909,9 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
     refined, failed = 0, {}
     calm = list(calm)                    # trouble spots: borders there follow the scan
     worn: list[np.ndarray] = []          # and where that was not enough
-    for _ in range(MAX_ROUNDS):
+    stuck, fewest, idle, turn = {}, math.inf, 0, 0
+    while turn < MAX_ROUNDS and idle < IDLE_ROUNDS:
+        turn += 1
         en = settle(net, cuts, slack)
         if any(s is None and r not in trials for r, s in net.surf.items()):
             trials = _refit_changed(net, trials, cap, min_area)
@@ -926,6 +932,10 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
         # Tied to its borders a patch is stiffer than it was on its own. One that
         # now misses the scan is cut, never loosened.
         again = [r for r in off if trials[r].area > REFINE_MIN_AREAS * min_area] if refined < REFINE_ROUNDS else []
+        stuck = dict(failed)
+        if failed:
+            idle = 0 if len(failed) < fewest else idle + 1
+            fewest = min(fewest, len(failed))
         if failed or again:
             refined += bool(again)
             was = net.lab.copy()
@@ -974,5 +984,22 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
             bad = {net.surf[r].area for r in broken if net.surf[r] is not None}
             trials = _cut(net, trials, list(failed), cap, min_area)
         _free(net, {a: "its outline crosses itself once its edges are exact" for a in bad})
-    raise AssemblyError(f"the curved patches did not settle after {MAX_ROUNDS} rounds"
-                        + (": " + "; ".join(sorted({str(x) for x in failed.values()})[:4]) if failed else ""))
+    raise AssemblyError(_still_open(net, stuck, turn))
+
+
+def _still_open(net: Net, stuck: dict[int, FillError], turns: int) -> str:
+    """What stopped the solid, and where to look in the scan."""
+    text = f"the curved patches did not settle after {turns} rounds"
+    if not stuck:
+        return text
+    places: list[np.ndarray] = []
+    for x in stuck.values():
+        if x.where is not None and all(np.linalg.norm(x.where - p) > PLACE_MM for p in places):
+            places.append(x.where)
+    text += (f"; {len(stuck)} of {len(net.region_ids())} faces still fail ("
+             + "; ".join(sorted({re.sub(r"[0-9.]+ mm", "a little", str(x)) for x in stuck.values()})[:4]) + ")")
+    if places:
+        text += (". Look for torn or crumpled scan near (x, y, z in mm): "
+                 + ", ".join("(" + ", ".join(f"{v:.0f}" for v in p) + ")" for p in places[:12])
+                 + (f" and {len(places) - 12} more" if len(places) > 12 else ""))
+    return text
