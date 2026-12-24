@@ -262,3 +262,23 @@ def test_new_orientation_voids_the_old_fit_and_s60(monkeypatch, run_dir):
     assert "fit" not in st and "assemble" not in st and st["primary_route"] == "s50"
     assert not (run_dir / "60_part.step").exists()
     assert not (run_dir / "30_fit.json").exists()
+
+
+def test_grade_reads_the_whole_surface_and_a_lost_face_is_a_miss(tmp_path, monkeypatch):
+    """A face that could not be turned into triangles must never raise the grade."""
+    import cadquery as cq
+    from fairsolid.stages import s70_deviate
+    box = cq.Workplane("XY").box(20, 10, 5).val()
+    corners, lost = s70_deviate._triangles(box, 0.1)
+    area = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum() / 2
+    assert lost == 0.0 and area == pytest.approx(700.0)
+
+    step, scan, frame = tmp_path / "p.step", tmp_path / "s.ply", tmp_path / "f.json"
+    cq.exporters.export(cq.Workplane(box), str(step))
+    trimesh.creation.box((20, 10, 5)).export(scan)
+    Frame().save(frame)
+    assert s70_deviate.compare(step, scan, frame)["fraction_within_tol"] == 1.0
+    real = s70_deviate._triangles
+    monkeypatch.setattr(s70_deviate, "_triangles", lambda solid, tol: (real(solid, tol)[0], 77.0))
+    got = s70_deviate.compare(step, scan, frame)
+    assert got["not_sampled_mm2"] == 77.0 and got["fraction_within_tol"] == pytest.approx(700 / 777, abs=1e-6)

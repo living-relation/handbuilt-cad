@@ -15,6 +15,7 @@ from curved_parts import CURVED_PARTS
 from fairsolid.geom import Frame
 from fairsolid.label_net import Exact, Net, NetError, build_net, closed_scan, smooth_normals, split_long_edges, tidy
 from fairsolid import net_solid
+from fairsolid.net_joints import spline_through
 from fairsolid.net_edges import Corner, Edge, EdgeNet, _farthest, smooth_curve
 from fairsolid.net_solid import _between, _crossing, _folded_area, _outline_ok, _worst
 from fairsolid.patch_fill import FillError, Unrolled, fill, unroll
@@ -542,3 +543,48 @@ def test_refusal_says_how_many_faces_fail_and_where():
     text = net_solid._still_open(net, stuck, 11)
     assert "3 of 40 faces" in text and "(10, 0, 5), (80, 1, 5)" in text
     assert text.count("off its border") == 1                  # the same reason once, whatever its number
+
+
+def test_a_fitted_curve_leaves_its_end_without_a_hook():
+    """Points that start close together and turn: too few knots shot backwards first,
+    crossed the next border and left a face no program could turn into triangles."""
+    Q = np.array([[0.0, 0.0], [-0.277, 0.056], [-0.667, 0.064], [-1.37, -0.005], [-2.193, -0.118], [-3.0, -0.17],
+                  [-3.6, -0.18], [-4.2, -0.16], [-4.8, -0.1], [-5.4, 0.0], [-6.0, 0.1], [-6.6, 0.1]])
+    kn, c = spline_through(np.linspace(0, 1, len(Q)), Q, 4.5)
+    a, b = c[1] - c[0], Q[1] - Q[0]
+    assert a @ b > 0.85 * np.linalg.norm(a) * np.linalg.norm(b)
+    assert np.array_equal(c[0], Q[0]) and np.array_equal(c[-1], Q[-1])
+
+
+def test_a_sharp_tip_whose_borders_cross_again_is_found_and_blunted():
+    """Two borders leave one corner almost side by side and swap places 0.3 mm on."""
+    x = np.arange(0, 20.01, 1.0)
+    X, Y = (a.ravel() for a in np.meshgrid(x, x, indexing="ij"))
+    i = np.arange(len(X)).reshape(len(x), len(x))
+    p, q, s, t = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
+    mesh = trimesh.Trimesh(np.column_stack([X, Y, 0 * X]),
+                           np.vstack([np.column_stack([p, q, s]), np.column_stack([p, s, t])]), process=False)
+    C = mesh.triangles_center
+    lab = np.where((C[:, 0] > 5) & (np.abs(C[:, 1] - 10) < 0.6 * (C[:, 0] - 5)), 1, 2)
+    net = Net(mesh, lab.copy(), {1: None, 2: None}, {1: [], 2: []}, mesh.face_normals, TOL, 1.0)
+    d = np.linspace(0, 1, 41)
+
+    def edge(bend):
+        P = np.column_stack([5 + 8 * d, 10 + 8 * d * bend(8 * d), 0 * d])
+        return SimpleNamespace(kind="free", points=P, start=0, end=1)
+
+    def knotted(first, second):
+        edges = [edge(first), edge(second)]
+        fits = {1: SimpleNamespace(pcurves={k: spline_through(d, e.points[:, :2], 8.0, 0.4)
+                                            for k, e in enumerate(edges)})}
+        ends = [Corner(0, [1, 2], np.array([x, 10.0, 0.0])) for x in (5.0, 13.0)]
+        en = SimpleNamespace(edges=edges, corners=ends,
+                             loops=lambda r: [[(0, True), (1, False)]] if r == 1 else [])
+        return net_solid._knotted_tips(net, en, fits), en
+    assert knotted(lambda s: 0.2 + 0 * s, lambda s: -0.2 + 0 * s)[0] == []
+    tips, en = knotted(lambda s: 0.2 * np.tanh(s - 0.3), lambda s: -0.2 * np.tanh(s - 0.35))
+    assert (1, 0) in tips
+    assert net_solid._blunt(net, en, [(1, 0)], [])
+    changed = net.lab != lab
+    assert changed.any() and (net.lab[changed] == 2).all()
+    assert np.linalg.norm(C[changed] - [5, 10, 0], axis=1).max() < 2.0
