@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24: A tiny slip in the model no longer turns a through hole blind
+
+- Two faces of a model that should be one, less than 0.001 mm apart, could leave a skin across a hole. The drawing then said the hole was blind. Metal that thin is now ignored and the hole says `THRU`.
+- A real floor still counts: 0.005 mm is tested, and so are two tapped holes facing each other, which keep their own thread and depth.
+- Nothing to do on a PC.
+
 ## 2026-12-24: THRU only on holes that go through
 
 - Two blind holes drilled toward each other from opposite sides, with solid metal between them, were called out as one hole: `THRU`, or `THRU` with a counterbore when their sizes differ. A shop would have drilled through the part. Each now gets its own callout with its depth.
