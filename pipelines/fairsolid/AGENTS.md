@@ -10,6 +10,10 @@ maintainer something the rules already answer.
 
 Fairsolid is Grok Bot's private helper tool (see README). It is not meant for manual use.
 
+**Development of the fitting has ended (the owner, 2026-12-24).** Use the tool as it is. When a part does not
+close or grades badly, don't tune it or write more fitting code: model the part by hand from the scan and the
+fits (scan-to-parametric skill). Fix only real bugs, where a stage crashes or reports something false.
+
 - Always run the venv: `.venv\Scripts\fairsolid.exe ...` (or `.venv\Scripts\python.exe -m fairsolid.cli ...`).
   Don't install into the system Python, and don't set PYTHONIOENCODING.
 - On Linux / WSL, use the checkout's own venv: `.venv/bin/fairsolid ...` (setup in README,
@@ -48,7 +52,7 @@ Fairsolid is Grok Bot's private helper tool (see README). It is not meant for ma
   largest gap and crease at a smooth joint, `patches_off_scan`, and `scan_repairs` (bad scan that was
   smoothed over: how much, how far it moved). Tell the user when `weak_faces_left` or the grade's
   `not_sampled_mm2` is not 0: a print or STL export can miss those faces. If it is refused, the reason
-  and the open places are in `FAILED.md`; use the faceted fallback and say so. Ask the user before a result with freeform patches
+  and the open places are in `FAILED.md`; build the part by hand from the scan. Ask the user before a result with freeform patches
   goes any further than a check (scan-to-parametric skill).
 - Pictures for the user: shaded result next to a plain grey scan render from the same angles.
   Always report the numbers (median, p95, % within tolerance).

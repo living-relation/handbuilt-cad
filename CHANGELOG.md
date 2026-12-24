@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24: The scan fitting tools are finished; hard parts are modeled by hand
+
+- No more work goes into making the automatic scan fitting better. The tools stay as they are.
+- When a scan does not close into a clean solid, agents now model the part by hand from the scan, instead of tuning the fitting.
+- Nothing to do on a PC.
+
 ## 2026-12-24: Test windows are closed by one plugin, not two
 
 - With both of your plugins on, the same clean-up of leftover test windows ran twice at every step of a session. The CAD plugin's copy is gone; the other plugin does it alone, as before.
