@@ -74,14 +74,10 @@ def test_gauge_and_material_come_from_the_model():
     assert q.value.key == 'gauge' and 'confirm the odd thickness (nonstandard)' in q.value.choices
     with pytest.raises(SM.SheetMetalQuestion):                                 # named gauge disagrees with the model
         SM.gauge_from_model('steel', .0747 * IN, '16 GA')
-    old = SM.MODEL_SLOP_IN; SM.MODEL_SLOP_IN = .002                            # a loose model: fits two sizes
-    try:
-        assert [h['name'] for h in SM.match_gauge('crs', .0269 * IN)] == ['24 GA', '22 GA']
-        with pytest.raises(SM.SheetMetalQuestion) as q:
-            SM.gauge_from_model('crs', .0269 * IN)
-        assert set(q.value.choices) == {'24 GA', '22 GA'}
-    finally:
-        SM.MODEL_SLOP_IN = old
+    assert [h['name'] for h in SM.match_gauge('aluminum', .0942 * IN)] == ['.090', '.100']   # the one real overlap
+    with pytest.raises(SM.SheetMetalQuestion) as q:
+        SM.gauge_from_model('aluminum', .0942 * IN)
+    assert q.value.choices == ['.090', '.100']
     with pytest.raises(SM.SheetMetalQuestion) as q:                            # no material in the model: user picks
         SM.material_key(None)
     assert q.value.key == 'material' and q.value.choices[0].startswith('steel_hr')
@@ -91,6 +87,34 @@ def test_gauge_and_material_come_from_the_model():
     assert SM.gauge('steel', 16)['min_flange'] == round(4 * .0598, 3)          # universal 4t, no die-based limit
     ns = SM.nonstandard_row('steel', .090 * IN, .005)
     assert SM.material_line('steel', ns) == '(.090 ±.005) STEEL, NONSTANDARD\nHR, ASTM A1011 CS TYPE B'
+
+
+def test_a_matched_gauge_always_holds_the_model():
+    """rule 74 (reported from SR Drawing, 2026-12-24): a 1.5 mm aluminum model matched .063 and printed 1.60 ±0.09, which
+    does not hold 1.5 mm. A size matches only inside the tolerance the drawing prints."""
+    assert SM.match_gauge('aluminum', 1.5) == [] and SM.match_gauge('al6061', 1.5) == []
+    with pytest.raises(SM.SheetMetalQuestion, match=r'1\.50 mm') as q:
+        SM.gauge_from_model('aluminum', 1.5)
+    assert q.value.choices == ['redo the model at .063', 'redo the model at .050', 'confirm the odd thickness (nonstandard)']
+    with pytest.raises(SM.SheetMetalQuestion) as q:                            # naming the gauge does not get round it
+        SM.gauge_from_model('aluminum', 1.5, '.063')
+    assert q.value.choices == ['redo the model at .063', 'confirm the odd thickness (nonstandard)']
+    for mk in SM.MATERIAL_CHOICES:
+        for t in (.5, .6, .7, .8, .9, 1, 1.2, 1.25, 1.5, 1.6, 2, 2.5, 3, 3.2, 4, 5):
+            for g in SM.match_gauge(mk, t):
+                nom, tol = round(g['t_mm'], 2), float(SM._tol_txt(g['tol'], 'mm'))      # as MATERIAL prints them
+                assert nom - tol - 1e-9 <= t <= nom + tol + 1e-9, (mk, t, g['name'])
+
+
+def test_a_real_gauge_converted_to_mm_still_matches():
+    """rounding noise never turns a real gauge into 'fits none': every size, kept to 2 or more places in mm or 3 in inches."""
+    for mk in SM.MATERIAL_CHOICES:
+        for g in SM.gauges(mk):
+            for t in (g['t_mm'], round(g['t_mm'], 3), round(g['t_mm'], 2), round(g['t'], 3) * IN):
+                assert SM.gauge_from_model(mk, t)['name'] == g['name'], (mk, g['name'], t)
+            for edge in (g['t'] - g['tol'], g['t'] + g['tol']):                 # the band's own edge, off by number noise
+                assert g['name'] in [h['name'] for h in SM.match_gauge(mk, round(edge * IN, 3))]
+                assert g['name'] in [h['name'] for h in SM.match_gauge(mk, edge * IN + math.copysign(1e-5, edge - g['t']))]
 
 
 def test_weldment_tolerance_block_is_the_simple_block():

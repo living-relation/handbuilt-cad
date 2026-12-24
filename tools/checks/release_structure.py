@@ -19,7 +19,7 @@ Automated:
   stay multi-body. Bought parts listed under "## Bought parts" in SUMMARY.md
   (`- name: Parts/<file>.stp`) must exist, are exempt from the solid-count warning.
 - An assembly STEP (one with external references) must reference parts that exist. Embedded bodies other
-  than named fasteners (SR Fasteners) fail. A STEP without external references is a made part: more than one
+  than fasteners (an SR Fasteners part number, or a fastener word in the name) fail. A STEP without external references is a made part: more than one
   solid besides named fastener bodies is a warning. A part in
   `Parts/` that no assembly references fails.
 - A script, source file, run, scan, or working note fails.
@@ -35,11 +35,17 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "drawing"))
+import fasteners  # noqa: E402
 import rev  # noqa: E402
 
 PRODUCT_RE = re.compile(r"PRODUCT\s*\(\s*'([^']*)'", re.I)
 PATH_RE = re.compile(r"'([^']+\.(?:step|stp))'", re.I)
-BREP = "MANIFOLD_SOLID_BREP"
+# the STEP entities that lead from a solid to the product (part) it belongs to
+BODY_RE = re.compile(
+    r"#(\d+)\s*=\s*(MANIFOLD_SOLID_BREP|BREP_WITH_VOIDS|SHAPE_DEFINITION_REPRESENTATION|\w*SHAPE_REPRESENTATION|SHAPE_REPRESENTATION_RELATIONSHIP|"
+    r"PRODUCT|PRODUCT_DEFINITION\w*)\s*\(((?:'[^']*'|[^;'])*);", re.I)
+STRING_RE = re.compile(r"'([^']*)'")
 FASTENER_RE = re.compile(
     r"(?:^|[^A-Za-z0-9])(?:shcs|bhcs|fhcs|screws?|nuts?|washers?|rivets?|helicoil|sr[\s_-]*fastener)(?:[^A-Za-z0-9]|$)",
     re.I)
@@ -53,7 +59,8 @@ ALLOWED_MD = {"readme.md", "agents.md", "summary.md", "revlog.md"}
 
 
 def is_fastener(name: str) -> bool:
-    return bool(FASTENER_RE.search(name or ""))
+    """A fastener by its words, or by its SR Fasteners part number (drawing/fasteners.py knows the shapes)."""
+    return bool(FASTENER_RE.search(name or "")) or fasteners.sr_body_name(name)
 
 
 def blocked_reason(rel: Path) -> str | None:
@@ -76,6 +83,44 @@ def blocked_reason(rel: Path) -> str | None:
 def data_text(text: str) -> str:
     """The DATA section (the HEADER names the file itself)."""
     return text.split("DATA;", 1)[-1]
+
+
+def body_products(data: str) -> list[str]:
+    """The product (part) name of every solid held in a STEP's DATA section; "" when the solid belongs to none."""
+    ents = {}
+    for num, kind, args in BODY_RE.findall(data):
+        ents[int(num)] = (kind.upper(), [re.sub(r"[\r\n]", "", s) for s in STRING_RE.findall(args)],
+                          [int(n) for n in re.findall(r"#(\d+)", STRING_RE.sub("", args))])
+    holds = {}   # representation -> the representations that stand for the same part
+    owner = {}   # representation -> product definition shape
+    for kind, _, refs in ents.values():
+        if kind == "SHAPE_DEFINITION_REPRESENTATION" and len(refs) == 2:
+            owner[refs[1]] = refs[0]
+        elif kind == "SHAPE_REPRESENTATION_RELATIONSHIP" and len(refs) == 2:
+            holds.setdefault(refs[0], set()).add(refs[1])
+            holds.setdefault(refs[1], set()).add(refs[0])
+
+    def product(rep: int) -> str:
+        seen, todo = set(), [rep]
+        while todo:
+            at = todo.pop()
+            seen.add(at)
+            if at in owner:
+                step = owner[at]   # shape -> definition -> formation -> product
+                while step in ents and ents[step][0] != "PRODUCT" and ents[step][2]:
+                    step = ents[step][2][0]
+                names = ents[step][1] if step in ents and ents[step][0] == "PRODUCT" else []
+                return next((n for n in names[:2] if is_fastener(n)), next((n for n in names[:2] if n), ""))
+            todo += holds.get(at, set()) - seen
+        return ""
+
+    solids = {n for n, (kind, _, _) in ents.items() if kind in ("MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS")}
+    found = {}
+    for num, (kind, _, refs) in ents.items():
+        if kind.endswith("SHAPE_REPRESENTATION"):
+            for n in solids.intersection(refs):
+                found[n] = found.get(n) or product(num)
+    return [found.get(n, "") for n in sorted(solids)]
 
 
 def solid_info(path: Path):
@@ -133,10 +178,10 @@ def assembly_failures(step: Path, text: str, ver: Path) -> tuple[list[str], set[
             refs.add(target)
         else:
             fails.append(f"{step.name}: references {raw}, which is missing")
-    breps = data.upper().count(BREP + "(")
-    fasteners = {n for n in PRODUCT_RE.findall(data) if is_fastener(n)}
-    if breps > len(fasteners):
-        fails.append(f"{step.name}: embeds {breps - len(fasteners)} non-fastener bodies; each part must be an external "
+    inside = [n for n in body_products(data) if not is_fastener(n)]
+    if inside:
+        names = ", ".join(sorted({n or "unnamed" for n in inside}))
+        fails.append(f"{step.name}: embeds {len(inside)} non-fastener bodies ({names}); each part must be an external "
                      "STEP in Parts/ (SR fastener bodies may stay inside)")
     return fails, refs
 
@@ -174,11 +219,14 @@ def check_version(ver: Path, warnings: list[str] | None = None) -> list[str]:
             referenced |= refs
             continue
         n, valid, err = solid_info(p)
-        made = n - len({nm for nm in PRODUCT_RE.findall(data) if is_fastener(nm)})
+        inside = {nm for nm in PRODUCT_RE.findall(data) if is_fastener(nm)}
+        made = n - len(inside)
         if err:
             fails.append(f"{p.name}: {err}")
         elif not valid:
             fails.append(f"{p.name}: invalid solid")
+        elif made < 1 and any(fasteners.sr_body_name(nm) for nm in inside):
+            warns.append(f"{p.name}: only SR Fasteners parts; their bodies belong inside the assembly STEP (CAD-RULES 22)")
         elif made < 1:
             fails.append(f"{p.name}: made part has no solid besides fasteners")
         elif made > 1:
