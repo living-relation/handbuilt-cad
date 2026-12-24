@@ -1,0 +1,115 @@
+"""One hole, one callout: the flat pattern says what the formed part's sheets say about a hole (DRAWING-RULES 81)."""
+import json
+import os
+import sys
+
+import pytest
+from build123d import Box, Cone, Cylinder, Pos, Rot, export_step
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'drawing'))
+sys.path.insert(0, os.path.dirname(__file__))
+import part
+import sheetmetal as SM
+import test_unfold as TU
+import unfold as U
+
+TT = 2.0                                      # sheet thickness
+FIT = '⌀8.0 +0.10/-0.00 THRU'
+
+
+def angle(*tools):
+    """a base plate 80 long with a flange 40 high bent up at its right end."""
+    return TU.strip([80, 90, 40], w=70, t=TT, r=2.0).cut(*tools).solids()[0]
+
+
+def hole(x, y, d):
+    return Pos(x, y, 0) * Cylinder(d / 2, 20)
+
+
+def in_flange(d, csk=0, inner=True):
+    """a hole through the flange (it stands from x = 82 to 84), countersunk on its inner or its outer face."""
+    t = Pos(83, 35, 25) * Rot(0, 90, 0) * Cylinder(d / 2, 10)
+    if csk:
+        h = (csk - d) / 2
+        t = t.fuse(Pos(82 + h / 2 if inner else 84 - h / 2, 35, 25) * Rot(0, -90 if inner else 90, 0) * Cone(d / 2, csk / 2, h))
+    return t
+
+
+def draw(tmp_path, solid, sm=None, **kw):
+    """(flat pattern callouts {text: how many holes}, checks.json, the flat pattern sheet's words)"""
+    import pymupdf
+    export_step(solid, str(tmp_path / 'p.step')); out = str(tmp_path / 'p.pdf')
+    spec = dict(file=str(tmp_path / 'p.step'), pn='P-1', title='ANGLE', process='laser, press_brake', process_confirmed=True, model_units='mm',
+                units='mm', drawn='DG', sheet_metal=dict(material='aluminum', nonstandard=dict(tol_in=.004), cut='laser', mode='draft', **(sm or {})))
+    spec.update(kw); part.make_part(spec, out, None, None)
+    ck = json.load(open(tmp_path / 'p.checks.json'))
+    with pymupdf.open(out) as d:
+        words = d[-1].get_text()
+    return {c['text']: c['qty'] for c in ck['sheet_metal']['hole_callouts']}, ck['sheet_metal'], words
+
+
+def test_a_holes_own_tolerance_is_on_the_flat_pattern_and_only_on_that_hole(tmp_path):
+    """the reported case; the plain hole of the same size in the flange keeps its plain callout."""
+    got, ck, words = draw(tmp_path, angle(hole(40, 35, 8), in_flange(8), hole(10, 10, 5), hole(10, 60, 5)), hole_text={('Z', 8.0): FIT})
+    assert got == {FIT: 1, '⌀8.0 THRU': 1, '⌀5.0 THRU': 2} and ck['holes_see_sheet'] == []
+    assert FIT in words and '2X ⌀5.0 THRU' in words
+
+
+def test_threads_print_with_the_size_to_cut(tmp_path):
+    got, _, _ = draw(tmp_path, angle(hole(40, 35, 3.3)), threads={3.3: ('M4X0.7', .7)})
+    assert got == {'⌀3.3 THRU\nM4X0.7-6H THRU': 1}
+
+
+@pytest.mark.parametrize('inner, text', [(True, '⌀3.4 THRU\n⌵ ⌀6.0 X 90°'), (False, '⌀3.4 THRU\n⌵ ⌀6.0 X 90° FAR SIDE')])
+def test_a_countersink_is_worded_from_the_side_the_blank_shows(tmp_path, inner, text):
+    """the flange's inner face continues the base's top face, so it is the near side of the blank."""
+    solid = angle(in_flange(3.4, 6, inner))
+    assert draw(tmp_path, solid)[0] == {text: 1}
+
+
+def test_a_supplied_blank_of_the_other_face_swaps_the_sides(tmp_path):
+    solid = angle(in_flange(3.4, 6), hole(20, 15, 5)); flat, bends = TU._other_face(U.unfold(solid, .42))
+    got, ck, _ = draw(tmp_path, solid, sm=dict(flat=flat, bends=bends))
+    assert ck['side'] == 'opposite' and got == {'⌀3.4 THRU\n⌵ ⌀6.0 X 90° FAR SIDE': 1, '⌀5.0 THRU': 1}
+
+
+def test_a_supplied_blank_never_guesses_between_two_callouts(tmp_path, capsys):
+    solid = angle(hole(40, 35, 8), in_flange(8), hole(10, 10, 5)); r = U.unfold(solid, .42)
+    got, ck, _ = draw(tmp_path, solid, sm=dict(flat=r.flat, bends=r.bends), hole_text={('Z', 8.0): FIT})
+    assert got == {'⌀8.0 THRU, SEE SHEET 1': 2, '⌀5.0 THRU': 1} and ck['holes_see_sheet'] == ['8.0']
+    assert 'could not be told apart' in capsys.readouterr().out
+    got, ck, _ = draw(tmp_path, angle(hole(40, 35, 8)), sm=dict(flat=U.unfold(angle(hole(40, 35, 8)), .42).flat, bends=r.bends), hole_text={('Z', 8.0): FIT})
+    assert got == {FIT: 1} and ck['holes_see_sheet'] == []
+
+
+def test_a_note_put_on_a_hole_by_hand_counts_too(tmp_path):
+    solid = angle(hole(10, 10, 5), hole(10, 60, 5), hole(60, 10, 5)); lone = '⌀5.0 ±0.05 THRU'
+    c = lambda x, y: (x - 42, y - 35, TT)                                          # the engine centres the part in X and Y
+    note = lambda t: dict(hole_callouts=False, auto_align=False, dims=[('note', 'top', c(10, 10), t, 30, 30)])
+    assert draw(tmp_path, solid, **note(lone))[0] == {lone: 1, '⌀5.0 THRU': 2}
+    assert draw(tmp_path, solid, **note('3X ' + lone))[0] == {lone: 3}
+    assert draw(tmp_path, solid, **note('2X ' + lone))[0] == {'⌀5.0 THRU, SEE SHEET 1': 3}          # which two is not said
+    table = [('htable', 'top', c(0, 0), [('A1', c(10, 60)), ('B1', c(10, 10)), ('B2', c(60, 10))],
+              dict(at=(270, 180), size_of={'A': lone, 'B': '⌀5.0 THRU'}))]
+    assert draw(tmp_path, solid, hole_callouts=False, auto_align=False, dims=table)[0] == {lone: 1, '⌀5.0 THRU': 2}
+
+
+def test_a_hole_in_a_slanted_flange_takes_its_own_words(tmp_path):
+    base = TU.strip([60, 45, 40], w=50, t=TT, r=2.0); import math
+    x = 60 + 4 * math.sin(math.pi / 4) + 20 * math.cos(math.pi / 4); z = 4 * (1 - math.cos(math.pi / 4)) + 20 * math.sin(math.pi / 4)
+    solid = base.cut(Pos(x, 25, z) * Rot(0, -45, 0) * Cylinder(3, 12), hole(20, 25, 6)).solids()[0]
+    got, _, _ = draw(tmp_path, solid, hole_text={('SLANT', 6.0): '⌀6.0 ±0.05 THRU'})
+    assert got == {'⌀6.0 ±0.05 THRU': 1, '⌀6.0 THRU': 1}
+
+
+def test_a_callout_left_off_the_formed_part_still_sizes_the_blank(tmp_path):
+    assert draw(tmp_path, angle(hole(40, 35, 8)), hole_text={('Z', 8.0): 'skip'})[0] == {'⌀8.0 THRU': 1}
+
+
+def test_a_long_callout_stays_off_holes_bend_lines_and_other_callouts():
+    from shapely.geometry import Point, box
+    import numpy as np
+    pts = [np.array([60., 60.])]; holes = [(pts[0], 4.), (np.array([80., 75.]), 4.)]; other = box(60, 100, 120, 130)
+    tip, off = SM._callout_spot(pts, 4., FIT, (12, 12), (20, 20, 140, 100), [((130, 20), (130, 100))], holes, taken=[other])
+    t = SM._callout_box(tip, off, FIT, 2.5)
+    assert not t.intersects(other) and t.bounds[2] < 130 and all(Point(*c).distance(t) > r for c, r in holes)

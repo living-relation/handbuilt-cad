@@ -7,6 +7,14 @@
 - A part name with a letter such as Ø no longer stops the split either.
 - Nothing to do on a PC.
 
+## 2026-12-24: A hole reads the same on the flat pattern
+
+- The flat pattern sheet used to print only a hole's size. A tolerance given to that hole, its thread, and its counterbore or countersink were on the dimension sheet only, so a shop cutting from the flat pattern could miss them. Both sheets now say the same.
+- Two holes of one size with different callouts are no longer counted together (`2X`) on the flat pattern.
+- A tapped hole shows the size to cut, then the thread. A countersink says FAR SIDE when it is on the back of the blank as drawn.
+- With a flat pattern you supply yourself, if it is not clear which hole is which, the callout says SEE SHEET 1 and the checks warn you.
+- Drawings whose holes are all plain keep their words. Nothing to do on a PC.
+
 ## 2026-12-24: A large, ragged casting gets the rounds it needs
 
 - From the raw scan the bezel was refused at the limit of 30 repair rounds with 1 of its 679 faces open. Two rounds more close it. The limit is now 60 rounds and 5 hours.

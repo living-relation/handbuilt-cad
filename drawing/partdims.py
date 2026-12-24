@@ -221,6 +221,8 @@ def htable(sh, views, dims, rec=None):
                 rec.append(dict(kind='htable', view=vn, name=str(tag), value=str(tag), points=[p], opts=o))
             uv = v.uv(np.asarray(p, float)) - v.uv(np.asarray(origin, float))
             size = row_size(row, sz)
+            if rec is not None:
+                rec[-1]['size'] = size
             if not size:
                 if not hasattr(sh, 'htable_problems'):
                     sh.htable_problems = []
