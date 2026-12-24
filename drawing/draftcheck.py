@@ -1,4 +1,4 @@
-"""Drafting-practice checks on a part drawing (DRAWING-RULES 109; rules 13a, 47-50, 53, 62-64, 72, 107).
+"""Drafting-practice checks on a part drawing (DRAWING-RULES 109; rules 13a, 21b, 47-50, 53, 62-64, 72, 107).
 
 The owner's drawing reviews left some rules only a reader could check. The ones that geometry or the printed words can
 decide are tested here and listed under `drafting_warnings` in `<pdf>.checks.json`, one entry each: rule, problem, sheet,
@@ -20,6 +20,7 @@ view, dim and fix. A warning, never a failed build: the agent fixes each one bef
     leader_off        63  a leader ends off the part
     leader_wrong_size 63  a radius or diameter callout ends on something that is not that size
     leader_not_floor  63  a note about a FLOOR does not end on a face seen square-on in that view
+    hole_step_not_called_out  21b  a countersink, taper or wider bore was found in a hole and its callout does not give it
     no_model_note     64  sizes are left to the 3D model and no note says so
     text_overlap     13a  text is printed over other text
     line_over_text   13a  a leader, an extension line or the part itself runs through a text
@@ -57,6 +58,14 @@ def _entry(rule, problem, view, dim, fix, **kw):
 def failed(e):
     """the entry that says the check itself broke, so an empty list always means checked and clean."""
     return _entry('109', 'check_failed', None, repr(e), 'report it: the drafting check did not run here')
+
+
+def unread_steps(spec):
+    """countersinks and counterbores the hole callouts found and could not print (part.hole_callouts, DRAWING-RULES 21b)."""
+    view = dict(Z='top', X='right', Y='front', **(spec.get('hole_view') or {}))
+    return [_entry('21b', 'hole_step_not_called_out', view[ax], (f"{n}X " if n > 1 else '') + what,
+                   fix=f"not on the drawing ({why}): size it in spec 'hole_text', a note or a section, or ask the user")
+            for ax, what, why, n in spec.get('_hole_unread') or []]
 
 
 def _overlap(a, b, gap=0.0):

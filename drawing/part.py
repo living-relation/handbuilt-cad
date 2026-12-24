@@ -44,8 +44,46 @@ def _lookup_thread_depth(spec, *keys):
             except (TypeError, ValueError): pass
     return None
 
+SINK_DEG=(59.0,121.0)     # the full angles that are countersinks (60, 82, 90, 100, 110, 120); a narrower cone is a taper
+DRILL_DEG=(116.0,142.0)   # drill points: the floor a drill leaves where it steps to a wider bore, never called out
+SINK_MIN=0.3              # mm deep or wide: a cone smaller than this both ways is a broken edge (DRAWING-RULES 19)
+
+def _near_hi(ax,spec):
+    """True when the view this axis's hole callouts go on looks at the high end of the axis (top and right views do, the
+    front view looks at the low Y face). What is on the other face prints FAR SIDE (DRAWING-RULES 21b)."""
+    vn=(spec.get('hole_view') or {}).get(ax)
+    d=VIEWDIR.get(vn,VIEWDIR[VIEW_FOR_AXIS[ax]])[0]['XYZ'.index(ax)] or VIEWDIR[VIEW_FOR_AXIS[ax]][0]['XYZ'.index(ax)]
+    return d>0
+
+def _hole_steps(h):
+    """the counterbores and countersinks of one hole, by the end they are cut from (DRAWING-RULES 21b):
+    (bores, sinks, problems). bores: (hi, dia, depth from that end); sinks: (hi, dia, full angle); problems: (cone or bore
+    in words, why it is not called out)."""
+    r0=min(h['segs']); t0,t1=h['segs'][r0]; bores=[]; sinks=[]; probs=[]
+    for k in sorted(h['segs'])[1:]:
+        a,b=h['segs'][k]; hi=(a+b)>(t0+t1)
+        if a>t0-0.05 and b<t1+0.05: probs.append((f"⌀{dlen(2*k)} bore",'it is inside the hole, not at either end')); continue
+        dp=h['hi']-a if hi else b-h['lo']; what=f"⌀{dlen(2*k)} bore"
+        if not h['through'] and hi!=h['open_hi']: probs.append((what,'it is at the closed end of a blind hole')); continue
+        if any(q[0]==hi and dp>q[2]-0.05 for q in bores): probs.append((what,'an undercut: the bore above it is narrower')); continue
+        bores.append((hi,2*k,dp))
+    for c in h['sinks']:
+        hi=c['up']; big,small=(c['r1'],c['r0']) if hi else (c['r0'],c['r1']); tb=c['t1'] if hi else c['t0']
+        if small<r0-0.05: continue                                  # the point of a blind hole
+        ang=2*c['half']; what=f"⌀{dlen(2*big)} X {fmt(ang,0)}° cone"
+        meets=[k for k,(a,b) in h['segs'].items() if abs((a if hi else b)-tb)<0.05 and k>big-0.02]     # a wider bore starts where it ends
+        if any(k<big+0.02 for k in meets):
+            if not DRILL_DEG[0]<=ang<=DRILL_DEG[1]: probs.append((what,'it is the floor of a wider bore'))
+        elif not meets and abs(tb-(h['hi'] if hi else h['lo']))>0.05: probs.append((what,'it opens inside the part, not on an outside face'))
+        elif max(c['t1']-c['t0'],big-small)<=SINK_MIN: probs.append((what,'broken edge'))
+        elif not SINK_DEG[0]<=ang<=SINK_DEG[1]: probs.append((what,'a taper' if ang<SINK_DEG[0] else 'wider than any countersink'))
+        elif c['span']<math.pi: probs.append((what,'less than half of it is there'))
+        else: sinks.append((hi,2*big,ang))
+    return bores,sinks,probs
+
 def hole_callouts(solid,process,spec):
     holes,radii,_=feat.analyze(solid)
+    unread=[]     # cones and bores no callout gives: (axis, words, why), one per hole
     tmap=spec.get('threads',{})
     groups=defaultdict(list); flags=[]
     th=spec.get('tight_holes')   # holes the user marked as tight fits (mil connectors, press fits): size and location to one more place
@@ -54,16 +92,8 @@ def hole_callouts(solid,process,spec):
         ks=sorted(h['segs']); r0=ks[0]; d0=2*r0; fit=tight(d0)
         t0,t1=h['segs'][r0]
         ax=h['axis']
-        # entry side
-        if h['through']:
-            big=[k for k in ks[1:]]
-            if big:
-                bt=h['segs'][big[0]]; entry_hi = abs(bt[1]-h['hi'])<abs(bt[0]-h['lo'])
-            else:
-                cs=[c for c in h['cones'] if c[1]-c[0]>0.4]
-                entry_hi = (not cs) or abs(cs[0][1]-h['hi'])<abs(cs[0][0]-h['lo'])
-        else:
-            entry_hi=h['open_hi']
+        # entry side: a through hole is read from the side its callout's view looks at
+        near=_near_hi(ax,spec); entry_hi=near if h['through'] else h['open_hi']
         key=None; lines=[]
         dk=round(d0,1)
         thr=None; tapd=d0
@@ -79,21 +109,7 @@ def hole_callouts(solid,process,spec):
         # depth of smallest bore from entry
         far = t0 if entry_hi else t1
         depth=abs(entry-far)
-        cb=None; fcb=None
-        for k2 in ks[1:]:
-            a,b=h['segs'][k2]
-            touches_entry = abs((b if entry_hi else a)-entry)<0.05
-            if touches_entry and cb is None: cb=(2*k2,b-a)
-            elif not touches_entry and fcb is None: fcb=(2*k2,b-a)
-        csk=None
-        for (a,b,half) in h['cones']:
-            at_entry = abs((b if entry_hi else a)-entry)<0.05
-            if at_entry and math.degrees(half)<50 and (b-a)>0.3:
-                rr=r0 if not cb else cb[0]/2
-                csk=(2*(rr+(b-a)*math.tan(half)),2*math.degrees(half))
-        if cb and not h['through']:
-            # depth measured from entry for the small bore
-            pass
+        bores,sinks,probs=_hole_steps(h)
         if thr:
             tn,p=thr
             tdep=_lookup_thread_depth(spec, dk, d0, tapd)
@@ -120,18 +136,19 @@ def hole_callouts(solid,process,spec):
         if hw and h['through'] and not thr:
             import sheetmetal as _SM
             lines=[_SM.hardware_callout(hw,d0,spec.get('units')) or lines[0]]
-        if cb: lines.append(f"⌴ ⌀{dlen(cb[0],2)} ↧{dlen(cb[1],1)}")
-        if fcb: lines.append(f"⌴ ⌀{dlen(fcb[0],2)} ↧{dlen(fcb[1],1)} FAR SIDE")
-        if csk: lines.append(f"⌵ ⌀{dlen(csk[0],1)} X {fmt(csk[1],0)}°")
+        for side in (entry_hi,not entry_hi):     # the near side's steps, then the far side's, each named (DRAWING-RULES 21b)
+            fs='' if side==entry_hi else ' FAR SIDE'
+            lines+=[f"⌴ ⌀{dlen(d,2)} ↧{dlen(dp,1)}{fs}" for hi,d,dp in bores if hi==side]
+            lines+=[f"⌵ ⌀{dlen(d,1)} X {fmt(a_,0)}°{fs}" for hi,d,a_ in sinks if hi==side]
         bn=spec.get('boss_note',{}).get(dk)
         if bn and not h['through'] and depth<7: lines.append(bn)
         txt='\n'.join(lines)
         ovt=spec.get('hole_text',{}).get((ax,dk))
         if ovt=='skip': continue
         if ovt: txt=ovt
+        else: unread+=[(ax,f"{w} in the ⌀{dlen(d0,2)} hole",why) for w,why in probs]
         center=h['base']+entry*h['d']
-        side = '' if entry_hi else ' FAR SIDE'
-        groups[(ax,txt+('' if (entry_hi or h['through']) else '\n(FROM '+{'Z':'BOTTOM','X':'-X SIDE','Y':'-Y SIDE'}[ax]+')'))].append(dict(c=center,r=r0,rmax=max(ks) if not csk else csk[0]/2,entry_hi=entry_hi,tight=fit))
+        groups[(ax,txt+('' if (entry_hi or h['through']) else '\n(FROM '+{'Z':'BOTTOM','X':'-X SIDE','Y':'-Y SIDE'}[ax]+')'))].append(dict(c=center,r=r0,rmax=max([r0]+[q[1]/2 for q in bores+sinks if q[0]==entry_hi]),entry_hi=entry_hi,tight=fit))
     rgroups=defaultdict(list)
     for r in radii:
         rr=min(r['segs']); 
@@ -139,6 +156,9 @@ def hole_callouts(solid,process,spec):
         a,b=r['segs'][rr]
         rgroups[(r['axis'],round(rr,2))].append(dict(base=r['base'],t=b,face=r))
     spec['_hole_flags']=flags
+    unread+=[(c['axis'],f"⌀{dlen(2*max(c['r0'],c['r1']))} X {fmt(2*c['half'],0)}° cone",'it has no straight bore') for c in feat.lone_cones(solid)]
+    if spec.get('break_edges'): unread=[u for u in unread if u[2]!='broken edge']     # the user's own note covers those
+    spec['_hole_unread']=[(ax,w,why,n) for (ax,w,why),n in Counter(unread).items()]
     return groups,rgroups,flags
 
 def place_leaders(sh,occ,pending,ymin=66):
@@ -878,6 +898,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     except Exception as e:      # never lose a drawing over the check itself
         print(f"WARNING: {spec.get('pn')}: drafting check failed on sheet {sheet_no}: {e!r}")
         sh.draft=None; sh.drafting_warnings=[draftcheck.failed(e)]
+    if spec.get('hole_callouts',True): sh.drafting_warnings+=draftcheck.unread_steps(spec)
     return sh,V,s,info
 
 def _detail_body(sh,pv,dt,px,py):
