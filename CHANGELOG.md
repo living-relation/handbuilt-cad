@@ -5,6 +5,7 @@
 - The viewing arrow of a slanted hole could land 18 to 30 mm from the part with nothing showing which hole it meant. It now goes to whichever hole of the view has room, close to it.
 - Where the hole is deep inside the part, the arrow stays outside and a thin center line joins it to the hole.
 - When even that leaves the letter on a line, the checks list it.
+- When one view stands for holes all the way round a part, its arrow points at a hole you can see, not one behind the part.
 - Nothing to do on a PC.
 
 ## 2026-12-24: Good Fusion exports are no longer refused

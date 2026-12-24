@@ -172,7 +172,7 @@ def arrow(tmp_path, monkeypatch, solid, **kw):
         before = dwg.Sheet(); before.items = list(sh.items); n = len(sh.items)
         ok = real(sh, std, keep, mouths, d, label); new = sh.items[n:]
         tip = next(it for it in new if it[0] == 'tri')[1]; letter = box(*dwg._text_box(next(it for it in new if it[0] == 'tx')))
-        gap = min(np.linalg.norm(v.P(p) - q) for v in std.values() for p in mouths for q in tip)
+        gap = min(np.linalg.norm(v.P(p) - q) for v in std.values() for p, _ in mouths for q in tip)
         out.append((ok, gap, any(it[0] == 'pl' and it[2] == 'ctr' for it in new), sum(g.intersects(letter) for g in part._obstacles(before))))
         return ok
     monkeypatch.setattr(slant, '_arrow', spy)
@@ -206,3 +206,27 @@ def test_a_letter_with_no_clear_place_is_listed(tmp_path, monkeypatch):
     monkeypatch.setattr(slant, '_arrow', crowded)
     got, ck = arrow(tmp_path, monkeypatch, strut())
     assert problems(ck) == [('slant_arrow_not_clear', 'VIEW A'), ('slant_arrow_not_clear', 'VIEW B')] and all(g[1] < slant.FAR_TIP for g in got)
+
+
+def test_the_arrow_of_a_shared_view_points_at_a_hole_seen_on_the_near_side(tmp_path, monkeypatch):
+    """six holes leaning into a round side share one view; the first one is behind the front view, so its arrow would point at nothing."""
+    p = Cylinder(40, 40).cut(*[Rot(0, 0, k * 60 + 15) * Pos(40, 0, 0) * Rot(0, 60, 0) * Cylinder(3, 40) for k in range(6)]).solids()[0]
+    real = slant._arrow; seen = []
+
+    def spy(sh, std, keep, mouths, d, label):
+        seen.append(any(slant._whole(v, rim) for v in slant._lean(std, d) for _, rim in mouths)); return real(sh, std, keep, mouths, d, label)
+    monkeypatch.setattr(slant, '_arrow', spy)
+    ck, _ = draw(tmp_path, p, auto_align=False)
+    assert [c for _, c, _ in views(ck)] == [['6X ⌀6.0']] and seen == [True]
+
+
+def test_the_arrow_goes_to_the_opening_of_a_blind_hole_in_a_round_side(tmp_path, monkeypatch):
+    """its only round edge is at the floor; the opening is a saddle."""
+    p = Cylinder(40, 30).cut(*[Rot(0, 0, k * 360 / 7 + 15) * Rot(0, 90, 0) * Pos(0, 0, 39) * Cylinder(4, 22) for k in range(7)]).solids()[0]
+    real = slant._arrow; ends = []
+
+    def spy(sh, std, keep, mouths, d, label):
+        ends.extend(np.linalg.norm(m[:2]) for m, _ in mouths); return real(sh, std, keep, mouths, d, label)
+    monkeypatch.setattr(slant, '_arrow', spy)
+    ck, _ = draw(tmp_path, p, auto_align=False)
+    assert ends and all(r > 39 for r in ends) and [c for _, c, _ in views(ck)] == [['7X ⌀8.0']]          # the floor is at 28

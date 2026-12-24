@@ -229,10 +229,22 @@ def _spot(hit, ext, near):
     return None
 
 
+def _lean(std, d):
+    """the standard views that show the line of sight d in (nearly) its true direction, the best one first."""
+    least = min((abs(d @ v.c) for v in std.values()), default=0)
+    return sorted((v for v in std.values() if abs(d @ v.c) < least + .1), key=lambda v: abs(d @ v.c))
+
+
+def _rim(i):
+    """the mouth of one hole of a view, at the end the view looks into: (its middle, the points round it), in the model."""
+    f, h = i['frame'], i['hole']
+    return f.back(h['base'] + h['hi'] * h['d']), f.back(feat.mouth(h, True)[0])
+
+
 def _arrow(sh, std, keep, mouths, d, label):
     """the viewing arrow at a hole of the view, on the standard view that shows the lean of direction d best: along the line of
-    sight, its letter at the tail. Every hole (its mouth, a model point) and every place along it is scored and the best one
-    drawn: the letter clear of lines and off the part first, then near the hole, then a shaft that crosses little. A tip more
+    sight, its letter at the tail. Every hole (mouths: _rim() of each) and every place along it is scored and the best one
+    drawn: the letter clear of lines and off the part first, then near the hole, a hole the view shows on its near side, a shaft that crosses little. A tip more
     than FAR_TIP from its hole is joined to it by a thin centre line, so the arrow always shows which hole it means.
     False when the letter had to go on a line, or no place is inside the frame."""
     from shapely.geometry import LineString, box
@@ -242,13 +254,12 @@ def _arrow(sh, std, keep, mouths, d, label):
     drawn = Sheet(); drawn.items = sh.items; drawn.rects = [r for _, r in keep]      # what is drawn, not the room kept round it
     every = STRtree(part._obstacles(drawn)); over = lambda q: len(every.query(q, predicate='intersects'))
     words = _Hits([box(*dwg._text_box(it)) for it in sh.items if it[0] == 'tx' and str(it[3]).strip()] + [box(*r) for r in drawn.rects])
-    lean = min(abs(d @ v.c) for v in std.values())            # only where the line of sight shows in (nearly) its true direction
     best = None
-    for v in sorted((v for v in std.values() if abs(d @ v.c) < lean + .1), key=lambda v: abs(d @ v.c)):
+    for v in _lean(std, d):
         n = np.array([d @ v.r, d @ v.u]); n = n / np.linalg.norm(n)
         body = unary_union([*polygonize(unary_union([LineString(q) for q in v.drawn_lines()])), *(box(*w.bbox()) for w in std.values() if w is not v)])
-        for p in mouths:
-            at = v.P(p)
+        for p, rim in mouths:
+            at = v.P(p); behind = 10 * (not _whole(v, rim))
             for g in np.arange(1.5, 45.0, 1.5):
                 for shaft in (10, 7):
                     tip = at + n * g; tail = tip + n * shaft; c = tail + n * 4
@@ -256,7 +267,7 @@ def _arrow(sh, std, keep, mouths, d, label):
                         continue
                     room, tight = (box(c[0] - w, c[1] - h, c[0] + w, c[1] + h) for w, h in ((3.2, 4), (2.4, 3)))
                     run = LineString([at + n if g > FAR_TIP else tip, tail])
-                    cost = g + (10 - shaft) / 3 + 15 * body.intersects(LineString([tip, tail])) + 2 * over(run)
+                    cost = behind + g + (10 - shaft) / 3 + 15 * body.intersects(LineString([tip, tail])) + 2 * over(run)
                     on = over(tight) + words(tight)
                     cost += 1000 * on or 8 * bool(over(room))
                     cost += 300 * words(run) + 100 * body.intersects(tight)
@@ -305,7 +316,8 @@ def draw(sh, V, solid, spec, proc, keep, secslot=None):
         if insts:
             dirs.append((f, groups, insts)); same.setdefault(tuple(sorted(t for t, _ in groups)), []).append(dirs[-1])
     for q in same.values():                              # holes all round a part: one view says it for all of them
-        if len(q) > ALIKE:
+        if len(q) > ALIKE:                               # the view looks into one whose mouth a standard view shows on its near side
+            q.sort(key=lambda e: not any(_whole(v, _rim(i)[1]) for v in _lean(std, e[0].c) for i in e[2]))
             for _, more, _ in q[1:]:
                 for t, ii in q[0][1]:
                     ii += next(jj for u, jj in more if u == t)
@@ -357,7 +369,7 @@ def _place(sh, V, std, f, view, todo, spec, s0, letters, keep):
         if at is None:
             continue
         _paste(sh, tmp, at); sh.slant_next = None
-        mouths = [f.back(i['hole']['base'] + i['hole']['hi'] * i['hole']['d']) for _, _, ii in todo for i in ii if i['frame'] is f]
+        mouths = [_rim(i) for _, _, ii in todo for i in ii if i['frame'] is f]
         if std and not _arrow(sh, std, keep, mouths, f.c, label):
             sh.slant_warnings.append(_entry('21c', 'slant_arrow_not_clear', None, f'VIEW {label}',
                                             fix="its viewing arrow has no clear place: a larger sheet scale or fewer dimensions near the hole, or move the view ('view_at')"))
