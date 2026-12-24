@@ -1,5 +1,5 @@
 """2D drawing engine: HLR views (build123d/OCCT) -> 11x17 ANSI B sheets -> PDF (+DXF)."""
-import math, datetime, os, re, sys, json, hashlib, numpy as np
+import contextlib, math, datetime, os, re, sys, json, hashlib, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from settings import title_info, company_text, company_row
 from build123d import *
@@ -437,25 +437,33 @@ def source_name(src):
 
 INCH_PLACES=3   # inch decimals for this drawing: part drawings set 2 (.XX ±.01), 3 only for tight fits (DRAWING-RULES 50a)
 
-MM_PLACES=None  # fixed metric decimals for this drawing: sheet metal sets 2, so every size takes the X.XX row (DRAWING-RULES 50a)
+MM_PLACES=None  # the same in mm: every drawing sets 1 (X.X), sheet metal 2 (X.XX), so sizes alike take one row (DRAWING-RULES 50a)
 
-def dlen(x_mm,dec=2,u=None,ip=None):
+@contextlib.contextmanager
+def places(inch,mm):
+    """the decimals this drawing's sizes print with, put back after it (DRAWING-RULES 50a)."""
+    global INCH_PLACES,MM_PLACES
+    old=INCH_PLACES,MM_PLACES; INCH_PLACES,MM_PLACES=inch,mm
+    try: yield
+    finally: INCH_PLACES,MM_PLACES=old
+
+def dlen(x_mm,dec=2,u=None,tight=False):
     """a printed length from a value in mm, in the drawing's units.
-    Inches: INCH_PLACES decimals (ip overrides: 3 for a tight-fit hole), no leading zero (ASME Y14.5), e.g. .25, 1.00;
+    Inches: INCH_PLACES decimals (tight, a tight-fit hole's size or location: 3), no leading zero (ASME Y14.5), e.g. .25, 1.00;
     3 places .250, 1.000.
-    mm: up to `dec` decimals with trailing zeros dropped, but never fewer than one, so every value falls in a
-    tolerance row: 50 -> 50.0, 12.50 -> 12.5. With MM_PLACES set, always that many: 50 -> 50.00."""
+    mm: MM_PLACES decimals, always that many (tight: 2 at least): 50 -> 50.0, 31.39 -> 31.4. Not set (no drawing being
+    made): up to `dec` decimals with trailing zeros dropped, but never fewer than one: 50 -> 50.0, 12.50 -> 12.5."""
     if (units_key(u) or UNITS)=='in':
-        n=INCH_PLACES if ip is None else ip
+        n=3 if tight else INCH_PLACES
         s=f"{x_mm/MM_PER_IN:.{n}f}"
         if s.startswith('0.'): s=s[1:]
         elif s.startswith('-0.'): s='-'+s[2:]
         return s[1:] if s.startswith('-') and not s.strip('-.0') else s
     if MM_PLACES is not None:
-        s=f"{x_mm:.{MM_PLACES}f}"
-        return s[1:] if s.startswith('-') and not s.strip('-.0') else s
-    s=fmt(x_mm,max(1,dec))
-    return s if '.' in s else s+'.0'
+        s=f"{x_mm:.{max(2,MM_PLACES) if tight else MM_PLACES}f}"
+    else:
+        s=fmt(x_mm,max(1,dec)); s=s if '.' in s else s+'.0'
+    return s[1:] if s.startswith('-') and not s.strip('-.0') else s
 
 ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
 

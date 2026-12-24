@@ -1382,6 +1382,12 @@ def weld_table(sh, x0, ytop, rows):
 
 
 def make_weldment(spec, out_pdf, png_prefix=None):
+    """Weldment drawing; sizes in mm to 1 place (DRAWING-RULES 50a). See _make_weldment."""
+    with dwg.places(dwg.INCH_PLACES, int(spec.get('mm_places', 1))):
+        return _make_weldment(spec, out_pdf, png_prefix)
+
+
+def _make_weldment(spec, out_pdf, png_prefix=None):
     """Weldment drawing (rules 87-97, CAD-RULES 31): front, top, right and a trimetric of the welded pieces, weld symbols
     (ISO 2553 system B), balloons, cut list, weld symbol key, weld notes and the weldment tolerance block.
     spec: pn, title, file (source model name), units, material (from the model; a MATERIALS key or alias, for process and quality),

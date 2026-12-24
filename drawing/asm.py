@@ -564,11 +564,9 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
         sheets.append(sh)
 
 def make_assembly(spec,out_pdf,png_prefix=None):
-    """assembly drawing; inch reference sizes to 2 places like part drawings (DRAWING-RULES 50a). See _make_assembly."""
+    """assembly drawing; reference sizes to 2 places in inches, 1 in mm, like part drawings (DRAWING-RULES 50a). See _make_assembly."""
     import dwg as _dwg
-    old=_dwg.INCH_PLACES; _dwg.INCH_PLACES=int(spec.get('inch_places',2))
-    try: return _make_assembly(spec,out_pdf,png_prefix)
-    finally: _dwg.INCH_PLACES=old
+    with _dwg.places(int(spec.get('inch_places',2)),int(spec.get('mm_places',1))): return _make_assembly(spec,out_pdf,png_prefix)
 
 def _make_assembly(spec,out_pdf,png_prefix=None):
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
