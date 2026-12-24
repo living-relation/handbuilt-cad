@@ -386,92 +386,7 @@ def _flat_holes(face):
     return holes
 
 
-# ---------------------------------------------------------------- clinch hardware (rule 86b)
-HARDWARE_KEYS = ('pn', 'desc', 'hole', 'hole_tol', 'side', 'min_t', 'min_edge', 'source')
-HARDWARE_SIDES = ('NEAR', 'FAR')
-HARDWARE_SLOP = .0005 * IN            # rounding allowed when a size or distance is held to the maker's limit
-
-
-def hardware_rows(sm, flat):
-    """sheet_metal['hardware'] with its holes found on the blank (rule 86b): clinch nuts, studs and standoffs pressed into the
-    sheet (PEM and the like). Every number is the maker's own for that part number, in mm, and 'source' names the page it
-    was read from: nothing is on file here, so nothing can go stale or be guessed. Returns [{the entry, 'tag', 'pts'}]."""
-    face = max(flat.faces(), key=lambda f: f.center().Z)
-    holes = [h for h in _flat_holes(face) if h['round']]; out, used = [], {}
-    for i, e in enumerate(sm.get('hardware') or [], 1):
-        miss = [k for k in HARDWARE_KEYS if e.get(k) in (None, '')]
-        if miss:
-            raise GaugeError(f"sheet_metal['hardware'] entry {i} ({e.get('pn', '?')}) has no {', '.join(miss)}: read them from the maker's data "
-                             "sheet for that part number, never from memory (rule 86b)")
-        side = str(e['side']).upper()
-        if side not in HARDWARE_SIDES:
-            raise GaugeError(f"sheet_metal['hardware'] entry {i}: side must be 'near' or 'far' (the face of the blank it is pressed into, as the "
-                             f"flat pattern shows it), got {e['side']!r} (rule 86b)")
-        plus, minus = (abs(float(x)) for x in e['hole_tol'])
-        lo, hi = e['hole'] - minus - HARDWARE_SLOP, e['hole'] + plus + HARDWARE_SLOP
-        if e.get('at'):
-            hit = []
-            for p in e['at']:
-                q = min(holes, key=lambda h: math.dist(h['c'], p), default=None)
-                if q is None or math.dist(q['c'], p) > .5:
-                    raise GaugeError(f"sheet_metal['hardware'] entry {i} ({e['pn']}): no round hole at {list(p)} on the flat (rule 86b)")
-                hit.append(q)
-        else:
-            hit = [h for h in holes if lo <= h['d'] <= hi]
-        for h in hit:
-            if used.setdefault(h['c'], i) != i:
-                raise GaugeError(f"sheet_metal['hardware'] entries {used[h['c']]} and {i} both fit the hole at {_xy(h['c'])}: give each its 'at' (rule 86b)")
-        out.append(dict(e, side=side, tag=f'H{i}', hole_tol=(plus, minus), pts=[h['c'] for h in hit], off=[h for h in hit if not lo <= h['d'] <= hi],
-                        same=sum(lo <= h['d'] <= hi for h in holes)))
-    return out
-
-
-def hardware_problems(rows, flat, g, units=None):
-    """where the model breaks the hardware maker's own limits (rule 86b): hole size, hole centre to edge, sheet thickness."""
-    from shapely.geometry import Polygon as SPoly, Point as SPoint
-    blank = SPoly(_outline(max(flat.faces(), key=lambda f: f.center().Z).outer_wire())); out = []
-    for r in rows:
-        want = hole_size(r, units)
-        if not r['pts']:
-            out.append(dict(what=f"no {want} hole for {r['pn']}", where=None, value=None, min=None))
-        for h in r['off']:
-            out.append(dict(what=f"hole for {r['pn']} is ⌀{_size(h['d'], units)}, the hardware needs {want}", where=_xy(h['c']), value=None, min=None, maker=True))
-        if g['t_mm'] < r['min_t'] - HARDWARE_SLOP:
-            out.append(dict(what=f"sheet is too thin for {r['pn']}", where=None, value=round(g['t'], 9), min=round(r['min_t'] / IN, 9)))
-        for c in r['pts']:
-            d = blank.exterior.distance(SPoint(c))
-            if d < r['min_edge'] - HARDWARE_SLOP:
-                out.append(dict(what=f"hole center for {r['pn']} too close to edge", where=_xy(c), value=round(d / IN, 9), min=round(r['min_edge'] / IN, 9), maker=True))
-    return out
-
-
-def _size(mm, units=None):
-    """a hardware hole size as its maker prints it: up to 4 places in inches (.1875, .213), up to 2 in mm."""
-    if units_key(units or dwg.UNITS) == 'mm':
-        s = dwg.fmt(mm, 2)
-        return s if '.' in s else s + '.0'
-    s = f"{mm / IN:.4f}".lstrip('0')
-    return s[:-1] if s.endswith('0') else s
-
-
-def hole_size(r, units=None):
-    """'⌀.1875 +.003/-.000': the maker's hole and its tolerance, which is tighter than the sheet's general block."""
-    mm = units_key(units or dwg.UNITS) == 'mm'
-    a, b = ((f"{x:.2f}" if mm else f"{x / IN:.3f}".lstrip('0')) for x in r['hole_tol'])
-    return f"⌀{_size(r['hole'], units)} +{a}/-{b}"
-
-
-def hardware_callout(rows, d_mm, units=None):
-    """the formed part's callout for a hole of this diameter, or None when no hardware uses it (rule 86b). The two sheets must
-    not give one hole two sizes; when only some holes of the size take the hardware, the flat pattern tells them apart."""
-    fit = [r for r in rows or [] if r['hole'] - r['hole_tol'][1] - HARDWARE_SLOP <= d_mm <= r['hole'] + r['hole_tol'][0] + HARDWARE_SLOP]
-    if not fit:
-        return None
-    if len(fit) == 1 and len(fit[0]['pts']) == fit[0]['same']:
-        return f"{hole_size(fit[0], units)} THRU, {fit[0]['tag']}"
-    return f"⌀{_size(d_mm, units)} THRU, SEE FLAT PATTERN"
-
-
+# ---------------------------------------------------------------- hole callouts on the blank (rule 81)
 def typed_sizes(specs):
     """the notes and hole table rows the user put on the formed views, on every sheet: [{'at': model point, 'text'}]."""
     import partdims
@@ -613,7 +528,7 @@ def bent_missing(spec, solid, sheets, tol=.03):
     given = lambda k, x: any(abs(x - q) <= tol for s in sheets for q in getattr(s, 'size_cover', {}).get(k, [])) or any(str(a).upper() == k and abs(float(c) - x) <= tol for a, c in spec.get('sizes_ok', []))
     for q in bent_sizes(solid):
         if not any(given(k, x) for k, x, _ in q['any']):
-            k, x, _ = q['any'][0]; d = dlen(x - lo[k], 2)
+            k, x, _ = q['any'][0]; d = dlen(x - lo[k])
             out.append(dict(axis=k, position_mm=round(x, 3), from_low_side=d,
                             text=f"the {'end' if q['what'] == 'end' else 'face'} of a bent flange at {k} = {d} from the low side has no dimension on the formed part"))
     out = [q for i, q in enumerate(out) if q['text'] not in [o['text'] for o in out[:i]]]
@@ -671,7 +586,7 @@ def formed_callouts(spec, proc, sm, typed):
                     if xy:
                         near[h['id']] = hi != back; break
                 at.setdefault(h['id'], []).append(xy)
-        for (_, t), ii in _P.hole_callouts(body, proc, s, only=only, near=near)[0].items():
+        for (_, t), ii in _P.hole_callouts(body, proc, s, only=only, near=near, world=world)[0].items():
             for i in ii:
                 h = i['hole']
                 if h['through'] and h['id'] not in late:
@@ -691,20 +606,6 @@ def formed_callouts(spec, proc, sm, typed):
                     e.update(say if n in (1, len(alike), len({q['hole']['id'] for q in alike})) else dict(see=True))
                 break
     return out
-
-
-HARDWARE_COLS = (11, 11, 32, 52, 34, 13)
-
-
-def hardware_table(sh, x0, ytop, rows, units=None, side_known=True):
-    """TAG | QTY | PART NUMBER | DESCRIPTION | HOLE | SIDE under the bend table (rule 86b). Returns the bottom y. SIDE is
-    read from the side the flat pattern shows, so it stays '-' while nobody knows which side that is (rule 80); the formed views
-    do not show the hardware (rule 86b), so the shop has to ask."""
-    y = table(sh, x0, ytop, HARDWARE_COLS, ['TAG', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'HOLE', 'SIDE'],
-              [[r['tag'], len(r['pts']), r['pn'], str(r['desc']).upper(), hole_size(r, units), r['side'] if side_known else '-'] for r in rows], title='CLINCH HARDWARE')
-    sh.txt(x0, y - 3, 'SIDE = FACE THE HARDWARE IS PRESSED INTO, AS SEEN HERE. NEAR = TOWARD VIEWER.' if side_known else
-           'SIDE NOT CONFIRMED. ASK BEFORE PRESSING IN.', h=2.2, ha='left', va='top')
-    return y - 6
 
 
 def _outline(wire):
@@ -807,10 +708,15 @@ def direction_lines(bends, side_known=True, top_sheet=1):
     return out
 
 
+def bend_radius(v):
+    """'R.071', 'R2.0': a bend's inside radius as modeled; one with no exact number keeps 3 places in inches, 2 in mm (rule 83)."""
+    return 'R' + dlen(v, kind='radius', least=2 if units_key(dwg.UNITS) == 'mm' else 3)
+
+
 def bend_len(v):
-    """a bend's inside radius, allowance or deduction: one place more than the sheet's sizes, .071 or 1.80. A shop works the
-    blank out from these; they are not sizes to inspect, so no tolerance row goes with them (rules 50a, 83)."""
-    return dlen(v, tight=True)
+    """a bend allowance or deduction, .071 or 1.80: worked out here, not modeled. A shop works the blank out from these; they
+    are not sizes to inspect, so no tolerance row goes with them (rules 50a, 83)."""
+    return dlen(v, least=2 if units_key(dwg.UNITS) == 'mm' else 3, worked_out=True)
 
 
 def bend_table(sh, x0, ytop, bends, g, r_mm, order=None, side_known=True, top_sheet=1):
@@ -819,7 +725,7 @@ def bend_table(sh, x0, ytop, bends, g, r_mm, order=None, side_known=True, top_sh
     rows = []
     for b in bends:
         a = float(b['angle']); r = b.get('r', r_mm)          # the model's angle; never assumed (rule 78)
-        rows.append([b['id'], b.get('dir') or '-' if side_known else '-', f"{round(a, 2):g}°", 'R' + bend_len(r), f"{g['k']:.2f}".lstrip('0'),
+        rows.append([b['id'], b.get('dir') or '-' if side_known else '-', dwg.dang(a), bend_radius(r), f"{g['k']:.2f}".lstrip('0'),
                      bend_len(bend_allowance(a, r, g['t_mm'], g['k'])), bend_len(bend_deduction(a, r, g['t_mm'], g['k'])) if a < 180 else '-'])     # a hem has no mold line corner
     y = table(sh, x0, ytop, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
               rows, title='BEND TABLE')
@@ -897,10 +803,10 @@ def origin_on_part(face, bb):
 
 
 def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, units=None, formed=(1,), top_sheet=1,
-                       tight=lambda d: False, callouts=(), callout_sheet=1):
+                       callouts=(), callout_sheet=1):
     """the FLAT PATTERN sheet (rules 80-85): blank view with ordinates from its bottom-left 0,0, bend lines tagged
     B1..., hole callouts by size, bend table, grain arrow, notes; sm = the spec's sheet_metal dict. formed: the sheets that
-    carry the formed part's sizes; top_sheet: the sheet with the top view; tight(dia): is it a tight-fit hole (rule 50a);
+    carry the formed part's sizes; top_sheet: the sheet with the top view;
     callouts: formed_callouts(), so a hole reads the same on both sheets (rule 81), and callout_sheet the sheet they are on.
     Returns a dict for the check report."""
     frame(sh, info, sheet_no, n_sheets)
@@ -940,14 +846,11 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     marks = circle_marks(flat, V)
     for pc, rp, kind in marks:
         centermark(sh, pc, rp, arc=(kind != 'hole'))
-    groups = {}; own_blank = flat is sm.get('_unfolded'); hws = {r['tag']: r for r in sm.get('_hardware') or []}; see = set()
+    groups = {}; own_blank = flat is sm.get('_unfolded'); see = set()
 
-    def say(pc, d, hw):
-        """the callout of one hole: its size (or the hardware's), and all the formed part's sheets say about it (rule 81)."""
-        first = f"⌀{dlen(d, tight=tight(d))} THRU"; tag = hw['tag'] if hw else ''
-        if hw:
-            off = any(math.dist(P(*h['c']), pc) < .05 for h in hw['off'])
-            first = (first if off else f"{hole_size(hw, units)} THRU") + f", {tag}"
+    def say(pc, d):
+        """the callout of one hole: its size, and all the formed part's sheets say about it (rule 81)."""
+        first = f"⌀{dlen(d, kind='diameter')} THRU"
         alike = [c for c in callouts if abs(c['d'] - d) < .02]
         c = next((c for c in alike if own_blank and c['xy'] and math.dist(P(bb.min.X + c['xy'][0], bb.min.Y + c['xy'][1]), pc) < .05), None)
         if c is None and alike:                           # a supplied blank, or a hole in a bend: told by size alone
@@ -957,21 +860,20 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         if c is None:
             return first
         if c['see']:
-            see.add(dlen(d, tight=tight(d))); return f"{first}, SEE SHEET {callout_sheet}"
+            see.add(dlen(d)); return f"{first}, SEE SHEET {callout_sheet}"
         if c['own']:
-            return c['text'] + (f", {tag}" if tag and tag not in c['text'] else '')
+            return c['text']
         return '\n'.join([first] + c['text'].split('\n')[0 if c['thread'] else 1:])      # tapped: the size to cut, then the thread
     for pc, rp, kind in marks:
         if kind == 'hole':
-            hw = next((r for r in sm.get('_hardware') or [] for c in r['pts'] if np.linalg.norm(P(*c) - pc) < .05), None)
-            d = float(rp * 2 / s); tag = hw['tag'] if hw else ''; t = say(pc, d, hw)
-            groups.setdefault(next((k for k in groups if k[1:] == (tag, t) and abs(k[0] - d) < 1e-3), (d, tag, t)), []).append(pc)
+            d = float(rp * 2 / s); t = say(pc, d)
+            groups.setdefault(next((k for k in groups if k[1] == t and abs(k[0] - d) < 1e-3), (d, t)), []).append(pc)
     said = []; taken = []; leads = []; ring = [tuple(P(v.X, v.Y)) for v in _blank_ring(flat)]; cut = list(zip(ring, ring[1:] + ring[:1]))
-    for i, ((dia, tag, t), pts) in enumerate(sorted(groups.items())):
+    for i, ((dia, t), pts) in enumerate(sorted(groups.items())):
         pts = sorted(pts, key=lambda p: (p[1], p[0]))
         tip = pts[0]; r = dia * s / 2
         n = len(pts); txt = (f"{n}X " if n > 1 else '') + t; said.append(dict(text=t, qty=n))
-        co = sm.get('callout_off', {}); off = next((co[k] for k in (tag, dlen(dia), dlen(dia, tight=True), dwg.fmt(dia, 2)) if k and k in co), None)
+        co = sm.get('callout_off', {}); off = next((co[k] for k in (dlen(dia), dwg.fmt(dia, 2)) if k in co), None)
         if off is None:
             tip, off = _callout_spot(pts, r, txt, (12 + 6 * i, 10 + 5 * i), (x0, y0, x1, y1),
                                      [(P(*b['p0']), P(*b['p1'])) for b in bends], [(pc, rp) for pc, rp, kd in marks if kd == 'hole'],
@@ -986,8 +888,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
                 {float((p[0] - org[0]) / s) for pts in groups.values() for p in pts})
     vy = sorted({float(v.Y - bb.min.Y) for v in face.outer_wire().vertices()} |
                 {float((p[1] - org[1]) / s) for pts in groups.values() for p in pts})
-    fit = [[float((p[k] - org[k]) / s) for (dia, *_), pts in groups.items() if tight(dia) for p in pts] for k in (0, 1)]
-    vx, tx_ = _printed(_dedupe(vx), fit[0]); vy, ty_ = _printed(_dedupe(vy), fit[1])
+    vx, tx_ = _printed(_dedupe(vx)); vy, ty_ = _printed(_dedupe(vy))
     ordinate(sh, [org + [v * s, 0] for v in vx], 'x', org, y0 - 12, tx_, h=2.4)
     ordinate(sh, [org + [0, v * s] for v in vy], 'y', org, x0 - 12, ty_, h=2.4)
     if bx:
@@ -1005,9 +906,6 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         grain_arrow(sh, x0 + 10, y0 - 36, sm.get('grain', 'x'))
     tx, ty = sm.get('bend_table_at', (max(262, x1 + 12 + right_w + 5), 228))
     yb = bend_table(sh, tx, ty, bends, g, r_mm, sm.get('order'), bool(seen), top_sheet)
-    if hws:
-        hx, hy = sm.get('hardware_table_at', (tx, yb - 4))
-        hardware_table(sh, hx, hy, list(hws.values()), units, bool(seen))
     import part as _P
     for dt in sm.get('details', []):
         _P.draw_detail(sh, V, dt)
@@ -1041,7 +939,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             at = (150, max(64, 24 + tall))
         put(sh, *sm.get('problems_at', at))
     return dict(blank=[round(W / IN, 3), round(H / IN, 3)], flat_scale=scale_str(s), bends=[b['id'] for b in bends],
-                bend_line_style=sty, side=seen or 'unknown', origin_on_part=off0 is None, formed_sheets=list(formed), view=V, hole_callouts=said, holes_see_sheet=sorted(see), hardware=[dict(tag=r['tag'], pn=r['pn'], qty=len(r['pts']), side=r['side'], source=r['source']) for r in hws.values()])
+                bend_line_style=sty, side=seen or 'unknown', origin_on_part=off0 is None, formed_sheets=list(formed), view=V, hole_callouts=said, holes_see_sheet=sorted(see))
 
 
 def _callout_box(tip, off, txt, h):
@@ -1122,10 +1020,10 @@ def _dedupe(vals, tol=0.05):
     return out
 
 
-def _printed(vals, fit):
-    """(values, their printed texts): one more place where a tight-fit hole sits (rule 50a). Two that print alike are one line,
-    because a number printed twice only makes the shop look for the difference."""
-    out = [(v, dlen(v, tight=any(abs(v - q) < .02 for q in fit))) for v in vals]
+def _printed(vals):
+    """(values, their printed texts). Two that print alike are one line, because a number printed twice only makes the shop
+    look for the difference."""
+    out = [(v, dlen(v, kind='distance')) for v in vals]
     out = [q for i, q in enumerate(out) if not i or q[1] != out[i - 1][1]]
     return [v for v, _ in out], [t for _, t in out]
 
@@ -1177,9 +1075,6 @@ def part_setup(spec):
     if g['k'] is None:
         raise GaugeError(f"{MATERIALS[mk]['name']} has no default K: set sheet_metal['k'] to the K factor the model's flat pattern was unfolded with (rule 83)")
     sm['_g'] = g
-    if sm.get('hardware') and sm.get('flat') is None:
-        raise GaugeError("sheet_metal['hardware'] needs the blank: give the part's model or its flat pattern (rule 86b)")
-    sm['_hardware'] = hardware_rows(sm, load_flat(sm)) if sm.get('hardware') else []
     sm['_r'] = sm['radius'] if sm.get('radius') is not None else g['ri_mm']
     sm['_warnings'] = stock_warnings(g)
     sm['_problems'], sm['_accepted'], sm['_unused'] = split_accepted(sm, model_problems(sm, g, spec.get('units')), spec.get('units'))
@@ -1203,7 +1098,7 @@ def part_setup(spec):
         spec['tol'] = sheet_tol_block(spec.get('units'), g['t_mm'], sm.get('long_bends', False), sm['cut'],
                                       process=spec.get('process'))
     if not spec.get('notes'):
-        spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'), sm.get('bends'), override=over, hardware=sm['_hardware'],
+        spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'), sm.get('bends'), override=over,
                                           holes=sm.get('flat') is not None and any(h['round'] for h in _flat_holes(max(load_flat(sm).faces(), key=lambda f: f.center().Z))))
     spec['notes'] = edit_notes(spec['notes'], spec.get('notes_edit'), spec.get('notes_add'))
     spec.pop('notes_edit', None); spec.pop('notes_add', None)     # applied once
@@ -1313,8 +1208,8 @@ def unfold_report(sm, g, units=None):
     out = dict(source='supplied' if supplied else 'model' if r else None, checked_against_model=bool(r), reason=sm.get('_model_error'),
                warnings=list(r.warnings) if r else [], differences=[])
     sm['_flat_side'] = named if supplied else 'same'
-    no_side = ("nobody can tell which side the supplied flat pattern shows, so its sheet names no side, no bend directions and no hardware "
-               "sides: look, and set sheet_metal['flat_side'] to 'same' or 'opposite'")
+    no_side = ("nobody can tell which side the supplied flat pattern shows, so its sheet names no side and no bend "
+               "directions: look, and set sheet_metal['flat_side'] to 'same' or 'opposite'")
     no_dir = [b['id'] for b in sm.get('bends') or [] if not b.get('dir')] if supplied else []
     if no_dir:
         out['warnings'].append(f"no direction was given for {', '.join(no_dir)}, so the bend table prints none: set 'dir' to 'UP' (toward the "
@@ -1380,7 +1275,6 @@ def model_problems(sm, g, units=None):
         elif stock_fit(bb.size.X, bb.size.Y, units) is None:
             out.append(dict(what='flat blank fits no standard sheet', where=None, value=None, min=None))
         out += flat_problems(flat, list(sm.get('bends') or []), g, sm['radius'] if sm.get('radius') is not None else g['ri_mm'])
-        out += hardware_problems(sm.get('_hardware') or [], flat, g, units)
     return out
 
 
@@ -1410,8 +1304,7 @@ def split_accepted(sm, problems, units=None):
     """rule 99 (the owner, 2026-12-23): (still open, accepted, unused entries). sheet_metal['accepted'] lists the shape
     limits the owner accepted by name: [{'check', 'where', 'by', 'date', 'reason'}]. `check` is the problem's whole printed
     line, its measured value included, and `where` its spot on the flat: an entry covers that one problem as it was
-    measured, so a changed value or place stops the drawing again. Only rule 86 limits can be accepted, not a hardware
-    maker's (rule 86b)."""
+    measured, so a changed value or place stops the drawing again."""
     import datetime
     import settings
     norm = lambda s: ' '.join(str(s).upper().split())
@@ -1432,7 +1325,7 @@ def split_accepted(sm, problems, units=None):
     left, taken, used = [], [], set()
     for p in problems:
         names = {norm(problem_text(p, units)), norm(problem_text(p, units, accepted=True))}
-        hit = next((i for i, a in enumerate(entries) if p.get('where') and not p.get('maker') and norm(a['check']) in names
+        hit = next((i for i, a in enumerate(entries) if p.get('where') and norm(a['check']) in names
                     and max(abs(float(x) - y) for x, y in zip(a['where'], p['where'])) <= .05), None)
         if hit is None:
             left.append(p)
@@ -1483,22 +1376,20 @@ def problem_flags(sh, P, problems, s):
 def bend_note(r_mm, bends=None):
     """the bend note (rule 78): angles come from the model, never assumed. One angle on every bend:
     'ALL BENDS 90°, R.071 INSIDE UNLESS NOTED.'; mixed angles: 'BEND ANGLES PER BEND TABLE. ALL BENDS R.071 INSIDE ...'."""
-    angs = sorted({round(float(b['angle']), 1) for b in (bends or [])})
+    angs = sorted({round(float(b['angle']), 3) for b in (bends or [])})
     if len(angs) == 1:
-        return f"ALL BENDS {angs[0]:g}°, R{bend_len(r_mm)} INSIDE UNLESS NOTED."
+        return f"ALL BENDS {dwg.dang(angs[0])}, {bend_radius(r_mm)} INSIDE UNLESS NOTED."
     head = 'BEND ANGLES PER BEND TABLE. ' if angs else ''
-    return f"{head}ALL BENDS R{bend_len(r_mm)} INSIDE UNLESS NOTED."
+    return f"{head}ALL BENDS {bend_radius(r_mm)} INSIDE UNLESS NOTED."
 
 
-def default_part_notes(g, r_mm, units=None, bends=None, override=False, hardware=(), holes=False):
+def default_part_notes(g, r_mm, units=None, bends=None, override=False, holes=False):
     stock = '1250 x 2500' if units_key(units) == 'mm' else '48 x 96 OR 48 x 120'
     mat = override_material_line(g, units) if override else material_line(g['material'], g, units).replace(chr(10), ', ')
     cut_from = '' if override or g.get('bar') else f" CUT FROM STANDARD {stock} SHEET."     # a bar line already says its stock
-    tags = [r['tag'] for r in hardware or ()]
-    what = f"FLAT PATTERN, BEND TABLE AND CLINCH HARDWARE ({', '.join(tags)})" if tags else 'FLAT PATTERN AND BEND TABLE'
     return [f"MATERIAL: {mat}.{cut_from}",
             bend_note(r_mm, bends) + " FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.",
-            f"{'HOLE SIZES AND LOCATIONS, ' if holes else ''}{what} ON THE FLAT PATTERN SHEET. K = {g['k']:.2f}; SHOP MAY USE ITS OWN BEND DEDUCTION.".replace('K = 0.', 'K = .'),
+            f"{'HOLE SIZES AND LOCATIONS, ' if holes else ''}FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = {g['k']:.2f}; SHOP MAY USE ITS OWN BEND DEDUCTION.".replace('K = 0.', 'K = .'),
             'BEND LINES ACROSS THE ROLLING DIRECTION WHERE POSSIBLE (GRAIN ARROW ON THE FLAT PATTERN).']
 
 
@@ -1526,8 +1417,8 @@ class WeldSymbolError(ValueError):
 
 
 def _weld_len(val, units=None):
-    """a weld leg or root gap: inch sheets keep 3 places (z.125, not z.13), whatever the sheet's sizes print (rule 88)."""
-    return dlen(val, u=units, tight=units_key(units or dwg.UNITS) == 'in')
+    """a weld leg or root gap, as given (z.125, not z.13); one worked out from mm keeps 3 places in inches (rule 88)."""
+    return dlen(val, u=units, least=3 if units_key(units or dwg.UNITS) == 'in' else 1)
 
 
 def weld_size(size, units=None):
@@ -1688,8 +1579,10 @@ def weld_table(sh, x0, ytop, rows):
 
 
 def make_weldment(spec, out_pdf, png_prefix=None):
-    """Weldment drawing; sizes in inches to 2 places, in mm to 1 (DRAWING-RULES 50a). See _make_weldment."""
-    with dwg.places(int(spec.get('inch_places', 2)), int(spec.get('mm_places', 1))):
+    """Weldment drawing; every size prints the model's own number (DRAWING-RULES 50a). See _make_weldment."""
+    import typed
+    dwg.old_keys(spec)
+    with dwg.printed_sizes(typed.load(spec)):
         return _make_weldment(spec, out_pdf, png_prefix)
 
 
@@ -1762,8 +1655,8 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
         a, b = V[vn].P(p1), V[vn].P(p2)
         at = (min(a[1], b[1]) + off if off < 0 else max(a[1], b[1]) + off) if orient == 'h' else \
              (min(a[0], b[0]) + off if off < 0 else max(a[0], b[0]) + off)
-        L = abs(b[0] - a[0]) if orient == 'h' else abs(b[1] - a[1])
-        dim_lin(sh, a, b, orient, at, d[5] if len(d) > 5 else dlen(L / V[vn].scale))
+        L = abs((V[vn].uv(p2) - V[vn].uv(p1))[0 if orient == 'h' else 1])      # from the model, not the page
+        dim_lin(sh, a, b, orient, at, d[5] if len(d) > 5 else dlen(L, kind='distance'))
     boxes = []
     for i, w in enumerate(welds):
         tip = V[w.get('view', 'front')].P(w['at']); st = tip + np.asarray(w['ref'], float)
@@ -1791,7 +1684,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
                  weld_table=wrows if wt else None, weld_numbers=wnums if wt else None,
                  cut_list=cut_rows(items, units), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
                  layout_overlaps=lay, revlog_date_problems=spec.get('_revlog_date_problems', []),
-                 company_row=cr['report'], notes_refused=refused, notes_trimmed=trimmed, **proc_ck)
+                 company_row=cr['report'], notes_refused=refused, notes_trimmed=trimmed, **dwg.size_checks([sh], info['tol']), **proc_ck)
     spec['_checks'] = write_checks(out_pdf, spec['pn'], None, notes, info['tol'], extra)
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border: {lay[:3]}")

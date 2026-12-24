@@ -1,6 +1,6 @@
 """The owner's 2026-12-22 markup of the HB-101 sample: no edge notes for what is not modeled, modeled chamfers dimensioned
 (or one approved break-all-edges note), a radius leader only on an arc that is drawn, one dimension method (ordinates
-only, x ordinates along the bottom), inch values to 2 places with 3 only for tight-fit holes, and the BOM on top of the
+only, x ordinates along the bottom), inch values to the model's own decimals, and the BOM on top of the
 title block, away from the rev log (DRAWING-RULES 19, 50, 50a, 54, 102a)."""
 import json
 import os
@@ -154,14 +154,11 @@ def _pos(it):
     return it[1], it[2]
 
 
-def test_tight_holes_get_three_places(tmp_path, capture):
-    part.make_part(_spec(_bracket(tmp_path), tight_holes=[8.0]), str(tmp_path / 'a.pdf'))
+def test_a_metric_part_on_an_inch_sheet_keeps_its_row(tmp_path, capture):
+    """rule 50a: whole mm sizes print 2 places in inches, never more to look exact."""
+    part.make_part(_spec(_bracket(tmp_path)), str(tmp_path / 'a.pdf'))
     t = _texts(capture[0])
-    assert '4X ⌀.315 THRU' in t and '⌀.63 THRU' in t          # the 8 mm holes are tight, the bore is not
-    for v in ('.591', '3.346', '.472', '1.890'):              # ... and so are their ordinate locations
-        assert v in t, v
-    assert '1.18' in t and '1.181' not in t
-    assert dwg.INCH_PLACES == 3          # restored after the drawing
+    assert '4X ⌀.31 THRU' in t and '⌀.63 THRU' in t and '1.18' in t and '1.181' not in t
 
 
 def test_bom_sits_on_the_title_block_away_from_the_rev_log(tmp_path, capture):

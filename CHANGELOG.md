@@ -9,6 +9,15 @@
 - If you had answered the old switch, that answer no longer counts and the next setup clears it. Nothing is added to Claude's settings any more.
 - The setup itself changed, so each PC shows as out of date once.
 
+## 2026-12-24: Drawings show the size you modeled, and add no tolerance of their own
+
+- A dimension now shows the model's own number. A hole made at 2.15 mm prints 2.15; it used to print 2.2, or 2.15 only when someone marked it as a tight fit. The same goes for places, depths, radii, hole tables, the flat pattern, assemblies and weldments.
+- A size with no exact number (one that comes out of an angle or a bend) still prints one decimal in mm and two in inches.
+- A size with more decimals than the tolerance block has rows prints whole, gets no tolerance, and is listed in the drawing's check file.
+- A tolerance you type on a dimension prints as you typed it, tighter or looser. The check file lists each one. Nothing else puts a tolerance beside a size.
+- A hole on a part drawing is just a hole. The press-in (PEM) hardware tags, table and tolerances are gone from the flat pattern, and so are threads read from a hole's size and the added "-6H". Hardware is on the assembly drawing and its parts list.
+- Nothing to do on a PC.
+
 ## 2026-12-24: Bent sheet metal parts size their holes on the flat pattern only
 - Holes in a bent part are cut while the sheet is still flat, so their sizes, tolerances, threads, countersinks and places are now on the flat pattern sheet and nowhere else. The sheets of the bent part keep the bent sizes and angles, and a note points to the flat pattern.
 - A hole that is made after bending can be named in the job. It is then left out of the flat pattern, sized on the bent part, and marked AFTER BENDING.

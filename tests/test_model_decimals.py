@@ -1,0 +1,255 @@
+"""Printed sizes (DRAWING-RULES 50a, 58; the owner, 2026-12-24): a dimension shows the model's own size, with the decimals the
+engineer gave it. The drawing adds no decimals, no tolerance and no word on what goes in a hole; what the engineer types prints."""
+import hashlib
+import json
+import os
+import re
+import sys
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "drawing"))
+from build123d import Box, Cylinder, Pos, export_step  # noqa: E402
+import dwg  # noqa: E402
+import part  # noqa: E402
+
+P = lambda x, y, z=10: (x - 50, y - 30, z)          # a point of the plate, as the engine centres it
+SLOT = ('ord', 'top', 'u', 'above', P(0, 60), [(P(17, 60), ''), (P(31.39, 60), '')])
+NUM = re.compile(r'(?<![\d.])\d+\.\d+')
+
+
+def _plate(tmp_path):
+    """a plate with a slot whose two sides are at 17 and 31.39, two 6.02 mm holes and one 9.98 mm bore."""
+    p = Pos(50, 30, 5) * Box(100, 60, 10) - Pos((17 + 31.39) / 2, 55, 5) * Box(31.39 - 17, 10, 10)
+    for x, y, r in ((20.04, 15.06, 3.01), (80.04, 15.06, 3.01), (62.46, 40.12, 4.99)):
+        p -= Pos(x, y, 5) * Cylinder(r, 10)
+    f = str(tmp_path / 'p.step'); export_step(p, f)
+    return f
+
+
+def _draw(tmp_path, monkeypatch, dims=(SLOT,), **kw):
+    got = []; real = part.render
+    monkeypatch.setattr(part, 'render', lambda sheets, *a, **k: (got.extend(sheets), real(sheets, *a, **k))[1])
+    spec = dict(file=_plate(tmp_path), pn='T-1', title='PLATE', material='6061-T6 ALUMINUM', process='machined', process_confirmed=True,
+                units='mm', drawn='TT', dims=list(dims), **kw)
+    part.make_part(spec, str(tmp_path / 'a.pdf'))
+    return [str(it[3]) for it in got[0].items if it[0] == 'tx']
+
+
+def _checks(tmp_path):
+    return json.loads((tmp_path / 'a.checks.json').read_text())
+
+
+def test_every_size_prints_the_models_own_number(tmp_path, monkeypatch):
+    t = _draw(tmp_path, monkeypatch, dims=[SLOT, ('ord', 'top', 'u', 'below', P(0, 0), [(P(20.04, 15.06), 'A'), (P(62.46, 40.12), 'B')]),
+                                           ('htable', 'top', P(0, 0), [('A1', P(20.04, 15.06), 'SEE VIEW')], dict(at=(300, 200)))])
+    assert {'17.0', '31.39', '100.0', '60.0', '20.04', '80.04', '15.06', '62.46', '40.12'} <= set(t)
+    assert '2X ⌀6.02 THRU' in t and '⌀9.98 THRU' in t
+    assert any(x in ('A 20.04', '20.04 A') for x in t) and any(x in ('B 62.46', '62.46 B') for x in t)
+    ck = _checks(tmp_path)
+    assert ck['no_tolerance_row'] == ck['added_tolerances'] == ck['typed_sizes_differ'] == []
+    assert dwg.TYPED == [] and not dwg.FINE                                       # put back after the drawing
+
+
+def test_a_hand_typed_point_goes_to_the_models_own(tmp_path, monkeypatch):
+    """an agent's rounded point would print as if the model had that size."""
+    t = _draw(tmp_path, monkeypatch, dims=[('ord', 'top', 'u', 'above', P(.02, 60), [(P(31.4, 60), 'END')])])
+    assert any('31.39' in x and 'END' in x for x in t) and not any('31.4 ' in x or x.endswith('31.4') for x in t)
+
+
+def test_old_keys_do_nothing_and_say_so(tmp_path, monkeypatch, capsys):
+    t = _draw(tmp_path, monkeypatch, tight_holes=[6.02], mm_places=3, inch_places=3)
+    out = capsys.readouterr().out
+    assert all(f"spec '{k}' is not used any more" in out for k in ('tight_holes', 'mm_places', 'inch_places'))
+    assert '31.39' in t and '2X ⌀6.02 THRU' in t
+
+
+@pytest.mark.parametrize('u, mm, want', [
+    ('mm', 2.15, '2.15'), ('mm', 10, '10.0'), ('mm', 2.125, '2.125'), ('mm', 143.04698, '143.0'), ('mm', 143.05, '143.05'),
+    ('mm', 12.3499, '12.3'), ('mm', 5.25 * 25.4, '133.35'), ('mm', .1875 * 25.4, '4.76'), ('mm', 25.4 / 3, '8.5'), ('mm', -.0001, '0.0'),
+    ('in', .5 * 25.4, '.50'), ('in', .201 * 25.4, '.201'), ('in', .1875 * 25.4, '.1875'), ('in', 25.4 / 64, '.0156'),
+    ('in', 25.4 * 3 / 32, '.0938'), ('in', 25.4 * 9 / 32, '.2813'), ('in', 5.41, '.213'), ('in', 5, '.20'), ('in', 1.23456 * 25.4, '1.23'), ('in', 25.4 / 3, '.33')])
+def test_dlen(u, mm, want):
+    for noise in (0, 6e-7, -6e-7) if want not in ('.0156', '.0938', '.2813', '.1875', '2.125') else (0, 1e-8):       # what a CAD kernel leaves behind
+        assert dwg.dlen(mm + noise, u=u) == want
+
+
+@pytest.mark.parametrize('deg, want', [(90, '90°'), (22.5, '22.5°'), (82.25, '82.25°'), (37.4612, '37°'), (89.99999, '90°')])
+def test_angles_print_the_models_own(deg, want):
+    assert dwg.dang(deg) == want
+
+
+def test_typed_decimals_bring_the_ending_zeros_back():
+    row = dict(size_mm=2.15, decimals=3, unit='mm', kind='diameter')
+    with dwg.printed_sizes([row]):
+        assert dwg.dlen(2.15, u='mm', kind='diameter') == '2.150' and dwg.dlen(2.15, u='mm', kind='depth') == '2.15'
+        assert dwg.dlen(2.16, u='mm', kind='diameter') == '2.16'
+        assert dwg.FINE == {'2.150'} and not dwg.TYPED_CLASH
+    with dwg.printed_sizes([row, dict(row, decimals=2)]):       # typed both ways: the looser row, and the checks say so
+        assert dwg.dlen(2.15, u='mm', kind='diameter') == '2.15' and dwg.TYPED_CLASH
+    with dwg.printed_sizes([dict(size_mm=12.7, decimals=3, unit='in')]):
+        assert dwg.dlen(12.7, u='in') == '.500' and dwg.dlen(12.7, u='mm') == '12.70'
+    with dwg.printed_sizes([dict(size_mm=10, decimals=0, unit='mm')]):
+        assert dwg.dlen(10, u='mm') == '10.0'                   # never fewer than the normal places
+    assert dwg.dlen(2.15, u='mm') == '2.15' and dwg.TYPED == []
+
+
+def test_typed_sizes_file_beside_the_step(tmp_path, capsys):
+    import typed
+    f = tmp_path / 'p.step'; f.write_text('STEP'); rows = [dict(size_mm=2.15, decimals=3, unit='mm'), dict(size_mm=3)]
+    doc = dict(typed_sizes=rows, step_sha256=hashlib.sha256(b'STEP').hexdigest())
+    (tmp_path / 'p.bom.json').write_text(json.dumps(doc))
+    assert typed.load(dict(file=str(f))) == rows[:1] and typed.load(dict(file=str(f), typed_sizes=[])) == []
+    f.write_text('A NEWER STEP')
+    assert typed.load(dict(file=str(f), pn='T')) == [] and 'was not written with this p.step' in capsys.readouterr().out
+    (tmp_path / 'p.bom.json').write_text('{')
+    assert typed.load(dict(file=str(f), pn='T')) == [] and "can't be read" in capsys.readouterr().out
+
+
+def test_a_size_finer_than_the_block_gets_no_tolerance_and_is_listed(tmp_path, monkeypatch, capsys):
+    p = Box(50, 30, 5) - Pos(5, 5, 0) * Cylinder(2.125, 10); f = str(tmp_path / 'q.step'); export_step(p, f)
+    monkeypatch.setattr(f'{__name__}._plate', lambda _: f)
+    t = _draw(tmp_path, monkeypatch, dims=())
+    assert '⌀4.25 THRU' in t and _checks(tmp_path)['no_tolerance_row'] == []
+    export_step(Box(50, 30, 5) - Pos(5, 5, 0) * Cylinder(2.125 / 2, 10), f)
+    t = _draw(tmp_path, monkeypatch, dims=())
+    assert '⌀2.125 THRU' in t and not any(dwg.added_tolerance(x) for x in t if '⌀' in x)
+    assert _checks(tmp_path)['no_tolerance_row'] == [dict(sheet=1, size='2.125')] and 'they have no tolerance' in capsys.readouterr().out
+
+
+def test_an_engineers_own_tolerance_prints_on_any_dimension(tmp_path, monkeypatch):
+    """rule 58: tighter or looser, as typed; the checks list it, and a typed size the model does not have."""
+    lin = ('lin', 'top', P(17, 60), P(31.39, 60), 'h', 'above', dict(suffix=' ±.5'))
+    t = _draw(tmp_path, monkeypatch, dims=[lin], ordinates=False, hole_text={('Z', 6.0): '⌀6.02 +.05/-.00 THRU', ('Z', 10.0): '⌀9.5 THRU'})
+    assert '14.39 ±.5' in t and '2X ⌀6.02 +.05/-.00 THRU' in t
+    ck = _checks(tmp_path)
+    assert {x['text'] for x in ck['added_tolerances']} == {'14.39 ±.5', '2X ⌀6.02 +.05/-.00 THRU'}
+    assert [(x['typed'], x['model']) for x in ck['typed_sizes_differ']] == [('⌀9.5', '⌀9.98')]
+    ck = (_draw(tmp_path, monkeypatch, dims=[lin]), _checks(tmp_path))[1]          # on ordinates it has no place: said, never lost
+    assert ck['dims_made_ordinate'][0]['not_printed'] == ' ±.5'
+
+
+def test_a_hole_says_nothing_about_what_goes_in_it(tmp_path, monkeypatch):
+    """rule 86b: M4, M5 and M6 tap drill sizes, a press-in nut's hole: each is a hole of its size."""
+    p = Box(120, 40, 3)
+    for i, d in enumerate((3.3, 4.2, 5.0, 5.41, 6.8)):
+        p -= Pos(-40 + 20 * i, 0, 0) * Cylinder(d / 2, 10)
+    f = str(tmp_path / 'h.step'); export_step(p, f); monkeypatch.setattr(f'{__name__}._plate', lambda _: f)
+    t = _draw(tmp_path, monkeypatch, dims=())
+    assert sorted(x for x in t if '⌀' in x) == [f'⌀{d} THRU' for d in ('3.3', '4.2', '5.0', '5.41', '6.8')]
+
+
+def _weldment(tmp_path, monkeypatch, units, **kw):
+    """the sample weldment's printed texts and cut list, with a weld table that has a 1/8 in leg and a 1.6 mm gap."""
+    sys.path.insert(0, os.path.join(HERE, '..', 'examples', 'sheetmetal'))
+    import make_sample
+    import sheetmetal as SM
+    got = []; real = SM.render
+    monkeypatch.setattr(SM, 'render', lambda sheets, *a, **k: (got.extend(sheets), real(sheets, *a, **k))[1])
+    s = make_sample.wm201_spec(str(tmp_path)); s.update(model_units=units, weld_table=True, **kw)
+    s['welds'][0]['size'] = ('z', 3.175); s['welds'][1].update(kind='V', angle=60, gap=1.6)
+    SM.make_weldment(s, str(tmp_path / 'w.pdf'))
+    return [str(it[3]) for it in got[0].items if it[0] == 'tx']
+
+
+def test_inch_weldment(tmp_path, monkeypatch):
+    """rules 50a, 88: sizes and cut lengths as modeled; a weld leg or root gap given in mm keeps 3 places."""
+    t = _weldment(tmp_path, monkeypatch, 'in')
+    assert {'6.00', '5.00'} <= set(t) and '6.000' not in t
+    three = [x for x in t if re.fullmatch(r'\d*\.\d{3}', x)]
+    assert three == ['.063'], three                                              # the root gap only
+    assert 'z.125' in t and 'z.13' not in t and '3 x 1.00 (2.00)' in t
+    assert any('.XX' in x and '±.08' in x for x in t)
+
+
+def test_metric_weldment(tmp_path, monkeypatch):
+    t = _weldment(tmp_path, monkeypatch, 'mm')
+    assert '152.4' in t and 'z3.175' in t and '1.6' in t
+
+
+def _sheet_metal(tmp_path, units, **kw):
+    """the printed words of the sample bracket's two sheets, with the engine's own hole callouts and ordinates on sheet 1."""
+    sys.path.insert(0, os.path.join(HERE, '..', 'examples', 'sheetmetal'))
+    import fitz
+    import make_sample
+    s = make_sample.sm101_spec(str(tmp_path)); s.update(model_units=units, hole_callouts=True, ordinates=True, **kw)
+    s['sheet_metal'].pop('details')
+    part.make_part(s, str(tmp_path / 's.pdf'))
+    return [p.get_text() for p in fitz.open(str(tmp_path / 's.pdf'))]
+
+
+@pytest.mark.parametrize('units, blank, holes, table', [
+    ('in', 'BLANK 6.775 x 3.8875', ('4X ⌀.201 THRU', '4X ⌀.266 THRU', '⌀.375 THRU'), ('R.071', '.149', '.113')),
+    ('mm', 'BLANK 172.085 x 98.7', ('⌀9.525 THRU',), ('R1.80', '3.79', '2.86'))])
+def test_sheet_metal_prints_like_the_other_drawings(tmp_path, units, blank, holes, table):
+    """the supplied blank's own numbers; the bend allowance and deduction are worked out here: 3 places in inches, 2 in mm."""
+    s1, s2 = _sheet_metal(tmp_path, units)
+    assert blank in s2 and all(h in s2 for h in holes) and '⌀' not in s1, s2        # the holes are sized on the flat pattern only (rule 81)
+    assert all(t in s2.split('\n') for t in table) and f'ALL BENDS 90°, {table[0]} INSIDE' in s1.replace('\n', ' ')
+
+
+def test_press_in_hardware_is_not_drawn_on_a_part(tmp_path, capsys):
+    """rule 86b: an old spec's hardware list prints nothing and stops nothing."""
+    import make_sample
+    s = make_sample.sm101_spec(str(tmp_path)); s['sheet_metal']['hardware'] = [dict(pn='XN-10', desc='nut', hole=5.1, hole_tol=(.08, 0))]
+    part.make_part(s, str(tmp_path / 's.pdf'))
+    import fitz
+    t = ' '.join(p.get_text() for p in fitz.open(str(tmp_path / 's.pdf')))
+    assert not any(w in t for w in ('XN-10', 'HARDWARE', '+0.08', 'H1')) and "'hardware' is not used any more" in capsys.readouterr().out
+
+
+def test_two_flat_pattern_locations_that_print_alike_are_one_line():
+    import sheetmetal as SM
+    dwg.set_units('in')
+    assert SM._printed([0.0, 25.4, 25.4 + 1e-6, 50.8]) == ([0.0, 25.4, 50.8], ['.00', '1.00', '2.00'])
+
+
+# ---------------------------------------------------------------- rounded once, from the model's own value (Spark Robotic report, 2026-12-24)
+def test_flat_pattern_values_are_not_rounded_before_they_print():
+    """143.0469 went to 143.05 and then to 143.1; every value of the flat pattern now reaches the printer as it is."""
+    import sheetmetal as SM
+    b = [dict(id='B3', p0=(113.0469, 110.0), p1=(143.0469, 80.0)), dict(id='B1', p0=(20.0449, 0.0), p1=(20.0449, 50.0))]
+    x, _ = SM.bend_ordinates(b)
+    assert [(dwg.dlen(v, u='mm'), n) for v, n in x] == [('20.0', 'B1'), ('113.0', 'B3 LEFT'), ('143.0', 'B3 RIGHT')]
+
+
+def _blank(units):
+    """texts of a flat pattern sheet drawn straight from a blank whose sizes all sit just under a half."""
+    import sheetmetal as SM
+    k = 25.4 if units == 'in' else 1.0
+    n = (3.23493, 2.23493, .73493, .23493) if units == 'in' else (100.0469, 60.0469, 20.0469, 6.0469)
+    W, H, at, d = (q * k for q in n)
+    f = Pos(W / 2, H / 2, .75) * Box(W, H, 1.5) - Pos(at, at, .75) * Cylinder(d / 2, 5)
+    f -= Pos(W - at / 2, H - at / 2, .75) * Box(at, at, 5)                        # a notch, so an inside corner prints too
+    sh = dwg.Sheet(); dwg.set_units(units); g = dict(SM.gauge('steel', 16))
+    bends = [dict(id='B1', angle=90.0, dir='UP', p0=(W / 2 + .001, 0.0), p1=(W / 2 + .001, H))]
+    SM.flat_pattern_sheet(sh, f, bends, g, 1.80496, dict(pn='T', title='T'), 2, 2, {'_flat_side': 'same'}, units)
+    return [str(it[3]) for it in sh.items if it[0] == 'tx']
+
+
+@pytest.mark.parametrize('units, want, wrong', [
+    ('mm', ('BLANK 100.0 x 60.0', '⌀6.0 THRU', '20.0', '80.0', '40.0', 'R1.80'), ('100.1', '60.1', '20.1', '6.1')),
+    ('in', ('BLANK 3.23 x 2.23', '⌀.23 THRU', '.73', '2.50', '1.50', 'R.071'), ('3.24', '2.24', '.74', '.24'))])
+def test_a_blank_just_under_a_half(units, want, wrong):
+    t = _blank(units); s = ' | '.join(t)
+    assert all(w in s for w in want), s
+    assert not any(re.search(r'(?<![\d.])' + re.escape(w) + r'(?!\d)', s) for w in wrong), s
+
+
+@pytest.mark.parametrize('units', ['mm', 'in'])
+def test_a_machined_plate_just_under_a_half(tmp_path, monkeypatch, units):
+    """the engine's own ordinates, hole callout and corner radius: worked-out sizes, rounded once to the normal places."""
+    from build123d import Axis, fillet
+    k = 25.4 if units == 'in' else 1.0
+    n = dict(mm=(100, 60, 20.0469, 30.0469, 6.04993, 5.04993), **{'in': (4, 3, .73493, 1.23493, .23493, .23493)})[units]
+    W, H, x, y, d, r = (q * k for q in n)
+    p = Pos(W / 2, H / 2, 5) * Box(W, H, 10); p = fillet(p.edges().filter_by(Axis.Z).sort_by(Axis.X)[-1:], r)
+    p -= Pos(x, y, 5) * Cylinder(d / 2, 20)
+    f = str(tmp_path / 'p.step'); export_step(p, f); real = part.render; sheets = []
+    monkeypatch.setattr(part, 'render', lambda s, *a, **kw: (sheets.extend(s), real(s, *a, **kw))[1])
+    part.make_part(dict(file=f, pn='T-1', title='PLATE', material='6061-T6 ALUMINUM', process='machined', process_confirmed=True,
+                        model_units=units, units=units, drawn='TT', ordinates=True), str(tmp_path / 'a.pdf'))
+    t = [str(it[3]) for it in sheets[0].items if it[0] == 'tx']
+    want = dict(mm=('20.0', '30.0', '⌀6.0 THRU', 'R5.0'), **{'in': ('.73', '1.23', '⌀.23 THRU', 'R.23')})[units]
+    assert all(any(q == x or x.startswith(q + ' ') for x in t) for q in want), (want, t)

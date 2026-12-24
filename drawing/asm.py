@@ -564,9 +564,11 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
         sheets.append(sh)
 
 def make_assembly(spec,out_pdf,png_prefix=None):
-    """assembly drawing; reference sizes to 2 places in inches, 1 in mm, like part drawings (DRAWING-RULES 50a). See _make_assembly."""
-    import dwg as _dwg
-    with _dwg.places(int(spec.get('inch_places',2)),int(spec.get('mm_places',1))): return _make_assembly(spec,out_pdf,png_prefix)
+    """assembly drawing; sizes print the model's own number, like part drawings (DRAWING-RULES 50a). See _make_assembly."""
+    import typed
+    from dwg import old_keys, printed_sizes
+    old_keys(spec)
+    with printed_sizes(typed.load(spec)): return _make_assembly(spec,out_pdf,png_prefix)
 
 def _make_assembly(spec,out_pdf,png_prefix=None):
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
@@ -694,9 +696,9 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         # from the real edges, on the side whose extension lines cross the fewest lines (DRAWING-RULES 62)
         def at9(v): return lambda sd,pr:{'below':v.bbox()[1]-9,'above':v.bbox()[3]+9,'left':v.bbox()[0]-9,'right':v.bbox()[2]+9}[sd]
         fv=V['front']; rv=V['right']
-        overall_dim(sh,fv,'h',f"({dlen(bb.size.X,1)})",('below','above'),at9(fv),dim_x)
-        overall_dim(sh,fv,'v',f"({dlen(bb.size.Z,1)})",('left','right'),at9(fv),dim_x)
-        overall_dim(sh,rv,'h',f"({dlen(bb.size.Y,1)})",('below','above'),at9(rv),dim_x)
+        overall_dim(sh,fv,'h',f"({dlen(bb.size.X)})",('below','above'),at9(fv),dim_x)
+        overall_dim(sh,fv,'v',f"({dlen(bb.size.Z)})",('left','right'),at9(fv),dim_x)
+        overall_dim(sh,rv,'h',f"({dlen(bb.size.Y)})",('below','above'),at9(rv),dim_x)
         cap_y=fv.bbox()[1]-17 if projection_key(spec.get('projection'))=='third' else V['top'].bbox()[1]-6   # under the lowest view
         # standard views carry no caption; their scale is printed only where it differs from the sheet's (DRAWING-RULES 44)
         if scale_str(s)!=sheet_scale: sh.txt(fv.cx+ (V['right'].cx-fv.cx)/2,cap_y,f"SCALE {scale_str(s)}",h=3.0,bold=True,va='top')
@@ -810,7 +812,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
                          sheet_refs=ref.refs,sheet_ref_problems=srp,units_source=spec.get('_units_src'),
                          units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
-                         ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,
+                         ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**size_checks(sheets,info.get('tol')),
                          asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "

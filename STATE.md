@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 73653a0
+Last_Verified_SHA: a5f30b1
 Updated: 2026-12-24 -- Claude (one yes/no question when something is out of date, no switch)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-24 -- Claude (one yes/no question when something is out of date
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-24 One yes/no question; 2026-12-24 Sizes go only in a view where the feature is parallel to the screen; 2026-12-24 One leader per hole (DECISIONS.md)
+- Latest_ADR: 2026-12-24 One yes/no question; 2026-12-24 Drawings never decide a tolerance or a precision; 2026-12-24 A hole on a part drawing is just a hole (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

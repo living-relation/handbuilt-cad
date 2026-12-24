@@ -66,7 +66,7 @@ Orientation and form (parallelism, perpendicularity, flatness, circularity, stra
 
 Plastics and composites: typically **double** the metal tolerance. (p9)
 
-The project tolerance block stays as in `drawing/dwg.py` (DRAWING-RULES 43, 58: inch rows `.X ±.1` / `.XX ±.01` / `.XXX ±.008`, metric `X ±2` / `X.X ±0.3` / `X.XX ±0.20`, ISO 2768-m table values). The block is the loose general tolerance; the shop's ±0.005" goes beside a dimension that needs it. Put tight or GD&T callouts only on critical features. (p9, p10; project CNC-TOL)
+The project tolerance block stays as in `drawing/dwg.py` (DRAWING-RULES 43, 58: inch rows `.X ±.1` / `.XX ±.01` / `.XXX ±.008`, metric `X ±2` / `X.X ±0.3` / `X.XX ±0.20`, ISO 2768-m table values). The block is the loose general tolerance; a tolerance or GD&T callout beside a dimension is only ever the engineer's own, never added by the drawing (DRAWING-RULES 58). (p9, p10; project CNC-TOL)
 
 ## Size and stock
 

@@ -20,4 +20,4 @@ Migrated 2026-11-23 from the old root `STATE.md` "Open" section (Dan's 2026-11-2
 - [BKLG] 2026-12-24 (hole sizes PR) Slots and odd-shaped cut-outs in bent sheet metal are drawn on the flat pattern but not sized there by the engine; only round holes are (rule 81). Until then the agent sizes them by hand. Give slots a callout and centre ordinates on the flat pattern sheet.
 
 ## Open questions
-None open.
+- **K1 A size typed with no decimals** (2026-12-24): a drawing now prints the model's own size, and the count of decimals picks the tolerance row. A plain 10 has none, a STEP file never says how many zeros were typed, and Fusion and SOLIDWORKS drawings add zeros to a set count. What should the drawing print? a) ⭐ fill up to the normal places: 10.0 mm (±0.3 on a machined part), 10.00 in (±.01); 2.15 still prints 2.15 · b) as typed: 10 mm gets ±2 mm, .5 in gets ±.1 in, 10 in has no tolerance row; whole sizes from a STEP print this way too · c) other

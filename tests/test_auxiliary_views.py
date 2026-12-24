@@ -106,7 +106,7 @@ def test_far_side_and_blind_depth_read_from_the_view(tmp_path):
                              end(-1) * Pos(-20, 0, 0) * Cylinder(1.65, 10)).solids()[0]
     ck, _ = draw(tmp_path, p, threads={3.3: ('M4X0.7', .7)}, thread_depth={3.3: 4})
     got = {t for _, c, _ in views(ck) for t in c}
-    assert got == {'⌀5.0 THRU\n⌴ ⌀10.0 ↧3.0 FAR SIDE', '⌀5.0 THRU\n⌴ ⌀10.0 ↧3.0', 'M4X0.7-6H ↧4.0\n⌀3.3 ↧5.0'} and problems(ck) == []
+    assert got == {'⌀5.0 THRU\n⌴ ⌀10.0 ↧3.0 FAR SIDE', '⌀5.0 THRU\n⌴ ⌀10.0 ↧3.0', 'M4X0.7 ↧4.0\n⌀3.3 ↧5.0'} and problems(ck) == []
 
 
 def test_a_view_looks_from_the_side_the_steps_are_cut_from(tmp_path):
