@@ -19,12 +19,10 @@ MIN_FIT_POINTS = 8
 class ScanSurface:
     def __init__(self, net):
         self.net = net
-        self.V = np.asarray(net.mesh.vertices, float)
-        self.F = np.asarray(net.mesh.faces)
         self._sets: dict[tuple, tuple] = {}
 
     def forget(self) -> None:
-        """Call after the regions have changed."""
+        """Call after the regions or the scan's points have changed."""
         self._sets.clear()
 
     def _near(self, regions):
@@ -36,13 +34,14 @@ class ScanSurface:
         key = tuple(sorted(regions))
         if key not in self._sets:
             mask = np.isin(self.net.lab, key)
-            F = self.F[mask]
+            V = np.asarray(self.net.mesh.vertices, float)
+            F = np.asarray(self.net.mesh.faces)[mask]
             used, F = np.unique(F, return_inverse=True)
             F, fn = F.reshape(-1, 3), self.net.normals[mask]
             n = sum(np.column_stack([np.bincount(F[:, k], fn[:, c], len(used)) for c in range(3)])
                     for k in range(3))
             N = n / np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
-            self._sets[key] = (self.V[used], N, cKDTree(self.V[used]))
+            self._sets[key] = (V[used], N, cKDTree(V[used]))
         return self._sets[key]
 
     def at(self, P, regions, count: int = NEIGHBOURS):

@@ -73,14 +73,16 @@ def rolled_nose_plate():
 
 
 def crowned_block():
-    """A block with a domed top that meets all four sides in a real edge."""
+    """A block with a domed top that meets all four sides in a real edge, and a
+    round hole down through the dome."""
     import cadquery as cq
     box = cq.Workplane("XY").box(40, 30, 20, centered=(True, True, False))
     ball = cq.Workplane("XY").sphere(60).translate((0, 0, -44)).val()
     big = cq.Workplane("XY").box(40, 30, 60, centered=(True, True, False)).val()
-    solid = box.val().intersect(big.intersect(ball))
+    solid = box.val().intersect(big.intersect(ball)).cut(cq.Workplane("XY").circle(6).extrude(40).val())
     flats = [_plane(0, (0, 0, 1), 0), _plane(1, (1, 0, 0), -20), _plane(2, (1, 0, 0), 20),
-             _plane(3, (0, 1, 0), -15), _plane(4, (0, 1, 0), 15)]
+             _plane(3, (0, 1, 0), -15), _plane(4, (0, 1, 0), 15),
+             _round(5, "hole", (0, 0, 1), (0, 0, 0), 12)]
     mesh = _scan_mesh(solid)
     return (solid, mesh, *_labels(mesh, flats))
 

@@ -20,6 +20,7 @@ Only numpy and scipy here; no OpenCascade.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 import scipy.sparse as sp
@@ -33,6 +34,9 @@ FAIR_SIZE_SHARE = 0.08
 
 GRID_CELLS_START = 8
 GRID_CELLS_MAX = 64
+# Round a spot that would not come down onto its border, the grid is this much finer.
+FINER = 3
+FINE_REACH_MM = 1.2
 GRID_MIN_CELL_MM = 0.25
 UV_PAD_SHARE = 0.06
 
@@ -43,6 +47,7 @@ BORDER_GOAL_MM = 4e-3
 # A region whose normals all stay this close to their mean is unrolled by plain
 # projection; anything that folds further is unrolled with a conformal map.
 PROJECT_MIN_COS = 0.45
+SMOOTHED_LAYOUTS = (0, 5, 25)     # smoothing sweeps tried, in this order
 
 # How far a border's demands reach into the patch, mm (they fade within about
 # three times this).
@@ -127,6 +132,10 @@ def _conformal(V, F):
     return uv
 
 
+def _length_along(P) -> np.ndarray:
+    return np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+
+
 @dataclass
 class Unrolled:
     """A flat layout of a disc-shaped piece of the scan, true size on average."""
@@ -136,16 +145,21 @@ class Unrolled:
     folds: bool
     basis: tuple | None = None
 
+    @cached_property
+    def _middles(self):
+        """Search tree over the triangles' middles."""
+        from scipy.spatial import cKDTree
+        return cKDTree(self.V[self.F].mean(1))
+
     def locate(self, P) -> np.ndarray:
         """(u, v) of points on or near the piece; just past an edge is fine."""
         P = np.asarray(P, float)
         if self.basis is not None:
             o, u, v = self.basis
             return np.column_stack([(P - o) @ u, (P - o) @ v])
-        from scipy.spatial import cKDTree
         T = self.V[self.F]
         k = min(12, len(T))
-        _, near = cKDTree(T.mean(1)).query(P, k=k)
+        _, near = self._middles.query(P, k=k)
         near = near.reshape(len(P), -1)
         best_d = np.full(len(P), np.inf)
         out = np.zeros((len(P), 2))
@@ -167,10 +181,106 @@ class Unrolled:
             best_d[hit], out[hit] = dist[hit], uv[hit]
         return out
 
+    def follow(self, P, path, reach: float) -> np.ndarray:
+        """(u, v) of a border curve, found by walking the scan border it came from.
+
+        `path` numbers the piece's own points along that border. The nearest
+        triangle to a point just off the piece jumps about where the ground is
+        ragged or doubles back, and an outline laid out that way ties itself in a
+        knot. Here every point is carried over by the turn and scale that the ground
+        round its place on the border has in the layout, averaged over `reach` mm."""
+        if self.basis is not None:
+            return self.locate(P)
+        from scipy.sparse.csgraph import dijkstra
+        P, path = np.asarray(P, float), np.asarray(path)
+        V, F = self.V, self.F
+        ij = np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+        length = np.linalg.norm(V[ij[:, 0]] - V[ij[:, 1]], axis=1)
+        far = 6.0 * reach
+        graph = sp.coo_matrix((np.maximum(length, 1e-9), ij.T), shape=(len(V), len(V))).tocsr()
+        graph.data /= np.maximum(sp.coo_matrix((np.ones(len(ij)), ij.T), shape=graph.shape).tocsr().data, 1.0)
+        along = np.minimum(dijkstra(graph, directed=False, indices=path, limit=far), far)
+        # Where on the scan border each point belongs, never running backwards.
+        s = _length_along(V[path])
+        t = _length_along(P)
+        t = t * (s[-1] / max(t[-1], 1e-12))
+        fine = np.linspace(0.0, s[-1], max(2, int(4 * s[-1] / reach) + 1))
+        Q = np.column_stack([np.interp(fine, s, V[path, k]) for k in range(3)])
+        d = np.linalg.norm(P[:, None] - Q, axis=2)
+        d[np.abs(t[:, None] - fine) > max(2.0 * reach, 0.1 * s[-1])] = np.inf
+        at = np.maximum.accumulate(fine[d.argmin(1)])
+        at[0], at[-1] = 0.0, s[-1]
+        i = np.clip(np.searchsorted(s, at, side="right") - 1, 0, len(s) - 2)
+        x = ((at - s[i]) / np.maximum(s[i + 1] - s[i], 1e-12))[:, None]
+        G = (1 - x) * along[i] + x * along[i + 1]
+        away = np.linalg.norm(P[:, None] - V, axis=2)
+        away = away ** 2 - away.min(1, keepdims=True) ** 2
+        w = np.exp(-away / (2 * reach ** 2) - G ** 2 / (8 * reach ** 2)) + 1e-300
+        w /= w.sum(1, keepdims=True)
+        n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+        N = np.zeros_like(V)
+        for k in range(3):
+            np.add.at(N, F[:, k], n)
+        N = w @ N
+        N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
+        e1 = np.cross(N, np.eye(3)[np.abs(N).argmin(1)])
+        e1 /= np.linalg.norm(e1, axis=1)[:, None]
+        e2 = np.cross(N, e1)
+        mean, flat = w @ V, w @ self.uv
+        z = (np.einsum("ijk,ik->ij", V[None] - mean[:, None], e1)
+             + 1j * np.einsum("ijk,ik->ij", V[None] - mean[:, None], e2))
+        q = (self.uv[None, :, 0] - flat[:, None, 0]) + 1j * (self.uv[None, :, 1] - flat[:, None, 1])
+        turn = (w * z.conj() * q).sum(1) / np.maximum((w * np.abs(z) ** 2).sum(1), 1e-12)
+        off = P - mean
+        out = turn * (np.einsum("ij,ij->i", off, e1) + 1j * np.einsum("ij,ij->i", off, e2))
+        return flat + np.column_stack([out.real, out.imag])
+
 
 def unroll(V, F) -> Unrolled:
-    """Lay a disc-shaped piece of mesh flat, outward side up, without overlaps."""
+    """Lay a disc-shaped piece of mesh flat, outward side up, without overlaps.
+
+    Ragged ground can fold in its small teeth where its shape does not, so a
+    piece that will not lie flat is laid out by a smoothed copy of itself. Only
+    the layout sees the copy; the surface is still fitted to the scan's points."""
     V, F = np.asarray(V, float), np.asarray(F, int)
+    for k, sweeps in enumerate(SMOOTHED_LAYOUTS):
+        try:
+            return _lay_flat(V, F, _smoothed(V, F, sweeps))
+        except FillError:
+            if k + 1 == len(SMOOTHED_LAYOUTS):
+                raise
+
+
+def _smoothed(V, F, sweeps: int) -> np.ndarray:
+    """Every point moved to the average of itself and its neighbours, `sweeps` times."""
+    if not sweeps:
+        return V
+    from scipy.sparse import coo_matrix, diags
+    e = np.unique(np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=1), axis=0)
+    i = np.arange(len(V))
+    A = coo_matrix((np.ones(2 * len(e) + len(V)), (np.r_[e[:, 0], e[:, 1], i], np.r_[e[:, 1], e[:, 0], i])),
+                   shape=(len(V), len(V))).tocsr()
+    A = diags(1 / np.asarray(A.sum(1)).ravel()) @ A
+    for _ in range(sweeps):
+        V = A @ V
+    return V
+
+
+def _laps_over(uv, F) -> bool:
+    """True when a layout's rim crosses itself: the piece then lies over itself,
+    though no triangle is turned over."""
+    from shapely import LinearRing
+    run = np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    key, back = run[:, 0] * (F.max() + 1) + run[:, 1], run[:, 1] * (F.max() + 1) + run[:, 0]
+    after = {int(a): int(b) for a, b in run[~np.isin(key, back)]}
+    at = first = next(iter(after))
+    loop = [first]
+    while (at := after.pop(at)) != first and at in after:
+        loop.append(at)
+    return len(loop) > 2 and not LinearRing(uv[loop]).is_simple
+
+
+def _lay_flat(scan, F, V) -> Unrolled:
     n, area = _face_normals(V, F)
     ok = area > 1e-12
     total = float(area.sum())
@@ -190,28 +300,40 @@ def unroll(V, F) -> Unrolled:
             u = u - (u @ mean) * mean
             u /= np.linalg.norm(u)
             v = np.cross(mean, u)
-            return Unrolled(V, F, np.column_stack([X @ u, X @ v]), False, (o, u, v))
+            flat = np.column_stack([(scan - o) @ u, (scan - o) @ v])
+            if not _laps_over(flat, F):
+                return Unrolled(scan, F, flat, False, (o, u, v))
     uv = _conformal(V, F)
     if float(_uv_area(uv, F).sum()) < 0:
         uv[:, 1] *= -1
     A = _uv_area(uv, F)
     if float(np.abs(A[A < 0]).sum()) > 0.002 * float(np.abs(A).sum()):
         raise FillError("the region curls too much to lay flat in one piece")
+    if not float(A.sum()) > 0 or not total > 0:
+        raise FillError("the region is drawn together into one spot")
     uv *= np.sqrt(total / float(A.sum()))
     w = area[ok] / np.maximum(np.abs(_uv_area(uv, F))[ok], 1e-12)
     if float(np.percentile(w, 95) / max(np.percentile(w, 5), 1e-12)) > 60.0:
         raise FillError("laying the region flat stretches it too much")
+    if _laps_over(uv, F):
+        raise FillError("the region laps over itself when laid flat")
     uv -= uv.mean(0)
     axes = np.linalg.svd(uv - uv.mean(0), full_matrices=False)[2]
     if np.linalg.det(axes) < 0:
         axes[1] *= -1
-    return Unrolled(V, F, uv @ axes.T, True)
+    return Unrolled(scan, F, uv @ axes.T, True)
 
 
 # == the surface ==============================================================
 
-def _knots(lo, hi, cells):
+def _knots(lo, hi, cells, fine=()):
+    """Evenly spaced knots, FINER times as close within FINE_REACH_MM of `fine`."""
     x = np.linspace(lo, hi, cells + 1)
+    if len(fine):
+        mid = (x[1:] + x[:-1]) / 2
+        near = np.abs(mid[:, None] - np.asarray(fine)).min(1) < FINE_REACH_MM
+        extra = [x[:-1][near] + np.diff(x)[near] * k / FINER for k in range(1, FINER)]
+        x = np.sort(np.concatenate([x, *extra]))
     return np.r_[[lo] * DEGREE, x, [hi] * DEGREE]
 
 
@@ -336,6 +458,13 @@ def fair_length(area: float) -> float:
     return max(FAIR_MIN_MM, FAIR_SIZE_SHARE * float(np.sqrt(max(area, 0.0))))
 
 
+def _factor(A):
+    """Factors of a symmetric system that needs no pivoting: positive definite, or
+    that with a negative block (quasi-definite). About six times faster than
+    SuperLU's defaults, which reckon with an unsymmetric one."""
+    return splu(A.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+
+
 def _solve(tu, tv, uv, P, w, fair, border):
     """The stiff surface through the scan, then the least local change that ties it
     to its border.
@@ -352,7 +481,7 @@ def _solve(tu, tv, uv, P, w, fair, border):
     shape = (len(tu) - 4, len(tv) - 4, 3)
     b = B.T @ (w[:, None] * P)
     if border is None:
-        return splu(H).solve(b).reshape(shape)
+        return _factor(H).solve(b).reshape(shape)
     buv, bP, bn, corners = border
     k = np.flatnonzero(np.isfinite(bn).all(1))
     ramp = _corner_ramp(bP[k], corners)
@@ -369,7 +498,7 @@ def _solve(tu, tv, uv, P, w, fair, border):
         for D in slopes:
             T = sp.hstack([sp.diags(pull * bn[k, c]) @ D for c in range(3)]).tocsr()
             H1 = H1 + T.T @ T
-    own = splu(H1.tocsc()).solve(b1.T.ravel()).reshape(3, -1).T
+    own = _factor(H1).solve(b1.T.ravel()).reshape(3, -1).T
     # Then exactly on the border.
     C, d = sp.block_diag([C0] * 3).tocsr(), (bP - C0 @ own).T.ravel()
     near = sp.kron(G[0][0], G[1][0]) + TIE_MM ** 4 * second
@@ -385,7 +514,7 @@ def _solve(tu, tv, uv, P, w, fair, border):
     # Saddle-point system; the small negative block copes with border rows that
     # say the same thing twice, and the outer steps take its effect back out.
     m = len(d)
-    lu = splu(sp.bmat([[H3, C.T], [C, -HOLD_SOFTNESS * sp.eye(m)]]).tocsc())
+    lu = _factor(sp.bmat([[H3, C.T], [C, -HOLD_SOFTNESS * sp.eye(m)]]))
     y = np.zeros(m)
     for _ in range(HOLD_STEPS):
         sol = lu.solve(np.r_[g, d - HOLD_SOFTNESS * y])
@@ -405,10 +534,11 @@ class Filled:
     turn_at: np.ndarray | None = None
 
 
-def fill(flat: Unrolled, points, weights, *, area: float, border=None) -> Filled:
+def fill(flat: Unrolled, points, weights, *, area: float, border=None, fine=()) -> Filled:
     """Fit the surface. `border` is (uv, points, normals, corner points); a row of
     NaN normals asks for touch only (a real edge), a finite one for a smooth
-    joint as well."""
+    joint as well. The grid is finer round the layout points `fine`."""
+    fine = np.asarray(fine, float).reshape(-1, 2)
     P, w = np.asarray(points, float), np.asarray(weights, float)
     uv = flat.uv if len(flat.uv) == len(P) else flat.locate(P)
     if len(P) < 9 or not np.isfinite(P).all() or not np.isfinite(uv).all():
@@ -430,7 +560,7 @@ def fill(flat: Unrolled, points, weights, *, area: float, border=None) -> Filled
     best = None
     while True:
         cells = np.clip(np.ceil(span / cell).astype(int), 3, GRID_CELLS_MAX)
-        tu, tv = _knots(lo[0], hi[0], cells[0]), _knots(lo[1], hi[1], cells[1])
+        tu, tv = _knots(lo[0], hi[0], cells[0], fine[:, 0]), _knots(lo[1], hi[1], cells[1], fine[:, 1])
         try:
             s = Surface(tu, tv, _solve(tu, tv, uv, P, w, fair, border))
         except RuntimeError as exc:

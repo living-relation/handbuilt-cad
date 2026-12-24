@@ -122,10 +122,42 @@ Built, phase B (2026-12-23): each patch is filled between its neighbours' edges.
   3 mm wide is left out; a 6 mm radius is followed to 0.03 mm.
 - **A patch that misses the scan is cut in two, never made softer.** Patches still off after the
   last round are listed with their distance (`patches_off_scan`).
+- **Patch size follows the scan** (2026-12-24). A patch is about 23 scan edges across, so a coarse
+  scan is not cut into crumbs. A narrow rounded strip that lies more than one scan edge off every
+  flat and round beside it becomes a patch of its own; before, a flat could be given scan up to
+  15 mm away from it. A piece that would lie over itself when unrolled is cut before the fill.
+- **Bad scan is smoothed, only where it is, and listed.** False pinholes through thin walls are
+  closed. A burr on a short stem is drawn flat (`burrs_flattened`). Where a patch keeps failing in
+  the same place, the scan there is crumpled or torn: it is smoothed over about four scan edges, and
+  wider and harder each time trouble comes back (`ground_smoothed`: how many, where, their area, the
+  farthest a point moved). Smoothing a bump away draws hundreds of points into one spot, where no
+  patch lies flat, so those are joined. A slit up to two scan edges wide counts as a pinhole. All of
+  it is in `scan_repairs`. The grade is always taken against the scan as it came.
 - **Tight corners.** Where a patch would fold over at a corner, its borders there go back to where
   the scan has them and the slope is not forced. A crumple under 0.25 mm2 that is still left is
   listed in `tight_corners`; a bigger fold, a bulge over scan-free ground or a gap over 0.02 mm is
   refused and the patch is cut.
+- **Sharp tips.** Two borders that leave a corner side by side can cross again a hair further on.
+  CAD calls such a face valid, yet a program that turns it into triangles (a viewer, an STL export)
+  can leave it out. Border curves get enough knots not to hook at their ends, and a tip that still
+  crosses goes to the patch beside it. The grade counts a face it could not sample as a miss
+  (`not_sampled_mm2`).
+- **The solid is tested the way another program sees it** (2026-12-24). A STEP file carries no
+  tolerances, and opening one mends borders that meet at a sharp tip, sometimes badly. So once the
+  solid is valid it is saved, opened again, and every face is turned into triangles; one that cannot
+  be loses its sharpest corner like a tip. After up to five such rounds the best solid is kept;
+  `weak_faces_left` counts what is still like that.
+- **A border is looked at 24 times as closely as it is drawn** (2026-12-24). A patch held only at its
+  points can swing off its border between two of them: 22 of the pump hanger's 491 patches did, one by
+  0.9 mm right at a corner, and CAD called them valid. Such a patch is held at more points; one that
+  still strays over 0.02 mm fails and is cured like any other.
+- **The STEP file states that 0.02 mm** (2026-12-24). It claimed 0.005 mm, and a program that opens
+  a file redraws every border looser than the file claims: three of the pump hanger's 1,612 came
+  back up to 0.46 mm wrong. Opened now, its loosest border is 0.03 mm.
+- **Fillets beside patches** are tried one at a time, each in its own process with a time limit:
+  OCC can work on one of them without end. OCC can also leave a corner of a fillet open and hide the
+  gap (1.8 mm on the knuckle) in that corner's tolerance, which a STEP file does not carry; a fillet
+  that leaves more than 0.05 mm is refused. Both are listed with the rest that were skipped.
 - **Checked:** `60_assemble.json` gives the largest gap and the largest crease over all smooth
   joints, and `60_borders.json` gives both for every border.
 - The scan-to-parametric skill still asks the user before any freeform surface is used.
@@ -177,6 +209,20 @@ replaces the open-body and rough-fill bullets above:
   adapter (456 patches) each close as one valid solid. Fuel pump: 94.9% within 0.2 mm, median
   0.03 mm, worst spot 2.2 mm. Pedal adapter: 92.6% within 0.18 mm where the scan has data, worst
   spot 1.7 mm; 86.6% counting one flat opening the scan never saw. Both grade MARGINAL.
+- **Third real-scan check (2026-12-24).** The knuckle closes for the first time: one valid
+  solid, 470 patches, 91.7% within 0.2 mm, median 0.05 mm, volume within 0.01% of the scan. So does
+  the pump hanger: 488 patches, 91.1%, median 0.05 mm, volume 0.3% off. Fuel pump: 223 patches (was
+  338), 93.4%. Pedal adapter: 258 patches (was 456), 85.2%, about 6% of it one opening the scan never
+  saw. No sharp tips left on any of
+  them, and every face could be sampled. The bezel closed for the first time too: 618 patches, 83.4%,
+  median 0.07 mm, volume 1.5% under the scan, one weak face and 17 sharp tips left at its ragged rim.
+  That was a run carried on from saved rounds; one from the raw scan takes over an hour.
+  On the owner's PC the fuel pump took 4 min (12.5 before) and the pump hanger 19 min, both from the
+  raw scan (93.4% and 90.9%). FreeCAD opens each as one valid solid, loosest border 0.034 mm, and a
+  6 mm hole at five places cuts cleanly.
+- **Dents are not curves.** A part with under 15% curved ground, most of which not even its own smooth
+  surface fits, tries cells first: those spots are where the scan saw nothing, and patches would copy
+  them (the simulated plate came out 6.4% too small that way, 0.03% off with cells).
 
 ## 7. Output (decided 2026-10-08)
 - A STEP file of the solid, always.

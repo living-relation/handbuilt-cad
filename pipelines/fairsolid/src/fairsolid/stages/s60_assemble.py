@@ -16,6 +16,11 @@ keep their fitted surface, each curved area is filled between its neighbours'
 edges, square to them where the scan is smooth, and all faces share their edges.
 When patches fail, cells are tried as well; both reasons are reported.
 
+One case tries cells first: little curved ground (FEW_CURVES), most of which not even
+its own smooth surface fits (within_tol). Those are dents where the scan saw nothing,
+and patches would copy them. If the flats and rounds then close on their own, that is
+the part, and every area left out is listed.
+
 Either way the measured fillets go on last (any that fail are listed), and
 anything that is not one valid, closed solid of the scan's size is refused. Only
 then are 60_part.step (AP242) and 60_assemble.json written; the patch route also
@@ -41,10 +46,11 @@ from ..cell_pick import pick_cells
 from ..cell_split import make_cells
 from ..fillet_apply import apply_fillets
 from ..geom import Frame
+from ..net_solid import MAX_GAP_MM
 from ..occ_surfaces import (BUILT_KINDS, UnsupportedArea, area_margins, face_for_area,
                             flat_stand_in)
 from ..patch_route import assemble_patches
-from ..solid_tidy import AssemblyError, fuse_cells
+from ..solid_tidy import AssemblyError, fuse_cells, write_step
 from ..subproc import emit
 
 # Base margin, mm: how far past its own points a surface is grown. It has to
@@ -62,7 +68,8 @@ MAX_VOLUME_ERROR = 0.10
 # the volume check above cannot run.
 MIN_EXTENT_SHARE = 0.90
 
-STEP_SCHEMA = "AP242DIS"
+# Curved ground under this share of the surface can be mere dents (_only_dents).
+FEW_CURVES = 0.15
 
 
 def _load_scan(mesh_path: Path, frame: Frame) -> trimesh.Trimesh:
@@ -93,27 +100,20 @@ def extent_share(shape, points: np.ndarray) -> float:
     return float(np.min(solid_size / scan_size))
 
 
-def _write_step(shape, out_step: Path) -> None:
-    from OCP.IFSelect import IFSelect_RetDone
-    from OCP.Interface import Interface_Static
-    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Controller, STEPControl_Writer
-
-    STEPControl_Controller.Init_s()
-    if not (Interface_Static.SetCVal_s("write.step.schema", STEP_SCHEMA)
-            and Interface_Static.SetCVal_s("write.step.unit", "MM")):
-        raise AssemblyError("could not set the AP242 STEP schema")
-    w = STEPControl_Writer()
-    w.Transfer(shape, STEPControl_AsIs)
-    out_step.parent.mkdir(parents=True, exist_ok=True)
-    if w.Write(str(out_step)) != IFSelect_RetDone:
-        raise AssemblyError(f"could not write {out_step}")
-
-
 def _curved_areas(scan, labels, areas, tol: float) -> list[int]:
     """Areas that need a curved patch: neither flat, round, fillet nor nearly flat."""
     return [a["id"] for a in areas
             if a.get("kind") != "fillet" and a.get("kind") not in BUILT_KINDS
             and flat_stand_in(a, _support_points(scan, labels, a["id"]), tol) is None]
+
+
+def _only_dents(scan, labels, areas, curved: list[int]) -> bool:
+    """The curved ground is small and mostly fits no smooth surface: scan damage."""
+    farea = np.asarray(scan.area_faces)
+    torn = [a["id"] for a in areas if a["id"] in set(curved) and not a.get("within_tol", True)]
+    total = farea[np.isin(labels, curved)].sum()
+    return bool(total + farea[labels < 0].sum() < FEW_CURVES * scan.area
+                and farea[np.isin(labels, torn)].sum() > 0.5 * total)
 
 
 def _from_cells(scan, labels, areas, tol: float, base: float):
@@ -194,27 +194,41 @@ def assemble(mesh_path: Path, frame_path: Path, fit_path: Path, labels_path: Pat
     scan_vol = float(scan.volume) if scan.is_watertight else None
     done = None
     refused = {}
-    if _curved_areas(scan, labels, areas, tol):
+
+    def patches():
+        got, info = assemble_patches(scan, labels, areas, tol=tol, noise_mm=noise)
+        _refuse_bad(got, info["scan_volume_mm3"], scan, "")
+        return got, info
+
+    def cells():
+        got, info = _from_cells(scan, labels, areas, tol, base)
+        n = len(info["surfaces_skipped"])
+        _refuse_bad(got, scan_vol, scan, f" ({n} areas not filled)" if n else "")
+        return got, info
+
+    curved = _curved_areas(scan, labels, areas, tol)
+    routes = {"cells": cells}
+    if curved:
+        order = ("cells", "patches") if _only_dents(scan, labels, areas, curved) else ("patches", "cells")
+        routes = {k: {"cells": cells, "patches": patches}[k] for k in order}
+    for name, route in routes.items():
         try:
-            done, detail = assemble_patches(scan, labels, areas, tol=tol, noise_mm=noise)
-            _refuse_bad(done, detail["scan_volume_mm3"], scan, "")
-            detail["method"] = "patches"
-        except Exception as exc:                # any reason at all: try cells, and say why
-            done, refused = None, {"patches": f"{type(exc).__name__}: {exc}"}
+            done, detail = route()
+        except Exception as exc:                # any reason at all: try the other, and say why
+            refused[name] = exc
+            continue
+        detail["method"] = name
+        break
     if done is None:
-        try:
-            done, detail = _from_cells(scan, labels, areas, tol, base)
-            n = len(detail["surfaces_skipped"])
-            _refuse_bad(done, scan_vol, scan, f" ({n} areas not filled)" if n else "")
-        except Exception as exc:
-            if refused:
-                raise AssemblyError(f"curved patches: {refused['patches']}. Cells: {exc}") from exc
-            raise
-        detail["method"] = "cells"
+        if len(refused) == 1:
+            raise refused["cells"]
+        raise AssemblyError(f"curved patches: {type(refused['patches']).__name__}: {refused['patches']}. "
+                            f"Cells: {refused['cells']}") from refused["cells"]
+    refused = {k: f"{type(x).__name__}: {x}" for k, x in refused.items()}
     borders = detail.pop("borders", None)
     rep = done.report
 
-    _write_step(done.shape, out_step)
+    write_step(done.shape, out_step, MAX_GAP_MM if detail["method"] == "patches" else None)
     report = {
         "step": str(out_step),
         "tolerance_mm": tol,

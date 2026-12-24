@@ -12,6 +12,7 @@ import pytest
 
 from fairsolid.cell_pick import pick_cells
 from fairsolid.cell_split import make_cells
+from fairsolid import fillet_apply
 from fairsolid.fillet_apply import apply_fillets
 from fairsolid.occ_surfaces import area_margins, face_for_area
 from fairsolid.solid_tidy import fuse_cells
@@ -35,11 +36,12 @@ def part(request):
     return FILLET_PARTS[request.param]()
 
 
-def test_fillets_bring_the_sharp_solid_to_the_true_part(part):
+@pytest.mark.parametrize("apart", [False, True])
+def test_fillets_bring_the_sharp_solid_to_the_true_part(part, apart):
     solid, mesh, flats, support, fillets = part
     sharp, faces = _sharp(flats, support, mesh, fillets)
     assert sharp.report["volume_mm3"] != pytest.approx(solid.Volume(), rel=1e-4)
-    out = apply_fillets(sharp.shape, fillets, faces)
+    out = apply_fillets(sharp.shape, fillets, faces, apart=apart)
     assert out.report["applied"] == sorted(f["id"] for f in fillets)
     assert out.report["skipped"] == []
     assert out.report["valid"] and out.report["closed"] and out.report["n_solids"] == 1
@@ -55,6 +57,18 @@ def test_impossible_fillet_is_skipped_and_listed_and_solid_survives():
     out = apply_fillets(sharp.shape, [huge] + fillets[1:], faces)
     assert [s["area"] for s in out.report["skipped"]] == [huge["id"]]
     assert out.report["skipped"][0]["reason"]
+    assert out.report["valid"] and out.report["n_solids"] == 1
+
+
+def test_a_fillet_that_never_ends_is_stopped_and_listed(monkeypatch):
+    solid, mesh, flats, support, fillets = FILLET_PARTS["plate"]()
+    sharp, faces = _sharp(flats, support, mesh, fillets)
+    monkeypatch.setattr(fillet_apply, "FILLET_S", 0.01)
+    out = apply_fillets(sharp.shape, fillets[:1], faces, apart=True)
+    assert out.report["applied"] == [] and "still busy" in out.report["skipped"][0]["reason"]
+    monkeypatch.setattr(fillet_apply, "FILLETS_S", 0.0)
+    out = apply_fillets(sharp.shape, fillets[:1], faces, apart=True)
+    assert "not tried" in out.report["skipped"][0]["reason"]
     assert out.report["valid"] and out.report["n_solids"] == 1
 
 
@@ -89,3 +103,23 @@ def test_fillet_faces_are_counted_not_reported_as_orphans(part):
     out = apply_fillets(sharp.shape, fillets, faces)
     assert out.report["fillet_faces"] >= len(fillets)
     assert out.report["faces_without_area"] == 0
+
+
+def test_a_fillet_that_leaves_a_corner_open_is_refused(monkeypatch):
+    """OCC hides the gap in the corner's tolerance and calls the solid valid; the
+    STEP file loses the tolerance and the faces there cross themselves."""
+    import cadquery as cq
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS
+    box = cq.Workplane().box(10, 10, 10).val()
+    rounded, _ = fillet_apply._try_fillet(box.wrapped, [0], 1.0)
+    assert fillet_apply._open_corner(box.wrapped, rounded) < 1e-3
+    kept = {v.hashCode() for v in box.Vertices()}
+    corner = next(v for v in cq.Shape.cast(rounded).Vertices() if v.hashCode() not in kept)
+    BRep_Builder().UpdateVertex(TopoDS.Vertex_s(corner.wrapped), 0.7)
+    assert fillet_apply._open_corner(box.wrapped, rounded) == pytest.approx(0.7)
+    assert fillet_apply._open_corner(rounded, rounded) == 0.0                         # not this fillet's doing
+    monkeypatch.setattr(fillet_apply, "_open_corner", lambda before, after: 0.7)
+    with pytest.raises(ValueError, match="open by 0.70 mm"):
+        fillet_apply._try_fillet(box.wrapped, [0], 1.0)
+

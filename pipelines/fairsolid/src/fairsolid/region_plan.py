@@ -58,6 +58,15 @@ class Trial:
 LEAN_OK_DEG = 2.5
 HEIGHT_OK_TOL = 0.4
 PULL_BACK_MM = 5.0
+# How far to either side of a narrow neck its two ends are looked for, in scan edges.
+NECK_REACH_EDGES = (1.0, 1.5, 2.0, 3.0, 4.5)
+NECK_NEXT_EDGES = 2.5
+NECK_TRIES = 60
+# A region whose normals add up to less than this share of its area is folded double.
+FOLDED_DOUBLE = 0.5
+# Crumpled ground is smoothed this many scan edges round a spot, in this many sweeps.
+GROUND_EDGES = 4.0
+GROUND_SWEEPS = 10
 
 
 def piece(mesh, face_mask) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -86,12 +95,19 @@ def inner_weights(w, off_border, edge_mm: float) -> np.ndarray:
     return w * np.clip((off_border / (RIM_FACES * edge_mm)) ** 2, RIM_WEIGHT, 1.0)
 
 
+def on_rim(F, n: int) -> np.ndarray:
+    """Which of a piece's n points lie on its border."""
+    e = np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=1)
+    uq, k = np.unique(e, axis=0, return_counts=True)
+    out = np.zeros(n, bool)
+    out[uq[k == 1]] = True
+    return out
+
+
 def rim_distance(V, F) -> np.ndarray:
     """Distance of each vertex from the piece's own rim."""
     from scipy.spatial import cKDTree
-    e = np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=1)
-    uq, n = np.unique(e, axis=0, return_counts=True)
-    return cKDTree(V[np.unique(uq[n == 1])]).query(V)[0]
+    return cKDTree(V[on_rim(F, len(V))]).query(V)[0]
 
 
 def refit(net: Net, trial: Trial, crease_points) -> Trial:
@@ -187,25 +203,222 @@ def half_shells(net: Net) -> dict[tuple[int, int], Exact]:
     return cuts
 
 
-def split_region(net: Net, rid: int) -> list[int]:
-    """Cut a freeform region across its longest direction."""
+def _across_hole(F) -> tuple[int, int] | None:
+    """Two faces on opposite sides of the smallest hole in a region, if it has one."""
+    half = np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    n = int(F.max()) + 1
+    out = half[~np.isin(half @ [n, 1], half @ [1, n])]
+    if len(np.unique(out[:, 0])) < len(out):
+        return None                         # rims that touch: there is no telling them apart
+    nxt = dict(out.tolist())
+    rims = []
+    while nxt:
+        a, b = nxt.popitem()
+        rim = [a]
+        while b != rim[0]:
+            rim.append(b)
+            b = nxt.pop(b)
+        rims.append(rim)
+    if len(rims) < 2:
+        return None
+    rim = min(rims, key=len)
+    at = [int(np.flatnonzero((F == v).any(1))[0]) for v in (rim[0], rim[len(rim) // 2])]
+    return (at[0], at[1]) if at[0] != at[1] else None
+
+
+def _pieces(edges) -> int:
+    """How many separate chains these edges form."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    if len(edges) == 0:
+        return 0
+    v, e = np.unique(edges, return_inverse=True)
+    e = e.reshape(-1, 2)
+    return int(connected_components(coo_matrix((np.ones(len(e)), e.T), shape=(len(v),) * 2), directed=False)[0])
+
+
+def _across_neck(G, C, F, spot, edge_mm: float) -> tuple[int, int] | None:
+    """Two faces on either side of the narrow place at `spot`, or None if the piece
+    is not narrow there. `G` holds the distances between touching faces."""
+    from scipy.sparse.csgraph import connected_components, dijkstra
+    side = np.sort(F[:, [[0, 1], [1, 2], [2, 0]]], axis=2).reshape(-1, 2)
+    _, back, n = np.unique(side, axis=0, return_inverse=True, return_counts=True)
+    rim = (n[back.ravel()] == 1).reshape(-1, 3)
+    side = side.reshape(-1, 3, 2)
+    # The spot comes from a smoothed outline, so the neck can be a little way off.
+    # The narrowest one near it is the one to cut.
+    off = np.linalg.norm(C - spot, axis=1)
+    here = np.argsort(off)[:NECK_TRIES]
+    here = here[off[here] < max(NECK_NEXT_EDGES * edge_mm, 1.01 * off.min())]
+    away = np.atleast_2d(dijkstra(G, indices=here, limit=(max(NECK_REACH_EDGES) + 1.5) * edge_mm))
+    for wide in NECK_REACH_EDGES:
+        for d in away:
+            near = d <= wide * edge_mm
+            ring = np.flatnonzero((d <= (wide + 1.5) * edge_mm) & ~near)
+            # Narrow means that two separate stretches of the border come this close.
+            if len(ring) < 2 or _pieces(side[near][rim[near]]) < 2:
+                continue
+            n, own = connected_components(G[ring][:, ring], directed=False)
+            size = np.bincount(own, minlength=n)
+            big = np.argsort(-size)[:2]
+            if n >= 2 and size[big[1]] >= 4:
+                return tuple(int(ring[own == b][d[ring[own == b]].argmax()]) for b in big)
+    return None
+
+
+def _over_an_edge(G, N, area) -> np.ndarray | None:
+    """The faces on one side of a region that is folded double, such as both sides
+    of a loose flap of scan. None if it is not."""
+    from scipy.sparse.csgraph import connected_components
+    if float(np.linalg.norm(area @ N)) > FOLDED_DOUBLE * float(area.sum()):
+        return None
+    side = N @ np.linalg.eigh((N * area[:, None]).T @ N)[1][:, -1] > 0
+    for one in (True, False):                # specks on the wrong side change sides
+        k = np.flatnonzero(side == one)
+        n, own = connected_components(G[k][:, k], directed=False)
+        size = np.bincount(own, area[k], n)
+        side[k[size[own] < size.max(initial=0)]] = not one
+    big = float(area[side].sum() / area.sum())
+    return side if 0.15 < big < 0.85 else None
+
+
+def split_region(net: Net, rid: int, at=None) -> list[int]:
+    """Cut a freeform region in two across its longest way, measured along the scan.
+    A region folded double over a thin edge is cut along that edge instead.
+
+    Every face goes to the nearer of two faces, so both halves hang together; a
+    straight cut through rough ground leaves loose crumbs. The two are the ones
+    furthest apart, or, in a region with a hole, two on opposite sides of its
+    smallest hole: the cut then runs through the hole and opens it. With `at`, the
+    cut runs through the narrow neck at that spot; if there is none, nothing is cut."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
     k = np.flatnonzero(net.lab == rid)
+    pos = np.full(len(net.lab), -1)
+    pos[k] = np.arange(len(k))
+    adj = pos[np.asarray(net.mesh.face_adjacency)]
+    a, b = adj[(adj >= 0).all(1)].T
     C = np.asarray(net.mesh.triangles_center)[k]
-    X = C - C.mean(0)
-    x = X @ np.linalg.svd(X, full_matrices=False)[2][0]
-    other = net.new_id()
-    net.surf[other], net.areas[other] = None, list(net.areas[rid])
-    net.lab[k[x > np.median(x)]] = other
-    out = [rid, other]
-    adj = np.asarray(net.mesh.face_adjacency)
-    for r in list(out):
-        comp = components(net.lab == r, adj)
-        for c in range(1, comp.max() + 1):
-            new = net.new_id()
-            net.surf[new], net.areas[new] = None, list(net.areas[rid])
-            net.lab[comp == c] = new
-            out.append(new)
+    d = np.maximum(np.linalg.norm(C[a] - C[b], axis=1), 1e-9)
+    G = coo_matrix((np.r_[d, d], (np.r_[a, b], np.r_[b, a])), shape=(len(k), len(k))).tocsr()
+    out = [rid]
+    neck = None if at is None else _across_neck(G, C, np.asarray(net.mesh.faces)[k], at, net.edge_mm)
+    if at is not None and neck is None:
+        return out
+    far = dijkstra(G, indices=0)
+    two_sided = _over_an_edge(G, net.normals[k], np.asarray(net.mesh.area_faces)[k]) if neck is None else None
+    if np.isinf(far).any():                 # already in pieces: those are the cut
+        part = np.isinf(far)
+    elif two_sided is not None:
+        part = two_sided
+    else:
+        ends = neck or _across_hole(np.asarray(net.mesh.faces)[k])
+        one = dijkstra(G, indices=int(np.argmax(far)) if ends is None else ends[0])
+        two = dijkstra(G, indices=int(np.argmax(one)) if ends is None else ends[1])
+        part = two < one
+    new = net.new_id()
+    net.surf[new], net.areas[new] = None, list(net.areas[rid])
+    net.lab[k[part]] = new
+    out.append(new)
     return out
+
+
+def cut_neck(net: Net, rid: int, at) -> bool:
+    """Cut a patch whose outline is knotted at `at`: through its own narrow neck
+    there, or else through that of the neighbour whose tongue reaches into it."""
+    C = np.asarray(net.mesh.triangles_center)
+    close = np.unique(net.lab[np.linalg.norm(C - at, axis=1) < NECK_NEXT_EDGES * net.edge_mm]).tolist()
+    return any(len(split_region(net, r, at)) > 1 for r in [rid] + [r for r in close if r != rid]
+               if net.surf.get(r, 0) is None)
+
+
+def iron(net: Net, rids) -> int:
+    """Flatten the burrs and bubbles in these small freeform regions: (how many).
+
+    A scan of a casting has crumpled bits a few triangles wide, hanging on by a
+    short rim. No smooth patch can cover one, and cutting it only makes smaller
+    crumbs. Its points are drawn tight across their rim like a soap film; the
+    grade is still taken against the scan as it came."""
+    from scipy.sparse import coo_matrix, diags
+    from scipy.sparse.linalg import splu
+    V = np.asarray(net.mesh.vertices, float).copy()
+    done, area, move = 0, 0.0, 0.0
+    for rid in rids:
+        mask = net.lab == rid
+        vid, P, F = piece(net.mesh, mask)
+        if not is_disc(F):
+            continue
+        rim = on_rim(F, len(vid))
+        if rim.all():
+            continue
+        e = np.unique(np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=1), axis=0)
+        i, j = np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]]
+        A = coo_matrix((np.ones(len(i)), (i, j)), shape=(len(vid),) * 2).tocsr()
+        L = (diags(np.asarray(A.sum(1)).ravel()) - A).tocsr()
+        Q = P.copy()
+        Q[~rim] = splu(L[~rim][:, ~rim].tocsc()).solve(-(L[~rim][:, rim] @ P[rim]))
+        V[vid] = Q
+        done += 1
+        area += float(np.asarray(net.mesh.area_faces)[mask].sum())
+        move = max(move, float(np.linalg.norm(Q - P, axis=1).max()))
+    if done:
+        net.reshape(V)
+        was = net.log.get("burrs_flattened", {"count": 0, "area_mm2": 0.0, "farthest_mm": 0.0})
+        net.log["burrs_flattened"] = {"count": was["count"] + done, "area_mm2": round(was["area_mm2"] + area, 1),
+                                      "farthest_mm": round(max(was["farthest_mm"], move), 2)}
+    return done
+
+
+def smooth_ground(net: Net, spots, wider=None) -> tuple[set[int], np.ndarray]:
+    """Smooth the scan within a few triangles of each spot, and give that ground to
+    one patch, so no corner is left on it. A flat or round gives up the little bit
+    it has there; the rest of it is not touched. `wider` stretches the ground round
+    each spot, and smooths it as much more. Returns the freeform regions whose
+    ground moved, and for each face the number it had before (-1 for a new one)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    spots = list(spots)
+    if not spots:
+        return set(), np.arange(len(net.lab))
+    m = net.mesh
+    F, E = np.asarray(m.faces), np.asarray(m.edges_unique)
+    V0 = np.asarray(m.vertices, float)
+    V = V0.copy()
+    i, j = np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]]
+    d = np.tile(np.asarray(m.edges_unique_length), 2)
+    G = coo_matrix((d, (i, j)), shape=(len(V),) * 2).tocsr()
+    A = coo_matrix((np.ones(len(i)), (i, j)), shape=G.shape).tocsr()
+    many = np.maximum(np.asarray(A.sum(1)).ravel(), 1)
+    patches = [r for r, s in net.surf.items() if s is None]
+    moved: set[int] = set()
+    ground = np.zeros(len(F), bool)
+    for at, grow in zip(net.points_near(spots), wider or [1.0] * len(spots)):
+        room = GROUND_EDGES * net.edge_mm * grow
+        away = dijkstra(G, indices=at, limit=room)
+        inside = (away[F] < 0.6 * room).all(1)
+        ids, n = np.unique(net.lab[inside & np.isin(net.lab, patches)], return_counts=True)
+        if len(ids):
+            moved |= set(net.lab[inside].tolist())
+            net.lab[inside] = ids[n.argmax()]
+            ground |= inside
+        held = np.zeros(len(V), bool)
+        held[F[~np.isin(net.lab, patches)]] = True
+        pull = np.where(held, 0.0, np.clip(1.5 * (1 - away / room), 0, 1))
+        k = np.flatnonzero(pull > 0)
+        for _ in range(int(GROUND_SWEEPS * grow ** 2)):
+            V[k] += pull[k, None] * ((A[k] @ V) / many[k, None] - V[k])
+        moved |= set(net.lab[(pull[F] > 0).any(1)].tolist())
+    far = float(np.linalg.norm(V - V0, axis=1).max())
+    old = net.log.get("ground_smoothed", {"count": 0, "area_mm2": 0.0, "farthest_mm": 0.0})
+    net.log["ground_smoothed"] = {
+        "count": old["count"] + len(spots),
+        "at_mm": old.get("at_mm", []) + [np.round(x, 1).tolist() for x in spots],
+        "area_mm2": round(old["area_mm2"] + float(np.asarray(m.area_faces)[ground].sum()), 1),
+        "farthest_mm": round(max(old["farthest_mm"], far), 2)}
+    net.reshape(V)
+    moved = {r for r in moved if net.surf.get(r, 0) is None}
+    changed, came = net.mend(spots, V0)
+    return moved | changed, came
 
 
 def pull_back(net: Net, smooth_pairs: set[tuple[int, int]], scan) -> set[int]:
@@ -248,16 +461,24 @@ def pull_back(net: Net, smooth_pairs: set[tuple[int, int]], scan) -> set[int]:
     return grown
 
 
-def recut(net: Net, size: float) -> int:
+def _sharp(N, a, b) -> np.ndarray:
+    """0 where faces a and b lie smoothly side by side, up to 1 across a real edge."""
+    turn = np.degrees(np.arccos(np.clip(np.einsum("ij,ij->i", N[a], N[b]), -1, 1)))
+    return np.clip((turn - TURN_FREE_DEG) / TURN_FULL_DEG, 0, 1)
+
+
+def recut(net: Net, size: float, min_area: float = 0.0) -> int:
     """Cut all curved ground afresh into compact patches about `size` mm across.
 
     Stage 30's charts grow face by face until they no longer fit, so they come
     out ragged, with necks and hooks no single surface can be tied to. Here every
     face goes to the nearest of a set of evenly spread seeds, measured along the
     scan, and crossing a sharp turn counts as a long way, so real edges still end
-    up between patches. Returns the number of patches."""
+    up between patches. On a coarse or noisy scan a sharp turn can also ring a
+    face or two; a patch under `min_area` gives its faces to the ones round it.
+    Returns the number of patches."""
     from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import dijkstra
+    from scipy.sparse.csgraph import connected_components, dijkstra
     free = np.isin(net.lab, [r for r, s in net.surf.items() if s is None])
     k = np.flatnonzero(free)
     if len(k) == 0:
@@ -266,10 +487,9 @@ def recut(net: Net, size: float) -> int:
     pos[k] = np.arange(len(k))
     adj = pos[np.asarray(net.mesh.face_adjacency)]
     adj = adj[(adj >= 0).all(1)]
-    C, N = np.asarray(net.mesh.triangles_center)[k], net.normals[k]
+    C = np.asarray(net.mesh.triangles_center)[k]
     a, b = adj.T
-    turn = np.degrees(np.arccos(np.clip(np.einsum("ij,ij->i", N[a], N[b]), -1, 1)))
-    cost = np.linalg.norm(C[a] - C[b], axis=1) + size * np.clip((turn - TURN_FREE_DEG) / TURN_FULL_DEG, 0, 1)
+    cost = np.linalg.norm(C[a] - C[b], axis=1) + size * _sharp(net.normals[k], a, b)
     G = coo_matrix((np.r_[cost, cost], (np.r_[a, b], np.r_[b, a])), shape=(len(k), len(k))).tocsr()
 
     # Seeds: the farthest face from all seeds so far, until none is far.
@@ -280,11 +500,30 @@ def recut(net: Net, size: float) -> int:
         seeds.append(new)
         d = dijkstra(G, indices=new, limit=SEED_REACH * size * 1.01)
         far = np.minimum(far, d)
-    for _ in range(RECUT_ROUNDS):
+    area = np.asarray(net.mesh.area_faces)[k]
+    piece = connected_components(G, directed=False)[1]
+
+    def share_out(seeds):
+        seeds = np.sort(seeds)
         _, _, src = dijkstra(G, indices=seeds, min_only=True, return_predecessors=True)
-        own = np.searchsorted(np.sort(seeds), src)
+        return seeds, np.searchsorted(seeds, src)
+
+    while True:
+        at, own = share_out(seeds)
+        per = np.bincount(own, area, len(at))
+        # The biggest patch of each separate piece stays, whatever its size.
+        order = np.lexsort((-per, piece[at]))
+        keep = per >= min_area
+        keep[order[np.r_[True, piece[at][order][1:] != piece[at][order][:-1]]]] = True
+        if keep.all():
+            break
+        # Smallest first, a half at a time: crumbs side by side may join up.
+        small = np.flatnonzero(~keep)
+        keep[small[np.argsort(per[small])[(len(small) + 1) // 2:]]] = True
+        seeds = at[keep].tolist()
+    for _ in range(RECUT_ROUNDS):
+        seeds, own = share_out(seeds)
         n = len(seeds)
-        area = np.asarray(net.mesh.area_faces)[k]
         per = np.maximum(np.bincount(own, area, n), 1e-12)
         mid = np.column_stack([np.bincount(own, area * C[:, c], n) for c in range(3)]) / per[:, None]
         off = np.linalg.norm(C - mid[own], axis=1)

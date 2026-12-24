@@ -19,6 +19,8 @@ from functools import cached_property
 import numpy as np
 import trimesh
 
+from .scan_tunnels import SHORT_EDGES, close_tunnels, drop_short_edges
+
 # A face may join an exact region only this close to its surface (x tolerance)
 # and this well lined up with it.
 JOIN_TOL = 2.0
@@ -27,6 +29,12 @@ JOIN_ANGLE_DEG = 35.0
 # An unlabelled strip narrower than this many face widths is an edge band, not
 # a surface of its own: it is shared out between its neighbours.
 BAND_WIDTH_FACES = 4.0
+# Scan faces further than this off a flat or round, in scan edges, are not part of it.
+STRAY_EDGES = 1.0
+# A strip of them narrower than this many scan edges can't hold a patch.
+STRIP_WIDTH_FACES = 2.0
+# A piece below this share of the smallest patch is a crumb.
+CRUMB_SHARE = 0.125
 
 # Border smoothing: what one face width of extra border costs, against one
 # tolerance of extra distance to the owner's surface.
@@ -118,6 +126,50 @@ class Net:
         from scipy.spatial import cKDTree
         return cKDTree(np.asarray(self.mesh.vertices))
 
+    def reshape(self, vertices) -> None:
+        """Move scan points. Faces, labels and earlier copies of this net stay."""
+        self.mesh = trimesh.Trimesh(vertices, np.asarray(self.mesh.faces), process=False)
+        self.normals = smooth_normals(self.mesh)
+        self.__dict__.pop("scan_tree", None)
+
+    def points_near(self, spots) -> list[int]:
+        """The scan point nearest to each spot, leaving out points no face uses."""
+        used = np.unique(np.asarray(self.mesh.faces))
+        P = np.asarray(self.mesh.vertices)[used]
+        return [int(used[np.linalg.norm(P - x, axis=1).argmin()]) for x in spots]
+
+    def mend(self, spots, before) -> tuple[set[int], np.ndarray]:
+        """Clean up after the ground near these spots was smoothed: close the tunnels
+        it drew narrow, and join points it drew together (`before` has them as they
+        were; the rest of the scan is not touched). Returns the freeform
+        regions whose ground changed, and for each face the number it had before
+        (-1 for a new one)."""
+        n = len(self.lab)
+        old, lab0 = np.asarray(self.mesh.triangles), self.lab
+        rounds = [r for r, s in self.surf.items() if s is not None and s.kind == "round"]
+        mesh, lab, necks = close_tunnels(self.mesh, self.lab, rounds, self.points_near(spots))
+        V = np.asarray(mesh.vertices)
+        loose = np.ones(len(V), bool)
+        loose[:len(before)] = (V[:len(before)] != before).any(1)
+        mesh, left = drop_short_edges(mesh, SHORT_EDGES * self.edge_mm, loose)
+        came = np.where(left < n, left, -1)
+        if mesh is self.mesh:
+            return set(), came
+        self.mesh, self.lab = mesh, lab[left]
+        self.normals = smooth_normals(mesh)
+        self.__dict__.pop("scan_tree", None)
+        if necks:
+            done = self.log.setdefault("tunnels_closed", {"count": 0, "longest_neck_mm": 0.0})
+            done["count"] += len(necks)
+            done["longest_neck_mm"] = round(max(done["longest_neck_mm"], *necks), 2)
+        same = (came >= 0) & (np.asarray(mesh.triangles) == old[came]).all((1, 2))
+        gone = np.setdiff1d(np.arange(n), came)
+        hit = set(self.lab[~same].tolist()) | set(lab0[gone].tolist())
+        hit = {r for r in hit if self.surf.get(r, 0) is None}
+        for r in set(self.surf) - set(self.region_ids()):
+            del self.surf[r], self.areas[r]
+        return hit, came
+
     def region_ids(self) -> list[int]:
         return [int(x) for x in np.unique(self.lab)]
 
@@ -175,9 +227,9 @@ def split_long_edges(mesh: trimesh.Trimesh, labels, limit: float):
 def closed_scan(mesh: trimesh.Trimesh, labels, areas: list[dict], tol: float):
     """One closed body and its labels: (mesh, labels, areas, log).
 
-    Loose specks are dropped. A pinhole is capped, and a flat opening gets a flat
-    of its own (the rule stage 55 uses). Any other opening is missing data and is
-    refused, never guessed."""
+    Loose specks are dropped and false tunnels closed (scan_tunnels.py). A pinhole is
+    capped, and a flat opening gets a flat of its own (the rule stage 55 uses). Any
+    other opening is missing data and is refused, never guessed."""
     from .axis_survey import SurveyError, close_small_holes
     lab = np.asarray(labels)
     if lab.shape != (len(mesh.faces),):
@@ -222,7 +274,11 @@ def closed_scan(mesh: trimesh.Trimesh, labels, areas: list[dict], tol: float):
             lab[k] = aid
     if mesh.volume < 0:
         mesh.invert()
-    mesh, lab = split_long_edges(mesh, lab, LONG_EDGE_FACES * float(np.median(mesh.edges_unique_length)))
+    mesh, lab, necks = close_tunnels(mesh, lab, [a["id"] for a in areas if a.get("kind") in ("hole", "boss")])
+    log["tunnels_closed"] = {"count": len(necks), "longest_neck_mm": round(max(necks, default=0.0), 2)}
+    edge = float(np.median(mesh.edges_unique_length))
+    mesh, left = drop_short_edges(mesh, SHORT_EDGES * edge)
+    mesh, lab = split_long_edges(mesh, lab[left], LONG_EDGE_FACES * edge)
     return mesh, lab, areas, log
 
 
@@ -259,26 +315,28 @@ def components(mask: np.ndarray, adj: np.ndarray, lab: np.ndarray | None = None)
 
 
 def _cost(net_surf, C, N, tol):
-    """cost(face indices, region) -> misfit of those faces on that region's surface."""
+    """cost(face indices, region) -> misfit of those faces on that region's surface,
+    whether they really fit it, and how far off it they lie (mm)."""
     cos_ok = math.cos(math.radians(JOIN_ANGLE_DEG))
     free = 0.75
 
     def cost(fi, rid):
         s = net_surf[rid]
         if s is None:
-            return np.full(len(fi), free), np.ones(len(fi), bool)
+            return np.full(len(fi), free), np.ones(len(fi), bool), np.zeros(len(fi))
         dist = np.abs(s.signed(C[fi])) / tol
         line = np.abs(np.einsum("ij,ij->i", s.normals(C[fi]), N[fi]))
-        return dist + 2.0 * (1.0 - line), (dist <= JOIN_TOL) & (line >= cos_ok)
+        return dist + 2.0 * (1.0 - line), (dist <= JOIN_TOL) & (line >= cos_ok), dist * tol
     return cost
 
 
-def _grow(lab, adj, cost, *, forced: np.ndarray | None = None, ban: np.ndarray | None = None) -> None:
+def _grow(lab, adj, cost, *, forced: np.ndarray | None = None, ban: np.ndarray | None = None,
+          reach: float = np.inf) -> None:
     """Fill unlabelled faces from their neighbours, cheapest owner first, in place.
 
     Without `forced`, a face joins only a region it really fits. Faces in
-    `forced` take the best neighbour whatever it costs. `ban` names a region each
-    face must not join."""
+    `forced` take the best neighbour whatever it costs, as long as they lie within
+    `reach` mm of its surface. `ban` names a region each face must not join."""
     ab = np.vstack([adj, adj[:, ::-1]])
     while True:
         front = (lab[ab[:, 0]] >= 0) & (lab[ab[:, 1]] < 0)
@@ -292,8 +350,8 @@ def _grow(lab, adj, cost, *, forced: np.ndarray | None = None, ban: np.ndarray |
         c = np.full(len(tgt), np.inf)
         for rid in np.unique(src):
             k = np.flatnonzero(src == rid)
-            v, ok = cost(tgt[k], int(rid))
-            c[k] = v if forced is not None else np.where(ok, v, np.inf)
+            v, ok, off = cost(tgt[k], int(rid))
+            c[k] = np.where(off <= reach if forced is not None else ok, v, np.inf)
         good = np.isfinite(c)
         if not good.any():
             return
@@ -315,13 +373,17 @@ def _border_len(comp, adj, seg, n):
     return out
 
 
-def _smooth_borders(lab, adj, seg, cost, edge_mm) -> None:
+def _smooth_borders(lab, adj, seg, cost, edge_mm, only=None) -> None:
     """Move border faces to the neighbour that gives a shorter border, unless the
-    scan says they lie on their own surface."""
+    scan says they lie on their own surface. With `only`, just those regions'
+    borders move."""
     ab = np.vstack([adj, adj[:, ::-1]])
     w = np.r_[seg, seg] / edge_mm * BORDER_WEIGHT
     for sweep in range(SMOOTH_SWEEPS):
         x = lab[ab[:, 0]] != lab[ab[:, 1]]
+        if only is not None:
+            mine = np.isin(lab, list(only))
+            x &= mine[ab[:, 0]] | mine[ab[:, 1]]
         faces = np.unique(ab[x, 0])
         faces = faces[(faces % 2) == (sweep % 2)]
         if len(faces) == 0:
@@ -355,24 +417,43 @@ def _smooth_borders(lab, adj, seg, cost, edge_mm) -> None:
         lab[faces[r[first]]] = new
 
 
-def _absorb_small(lab, adj, seg, farea, cost, min_area) -> int:
-    """Pieces under `min_area` go to their neighbours. Returns how many went."""
+def _absorb_small(lab, adj, seg, surf, farea, cost, min_area, reach: float, narrow: float, only=None) -> int:
+    """Pieces under `min_area` go to their neighbours. Returns how many went.
+
+    A cluster of them that lies further than `reach` mm off the flats and rounds
+    beside it becomes one freeform region instead, if together they are big enough and wider
+    than `narrow`. With `only`, a piece of any other region stays unless it is a
+    crumb: joining it up again would undo the cut that made it fit."""
     gone = 0
     for _ in range(6):
         comp = components(np.ones(len(lab), bool), adj, lab)
         n = comp.max() + 1
         area = np.bincount(comp, farea, n)
         small = area < min_area
+        if only is not None:
+            whose = np.zeros(n, np.int64)
+            whose[comp] = lab
+            small &= np.isin(whose, list(only)) | (area < CRUMB_SHARE * min_area)
         if small.all() or not small.any():
             break
-        kill = small[comp]
+        kill, was = small[comp], lab.copy()
         lab[kill] = -1
         gone += int(small.sum())
+        _grow(lab, adj, cost, forced=kill, reach=reach)
+        left = components(lab < 0, adj)
+        size = np.bincount(left[left >= 0], farea[left >= 0])
+        width = 2.0 * size / np.maximum(_border_len(left, adj, seg, len(size)), 1e-9)
+        for c in np.flatnonzero((size >= min_area) & (width > narrow)):
+            k = left == c
+            names = np.bincount(was[k], farea[k])
+            names[[r for r in range(len(names)) if surf.get(r, 0) is not None]] = 0
+            if names.any():
+                lab[k] = int(names.argmax())
         _grow(lab, adj, cost, forced=kill)
     return gone
 
 
-def _trim_tongues(net: Net, lab, adj, cost) -> int:
+def _trim_tongues(net: Net, lab, adj, cost, only=None) -> int:
     """Hand tongues and necks thinner than about TONGUE_FACES scan faces to the
     neighbour they fit. No smooth edge can be drawn round them. A region that is
     thin all over stays as it is. Returns how many faces changed hands."""
@@ -394,6 +475,8 @@ def _trim_tongues(net: Net, lab, adj, cost) -> int:
     thin = dijkstra(G, indices=np.flatnonzero(core), min_only=True, limit=3 * w) > 1.7 * w
     has_core = np.isin(lab, np.unique(lab[core]))
     thin &= has_core
+    if only is not None:
+        thin &= np.isin(lab, list(only))
     was = lab.copy()
     lab[thin] = -1
     _grow(lab, adj, cost, ban=was)
@@ -467,8 +550,12 @@ def _fans(v, fs, faces, lab):
     return runs
 
 
-def tidy(net: Net, min_area: float, *, smooth: bool = True) -> None:
-    """Smooth the borders, drop specks and split every region into connected pieces."""
+def tidy(net: Net, min_area: float, *, smooth: bool = True, only=None) -> None:
+    """Smooth the borders, drop specks and split every region into connected pieces.
+
+    Trimming tongues never quite comes to rest: each pass finds a few more at the
+    borders it has just moved. With `only`, just these regions are smoothed and trimmed,
+    and a small one that is not among them is left alone."""
     m = net.mesh
     adj = np.asarray(m.face_adjacency)
     ev = np.asarray(m.vertices)[np.asarray(m.face_adjacency_edges)]
@@ -476,10 +563,11 @@ def tidy(net: Net, min_area: float, *, smooth: bool = True) -> None:
     C, farea = np.asarray(m.triangles_center), np.asarray(m.area_faces)
     cost = _cost(net.surf, C, net.normals, net.tol)
     if smooth:
-        _smooth_borders(net.lab, adj, seg, cost, net.edge_mm)
-    net.log["tongue_faces"] = net.log.get("tongue_faces", 0) + _trim_tongues(net, net.lab, adj, cost)
+        _smooth_borders(net.lab, adj, seg, cost, net.edge_mm, only)
+    net.log["tongue_faces"] = net.log.get("tongue_faces", 0) + _trim_tongues(net, net.lab, adj, cost, only)
     net.log["specks_absorbed"] = net.log.get("specks_absorbed", 0) + \
-        _absorb_small(net.lab, adj, seg, farea, cost, min_area)
+        _absorb_small(net.lab, adj, seg, net.surf, farea, cost, min_area, STRAY_EDGES * net.edge_mm,
+                      STRIP_WIDTH_FACES * net.edge_mm, only)
     fix_pinches(m, net.lab, cost)
     comp = components(np.ones(len(net.lab), bool), adj, net.lab)
     seen: set[int] = set()
@@ -547,10 +635,23 @@ def build_net(mesh: trimesh.Trimesh, labels, areas: list[dict], tol: float, *,
             surf[rid], src[rid] = None, []
             lab[faces] = rid
             n_new += 1
-    _grow(lab, adj, cost, forced=np.ones(len(lab), bool))
+    # What is left is narrow, mostly rounded-off edges, and goes to its neighbours.
+    # A strip that lies well off every flat and round beside it is a surface too.
+    everywhere = np.ones(len(lab), bool)
+    _grow(lab, adj, cost, forced=everywhere, reach=STRAY_EDGES * edge_mm)
+    comp = components(lab < 0, adj)
+    strips = 0
+    area = np.bincount(comp[comp >= 0], farea[comp >= 0])
+    width = 2.0 * area / np.maximum(_border_len(comp, adj, seg, len(area)), 1e-9)
+    for c in np.flatnonzero((area >= min_area) & (width > STRIP_WIDTH_FACES * edge_mm)):
+        rid = max(surf) + 1
+        surf[rid], src[rid] = None, []
+        lab[comp == c] = rid
+        strips += 1
+    _grow(lab, adj, cost, forced=everywhere)
     if (lab < 0).any():
         raise NetError("part of the scan touches no fitted area")
     net = Net(mesh=mesh, lab=lab, surf=surf, areas=src, normals=N, tol=float(tol), edge_mm=edge_mm)
-    net.log.update(fillets_folded_into_flats=fillets, charts_added=n_new)
+    net.log.update(fillets_folded_into_flats=fillets, charts_added=n_new, strips_added=strips)
     tidy(net, min_area)
     return net

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-24: More curved castings close, with fewer patches
+
+- The steering knuckle, pump hanger and bezel scans now each become one closed solid, with 91.7%, 91.1% and 83.4% of it within 0.2 mm of the scan. None was ever finished before.
+- The fuel pump needs 223 curved patches instead of 338 and grades 93.4% (94.9% before). The pedal adapter needs 258 instead of 456 and grades 85.2% (86.6% before).
+- Bad spots in a scan (false pinholes, tiny burrs, crumpled ground) are smoothed over, only where they are. The report lists every spot, its size and how far it moved. The grade is still taken against the scan as it came.
+- A few faces could go missing in a print or STL export even though CAD called them valid. The cause is fixed. Every solid is now saved, opened again and tested face by face before it counts as done, and the grade counts any face it can't measure as a miss instead of skipping it.
+- The STEP file now says how close its borders really are (0.02 mm). It used to claim 0.005 mm, and a CAD program opening it redrew a few borders up to 0.5 mm wrong.
+- A mostly flat part keeps its true flats: dents where the scanner saw nothing are no longer copied into the solid.
+- A rounded edge that keeps the CAD engine busy without end is stopped after 30 seconds. One that leaves a corner open is taken back. Both stay sharp and are listed as left out.
+- The bezel's scan is ragged at its thin rim, so 1 of its 678 faces could still go missing in an STL. The report counts such faces.
+- On the home PC the fuel pump now takes 4 minutes (12.5 before) and the pump hanger 19. One as large as the bezel takes over an hour. Nothing to do on a PC.
+
 ## 2026-12-24: Inch weldment drawings print two decimals
 
 - Sizes and cut lengths on inch weldment drawings now print 6.00, not 6.000. The welding shop gets ±.08 in on them, the same as on the metric drawing of the same part. Before it was ±.039 in.
