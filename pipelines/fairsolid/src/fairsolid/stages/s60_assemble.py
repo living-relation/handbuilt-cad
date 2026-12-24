@@ -46,10 +46,11 @@ from ..cell_pick import pick_cells
 from ..cell_split import make_cells
 from ..fillet_apply import apply_fillets
 from ..geom import Frame
+from ..net_solid import MAX_GAP_MM
 from ..occ_surfaces import (BUILT_KINDS, UnsupportedArea, area_margins, face_for_area,
                             flat_stand_in)
 from ..patch_route import assemble_patches
-from ..solid_tidy import AssemblyError, fuse_cells
+from ..solid_tidy import AssemblyError, fuse_cells, write_step
 from ..subproc import emit
 
 # Base margin, mm: how far past its own points a surface is grown. It has to
@@ -69,8 +70,6 @@ MIN_EXTENT_SHARE = 0.90
 
 # Curved ground under this share of the surface can be mere dents (_only_dents).
 FEW_CURVES = 0.15
-
-STEP_SCHEMA = "AP242DIS"
 
 
 def _load_scan(mesh_path: Path, frame: Frame) -> trimesh.Trimesh:
@@ -99,22 +98,6 @@ def extent_share(shape, points: np.ndarray) -> float:
     lo, hi = np.percentile(np.asarray(points, float), [1, 99], axis=0)
     scan_size = np.maximum(hi - lo, 1e-9)
     return float(np.min(solid_size / scan_size))
-
-
-def _write_step(shape, out_step: Path) -> None:
-    from OCP.IFSelect import IFSelect_RetDone
-    from OCP.Interface import Interface_Static
-    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Controller, STEPControl_Writer
-
-    STEPControl_Controller.Init_s()
-    if not (Interface_Static.SetCVal_s("write.step.schema", STEP_SCHEMA)
-            and Interface_Static.SetCVal_s("write.step.unit", "MM")):
-        raise AssemblyError("could not set the AP242 STEP schema")
-    w = STEPControl_Writer()
-    w.Transfer(shape, STEPControl_AsIs)
-    out_step.parent.mkdir(parents=True, exist_ok=True)
-    if w.Write(str(out_step)) != IFSelect_RetDone:
-        raise AssemblyError(f"could not write {out_step}")
 
 
 def _curved_areas(scan, labels, areas, tol: float) -> list[int]:
@@ -245,7 +228,7 @@ def assemble(mesh_path: Path, frame_path: Path, fit_path: Path, labels_path: Pat
     borders = detail.pop("borders", None)
     rep = done.report
 
-    _write_step(done.shape, out_step)
+    write_step(done.shape, out_step, MAX_GAP_MM if detail["method"] == "patches" else None)
     report = {
         "step": str(out_step),
         "tolerance_mm": tol,

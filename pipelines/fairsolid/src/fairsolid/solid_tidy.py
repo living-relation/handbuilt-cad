@@ -10,6 +10,9 @@ so the report can say which fits made it into the part and which did not.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
+
+STEP_SCHEMA = "AP242DIS"
 
 # A final face belongs to an area when its sample point lies this close to the
 # area's surface, mm. The faces come from those very surfaces, so this only
@@ -25,6 +28,29 @@ class AssemblyError(RuntimeError):
 class Assembled:
     shape: object
     report: dict
+
+
+def write_step(shape, out_step: Path, accuracy_mm: float | None = None) -> None:
+    """Save as STEP. `accuracy_mm` is how close the borders are held to their faces;
+    the file carries it. Without it the file claims 0.005 mm, and a program that opens
+    it redraws every border looser than that, now and then up to 0.5 mm wrong."""
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.Interface import Interface_Static
+    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Controller, STEPControl_Writer
+
+    STEPControl_Controller.Init_s()
+    if not (Interface_Static.SetCVal_s("write.step.schema", STEP_SCHEMA)
+            and Interface_Static.SetCVal_s("write.step.unit", "MM")):
+        raise AssemblyError("could not set the AP242 STEP schema")
+    # Mode 2: the given value; 0: the solid's own average. Both stay set until changed.
+    if not (Interface_Static.SetIVal_s("write.precision.mode", 0 if accuracy_mm is None else 2)
+            and (accuracy_mm is None or Interface_Static.SetRVal_s("write.precision.val", accuracy_mm))):
+        raise AssemblyError("could not set the accuracy written in the STEP file")
+    w = STEPControl_Writer()
+    w.Transfer(shape, STEPControl_AsIs)
+    out_step.parent.mkdir(parents=True, exist_ok=True)
+    if w.Write(str(out_step)) != IFSelect_RetDone:
+        raise AssemblyError(f"could not write {out_step}")
 
 
 def _iter(shape, kind):

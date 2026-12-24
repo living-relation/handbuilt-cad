@@ -31,7 +31,7 @@ from .region_plan import (Trial, RIM_FACES, cut_neck, half_shells, inner_weights
                           pull_back, recut, refit, smooth_ground, split_region, split_until_filled, try_fill,
                           vertex_weights)
 from .scan_local import ScanSurface
-from .solid_tidy import AssemblyError
+from .solid_tidy import AssemblyError, write_step
 
 # A joint further apart than this, mm, is a gap: the patch is cut and refilled.
 MAX_GAP_MM = 0.02
@@ -639,7 +639,7 @@ def _undrawn(solid, faces) -> set[int]:
     that meet at a sharp tip, and can break them, so the solid in memory says too little."""
     from OCP.BRep import BRep_Tool
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Reader, STEPControl_Writer
+    from OCP.STEPControl import STEPControl_Reader
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopLoc import TopLoc_Location
@@ -652,11 +652,9 @@ def _undrawn(solid, faces) -> set[int]:
             ex.Next()
         return out
     with tempfile.TemporaryDirectory(prefix="reopen_") as tmp:
-        path = str(Path(tmp, "solid.step"))
-        writer, reader = STEPControl_Writer(), STEPControl_Reader()
-        writer.Transfer(solid, STEPControl_AsIs)
-        writer.Write(path)
-        reader.ReadFile(path)
+        path, reader = Path(tmp, "solid.step"), STEPControl_Reader()
+        write_step(solid, path, MAX_GAP_MM)
+        reader.ReadFile(str(path))
         reader.TransferRoots()
         opened = in_order(reader.OneShape())
     if len(opened) != len(faces):                   # a face went missing: nothing to match by

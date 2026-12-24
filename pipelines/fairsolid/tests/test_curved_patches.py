@@ -5,6 +5,7 @@ no gap, no crease where the part is smooth, a crease where it has one, scan
 texture left out, and a refusal, never triangles, when it cannot be done.
 """
 import json
+import re
 from types import SimpleNamespace
 
 import numpy as np
@@ -25,7 +26,7 @@ from fairsolid.scan_tunnels import close_tunnels, drop_short_edges
 from fairsolid.stages import s60_assemble
 from fairsolid.stages.s60_assemble import assemble
 from fairsolid.stages.s70_deviate import compare
-from fairsolid.solid_tidy import AssemblyError
+from fairsolid.solid_tidy import AssemblyError, write_step
 
 TOL = 0.05
 
@@ -148,6 +149,32 @@ def test_joints_have_no_gap_and_no_false_crease(built):
         assert min(b["angle_deg"] for b in borders if not b["smooth"]) > 60
     else:
         assert smooth and max(smooth) < 3.0
+
+
+def test_the_file_says_how_close_its_borders_are_held(built):
+    """A file that claims more than the borders hold makes the program that opens it
+    redraw them: on the pump hanger scan three came back up to 0.46 mm loose."""
+    import cadquery as cq
+    from OCP.BRep import BRep_Tool
+    from OCP.TopoDS import TopoDS
+    paths = built[3]
+    assert _claimed_accuracy(paths[4]) == pytest.approx(net_solid.MAX_GAP_MM)
+    opened = cq.importers.importStep(str(paths[4])).val()
+    assert opened.isValid()
+    assert max(BRep_Tool.Tolerance_s(TopoDS.Edge_s(e.wrapped)) for e in opened.Edges()) < net_solid.OPEN_MM
+
+
+def _claimed_accuracy(step):
+    return float(re.search(r"UNCERTAINTY_MEASURE_WITH_UNIT\(\s*LENGTH_MEASURE\(([^)]*)\)", step.read_text())[1])
+
+
+def test_the_accuracy_of_one_file_does_not_stick_to_the_next(tmp_path):
+    import cadquery as cq
+    box = cq.Workplane().box(5, 5, 5).val().wrapped
+    write_step(box, tmp_path / "patches.step", 0.02)
+    write_step(box, tmp_path / "cells.step")
+    assert _claimed_accuracy(tmp_path / "patches.step") == pytest.approx(0.02)
+    assert _claimed_accuracy(tmp_path / "cells.step") < 0.01
 
 
 # == refusals ================================================================
