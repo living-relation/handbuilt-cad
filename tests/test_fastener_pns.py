@@ -30,6 +30,17 @@ def test_other_numbers_fail(pn):
     assert not F.sr_part_number(pn)
 
 
+@pytest.mark.parametrize('pn', SR_GOOD + ['SO-3.5M3-8ZI', 'LAS-M4-1MD', 'CLS-M3-00', 'FHS-M5-12 (2)',
+                                          'SSH-M3-0.5 x 12 18-8 SS (SR Fastener)', 'SSH-M3-0.5 x 12 18-8 SS (SR Fastener) (1)'])
+def test_sr_numbers_pass_as_body_names(pn):
+    assert F.sr_body_name(pn)
+
+
+@pytest.mark.parametrize('name', NOT_SR + ['SS-100-A', 'AS-12-3', 'S-1-2', 'FH-200-B', 'leg (1)', 'bracket (SR Fastener)', None])
+def test_ordinary_names_are_not_sr_body_names(name):
+    assert not F.sr_body_name(name)
+
+
 def test_hand_typed_screw_rows_are_caught():
     items = [dict(item=38, pn='ISO4762-M2.5x12', desc='Socket head cap screw ISO 4762 M2.5 x 12'),
              dict(item=48, pn='ISO7380-M3x6', desc='Button head hex-drive screw ISO 7380-1 M3 x 6'),
