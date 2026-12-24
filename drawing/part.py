@@ -4,7 +4,7 @@ from build123d import *
 from shapely.geometry import LineString as SLine, Polygon as SPoly, Point as SPoint, box as sbox
 from dwg import *
 from dwg import _tw, _text_box
-import feat
+import feat, slant
 
 TAP={2.5:('M3x0.5',0.5),3.3:('M4x0.7',0.7),4.2:('M5x0.8',0.8),5.0:('M6x1.0',1.0),6.8:('M8x1.25',1.25),8.5:('M10x1.5',1.5),10.2:('M12x1.75',1.75)}
 VIEW_FOR_AXIS={'Z':'top','X':'right','Y':'front'}
@@ -85,8 +85,12 @@ def tight_hole(th,d):
     """True when spec 'tight_holes' (True, or a list of diameters in mm) marks a hole of diameter d as a tight fit (rule 50a)."""
     return th is True or any(abs(d-k)<0.08 for k in (th or []) if not isinstance(th,bool))
 
-def hole_callouts(solid,process,spec):
-    holes,radii,_=feat.analyze(solid)
+def hole_callouts(solid,process,spec,only=None):
+    """the callouts of the holes along X, Y and Z. only: hole ids, for holes that run at a slant (slant.py turns the part so
+    they run along Z, seen from +Z): just those, and what differs round a mouth that is not square to the hole is not printed
+    but listed (DRAWING-RULES 21c)."""
+    holes,radii,_=feat.analyze(solid,broken=only is not None)
+    if only is not None: holes=[h for h in holes if h['axis']=='Z' and h['id'] in only]; radii=[]
     unread=[]     # cones and bores no callout gives: (axis, words, why), one per hole
     tmap=spec.get('threads',{})
     groups=defaultdict(list); flags=[]
@@ -113,7 +117,15 @@ def hole_callouts(solid,process,spec):
         # depth of smallest bore from entry
         far = t0 if entry_hi else t1
         depth=abs(entry-far)
-        bores,sinks,probs=_hole_steps(h)
+        bores,sinks,probs=_hole_steps(h); level=True
+        if only is not None:
+            sq={e:feat.mouth(h,e)[1] for e in (True,False)}; why='its mouth is not square to the hole or runs off an edge, so it differs round the rim'
+            probs+=[(f"⌀{dlen(d)} counterbore",why) for hi,d,_ in bores if not sq[hi]]+[(f"⌀{dlen(d)} X {fmt(a_,0)}° countersink",why) for hi,d,a_ in sinks if not sq[hi]]
+            probs+=[(f"⌀{dlen(2*r)} "+('counterbore' if r>r0 else 'bore'),why) for r in h['broken']]
+            bores=[q for q in bores if sq[q[0]]]; sinks=[q for q in sinks if sq[q[0]]]
+            level=h['through'] or sq[entry_hi]
+            if not level: probs.append(('depth',why))
+        deep=lambda v:f" ↧{dlen(v,1)}" if level else ''
         if thr:
             tn,p=thr
             tdep=_lookup_thread_depth(spec, dk, d0, tapd)
@@ -126,16 +138,16 @@ def hole_callouts(solid,process,spec):
                 if tdep is None:
                     flags.append(dict(kind='missing_thread_depth',thread=tn,dia=d0,hole_depth=depth,axis=ax))
                     lines.append(f"{tn}-6H")
-                    lines.append(f"⌀{dlen(tapd,2)} ↧{dlen(depth,1)}")
+                    lines.append(f"⌀{dlen(tapd,2)}{deep(depth)}")
                 else:
                     lines.append(f"{tn}-6H ↧{dlen(tdep,1)}")
                     # When hole depth differs from thread depth, call out both.
                     if fmt(depth,1)!=fmt(tdep,1):
-                        lines.append(f"⌀{dlen(tapd,2)} ↧{dlen(depth,1)}")
+                        lines.append(f"⌀{dlen(tapd,2)}{deep(depth)}")
                     if tdep+1e-9 < 1.5*D:
                         flags.append(dict(kind='thread_under_1_5D',thread=tn,thread_depth=tdep,major=D,min=1.5*D,axis=ax))
         else:
-            lines.append(f"⌀{dlen(d0,2,tight=fit)} " + ("THRU" if h['through'] else f"↧{dlen(depth,1)}"))
+            lines.append(f"⌀{dlen(d0,2,tight=fit)}" + (" THRU" if h['through'] else deep(depth)))
         hw=(spec.get('sheet_metal') or {}).get('_hardware')     # clinch hardware holes read as on the flat pattern (DRAWING-RULES 86b)
         if hw and h['through'] and not thr:
             import sheetmetal as _SM
@@ -152,7 +164,7 @@ def hole_callouts(solid,process,spec):
         if ovt: txt=ovt
         else: unread+=[(ax,f"{w} in the ⌀{dlen(d0,2)} hole",why) for w,why in probs]
         center=h['base']+entry*h['d']
-        groups[(ax,txt+('' if (entry_hi or h['through']) else '\n(FROM '+{'Z':'BOTTOM','X':'-X SIDE','Y':'-Y SIDE'}[ax]+')'))].append(dict(c=center,r=r0,rmax=max([r0]+[q[1]/2 for q in bores+sinks if q[0]==entry_hi]),entry_hi=entry_hi,tight=fit))
+        groups[(ax,txt+('' if (entry_hi or h['through']) else '\n(FROM '+{'Z':'BOTTOM','X':'-X SIDE','Y':'-Y SIDE'}[ax]+')'))].append(dict(c=center,r=r0,rmax=max([r0]+[q[1]/2 for q in bores+sinks if q[0]==entry_hi]),entry_hi=entry_hi,tight=fit,hole=h))
     rgroups=defaultdict(list)
     for r in radii:
         rr=min(r['segs']); 
@@ -160,7 +172,7 @@ def hole_callouts(solid,process,spec):
         a,b=r['segs'][rr]
         rgroups[(r['axis'],round(rr,2))].append(dict(base=r['base'],t=b,face=r))
     spec['_hole_flags']=flags
-    unread+=[(c['axis'],f"⌀{dlen(2*max(c['r0'],c['r1']))} X {fmt(2*c['half'],0)}° cone",'it has no straight bore') for c in feat.lone_cones(solid)]
+    if only is None: unread+=[(c['axis'],f"⌀{dlen(2*max(c['r0'],c['r1']))} X {fmt(2*c['half'],0)}° cone",'it has no straight bore') for c in feat.lone_cones(solid)]
     if spec.get('break_edges'): unread=[u for u in unread if u[2]!='broken edge']     # the user's own note covers those
     spec['_hole_unread']=[(ax,w,why,n) for (ax,w,why),n in Counter(unread).items()]
     return groups,rgroups,flags
@@ -253,7 +265,8 @@ def _load_solid(spec):
 
 # Sheets 2+ repeat nothing from sheet 1 unless their overrides ask for it (DRAWING-RULES 45): no overall dims, hole
 # callouts, ordinates, notes, section or details. The trimetric is drawn once, on spec 'iso_sheet' (default 1).
-NO_REPEAT=dict(overall=False,max_hole_groups=0,hole_callouts=False,center_marks=True,notes=[],ordinates=False,dims=[],details=[])
+NO_REPEAT=dict(overall=False,max_hole_groups=0,hole_callouts=False,center_marks=True,notes=[],ordinates=False,dims=[],details=[],
+               slant_views=None)
 # the standard view a section lines up with: a right or top section sits beside / above (first angle: left of / below)
 # the front view, a front section in line with the top view; the cutting line is drawn on that view (DRAWING-RULES 46)
 SECTION_PARENT={'right':'front','top':'front','front':'top'}
@@ -430,9 +443,11 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     elif not info['tol']:
         info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'))   # by process and material (DRAWING-RULES 58)
     sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
+    labels=slant.used_labels([spec]+extra)
     for i,ov in enumerate([None]+extra):
         no=i+1
         sp=spec if ov is None else _sheet_spec(spec,ov,no)
+        sp['_labels']=labels
         sh,V,s,sinfo=_part_sheet(sp,no,n,info,revrows if no==1 else None,proc)
         sheets.append(sh); flags+= [dict(f,sheet=no) if no>1 else f for f in sp.get('_hole_flags') or []]
         if s1 is None: s1=s; spec['_view_stats']={k:getattr(v,'stats',{}) for k,v in V.items()}
@@ -490,7 +505,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     dcx=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'dim_crossings',[])]   # DRAWING-RULES 62
     per=lambda a:[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,a,[])]
     szm=sizes_missing(spec,_load_solid(dict(spec)),sheets) if not sm and getattr(sheets[0],'size_ord',False) else []
-    edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),faceted_edges=per('faceted_edges'),
+    edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),faceted_edges=per('faceted_edges'),slant_views=per('slant_views'),
                  dims_made_ordinate=per('converted_dims'),sizes_missing=szm)
     import draftcheck
     try: dfw=draftcheck.drawing(spec,_load_solid(dict(spec)),sheets[:1+len(extra)],szm+edge_ck['radii_not_shown'])
@@ -896,12 +911,17 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     if notes: notes_block(sh,14,72,notes,h=2.3,width=128)   # a sheet with no notes has no NOTES block (DRAWING-RULES 56)
     for dt in spec.get('details',[]):
         draw_detail(sh,V[dt['parent']],dt)
+    sv=spec.get('slant_views')
+    if spec.get('hole_callouts',True) if sv is None else sv:     # holes no standard view looks straight into (DRAWING-RULES 21c)
+        left=slant.draw(sh,V,solid,spec,proc,keepouts(sheet_no,revrows),secslot)
+        if left: place_leaders(sh,occ,left,ymin=view_floor(sheet_no))
     import draftcheck      # drafting practice (DRAWING-RULES 109); a warning, never a fail
     try: sh.drafting_warnings=draftcheck.sheet(sh,V,recs,spec,solid,secslot)
     except Exception as e:      # never lose a drawing over the check itself
         print(f"WARNING: {spec.get('pn')}: drafting check failed on sheet {sheet_no}: {e!r}")
         sh.draft=None; sh.drafting_warnings=[draftcheck.failed(e)]
     if spec.get('hole_callouts',True): sh.drafting_warnings+=draftcheck.unread_steps(spec)
+    sh.drafting_warnings+=getattr(sh,'slant_warnings',[])
     return sh,V,s,info
 
 def _detail_body(sh,pv,dt,px,py):
@@ -951,7 +971,7 @@ def _detail_body(sh,pv,dt,px,py):
     cy=min(py-Rd-3,low-2)
     fl=partdims.floor_below(sh,box)
     if fl is not None: cy=min(cy,fl-2.0)
-    sh.txt(px,cy,f"DETAIL {lab}\nSCALE {scale_str(sc)}",h=3.5,bold=True,va='top')
+    sh.txt(px,cy,f"{dt.get('caption') or 'DETAIL '+lab}\nSCALE {scale_str(sc)}",h=3.5,bold=True,va='top')
 
 def _obstacles(sh):
     """what a detail and its leader must not touch: lines (ordinate extension lines excepted: a leader may cross them),

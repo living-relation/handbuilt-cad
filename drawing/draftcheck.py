@@ -1,4 +1,4 @@
-"""Drafting-practice checks on a part drawing (DRAWING-RULES 109; rules 13a, 21b, 47-50, 53, 62-64, 72, 107).
+"""Drafting-practice checks on a part drawing (DRAWING-RULES 109; rules 13a, 21b, 21c, 47-50, 53, 62-64, 72, 107).
 
 The owner's drawing reviews left some rules only a reader could check. The ones that geometry or the printed words can
 decide are tested here and listed under `drafting_warnings` in `<pdf>.checks.json`, one entry each: rule, problem, sheet,
@@ -20,6 +20,10 @@ view, dim and fix. A warning, never a failed build: the agent fixes each one bef
     leader_off        63  a leader ends off the part
     leader_wrong_size 63  a radius or diameter callout ends on something that is not that size
     leader_not_floor  63  a note about a FLOOR does not end on a face seen square-on in that view
+    slant_hole_not_called_out 21c  a hole that runs at a slant has no callout on any sheet
+    slant_hole_on_oval       21c  it is called out on the oval it shows as, because no clear spot took a view straight into it
+    slant_step_not_called_out 21c  a step or a depth of it differs round its mouth, so no number is printed
+    slant_hole_not_located   21c  no angle on the drawing and no note that the 3D model gives its place and angle
     hole_step_not_called_out  21b  a countersink, taper or wider bore was found in a hole and its callout does not give it
     no_model_note     64  sizes are left to the 3D model and no note says so
     text_overlap     13a  text is printed over other text
@@ -62,7 +66,7 @@ def failed(e):
 
 def unread_steps(spec):
     """countersinks and counterbores the hole callouts found and could not print (part.hole_callouts, DRAWING-RULES 21b)."""
-    view = dict(Z='top', X='right', Y='front', **(spec.get('hole_view') or {}))
+    view = dict(dict(Z='top', X='right', Y='front'), **(spec.get('hole_view') or {}))
     return [_entry('21b', 'hole_step_not_called_out', view[ax], (f"{n}X " if n > 1 else '') + what,
                    fix=f"not on the drawing ({why}): size it in spec 'hole_text', a note or a section, or ask the user")
             for ax, what, why, n in spec.get('_hole_unread') or []]
@@ -472,6 +476,8 @@ def drawing(spec, solid, sheets, left_to_model=()):
     sl = [] if by_model else _slot_checks(solid, sheets, texts)
     out += [dict(w, sheet=None) for w in sl]
     out += _duplicates(sheets)
+    import slant
+    out += [dict(w, sheet=None) for w in slant.unfinished(spec, solid, sheets, by_model)]
     if (left_to_model or sl) and not by_model:
         out.append(_entry('64', 'no_model_note', None, f"{len(left_to_model) + len(sl)} size(s) not on the drawing", sheet=None,
                           fix='dimension them, or add a note that the 3D model defines the rest'))

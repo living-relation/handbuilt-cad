@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 97b8417
+Last_Verified_SHA: 700c6f8
 Updated: 2026-12-24 -- Claude (curved castings get up to 60 rounds)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-24 -- Claude (curved castings get up to 60 rounds)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-24 The CAD setup of a PC has its own update switch; 2026-12-24 A printed size is rounded once and a half goes up; 2026-12-24 Sheet metal drawings print two decimals in inches and one in metric (DECISIONS.md)
+- Latest_ADR: 2026-12-24 A hole that runs at a slant is called out in a view that looks straight into it; 2026-12-24 The CAD setup of a PC has its own update switch; 2026-12-24 A printed size is rounded once and a half goes up (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
