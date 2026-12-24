@@ -1,0 +1,640 @@
+"""Auxiliary views: holes that go into an angled face, so no front, top or right view looks straight at them (DRAWING-RULES 21c, 49).
+
+A size goes only in a view where the feature is parallel to the screen (the owner, 2026-12-24), so each angled face with holes in
+it gets its own view, square to the face: VIEW A, with a viewing arrow A at the face. It works the way Fusion, SolidWorks,
+Inventor and Onshape make one: projected square off the edge the face shows as in a standard view (the parent), lined up with it, turned
+with it, at the parent's scale, and only the face itself is drawn. It holds the hole callouts (the same as a straight hole's,
+part.hole_callouts) and the hole places, ordinates from the face's bottom-left corner; the parent gets the angle of the face.
+
+No room lined up: the view moves, still turned as it would be there, so it needs no turning note. No room on the sheet: part._make_part
+adds a sheet for it. No view can show the holes (something is in front of them): a section through the hole sizes it. What is
+still left is listed as `angled_hole_not_called_out`; it never goes on the oval a standard view shows.
+
+A hole that is not square to the face it goes into (or goes into a round one) gets a view straight into the hole instead. Its face is not
+parallel to that view, so nothing but the hole is sized there.
+
+Spec: `aux_at` {'A': (x, y)} places a view (page centre), `aux_scale` sets their scale, `aux_views: False` leaves them off a
+sheet (True on an extra sheet puts them there), `hole_text` {('ANGLED', dia): text or 'skip'} words one callout by hand.
+"""
+import math
+import re
+
+import numpy as np
+
+import dwg
+import feat
+from dwg import PH, PW, STD_SCALES, TH, View, basis, centermark, leader, on_visible, scale_str, Sheet
+
+LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ'      # no I, O, Q: they read as digits
+MIN_HOLE = 2.5                            # page mm: a hole drawn smaller than this can't be read, so the view goes up in scale
+ALIKE = 3                                 # more directions than this with the very same callouts share one view, and its callout counts them all
+ARROW_ROOM = 20.0                         # page mm between the face and its view, for the viewing arrow and its letter
+FAR_TIP = 8.0                             # page mm: an arrow tip farther than this from its face is listed
+ORD_AT = 9.0                              # page mm from the face to its ordinate values
+
+
+def used_labels(specs):
+    """the letters sections and details already carry, on every sheet."""
+    out = set()
+    for sp in specs:
+        out |= {str(d.get('label', '')).upper() for d in sp.get('details') or []}
+        out |= set(str((sp.get('section') or {}).get('label', '')).upper().replace('-', ''))
+    return out
+
+
+def directions(solid):
+    """the directions not along X, Y or Z that have a full round hole (or a countersink with no bore) along them, one way each."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepTools import BRepTools
+    from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
+    bores = []
+    for f in solid.faces():
+        a = BRepAdaptor_Surface(f.wrapped); t = a.GetType()
+        if t not in (GeomAbs_Cylinder, GeomAbs_Cone):
+            continue
+        s = a.Cylinder() if t == GeomAbs_Cylinder else a.Cone()
+        ax = s.Axis(); d = np.array([ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z()])
+        if feat.axname(d) is not None:
+            continue
+        if next(x for x in d[::-1] if abs(x) > 1e-6) < 0:
+            d = -d
+        loc = np.array([ax.Location().X(), ax.Location().Y(), ax.Location().Z()]); base = loc - (loc @ d) * d
+        pc = f.position_at(.5, .5); n = np.array(tuple(f.normal_at(pc))); rad = np.array(tuple(pc)) - base; rad -= (rad @ d) * d
+        if n @ rad >= 0:                                 # the outside of a boss or a tube
+            continue
+        u0, u1, _, _ = BRepTools.UVBounds_s(f.wrapped)
+        r = round(s.Radius(), 3) if t == GeomAbs_Cylinder else None
+        b = next((b for b in bores if b['r'] == r and b['d'] @ d > 1 - 1e-7 and np.linalg.norm(b['base'] - base) < .01), None)
+        if b is None:
+            bores.append(dict(d=d, base=base, r=r, span=u1 - u0))
+        else:
+            b['span'] += u1 - u0
+    out = []
+    for b in bores:
+        if b['span'] > 2 * math.pi - .05 and not any(abs(q @ b['d']) > math.cos(math.radians(.5)) for q in out):
+            out.append(b['d'])
+    return out
+
+
+_last = []
+
+
+class _Frame:
+    """the part turned so direction d points along +Z: its top view is the view straight down the holes from d's side."""
+
+    def __init__(self, solid, d):
+        from build123d import Plane
+        self.c, self.r, self.u = basis(d, (0, 0, 1) if abs(d[2]) < .7 else (0, math.copysign(1, d[2]), 0))      # any turn will do: _turn() lays it out on the page
+        self.solid = Plane(origin=(0, 0, 0), x_dir=tuple(self.r), z_dir=tuple(self.c)).to_local_coords(solid)
+
+    def back(self, p):
+        p = np.asarray(p, float)
+        return p[..., :1] * self.r + p[..., 1:2] * self.u + p[..., 2:3] * self.c
+
+
+def holes(solid):
+    """[(frame, [hole, ...])]: every hole not along X, Y or Z, once, in the frame of the side it is best seen from: a blind hole's open
+    side; for the through holes of one direction the side with the most counterbores and countersinks, else the upper one."""
+    import part
+    if _last and _last[0] is solid:                      # asked for once per sheet and once for the whole drawing
+        return _last[1]
+    out = []
+    for d in directions(solid):
+        f = _Frame(solid, d); hs = [h for h in feat.analyze(f.solid, broken=True)[0] if h['axis'] == 'Z']
+        n = 0
+        for h in hs:
+            if h['through']:
+                bores, sinks, _ = part._hole_steps(h)
+                n += sum(1 if q[0] else -1 for q in bores + sinks)
+                n += sum(1 if a + b > h['lo'] + h['hi'] else -1 for a, b in h['broken'].values())
+        up = lambda h: n >= 0 if h['through'] else h['open_hi']
+        for side in (True, False):
+            mine = {h['id'] for h in hs if up(h) == side}
+            if mine:
+                g = f if side else _Frame(solid, -d)
+                out.append((g, [h for h in (hs if side else feat.analyze(g.solid, broken=True)[0]) if h['axis'] == 'Z' and h['id'] in mine]))
+    _last[:] = [solid, out]
+    return out
+
+
+def _on_flat(spec, h):
+    """is this a sheet metal hole that the flat pattern sheet sizes and places, where it is round (rule 81)?"""
+    return h['id'] in ((spec.get('sheet_metal') or {}).get('_told') or ())
+
+
+def _count(text, n):
+    return f"{n}X {text}" if n > 1 and not re.match(r'\d+X ', text) else text
+
+
+def _whole(v, pts):
+    """is this mouth (model points) drawn whole in visible lines in view v?"""
+    return len(pts) > 0 and all(on_visible(v, v.P(p)) for p in pts[::max(1, len(pts) // 24)])
+
+
+def _face(f, h):
+    """the outline of the flat face this hole goes square into, in the frame's (x, y), or None."""
+    from build123d import GeomType
+    from shapely.geometry import Point, Polygon
+    from sheetmetal import _outline
+    if not feat.mouth(h, True)[1]:
+        return None
+    for q in f.solid.faces():
+        if q.geom_type != GeomType.PLANE or q.normal_at().Z < 1 - 1e-6 or abs(q.center().Z - h['hi']) > .02:
+            continue
+        p = Polygon(_outline(q.outer_wire())).buffer(0)
+        if p.buffer(.01).contains(Point(*h['base'][:2])):
+            return p
+    return None
+
+
+def _turn(f, v):
+    """(M, n): M takes the frame's (x, y) to page directions, as the view projected square off this face in parent view v; n is
+    the page direction the face looks in. Away from the parent on the page is away from the parent's viewer on the part."""
+    if v is None:
+        return np.eye(2), np.array([0., 1.])
+    n = np.array([f.c @ v.r, f.c @ v.u]); n = n / np.linalg.norm(n)
+    deep = -v.c + (v.c @ f.c) * f.c; deep = deep / np.linalg.norm(deep); along = np.cross(deep, f.c)      # along x deep = f.c
+    t = np.array([n[1], -n[0]])                          # along on the page: t x n is counterclockwise
+    M = np.outer(t, [along @ f.r, along @ f.u]) + np.outer(n, [deep @ f.r, deep @ f.u])
+    return M, n
+
+
+def _near(solid, lo, hi):
+    """the part cut to a block round this (x, y) area: the hidden-line pass takes seconds on a whole round part and
+    milliseconds on this."""
+    from build123d import Box, Compound, Pos
+    pad = .5 * np.linalg.norm(hi - lo) + 1; lo, hi = lo - pad, hi + pad; bb = solid.bounding_box()
+    if lo[0] <= bb.min.X and lo[1] <= bb.min.Y and hi[0] >= bb.max.X and hi[1] >= bb.max.Y:
+        return solid
+    cut = solid.intersect(Pos(*(lo + hi) / 2, (bb.min.Z + bb.max.Z) / 2) * Box(*(hi - lo), bb.size.Z + 2))
+    got = cut.solids() if cut is not None else []
+    return Compound(got) if got else solid
+
+
+class _Aux:
+    """one auxiliary view before it is placed: what it shows, and its lines."""
+
+    def __init__(self, f, groups, insts, std):
+        from shapely.geometry import box
+        from shapely.ops import unary_union
+        self.f = f; self.groups = groups; self.parent = next(iter(_lean(std, f.c)), None)
+        self.M, self.n = _turn(f, self.parent)
+        self.edge_on = self.parent is not None and abs(f.c @ self.parent.c) < 1e-3
+        mine = [i for i in insts if i['frame'] is f]
+        faces = [_face(f, i['hole']) for i in mine]; self.flat = all(faces)
+        r = max(i['rmax'] for i in mine)
+        self.area = unary_union(faces) if self.flat else unary_union([box(*(i['c'][:2] - 2 * r), *(i['c'][:2] + 2 * r)) for i in mine]).envelope
+        b = np.array(self.area.bounds); self.mid = (b[:2] + b[2:]) / 2
+        self.z = mine[0]['hole']['hi']
+        self.view = View(_near(f.solid, b[:2], b[2:]), 'top', 1.0, defl=.002)
+        self.seen = [i for i in mine if _whole(self.view, feat.mouth(i['hole'], True)[0])]
+        # the page angle of the face's own up and across, whichever is the more level: its ordinates run along these
+        t = math.degrees(math.atan2(self.n[1], self.n[0])) % 90; self.phi = t - 90 if t > 45 else t
+
+    def at(self, sc):
+        """frame (x, y) -> page mm round the view's own centre."""
+        return lambda q: self.M @ (np.asarray(q, float)[:2] - self.mid) * sc
+
+    def world(self):
+        return self.f.back(np.array([*self.mid, self.z]))
+
+    def draw(self, sc, label, s0, side, ords):
+        """the view on a sheet of its own round (0, 0), or None when a callout finds no room beside it."""
+        from shapely.affinity import affine_transform
+        from shapely.geometry import LineString
+        import part
+        at = self.at(sc); tmp = Sheet(); clip = self.area.buffer(.02)
+        for lines, sty in ((self.view.vis, 'vis'), (self.view.tan, 'tan')):
+            for p in lines:
+                if len(p) < 2:
+                    continue
+                g = LineString(p).intersection(clip)
+                for q in getattr(g, 'geoms', [g]):
+                    if q.geom_type == 'LineString' and q.length > .1:
+                        tmp.pl([at(c) for c in q.coords], sty)
+        for i in self.seen:
+            centermark(tmp, at(i['c']), i['r'] * sc)
+        if ords and self.flat:
+            self._ordinates(tmp, sc)
+        (a, b), (c, d) = self.M * sc; e = -self.M @ self.mid * sc
+        body = affine_transform(self.area, [a, b, c, d, *e])
+        rows = []
+        for t, ii in self.groups:
+            mine = [i for i in ii if any(i is q for q in self.seen)]
+            if mine:
+                rows.append((_count(t, len(ii)), mine))
+        if not _say(tmp, rows, self.seen, at, sc, body, side):
+            return None
+        x0, y0, x1, _ = _extent(tmp)
+        tmp.txt(0 if x0 < 0 < x1 else (x0 + x1) / 2, y0 - 3, f'VIEW {label}' + (f'\nSCALE {scale_str(sc)}' if abs(sc - s0) > 1e-9 else ''), h=3.5, bold=True, va='top')
+        tmp.said = [t for t, _ in rows]
+        return tmp
+
+    def _ordinates(self, tmp, sc):
+        """hole places from the face's bottom-left corner, square to the face (no minus signs, DRAWING-RULES 65)."""
+        from dwg import dlen, near_same, ordinate
+        w = math.radians(self.phi); R = np.array([[math.cos(w), -math.sin(w)], [math.sin(w), math.cos(w)]])      # the face's level frame -> page
+        lay = lambda q: R.T @ self.at(1.0)(q)
+        rim = np.array([lay(q) for g in getattr(self.area, 'geoms', [self.area]) for q in g.exterior.coords]); lo = rim.min(0)
+        loc = Sheet(); C = np.array([lay(i['c']) for i in self.seen])
+        for k, axis in ((0, 'x'), (1, 'y')):
+            pts, vals = [], []
+            for v in [lo[k]] + near_same(C[:, k]):
+                on = rim[np.abs(rim[:, k] - v) < .01] if v == lo[k] else C[np.abs(C[:, k] - v) < .01]
+                p = np.zeros(2); p[k] = v; p[1 - k] = on[:, 1 - k].min(); t = dlen(v - lo[k], 2, tight=any(i['tight'] and abs(c[k] - v) < .01 for i, c in zip(self.seen, C)))
+                if t not in vals:
+                    pts.append(p * sc); vals.append(t)
+            ordinate(loc, pts, axis, None, lo[1 - k] * sc - ORD_AT, vals)
+        for it in loc.items:
+            if it[0] == 'tx':
+                b = dwg._text_box(it); c = R @ [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; rot = it[7] + self.phi
+                tmp.items.append(('tx', *c, *it[3:5], 'center', 'center', rot - 180 if rot > 90 + 1e-6 else rot, *it[8:]))
+            else:
+                tmp.items.append((it[0], it[1] @ R.T, *it[2:]))
+
+
+def _say(tmp, rows, holes, at, sc, body, side):
+    """the callouts beside the view: level text, on the nearest spot clear of the face and its ordinates, with a leader that
+    crosses no other hole. False when one finds no spot."""
+    import part
+    from shapely.geometry import LineString, Point, box
+    for text, ii in sorted(rows, key=lambda r: -max(at(i['c'])[1] for i in r[1])):
+        hit = _Hits(part._obstacles(tmp) + [body]); words = _Hits([dwg.text_shape(it) for it in tmp.items if it[0] == 'tx'] or [Point(1e6, 0)])
+        W = max(dwg._tw(q, TH) for q in text.split('\n')); H = (text.count('\n') + 1) * TH * 1.6; best = None
+        for i in ii:
+            c = at(i['c']); r = i['rmax'] * sc; others = [Point(*at(q['c'])).buffer(q['rmax'] * sc + 1) for q in holes if q is not i]
+            for s in (1, -1):
+                for dx in range(8, 130, 4):
+                    for dy in range(-60, 61, 5):
+                        cost = math.hypot(dx, dy) + 10 * (s != side) + .3 * abs(dy)
+                        if best and cost >= best[0]:
+                            continue
+                        to = c + [s * dx, dy]; x = to[0] + s
+                        if hit(box(min(x, x + s * W) - 1, to[1] - H / 2 - 1, max(x, x + s * W) + 1, to[1] + H / 2 + 1)):
+                            continue
+                        knee = to - [s * 4, 0]; e = knee - c; e = e / np.linalg.norm(e); run = LineString([c + e * r, knee, to])
+                        if words(run) or any(o.intersects(run) for o in others):
+                            continue
+                        best = (cost, c + e * r, to)
+        if best is None:
+            return False
+        leader(tmp, best[1], best[2], text)
+    return True
+
+
+def _extent(tmp):
+    P = [it[1] for it in tmp.items if it[0] in ('pl', 'tri')] + [np.array(dwg._text_box(it)).reshape(2, 2) for it in tmp.items if it[0] == 'tx']
+    P = np.vstack(P)
+    return (*P.min(0), *P.max(0))
+
+
+def _hull(tmp):
+    """the room the whole view takes on the page, round (0, 0)."""
+    from shapely.geometry import LineString, Polygon
+    from shapely.ops import unary_union
+    g = [LineString(it[1]) for it in tmp.items if it[0] == 'pl'] + [Polygon(it[1]) for it in tmp.items if it[0] == 'tri']
+    return unary_union(g + [dwg.text_shape(it) for it in tmp.items if it[0] == 'tx']).convex_hull.buffer(2)
+
+
+def _paste(sh, tmp, at):
+    """move everything on tmp by `at` onto the sheet."""
+    d = np.asarray(at, float)
+    for it in tmp.items:
+        sh.items.append(('tx', it[1] + d[0], it[2] + d[1], *it[3:]) if it[0] == 'tx' else (it[0], it[1] + d, *it[2:]))
+        if it[0] == 'tx':
+            sh.rects.append(dwg._text_box(sh.items[-1]))
+
+
+class _Hits:
+    def __init__(self, geoms):
+        from shapely.strtree import STRtree
+        self.g = geoms; self.t = STRtree(geoms)
+
+    def __call__(self, q):
+        return any(self.g[k].intersects(q) for k in self.t.query(q))
+
+
+def _inside(g):
+    m = dwg.FRAME_M + 1; b = g.bounds
+    return b[0] >= m and b[1] >= m and b[2] <= PW - m and b[3] <= PH - m
+
+
+def _in_line(hit, hull, aux, first):
+    """the nearest centre straight out from the face in the parent view where the view and its text are clear, or None."""
+    from shapely.affinity import translate
+    out = -aux.n if first else aux.n; c0 = aux.parent.P(aux.world())
+    near = -min(np.array(q) @ out for q in hull.exterior.coords) + ARROW_ROOM      # its nearest part this far from the face
+    for g in np.arange(near, near + 260, 3.0):
+        c = c0 + out * g; q = translate(hull, *c)
+        if _inside(q) and not hit(q):
+            return c
+    return None
+
+
+def _spot(hit, hull, near):
+    """the page centre nearest `near` where the whole view and its callouts are clear of everything, or None."""
+    from shapely.affinity import translate
+    from shapely import box
+    m = dwg.FRAME_M + 1; ext = hull.bounds
+    x, y = (g.ravel() for g in np.meshgrid(np.arange(m - ext[0], PW - m - ext[2], 4.0), np.arange(m - ext[1], PH - m - ext[3], 4.0)))
+    if not len(x):
+        return None
+    order = np.argsort(np.hypot(x + (ext[0] + ext[2]) / 2 - near[0], y + (ext[1] + ext[3]) / 2 - near[1]), kind='stable'); x, y = x[order], y[order]
+    boxed = np.zeros(len(x), bool)
+    boxed[np.unique(hit.t.query(box(x + ext[0], y + ext[1], x + ext[2], y + ext[3]), predicate='intersects')[0])] = True
+    return next(((a, b) for a, b, k in zip(x, y, boxed) if not k or not hit(translate(hull, a, b))), None)
+
+
+def _lean(std, d):
+    """the standard views that show the line of sight d in (nearly) its true direction, the best one first."""
+    least = min((abs(d @ v.c) for v in std.values()), default=0)
+    return sorted((v for v in std.values() if abs(d @ v.c) < least + .1), key=lambda v: abs(d @ v.c))
+
+
+def _rim(i):
+    """the mouth of one hole of a view, at the end the view looks into: (its middle, the points round it), in the model."""
+    f, h = i['frame'], i['hole']
+    return f.back(h['base'] + h['hi'] * h['d']), f.back(feat.mouth(h, True)[0])
+
+
+def _arrow(sh, std, keep, mouths, d, label):
+    """the viewing arrow, square to the face, its letter at the tail, on the standard
+    view that shows direction d best. Every place (mouths: points along the face's edge, or _rim() of each hole) is scored and
+    the best one drawn: the letter clear of lines and off the part first, then near the face, a hole the view shows on its near
+    side, a shaft that crosses little. False when the letter had to go on a line, the tip is more than FAR_TIP away, or no place is inside the frame."""
+    from shapely.geometry import LineString, box
+    from shapely.ops import polygonize, unary_union
+    from shapely.strtree import STRtree
+    import part
+    drawn = Sheet(); drawn.items = sh.items; drawn.rects = [r for _, r in keep]      # what is drawn, not the room kept round it
+    every = STRtree(part._obstacles(drawn)); over = lambda q: len(every.query(q, predicate='intersects'))
+    words = _Hits([box(*dwg._text_box(it)) for it in sh.items if it[0] == 'tx' and str(it[3]).strip()] + [box(*r) for r in drawn.rects])
+    best = None
+    for v in _lean(std, d):
+        n = np.array([d @ v.r, d @ v.u]); n = n / np.linalg.norm(n)
+        body = unary_union([*polygonize(unary_union([LineString(q) for q in v.drawn_lines()])), *(box(*w.bbox()) for w in std.values() if w is not v)])
+        for p, rim in mouths:
+            at = v.P(p); behind = 10 * (not _whole(v, rim))
+            for g in np.arange(1.5, 45.0, 1.5):
+                for shaft in (10, 7):
+                    tip = at + n * g; tail = tip + n * shaft; c = tail + n * 4
+                    if min(c[0], c[1], PW - c[0], PH - c[1]) < dwg.FRAME_M + 5:
+                        continue
+                    room, tight = (box(c[0] - w, c[1] - h, c[0] + w, c[1] + h) for w, h in ((3.2, 4), (2.4, 3)))
+                    run = LineString([tip, tail])
+                    cost = behind + g + (10 - shaft) / 3 + 15 * body.intersects(LineString([tip, tail])) + 2 * over(run)
+                    on = over(tight) + words(tight)
+                    cost += 1000 * on or 8 * bool(over(room))
+                    cost += 300 * words(run) + 100 * body.intersects(tight)
+                    if best is None or cost < best[0] - 1e-9:
+                        best = (cost, at, tip, tail, c, on)
+    if best is None:
+        return False
+    _, at, tip, tail, c, on = best
+    sh.line(tail, tip, 'thin'); sh.arrow(tip, tail, L=3.5, W=1.4); sh.txt(c[0], c[1], label, h=4.5, bold=True)
+    return not on and np.linalg.norm(tip - at) <= FAR_TIP
+
+
+def _face_angle(sh, v, aux, given):
+    """the angle between the face, seen edge-on in v, and the view's nearer axis, at the clearest spot at either end of the
+    face. given: angles (deg) the spec already puts on this view. False when no spot is clear."""
+    import part
+    import partdims
+    from shapely.geometry import box
+    from shapely.ops import polygonize, unary_union
+    from shapely.geometry import LineString
+    pts = np.array([v.P(aux.f.back(np.array([*q, aux.z]))) for g in getattr(aux.area, 'geoms', [aux.area]) for q in g.exterior.coords])
+    t = np.array([-aux.n[1], aux.n[0]]); k = pts @ t; a, b = pts[k.argmin()], pts[k.argmax()]
+    ax = np.eye(2)[int(abs(t[1]) > abs(t[0]))]; deg = math.degrees(math.acos(min(1, abs(t @ ax))))
+    if any(min(abs(q % 90 - deg), abs(90 - q % 90 - deg)) < .1 for q in given):
+        return True
+    hit = _Hits(part._obstacles(sh)); best = None
+    body = unary_union([*polygonize(unary_union([LineString(q) for q in v.drawn_lines()]))])
+    for c, far in ((a, b), (b, a)):
+        e = (far - c) / np.linalg.norm(far - c); s = ax * np.sign(e @ ax)
+        for legs in ([far - c, s * .01], [-e * .01, -s * .01]):
+            for r in (12., 16., 20., 26., 32.):
+                tmp = Sheet(); partdims.ang(tmp, c, legs, dict(r=r, text=f'{round(deg, 1):g}°'))
+                g = dwg.text_shape(tmp.items[-1]).buffer(.5)
+                arc = LineString(tmp.items[0][1])
+                cost = r + 1000 * (hit(g) or not _inside(g)) + 100 * g.intersects(body) + 20 * arc.intersects(body) + 15 * sum(hit(LineString(it[1])) for it in tmp.items if it[0] == 'pl' and it[2] == 'dim')
+                if best is None or cost < best[0]:
+                    best = (cost, c, legs, r)
+    if best[0] >= 1000:
+        return False
+    partdims.ang(sh, best[1], best[2], dict(r=best[3], text=f'{round(deg, 1):g}°'))
+    return True
+
+
+def _callouts(f, hs, proc, spec):
+    """[(text, [instance, ...])] for these holes, and what their mouths leave unsaid."""
+    import part
+    sp = {k: v for k, v in spec.items() if k != 'hole_view'}
+    sp['hole_text'] = {('Z', k[1]): t for k, t in (spec.get('hole_text') or {}).items() if k[0] == 'ANGLED'}
+    groups, _, flags = part.hole_callouts(f.solid, proc, sp, only={h['id'] for h in hs})
+    return [(t, ii) for (_, t), ii in sorted(groups.items(), key=lambda kv: -kv[1][0]['r'])], sp['_hole_unread'], flags
+
+
+def draw(sh, V, solid, spec, proc, keep, secslot=None, angs=()):
+    """draw the auxiliary views on this sheet. angs: {view: [degrees the spec dimensions there]}. Leaves sh.aux_done (ids of the
+    holes called out), sh.aux_placed (their places and angle given too), sh.aux_todo ([{text, holes, frame, ids}] still to be
+    sized: no room, or no view shows them), sh.aux_views and sh.aux_warnings."""
+    from draftcheck import _entry
+    sh.aux_done = set(); sh.aux_placed = set(); sh.aux_todo = []; sh.aux_views = []; sh.aux_warnings = []
+    std = {k: v for k, v in V.items() if k not in ('iso', secslot)}
+    used = set(spec.get('_labels') or used_labels([spec])); letters = [c for c in LETTERS if c not in used]
+    only = spec.get('_aux_only')                         # the sheet added for the views that found no room
+    dirs = []; same = {}; missing = {}
+
+    def add(f, hs):
+        groups, unread, flags = _callouts(f, hs, proc, spec)
+        spec.setdefault('_hole_flags', []).extend(flags)
+        for _, w, why, n in unread:
+            missing[w, why] = missing.get((w, why), 0) + n
+        told = {i['hole']['id'] for _, ii in groups for i in ii}
+        sh.aux_done |= {h['id'] for h in hs} - told                         # hole_text 'skip': the user's own word
+        insts = [i for _, ii in groups for i in ii]
+        for i in insts:
+            i['frame'] = f
+        if insts:
+            dirs.append((f, groups, insts))
+        return tuple(sorted(t for t, _ in groups)) if insts else None
+    for f, hs in holes(solid):
+        hs = [h for h in hs if not _on_flat(spec, h) and (only is None or h['id'] in only)]
+        k = add(f, hs) if hs else None
+        if k is not None:
+            same.setdefault(k, []).append(dirs[-1])
+    for q in same.values():                              # holes all round a part: one view says it for all of them
+        if len(q) > ALIKE:                               # the view looks into one whose mouth a standard view shows on its near side
+            q.sort(key=lambda e: not any(_whole(v, _rim(i)[1]) for v in _lean(std, e[0].c) for i in e[2]))
+            for _, more, _ in q[1:]:
+                for t, ii in q[0][1]:
+                    ii += next(jj for u, jj in more if u == t)
+            dirs = [d for d in dirs if d is q[0] or not any(d is e for e in q)]
+    turned = set()
+    for f, groups, insts in dirs:                        # grows: a through hole covered on this side is read from its other one
+        aux = _Aux(f, groups, insts, std); seen = {i['hole']['id'] for i in aux.seen}; ids = {}
+        for t, ii in groups:
+            ids[t] = {i['hole']['id'] for i in ii}
+        lost = [(t, ii) for t, ii in groups if not ids[t] & seen]
+        back = {i['hole']['id'] for _, ii in lost for i in ii if i['frame'] is f and i['hole']['through']} - turned
+        if back:
+            turned |= back; g = _Frame(solid, -f.c)
+            add(g, [h for h in feat.analyze(g.solid, broken=True)[0] if h['axis'] == 'Z' and h['id'] in back])
+        ok = bool(seen) and _place(sh, V, std, aux, spec, proc, letters, keep, dict(angs))
+        for t, ii in groups:
+            if ok and ids[t] & seen:
+                sh.aux_done |= ids[t]
+            elif not ids[t] & back:
+                sh.aux_todo.append(dict(text=_count(t, len(ii)), hole=ii[0]['hole'], frame=ii[0]['frame'], ids=ids[t], hidden=not ids[t] & seen))
+    for (w, why), n in missing.items():
+        sh.aux_warnings.append(_entry('21c', 'angled_step_not_called_out', None, _count(w, n),
+                                      fix=f"no number on the drawing ({why}): give it in a section, a note or spec 'hole_text' ('ANGLED', diameter)"))
+    if not sh.aux_views:
+        del sh.aux_views
+
+
+def _place(sh, V, std, aux, spec, proc, letters, keep, angs):
+    """draw one view with its arrow and the angle of its face; False when no scale and no spot takes it."""
+    import part
+    from draftcheck import _entry
+    from shapely.geometry import LineString, box
+    s0 = aux.parent.scale if aux.parent is not None else 1.0; first = dwg.projection_key(spec.get('projection')) == 'first'
+    small = 2 * min(i['r'] for i in aux.seen); label = letters[0]
+    ords = spec.get('_ord_on', True)
+    ok = sorted({s0, *STD_SCALES}, reverse=True); ok = [q for q in ok if q <= s0 + 1e-9 and q * small >= MIN_HOLE] or [min((q for q in ok if q * small >= MIN_HOLE), default=max(ok))]
+    want = (spec.get('aux_at') or {}).get(label)
+    lane = []                                            # kept free in front of the face for the viewing arrow
+    if aux.parent is not None:
+        p = aux.parent.P(aux.world()); lane = [LineString([p, p + aux.n * ARROW_ROOM]).buffer(5, cap_style='flat')]
+    hit = _Hits(part._obstacles(sh) + [box(*v.bbox()) for v in V.values()] + [box(*r) for _, r in keep] + lane)
+    for sc in [spec['aux_scale']] if spec.get('aux_scale') else ok:
+        lays = [t for side in (1, -1) if (t := aux.draw(sc, label, s0, side, ords))]
+        spots = [(t, want) for t in lays[:1]] if want else []
+        if not want and aux.edge_on:
+            spots = [(t, _in_line(hit, _hull(t), aux, first)) for t in lays]
+        if not want and all(c is None for _, c in spots):
+            near = aux.parent.P(aux.world()) if aux.parent is not None else (PW / 2, PH / 2)
+            spots = ((t, _spot(hit, _hull(t), near)) for t in lays)
+        tmp, at = next(((t, c) for t, c in spots if c is not None), (None, None))
+        if at is not None:
+            break
+    else:
+        return False
+    letters.pop(0); _paste(sh, tmp, at)
+    ids = {i['hole']['id'] for i in aux.seen}
+    if aux.flat and ords and aux.edge_on:
+        if _face_angle(sh, aux.parent, aux, angs.get(next(k for k, v in std.items() if v is aux.parent), ())):
+            sh.aux_placed |= ids
+    if aux.parent is not None:
+        if aux.flat:                                     # along the edge the face shows as, else at a hole
+            g = max(getattr(aux.area, 'geoms', [aux.area]), key=lambda q: q.area); P = np.array(g.exterior.coords)
+            along = np.linalg.inv(aux.M) @ np.array([-aux.n[1], aux.n[0]]); k = P @ along; m = np.array(g.representative_point().coords[0])
+            mouths = [(aux.f.back(np.array([*(m + along * (k.min() + (k.max() - k.min()) * q - m @ along)), aux.z])), np.zeros((0, 3))) for q in (.5, .35, .65, .2, .8, .08, .92)]
+        else:
+            mouths = [_rim(i) for i in aux.seen]
+        if not _arrow(sh, {'p': aux.parent} if aux.edge_on else std, keep, mouths, aux.f.c, label):
+            sh.aux_warnings.append(_entry('21c', 'aux_arrow_not_clear', None, f'VIEW {label}',
+                                          fix="its viewing arrow has no clear place: a larger sheet scale or fewer dimensions near the face, or move the view ('view_at')"))
+    sh.aux_views.append(dict(view=label, scale=scale_str(sc), callouts=tmp.said, direction=[round(float(x), 4) for x in aux.f.c],
+                             of='face' if aux.flat else 'hole', in_line=bool(aux.edge_on and not want and abs((np.asarray(at) - aux.parent.P(aux.world())) @ [-aux.n[1], aux.n[0]]) < .01)))
+    return True
+
+
+def lean_views(V, solid, ids):
+    """names of the standard views these auxiliary views are projected from: the ones their viewing arrows go on."""
+    std = {k: v for k, v in V.items() if k in dwg.VIEWDIR and dwg.square_view(k)}
+    best = [_lean(std, f.c)[:1] for f, hs in holes(solid) if any(h['id'] in ids for h in hs)]
+    return {k for k, v in std.items() if any(v is b for q in best for b in q)}
+
+
+def straight(h):
+    """what section_sheet needs of a frame, for a hole along X, Y or Z: its positions are already the model's own."""
+    from types import SimpleNamespace
+    return SimpleNamespace(c=h['d'], back=lambda p: np.asarray(p, float))
+
+
+def section_sheet(todo, label):
+    """an extra sheet's settings: a section along the hole, which sizes it when no view can look straight at it; None when no
+    standard direction cuts along it."""
+    f, h = todo['frame'], todo['hole']
+    for slot, up in (('front', 'top'), ('right', 'front'), ('top', 'front')):
+        c = basis(*dwg.VIEWDIR[slot])[0]
+        if abs(c @ f.c) < 1e-3:
+            w = np.cross(f.c, c); r = min(h['segs']); a, b = h['segs'][r]; mid = h['base'] + (a + b) / 2 * h['d']
+            p = f.back(mid)
+            return dict(section=dict(slot=slot, origin=tuple(float(x) for x in p), label=f'{label}-{label}'), hide_views=[k for k in ('front', 'top', 'right') if k not in (slot, up)],
+                        dims=[('note', slot, tuple(float(x) for x in p + r * w), todo['text'], None, None)], aux_views=False, chamfers=False)
+    return None
+
+
+SIZED = re.compile(r'⌀|↧|⌴|⌵|\bM\d|#\d')
+
+
+def hole_at(solid, p, reach=1.6):
+    """the id of the hole this model point is on or in, or None. reach: how far from its axis, in hole radii."""
+    p = np.asarray(p, float)
+    for h, q in [(h, np.array([p @ a for a in (f.r, f.u, f.c)])) for f, hs in holes(solid) for h in hs] + [(h, p) for h in feat.analyze(solid)[0] if h['axis']]:
+        t = q @ h['d']; off = q - h['base'] - t * h['d']
+        if np.linalg.norm(off) <= reach * max(h['segs']) + .01 and h['lo'] - .2 <= t <= h['hi'] + .2:
+            return h['id']
+    return None
+
+
+def face_ends(solid, V, skip=(), dims=()):
+    """[(view, (u, v))]: for each angled face with holes, one end of the edge it shows as in the front, top or right view. With
+    the angle of the face that point places it: the end on the part's outer edge, so one new ordinate does it. skip: holes the
+    flat pattern has; dims: the spec's typed ones, a face whose end they already give is left out."""
+    out = []
+    for f, hs in holes(solid):
+        for h in hs:
+            p = None if h['id'] in skip else _face(f, h)
+            vn = next((k for k in ('front', 'top', 'right') if k in V and abs(f.c @ np.cross(V[k].r, V[k].u)) < 1e-6), None)
+            if p is None or vn is None:
+                continue
+            v = V[vn]; uv = np.array([v.uv(f.back(np.array([*q, h['hi']]))) for q in p.exterior.coords])
+            t = np.array([-(f.c @ v.u), f.c @ v.r]); k = uv @ t; ends = [uv[k.argmin()], uv[k.argmax()]]
+            typed = [v.uv(q) for d in dims if len(d) > 2 and d[1] == vn for q in _points(d)]
+            if any(np.linalg.norm(q - e) < .05 for q in typed for e in ends) or any(k == vn and min(np.linalg.norm(q - e) for e in ends) < .05 for k, q in out):
+                continue
+            edge = lambda e: (min(abs(e[1] - v.vmax), abs(e[1] - v.vmin)) < .01, min(abs(e[0] - v.umax), abs(e[0] - v.umin)) < .01)
+            out.append((vn, max(ends, key=lambda e: (*edge(e), -e[0]))))
+    return out
+
+
+def _points(d):
+    """the model points a typed dimension names."""
+    if d[0] == 'lin':
+        return d[2:4]
+    return [q[0] for q in d[5]] if d[0] == 'ord' and len(d) > 5 else []
+
+
+def angled(solid):
+    """ids of the holes in angled faces."""
+    return {h['id'] for _, hs in holes(solid) for h in hs}
+
+
+def unfinished(spec, solid, sheets, by_model):
+    """the whole drawing: angled holes with no callout on any sheet, and holes whose place and angle nothing gives."""
+    from draftcheck import _entry
+    hs = [(f, h) for f, q in holes(solid) for h in q if not _on_flat(spec, h)]
+    cones = [c for d in directions(solid) for c in feat.lone_cones(_Frame(solid, d).solid) if c['axis'] == 'Z']
+    if not hs and not cones:
+        return []
+    done = set().union(*[getattr(s, k, set()) for s in sheets for k in ('aux_done', 'aux_noted')])
+    recs = [r for s in sheets for r in (getattr(s, 'draft', None) or {}).get('recs', [])]
+
+    out = []; bad = {}
+    for f, h in hs:
+        if h['id'] not in done:
+            bad[round(h['dia'], 3)] = bad.get(round(h['dia'], 3), 0) + 1
+    for d, n in sorted(bad.items()):
+        out.append(_entry('21c', 'angled_hole_not_called_out', None, _count(f"⌀{dwg.dlen(d)}", n) + ' in an angled face',
+                          fix="no view straight at it and no section along it: add a section through it, or 'aux_views': True on an extra sheet"))
+    out += [_entry('21c', 'angled_hole_not_called_out', None, f"⌀{dwg.dlen(2 * max(c['r0'], c['r1']))} X {dwg.fmt(2 * c['half'], 0)}° cone in an angled face",
+                   fix='it has no straight bore: give it in a section or a note') for c in cones]
+    placed = set().union(*[getattr(s, 'aux_placed', set()) for s in sheets]); left = sum(h['id'] not in placed for _, h in hs) + len(cones)
+    if left and not by_model and not any(r['kind'] == 'ang' for r in recs):
+        out.append(_entry('21c', 'angled_hole_not_located', None, f"{left} hole(s) in an angled face",
+                          fix='give the angle and the centre of the mouth in a view that shows the hole side-on, or add a note that the 3D model defines them'))
+    return out

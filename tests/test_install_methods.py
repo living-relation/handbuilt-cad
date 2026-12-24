@@ -320,17 +320,8 @@ def test_ps1_copy_replaces_cursor_plugin_and_checks_the_same_key():
     assert "plugins\\local" not in (ROOT / "setup.ps1").read_text(encoding="utf-8")
 
 
-# The repo's project layer: files the other toolkit's state-init copies into every repo, word for word, plus
-# this repo's own state, decisions and backlog. They may name that toolkit. Everything else ships with the plugin.
-PROJECT_LAYER = [
-    "AGENTS.md", "DECISIONS.md", "BACKLOG.md", "STATE.md", "STATE-*.md", "archives/", "automation.yml",
-    "repo-profile.json", ".claude/rules/", ".cursor/rules/00-state-protocol.mdc", ".github/state-check.sh",
-    ".github/state-files-gate.sh", ".github/state-fresh.sh", ".github/workflows/state-fresh.yml",
-    ".github/pr-closeout-check.py", ".github/workflows/pr-closeout.yml",
-    ".github/registry-check.py", ".github/workflows/state-check.yml",
-    ".github/workflows/state-files-gate.yml", ".github/workflows/no-claude-md.yml", "scripts/check_no_claude_md.py",
-    "scripts/test_check_no_claude_md.py", "scripts/fetch-gitleaks.sh", "scripts/run-gitleaks.sh", ".gitleaks.toml",
-]
+# History, open items and live state may name any repo. Everything else is this plugin's own.
+RECORDS = ["DECISIONS.md", "BACKLOG.md", "STATE.md", "STATE-*.md", "archives/"]
 
 
 def test_skills_call_no_skill_from_another_plugin():
@@ -346,7 +337,7 @@ def test_skills_call_no_skill_from_another_plugin():
 
 
 def test_repo_does_not_name_another_project_repo():
-    """What the plugin ships never names another project repo; only the project layer above may.
+    """Nothing here names another project repo; only the records above may.
 
     The check file is the only other place those names appear, as the search terms.
     """
@@ -356,7 +347,7 @@ def test_repo_does_not_name_another_project_repo():
         found = subprocess.run(
             [
                 "git", "grep", "-i", "-n", "-I", "--untracked", word, "--",
-                ".", ":!tests/test_install_methods.py", *[f":!{p}" for p in PROJECT_LAYER],
+                ".", ":!tests/test_install_methods.py", *[f":!{p}" for p in RECORDS],
             ],
             cwd=ROOT,
             capture_output=True,
@@ -369,7 +360,7 @@ def test_repo_does_not_name_another_project_repo():
 def _fake_synced(home: Path, cfg: str = ".claude") -> None:
     bucket = home / cfg / "plugins" / "synced" / "org_acct"
     bucket.mkdir(parents=True)
-    (bucket / "manifest.json").write_text('{"plugins": [{"name": "workstation-core"}, {"name": "handbuilt-cad"}]}', encoding="utf-8")
+    (bucket / "manifest.json").write_text('{"plugins": [{"name": "other-plugin"}, {"name": "handbuilt-cad"}]}', encoding="utf-8")
 
 
 def test_install_plugins_sh_sees_the_synced_claude_ai_copy(tmp_path):

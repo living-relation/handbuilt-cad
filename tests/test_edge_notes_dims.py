@@ -126,7 +126,7 @@ def test_radius_leader_lands_on_a_drawn_arc(tmp_path, capture):
     part.make_part(_spec(_bracket(tmp_path)), str(tmp_path / 'a.pdf'))
     sh = capture[0]
     top = sh.anch['view']['top']
-    lab = [it for it in sh.items if it[0] == 'tx' and str(it[3]).startswith('R.31')]
+    lab = [it for it in sh.items if it[0] == 'tx' and 'R.31' in str(it[3])]
     assert lab, 'the corner radius is called out'
     # the two left corners are under the square upright: the label goes to the right-hand side of the view
     assert lab[0][1] > top.cx

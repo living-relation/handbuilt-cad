@@ -157,7 +157,7 @@ def angs(sh, views, dims, rec=None):
         c = v.P(np.asarray(vx, float))
         ang(sh, c, [v.P(np.asarray(p, float)) - c for p in (p1, p2)], o)
         if rec is not None:
-            rec.append(dict(kind='ang', view=vn, name=o.get('text', ''), value=o.get('text', ''), points=[vx], opts=o))
+            rec.append(dict(kind='ang', view=vn, name=o.get('text', ''), value=o.get('text', ''), points=[vx], legs=(p1, p2), opts=o))
 
 
 _SIZE_LINE = re.compile(r"^\s*([A-Z]+)\d+(?:\s*-\s*\1?\d+)?\s*:\s*(.+?)\s*$")

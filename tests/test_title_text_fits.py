@@ -12,7 +12,7 @@ import dwg  # noqa: E402
 LONG = dict(title='FUSE BOX LOWER HOUSING ASSEMBLY, LEFT HAND, WITH COVER', pn='ST185-FB-100P-LONGER-NUMBER',
             material='HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)', scale='AS SHOWN',
             source='a-very-long-model-file-name-for-the-fuse-box-lower-housing-assembly-left-hand-rev-c.step', rev='AB',
-            company='SPARK ROBOTIC CUSTOM MANUFACTURING', drawn='DGW', units='mm', approved='DGW 2026-12-22', date='2026-12-22')
+            company='SPARK ROBOTIC CUSTOM MANUFACTURING', drawn='DGW', units='mm', approved='DGW', date='2026-12-22')
 USUAL = dict(title='BRACKET', pn='ST185-FB-119', material='6061-T6', scale='AS SHOWN', source='fb-119.step', rev='A',
              company='SPARK ROBOTIC', drawn='DG', units='in')
 
@@ -118,7 +118,7 @@ def test_text_changes_only_when_it_is_too_long_for_its_box(sheet_no):
         else:
             changed += 1; assert vh < std or '\n' in val, (label, val)        # too long: wrapped or smaller, and inside
             assert dwg._tw(val, vh, bold) <= c - a - dwg.CELL_PAD + 1e-6
-    assert changed >= 2 and flat
+    assert changed >= 1 and flat
 
 
 def test_a_long_value_wraps_when_that_prints_larger_than_shrinking():

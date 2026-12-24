@@ -680,6 +680,23 @@ def basis(cam,up=(0,0,1)):
 VIEWDIR={'front':((0,-1,0),(0,0,1)),'top':((0,0,1),(0,1,0)),'right':((1,0,0),(0,0,1)),'left':((-1,0,0),(0,0,1)),
          'back':((0,1,0),(0,0,1)),'bottom':((0,0,-1),(0,-1,0)),'iso':((1,-1.55,1.15),(0,0,1)),'iso2':((-1,-1.55,1.15),(0,0,1))}
 
+class AngledView(ValueError):
+    """a size, callout or note on a view that does not look straight at its feature (DRAWING-RULES 49)."""
+
+def square_view(name):
+    """does this view look straight along X, Y or Z? A trimetric does not: nothing on it shows at its true size."""
+    return name not in VIEWDIR or sum(abs(x)>1e-9 for x in VIEWDIR[name][0])==1
+
+def refuse_angled(pn,found):
+    if found: raise AngledView(f"{pn}: a size, callout or note goes only in a view that looks straight at its feature, never on a "
+                               f"trimetric (DRAWING-RULES 49): {'; '.join(found)}. Move it to a front, top, right or section view")
+
+def recount(sh,no,n):
+    """a sheet was added after this one was drawn: its SHEET box says 'no OF n' again."""
+    is_no=lambda t:re.fullmatch(rf'{no} OF \d+',str(t))
+    sh.items=[(*it[:3],f'{no} OF {n}',*it[4:]) if it[0]=='tx' and is_no(it[3]) else it for it in sh.items]
+    sh.cells=[(c[0],c[1],f'{no} OF {n}',*c[3:]) if c[0]=='SHEET' else c for c in sh.cells]
+
 def edge_pts(e,defl=0.02):
     try:
         a=BRepAdaptor_Curve(e.wrapped); g=GCPnts_QuasiUniformDeflection(a,defl)
@@ -1343,12 +1360,29 @@ def tol_text_h(lines):
     if th<TOL_TEXT_MIN: print(f"WARNING: tolerance block text {th} mm is under {TOL_TEXT_MIN} mm: shorten the block (DRAWING-RULES 46, 58)")
     return th
 
+def initials_only(v,box):
+    """the value of a DRAWN BY or APPROVED BY box: a person's initials (2-4 letters) and nothing else (the owner,
+    2026-12-24; DRAWING-RULES 43, 57). Blank stays blank. Initials followed by a date ('DG 2026-12-22') lose the date
+    with a warning: the title block has one date, the DATE box right of APPROVED BY. Anything else (a full name, an
+    agent or tool name, two people) stops the drawing."""
+    import settings as _S
+    s=str(v or '').strip()
+    if not s: return ''
+    m=re.match(r'^([A-Za-z]{2,4})[\s,;:/(-]+\d[\d\s./)-]*$',s)
+    if m:
+        print(f"WARNING: {box} {s!r}: initials only, the date is dropped (the DATE box holds the one date; DRAWING-RULES 43)")
+        s=m.group(1)
+    try: return _S.check_initials(s)
+    except ValueError as e:
+        raise ValueError(f"{box} box: {e}. It holds a person's initials only; the one date goes in the DATE box (DRAWING-RULES 43, 57)") from None
+
 def BOTTOM_ROW(info,sheet_no,n_sheets):
-    """the title block's bottom row, left to right: (label, width mm, value, bold). Same as SR Drawing (rule 43)."""
+    """the title block's bottom row, left to right: (label, width mm, value, bold). Same as SR Drawing (rule 43).
+    DRAWN BY and APPROVED BY hold initials only; DATE, right of APPROVED BY, is the row's one date."""
     u=units_label(info.get('units'))
     return [('SCALE',26,str(info.get('scale','-')),False),('UNITS',20,u,False),('SIZE',20,'B',True),
-            ('SHEET',26,f"{sheet_no} OF {n_sheets}",False),('DRAWN BY',25,str(info['drawn']),False),
-            ('APPROVED BY',34,str(info.get('approved') or ''),False),
+            ('SHEET',26,f"{sheet_no} OF {n_sheets}",False),('DRAWN BY',25,initials_only(info['drawn'],'DRAWN BY'),False),
+            ('APPROVED BY',34,initials_only(info.get('approved'),'APPROVED BY'),False),
             ('DATE',27,str(info.get('date',datetime.date.today().isoformat())),False)]
 
 def projection_box(sh,a,b,c,d,pk):
@@ -1502,7 +1536,7 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     box(x0+110,y1-34,x1,y1-24,'MATERIAL',mat,mh,dy=-1.0 if '\n' in mat else -1.2)
     # one standard value size (VALUE_H) in every box; the title larger, the source file name smaller; part number bold
     # bottom row (the owner 2026-12-22, same order and widths as SR Drawing): SCALE, UNITS, SIZE, SHEET, then DRAWN BY,
-    # APPROVED BY (room for initials and the approval date) and DATE last (DRAWING-RULES 43)
+    # APPROVED BY (initials only, like DRAWN BY) and DATE last, the one date (DRAWING-RULES 43)
     xs=x0
     for lab,w,val,bold in BOTTOM_ROW(info,sheet_no,n_sheets):
         box(xs,y0+8,xs+w,y1-34,lab,val,VALUE_H,bold)   # APPROVED BY: blank unless named (rules 43, 57)
@@ -1668,9 +1702,20 @@ def _text_box(it):
     _,x,y,t,h,ha,va,rot=it[:8]
     t=str(t); w=_tw(t,h,len(it)>8 and it[8]); H=(t.count('\n')+1)*h*1.6
     if rot==90: w,H=H,w
+    elif rot: a=math.radians(rot); w,H=abs(w*math.cos(a))+abs(H*math.sin(a)),abs(w*math.sin(a))+abs(H*math.cos(a))      # turned text sits on its centre
     x0={'left':x,'right':x-w,'center':x-w/2}.get(ha,x-w/2) if rot!=90 else x-w/2
     y0={'bottom':y,'top':y-H,'center':y-H/2}.get(va,y-H/2) if rot!=90 else (y if va=='bottom' else y-H)
     return (x0,y0,x0+w,y0+H)
+
+def text_shape(it,line=0.0,end=0.0):
+    """the outline of a 'tx' item, turned with it (text square to an angled face in an auxiliary view). line, end: trimmed off
+    above and below the letters and off both ends."""
+    from shapely.geometry import box as sbox
+    from shapely.affinity import rotate
+    b=_text_box(it); rot=it[7]
+    if rot in (0,90): dx,dy=(line,end) if rot else (end,line); return sbox(b[0]+dx,b[1]+dy,b[2]-dx,b[3]-dy)
+    w=_tw(it[3],it[4],len(it)>8 and it[8])/2-end; h=(it[3].count('\n')+1)*it[4]*.8-line; x,y=it[1:3]
+    return rotate(sbox(x-w,y-h,x+w,y+h),rot,origin=(x,y))
 
 def cell_problems(sh,sheet_no=None,tol=0.05):
     """title block and sheet 2+ strip text that leaves its own box (frame() records every labelled box in sh.cells):
@@ -1722,7 +1767,7 @@ def layout_problems(sh,sheet_no=None,tol=0.05):
                 q=[tuple(v) for v in (np.vstack([it[1],it[1][:1]]) if it[3] else it[1])]
                 geo=LineString(q)
             elif it[0]=='tri': geo=Polygon([tuple(v) for v in it[1]])
-            else: geo=sbox(*bb)
+            else: geo=text_shape(it)
             if geo.intersects(g): hits.append(n)
         if hits: out.append(dict(sheet=sn,kind={'pl':'line','tx':'text','tri':'arrowhead'}[it[0]],what=what,
                                  bbox=[round(float(v),1) for v in bb],hits=hits))

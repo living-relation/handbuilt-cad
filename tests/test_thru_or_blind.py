@@ -9,7 +9,7 @@ from build123d import Box, Cone, Cylinder, Pos, Rot, Sphere
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'drawing'))
 import feat
 import part
-import slant
+import auxview
 
 
 def bore(x, d, L=20):
@@ -24,11 +24,11 @@ def callouts(*tools, block=(60, 40, 30)):
 @pytest.mark.parametrize('left', [8, 6])
 def test_blind_holes_from_both_ends_are_two_holes(left):
     """equal sizes read as one THRU hole, unequal ones as a THRU hole with a counterbore."""
-    assert callouts(bore(30, 8), bore(-30, left)) == sorted([('⌀8.0 ↧10.0', 1), (f'⌀{left}.0 ↧10.0\n(FROM -X SIDE)', 1)])
+    assert callouts(bore(30, 8), bore(-30, left)) == ([('⌀8.0 ↧10.0', 2)] if left == 8 else [('⌀6.0 ↧10.0', 1), ('⌀8.0 ↧10.0', 1)])
 
 
 def test_a_thin_wall_between_them_counts():
-    assert callouts(bore(30, 8, 59), bore(-30, 8, 60)) == [('⌀8.0 ↧29.5', 1), ('⌀8.0 ↧30.0\n(FROM -X SIDE)', 1)]
+    assert callouts(bore(30, 8, 59), bore(-30, 8, 60)) == [('⌀8.0 ↧29.5', 1), ('⌀8.0 ↧30.0', 1)]
 
 
 @pytest.mark.parametrize('floor', [1.0, .3, .05, .005])
@@ -83,9 +83,9 @@ def test_steps_on_both_ends_of_a_real_through_hole_stay_with_it():
     assert n == 1 and t.startswith('⌀6.0 THRU') and '⌴ ⌀12.0' in t and '⌵ ⌀12.0' in t
 
 
-def test_slanted_blind_holes_across_a_round_part():
+def test_angled_blind_holes_across_a_round_part():
     p = Cylinder(40, 30).cut(*[Rot(0, 0, a) * Pos(39, 0, 0) * bore(0, 8, 22) for a in (20, 200)]).solids()[0]
-    assert [h['through'] for _, hs in slant.holes(p) for h in hs] == [False, False]
+    assert [h['through'] for _, hs in auxview.holes(p) for h in hs] == [False, False]
 
 
 @pytest.mark.parametrize('skin, text', [(.00015, '⌀8.0 THRU'), (.0009, '⌀8.0 THRU'), (.002, '⌀8.0 ↧60.0'), (.005, '⌀8.0 ↧60.0')])
@@ -109,6 +109,23 @@ def test_facing_tapped_holes_keep_their_own_thread_and_depth():
         s = Box(60, 40, 30).cut(*tools).solids()[0]
         spec = dict(units='mm', threads={3.3: ('M4X0.7', .7), 5.0: ('M6X1', 1.0)}, thread_depth={3.3: 8, 5.0: 9})
         return sorted((t, len(ii)) for (_, t), ii in part.hole_callouts(s, 'machined', spec)[0].items())
-    assert tapped(bore(30, 3.3, 24), bore(-30, 3.3, 30)) == [('M4X0.7-6H ↧8.0\n⌀3.3 ↧12.0', 1), ('M4X0.7-6H ↧8.0\n⌀3.3 ↧15.0\n(FROM -X SIDE)', 1)]
-    assert tapped(bore(30, 3.3, 24), bore(-30, 5, 24)) == [('M4X0.7-6H ↧8.0\n⌀3.3 ↧12.0', 1), ('M6X1-6H ↧9.0\n⌀5.0 ↧12.0\n(FROM -X SIDE)', 1)]
+    assert tapped(bore(30, 3.3, 24), bore(-30, 3.3, 30)) == [('M4X0.7-6H ↧8.0\n⌀3.3 ↧12.0', 1), ('M4X0.7-6H ↧8.0\n⌀3.3 ↧15.0', 1)]
+    assert tapped(bore(30, 3.3, 24), bore(-30, 5, 24)) == [('M4X0.7-6H ↧8.0\n⌀3.3 ↧12.0', 1), ('M6X1-6H ↧9.0\n⌀5.0 ↧12.0', 1)]
     assert tapped(bore(0, 3.3, 80)) == [('M4X0.7-6H THRU', 1)]
+
+
+@pytest.mark.parametrize('core', [2, 6, 9, 9.8])
+def test_a_ring_groove_is_open_and_blind(core):
+    """a core stands in the middle of the bore: the line beside it starts in air (reported by Spark Robotic Projects)."""
+    ring = Pos(0, 0, 6) * (Cylinder(10, 8) - Cylinder(core, 8))
+    (h,), _, _ = feat.analyze((Cylinder(20, 20) - ring).solids()[0])
+    assert h['open_hi'] and not h['open_lo'] and not h['through'] and round(h['len'], 3) == 8
+
+
+def test_a_bore_filled_by_another_body_is_no_hole():
+    """its wall has metal on both sides; filled half way it is a blind hole."""
+    from build123d import Compound
+    plate = (Box(40, 40, 20) - Cylinder(8, 30)).solids()[0]; plug = lambda z, L: Compound([plate, (Pos(0, 0, z) * Cylinder(8, L)).solids()[0]])
+    assert feat.analyze(plug(0, 20))[0] == []
+    (h,), _, _ = feat.analyze(plug(-5, 10))
+    assert h['open_hi'] and not h['open_lo']
