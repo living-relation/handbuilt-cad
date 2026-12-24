@@ -18,6 +18,6 @@ Updated: 2026-12-24 -- Claude (auxiliary views for angled faces, one leader per 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-24 Sizes go only in a view where the feature is parallel to the screen; 2026-12-24 One leader per hole, only on a hole the view shows; 2026-12-24 Drawing practice is looked up online (DECISIONS.md)
+- Latest_ADR: 2026-12-24 Sizes go only in a view where the feature is parallel to the screen; 2026-12-24 One leader per hole, on a hole the view shows; 2026-12-24 Drawing practice is looked up online (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

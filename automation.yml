@@ -49,17 +49,6 @@ automations:
     enabled: true
     run_cmd: cd pipelines/fairsolid && xvfb-run -a .venv/bin/python -m pytest -q -rfE
     owner: maintainer
-  - id: window-cleanup
-    script: hooks/window_cleanup.py
-    helpers: [hooks/run-py.sh, hooks/hooks.json, hooks/cursor-hooks.json, tests/test_window_cleanup.py]
-    trigger: SessionStart, PreToolUse, PostToolUse, PostToolUseFailure, Stop and SessionEnd hooks (Claude hooks.json, Cursor cursor-hooks.json); its run, close and keep commands by hand
-    reads: [hook payload on stdin, the open windows of this user's desktop, their processes' environment mark, local listening ports]
-    writes: ["LOCALAPPDATA agent-window-cleanup (else ~/.cache): per-session notes, claims, a copy of itself, throwaway browser profiles", closes windows and processes the session itself opened]
-    committed: no
-    auto_commit: false
-    enabled: true
-    run_cmd: python -m pytest -q tests/test_window_cleanup.py
-    owner: maintainer
   - id: setup
     script: [setup.ps1, setup.sh, install.cmd, pc-setup.ps1, install-plugins.ps1, install-plugins.cmd, install-plugins.sh]
     helpers: [scripts/retire-cli-copy.ps1, scripts/retire-cli-copy.py, scripts/fetch-gitleaks.sh, scripts/hbcad-env.sh, scripts/verify-install.sh, tools/folder_notes.py]
