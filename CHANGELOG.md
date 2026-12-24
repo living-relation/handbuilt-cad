@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: Printed sizes are rounded once
+
+- Some sizes were rounded twice, so a few printed one step too high or too low: a bend line at 143.047 mm printed 143.1 and now prints 143.0. This hit ordinates, hole and radius callouts and the flat pattern, in inches and metric. Before, a tight 3-place inch location could be off by .001.
+- A size exactly halfway now always rounds up: .125 in prints .13 and 12.25 mm prints 12.3. Before, some went up and some down.
+- A drawing you make again can show a last digit that differs by one. The part did not change.
+- Nothing to do on a PC.
+
 ## 2026-12-24: Automatic updates you can switch on and off
 
 - You now choose per repo whether the CAD tools update themselves: the CAD setup on your PC, and the repo's own copy of the drawing template if it keeps one. Off is the default.

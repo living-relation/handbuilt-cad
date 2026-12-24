@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- a090e62fb127 2026-12-24: Every printed size is rounded once, from the model's own value, and a half goes up: 143.047 prints 143.0 (was 143.1), 6.775 prints 6.78, .125 prints .13, 12.25 prints 12.3; ordinates, hole and radius callouts, hole tables, blank size, bend table and notes, inches and mm (DRAWING-RULES 50a) (PR 220)
 - b17b7d072009 2026-12-24: The header says when a copy updates: by itself only where automatic CAD updates are on (no copy change)
 - e43f2790d8b6 2026-12-24: Sheet metal drawings print 2 places in inches and 1 in mm on the formed views and the flat pattern, one more only on tight-fit holes (size and location); the bend table's radius, allowance and deduction and the bend radius note keep 3 and 2; clinch hardware holes keep the maker's size; two flat pattern locations that print alike are one line (DRAWING-RULES 50a, 81) (PR 218)
 - 9fea71cd5519 2026-12-24: Counterbores and countersinks print from the face the callout's view looks at, the other face's end in FAR SIDE, for countersinks too, a line for each face; countersinks are 60 to 120 degrees; whatever is found in a hole and not printed (taper, edge break, undercut) is a warning (DRAWING-RULES 21b, 109) (PR 217)

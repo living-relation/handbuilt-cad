@@ -27,7 +27,7 @@ standard's own table text on 2026-12-21 by a research pass; the editions seen ar
 """
 import math, os, numpy as np
 from collections import Counter
-from dwg import (Sheet, View, frame, render, dim_lin, leader, dlen, set_units, units_key, units_label, scale_str,
+from dwg import (Sheet, View, frame, render, dim_lin, leader, dlen, places_text, set_units, units_key, units_label, scale_str,
                  pick_scale, STD_SCALES, write_checks, layout_problems, notes_block, ordinate, centermark, circle_marks,
                  resolve_revlog, check_tol, source_name, LayoutOverlap, MM_PER_IN, PW, PH, _tw)
 import dwg
@@ -234,14 +234,13 @@ def material_line(material='steel', g=None, units='in'):
     if r.get('bar'):
         return f"{bar_size(r, units)} {m['name']}\nFLAT BAR" + (f", {r['spec']}" if r['spec'] else '')
     if r.get('nonstandard'):
-        t = f"{r['t_mm']:.2f}" if units_key(units) == 'mm' else _tol_txt(round(r['t'], 4), 'in')
+        t = places_text(r['t_mm'], 2) if units_key(units) == 'mm' else _tol_txt(float(places_text(r['t'], 4, 7)), 'in')
         return f"({t} ±{_tol_txt(r['tol'], units)}) {m['name']}{', NONSTANDARD' if m['table'] else ''}\n{m['spec']}"
     if m['table'] is ALUMINUM_SIZES:
-        t = f"{r['t_mm']:.2f}" if units_key(units) == 'mm' else r['name']
+        t = places_text(r['t_mm'], 2) if units_key(units) == 'mm' else r['name']
         return f"{m['name']} {t} ±{_tol_txt(r['tol'], units)}\n{m['spec']}"
-    from decimal import Decimal, ROUND_HALF_UP
-    t3 = float(Decimal(str(r['t'])).quantize(Decimal('.001'), ROUND_HALF_UP))   # .0625 -> .063, not .062
-    t = f"{r['t_mm']:.2f}" if units_key(units) == 'mm' else _tol_txt(t3, 'in')
+    t3 = float(places_text(r['t'], 3, 7))                    # .0625 -> .063, not .062
+    t = places_text(r['t_mm'], 2) if units_key(units) == 'mm' else _tol_txt(t3, 'in')
     return f"{r['name']} ({t} ±{_tol_txt(r['tol'], units)}) {m['name']}\n{m['spec']}"
 
 
@@ -277,7 +276,7 @@ def _bend_axis(b):
 
 def bar_size(g, units=None):
     """'3.00 x 15.00' (mm) or '.125 x 1.500' (inch): the bar's thickness x width."""
-    v = lambda x: f"{x:.2f}" if units_key(units or dwg.UNITS) == 'mm' else _tol_txt(round(x / IN, 3), 'in')
+    v = lambda x: places_text(x, 2) if units_key(units or dwg.UNITS) == 'mm' else _tol_txt(float(places_text(x / IN, 3, 7)), 'in')
     return f"{v(g['t_mm'])} x {v(g['width_mm'])}"
 
 
@@ -338,19 +337,19 @@ def flat_problems(flat, bends, g, r_mm=None):
         if not h['round']:
             continue
         if h['d'] < t - 1e-6:
-            out.append(dict(what='hole diameter under t', where=_xy(h['c']), value=round(h['d'] / IN, 5), min=round(g['t'], 5)))
+            out.append(dict(what='hole diameter under t', where=_xy(h['c']), value=round(h['d'] / IN, 9), min=round(g['t'], 9)))
         e = blank.exterior.distance(SPoint(h['c'])) - h['d'] / 2
         if e < edge_min - 1e-6:
             q = nearest_points(blank.exterior, SPoint(h['c']))[0]        # an inside corner (a slit's or notch's end) has metal
             part = blank.intersection(q.buffer(.2)).area / (math.pi * .2 ** 2)     # most of the way round; an edge has half
-            out.append(dict(what=f"hole too close to {'the inside corner of a slit or notch' if part > .6 else 'edge'}", where=_xy(h['c']), value=round(e / IN, 5), min=round(edge_min / IN, 5)))
+            out.append(dict(what=f"hole too close to {'the inside corner of a slit or notch' if part > .6 else 'edge'}", where=_xy(h['c']), value=round(e / IN, 9), min=round(edge_min / IN, 9)))
     for b in bends:
         ba = bas[id(b)]
         line = SLine([tuple(b['p0']), tuple(b['p1'])])
         for h in holes:
             dist = line.distance(SPoint(h['c'])) - h['d'] / 2 - ba / 2
             if dist < 2 * t - 1e-6 and line.distance(SPoint(h['c'])) < 50 * t:
-                out.append(dict(what=f"hole too close to bend {b['id']}", where=_xy(h['c']), value=round(dist / IN, 5), min=round(2 * t / IN, 5)))
+                out.append(dict(what=f"hole too close to bend {b['id']}", where=_xy(h['c']), value=round(dist / IN, 9), min=round(2 * t / IN, 9)))
         # flange: march from the bend centre along each normal until leaving the blank; the shorter side is the flange
         p0, p1 = np.array(b['p0'], float), np.array(b['p1'], float)
         d = (p1 - p0) / max(np.linalg.norm(p1 - p0), 1e-9); n = np.array([-d[1], d[0]]); mid = (p0 + p1) / 2
@@ -365,7 +364,7 @@ def flat_problems(flat, bends, g, r_mm=None):
             lens.append(0.0 if seg is None or seg.is_empty else seg.length)
         flange = min(lens) - ba / 2 + r + t           # formed outside flange height
         if flange < g['min_flange_mm'] - 1e-6:
-            out.append(dict(what=f"flange at {b['id']} under the minimum", where=_xy(mid), value=round(flange / IN, 5), min=g['min_flange']))
+            out.append(dict(what=f"flange at {b['id']} under the minimum", where=_xy(mid), value=round(flange / IN, 9), min=g['min_flange']))
         out += _relief_problems(blank, b, p0, p1, d, n, ba, t, b.get('r', r))
     return out
 
@@ -438,11 +437,11 @@ def hardware_problems(rows, flat, g, units=None):
         for h in r['off']:
             out.append(dict(what=f"hole for {r['pn']} is ⌀{_size(h['d'], units)}, the hardware needs {want}", where=_xy(h['c']), value=None, min=None, maker=True))
         if g['t_mm'] < r['min_t'] - HARDWARE_SLOP:
-            out.append(dict(what=f"sheet is too thin for {r['pn']}", where=None, value=round(g['t'], 5), min=round(r['min_t'] / IN, 5)))
+            out.append(dict(what=f"sheet is too thin for {r['pn']}", where=None, value=round(g['t'], 9), min=round(r['min_t'] / IN, 9)))
         for c in r['pts']:
             d = blank.exterior.distance(SPoint(c))
             if d < r['min_edge'] - HARDWARE_SLOP:
-                out.append(dict(what=f"hole center for {r['pn']} too close to edge", where=_xy(c), value=round(d / IN, 5), min=round(r['min_edge'] / IN, 5), maker=True))
+                out.append(dict(what=f"hole center for {r['pn']} too close to edge", where=_xy(c), value=round(d / IN, 9), min=round(r['min_edge'] / IN, 9), maker=True))
     return out
 
 
@@ -524,7 +523,7 @@ def _relief_problems(blank, b, p0, p1, d, n, ba, t, r):
                 q = E + u * a; hit = SLine([tuple(q), tuple(q + sg * n * half)]).intersection(blank)
                 if not hit.is_empty:
                     reach = min(reach, hit.distance(SPoint(*q)))
-        return dict(value=round(w / IN, 5), reach=round((reach - ba / 2) / IN, 5))
+        return dict(value=round(w / IN, 9), reach=round((reach - ba / 2) / IN, 9))
     out = []; w_min = t + r; half = ba / 2 + RELIEF_PAST_IN * IN
     side = lambda u: ('RIGHT' if u[0] > 0 else 'LEFT') if abs(u[0]) >= abs(u[1]) else ('TOP' if u[1] > 0 else 'BOTTOM')
     for E, u in ((p0, -d), (p1, d)):
@@ -533,13 +532,13 @@ def _relief_problems(blank, b, p0, p1, d, n, ba, t, r):
             gap = SLine([tuple(E), tuple(E + u * t / 2)]).difference(blank).length      # 0: solid metal beside the bend
             slit = gap > .05
             out.append(dict(what=f"slit at {b['id']} {end} is too narrow for a bend relief" if slit else f"no bend relief at {b['id']} {end}",
-                            where=_xy(E), min=round(w_min / IN, 5), past=RELIEF_PAST_IN,
+                            where=_xy(E), min=round(w_min / IN, 9), past=RELIEF_PAST_IN,
                             **(size(E, u, t / 2) if slit else dict(value=None))))
             continue
         pts = [E + u * a + n * sv for a in (t / 2, 0.98 * w_min) for sv in np.linspace(-half, half, 9)]
         if any(blank.contains(SPoint(*q)) for q in pts):
             out.append(dict(what=f"bend relief at {b['id']} {end} too narrow or too short",
-                            where=_xy(E), min=round(w_min / IN, 5), past=RELIEF_PAST_IN, **size(E, u, w_min)))
+                            where=_xy(E), min=round(w_min / IN, 9), past=RELIEF_PAST_IN, **size(E, u, w_min)))
     return out
 
 
@@ -599,7 +598,7 @@ def bend_table(sh, x0, ytop, bends, g, r_mm, order=None, side_known=True, top_sh
     rows = []
     for b in bends:
         a = float(b['angle']); r = b.get('r', r_mm)          # the model's angle; never assumed (rule 78)
-        rows.append([b['id'], b.get('dir') or '-' if side_known else '-', f"{a:g}°", 'R' + bend_len(r), f"{g['k']:.2f}".lstrip('0'),
+        rows.append([b['id'], b.get('dir') or '-' if side_known else '-', f"{round(a, 2):g}°", 'R' + bend_len(r), f"{g['k']:.2f}".lstrip('0'),
                      bend_len(bend_allowance(a, r, g['t_mm'], g['k'])), bend_len(bend_deduction(a, r, g['t_mm'], g['k'])) if a < 180 else '-'])     # a hem has no mold line corner
     y = table(sh, x0, ytop, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
               rows, title='BEND TABLE')
@@ -638,7 +637,7 @@ def bend_ordinates(bends, x0=0.0, y0=0.0):
         ends = [('', b['p0'])] if ax else [(f' {e}', p) for e, p in zip(('LEFT', 'RIGHT'), sorted((b['p0'], b['p1']), key=lambda p: p[0]))]
         for k, o in ((0, x0), (1, y0)):
             if ax != 'xy'[k]:                       # a line along x is placed only up the sheet, one along y only across
-                out[k].extend((round(p[k] - o, 2), b['id'] + e) for e, p in ends)
+                out[k].extend((float(p[k] - o), b['id'] + e) for e, p in ends)     # not rounded: dlen does it once
     got = []
     for rows in out:
         m = []
@@ -669,8 +668,9 @@ def origin_on_part(face, bb):
     if min(math.hypot(*p) for p in pts) <= .05:
         return None
     lines = [e for e in face.outer_wire().edges() if e.geom_type.name == 'LINE']
-    ends = Counter((round(v.X - bb.min.X, 2), round(v.Y - bb.min.Y, 2)) for e in lines for v in e.vertices())
-    corners = [p for p, n in ends.items() if n == 2]
+    at = [(v.X - bb.min.X, v.Y - bb.min.Y) for e in lines for v in e.vertices()]; key = lambda p: (round(p[0], 2), round(p[1], 2))
+    ends = Counter(map(key, at)); full = {key(p): p for p in at}
+    corners = [full[k] for k, n in ends.items() if n == 2]
     return dict(x=min(p[0] for p in pts if p[1] <= .02), y=min(p[1] for p in pts if p[0] <= .02),
                 corner=min(corners, key=lambda p: (round(math.hypot(*p), 2), p)) if corners else None)
 
@@ -722,7 +722,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     for pc, rp, kind in marks:
         if kind == 'hole':
             hw = next((r for r in sm.get('_hardware') or [] for c in r['pts'] if np.linalg.norm(P(*c) - pc) < .05), None)
-            groups.setdefault((round(rp * 2 / s, 3), hw['tag'] if hw else ''), []).append(pc)
+            d, tag = float(rp * 2 / s), hw['tag'] if hw else ''
+            groups.setdefault(next((k for k in groups if k[1] == tag and abs(k[0] - d) < 1e-3), (d, tag)), []).append(pc)
     hws = {r['tag']: r for r in sm.get('_hardware') or []}
     for i, ((dia, tag), pts) in enumerate(sorted(groups.items())):
         pts = sorted(pts, key=lambda p: (p[1], p[0]))
@@ -739,10 +740,10 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         leader(sh, tip + np.array([0.7 * side, 0.7]) * r, tip + np.asarray(off, float), txt, h=2.5)
     # ordinates from the bottom-left corner: X below, Y left (cut features), bend lines above / right
     face = max(flat.faces(), key=lambda f: f.center().Z)
-    vx = sorted({round(v.X - bb.min.X, 2) for v in face.outer_wire().vertices()} |
-                {round(float((p[0] - org[0]) / s), 2) for pts in groups.values() for p in pts})
-    vy = sorted({round(v.Y - bb.min.Y, 2) for v in face.outer_wire().vertices()} |
-                {round(float((p[1] - org[1]) / s), 2) for pts in groups.values() for p in pts})
+    vx = sorted({float(v.X - bb.min.X) for v in face.outer_wire().vertices()} |
+                {float((p[0] - org[0]) / s) for pts in groups.values() for p in pts})
+    vy = sorted({float(v.Y - bb.min.Y) for v in face.outer_wire().vertices()} |
+                {float((p[1] - org[1]) / s) for pts in groups.values() for p in pts})
     fit = [[float((p[k] - org[k]) / s) for (dia, _), pts in groups.items() if tight(dia) for p in pts] for k in (0, 1)]
     vx, tx_ = _printed(_dedupe(vx), fit[0]); vy, ty_ = _printed(_dedupe(vy), fit[1])
     ordinate(sh, [org + [v * s, 0] for v in vx], 'x', org, y0 - 12, tx_, h=2.4)
@@ -1103,7 +1104,7 @@ def problem_text(p, units=None, accepted=False):
     """one printed line for a model problem: what, then the model's value and the limit, in the sheet's units. An accepted
     one (rule 99) states the limit and never tells the shop to change the part."""
     u = units_key(units or dwg.UNITS)
-    v = lambda x: (f"{x * IN:.2f}" if u == 'mm' else _tol_txt(round(x, 3), 'in'))
+    v = lambda x: (places_text(x * IN, 2) if u == 'mm' else _tol_txt(float(places_text(x, 3, 7)), 'in'))
     t = p['what'].upper()
     if p.get('past') is not None:
         verb = 'ADD ONE' if t.startswith('NO ') else 'MAKE IT'
@@ -1165,7 +1166,7 @@ def override_material_line(g, units=None):
     m = MATERIALS[g['material']]
     if g.get('bar'):
         return f"{bar_size(g, units)} {m['name']} FLAT BAR"
-    t = f"{g['t_mm']:.2f}" if units_key(units) == 'mm' else _tol_txt(round(g['t'], 3), 'in')
+    t = places_text(g['t_mm'], 2) if units_key(units) == 'mm' else _tol_txt(float(places_text(g['t'], 3, 7)), 'in')
     if g.get('nonstandard'):
         return f"({t}) {m['name']}, AS MODELED"
     if m['table'] is ALUMINUM_SIZES:

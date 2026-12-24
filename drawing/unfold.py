@@ -310,8 +310,9 @@ def unfold(solid, k):
     flat = _extrude(blank, -c.X, -c.Y, t)
     for b in bends:
         b['p0'], b['p1'] = (tuple(round(float(x), 6) for x in np.asarray(p) - lo) for p in (b['p0'], b['p1']))
-    rs = Counter(b['r'] for b in bends)
-    return Unfolded(flat, bends, t, rs.most_common(1)[0][0] if rs else None, warn)
+    rs = Counter(round(b['r'], 3) for b in bends)
+    main = rs.most_common(1)[0][0] if rs else None              # the radius most bends have, as the model has it
+    return Unfolded(flat, bends, t, next((b['r'] for b in bends if round(b['r'], 3) == main), None), warn)
 
 
 def _under(faces, base, t):
@@ -394,14 +395,14 @@ def _bends(got, faces, blank):
         p0, p1 = mid + b['s0'] * pl.d2, mid + b['s1'] * pl.d2
         if tuple(np.round(p1, 3)) < tuple(np.round(p0, 3)):
             p0, p1 = p1, p0
-        out.append(dict(p0=p0, p1=p1, dir='UP' if pl.face.concave else 'DOWN', angle=round(math.degrees(b['th']), 2),
-                        r=round(pl.ri, 4)))
+        out.append(dict(p0=p0, p1=p1, dir='UP' if pl.face.concave else 'DOWN', angle=round(math.degrees(b['th']), 6),
+                        r=round(pl.ri, 6)))
     merged = []
     for b in sorted(out, key=lambda b: tuple(np.round(b['p0'], 3))):
         for m in merged:                                 # one line cut by a notch with no metal in it is one stroke
             d = (m['p1'] - m['p0']) / np.linalg.norm(m['p1'] - m['p0']); w = b['p0'] - m['p0']
             gap = LineString([tuple(m['p1']), tuple(b['p0'])])
-            if ((m['dir'], m['angle'], m['r']) == (b['dir'], b['angle'], b['r']) and abs(d[0] * w[1] - d[1] * w[0]) < TOL
+            if (m['dir'] == b['dir'] and abs(m['angle'] - b['angle']) < .01 and abs(m['r'] - b['r']) < 1e-3 and abs(d[0] * w[1] - d[1] * w[0]) < TOL
                     and abs(d[0] * (b['p1'] - b['p0'])[1] - d[1] * (b['p1'] - b['p0'])[0]) < TOL
                     and (np.dot(b['p0'] - m['p1'], d) < TOL or gap.intersection(blank).length < TOL)):
                 if np.dot(b['p1'] - m['p1'], d) > 0:

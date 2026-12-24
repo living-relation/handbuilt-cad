@@ -336,7 +336,7 @@ def test_hole_problem_says_edge_or_inside_corner():
     from build123d import Rectangle, Circle, extrude
     f = extrude(Rectangle(60, 15) - Circle(2.5).translate((-25.5, 0)), 3)         # 2 mm of metal to a straight edge
     p, = SM.flat_problems(f, [], dict(SM.gauge('steel', '11 GA'), t=3 / IN, t_mm=3.0))
-    assert SM.problem_text(p, 'mm') == 'HOLE TOO CLOSE TO EDGE: 2.00 (MIN 3.17)'
+    assert SM.problem_text(p, 'mm') == 'HOLE TOO CLOSE TO EDGE: 2.00 (MIN 3.18)'
     assert SM.problem_text(p, 'in') == 'HOLE TOO CLOSE TO EDGE: .079 (MIN .125)'
 
 

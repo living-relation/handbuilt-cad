@@ -786,7 +786,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         for vn in list(dict.fromkeys(list(ordpts)+list(ord_uv))):
             v=V[vn]; x0_,y0_,x1_,y1_=v.bbox()
             uvs=np.array([v.uv(p) for p in ordpts.get(vn,[])]+[np.asarray(q,float) for q in ord_uv.get(vn,[])])
-            ux=sorted(set(np.round(uvs[:,0],2))); uy=sorted(set(np.round(uvs[:,1],2)))
+            ux=near_same(uvs[:,0]); uy=near_same(uvs[:,1])      # the model's own values: they are rounded once, when printed
             datum=np.array([v.umin,v.vmin])
             if spec.get('datum_center'): datum=np.array([(v.umin+v.umax)/2,(v.vmin+v.vmax)/2])
             for vec,vals_ in ((v.r,[datum[0]]+ux),(v.u,[datum[1]]+uy)):   # the model positions these lines give (sizes_missing)
@@ -800,10 +800,10 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                 yref=(max(q[1] for q in ys) if ax_side=='above' else min(q[1] for q in ys)) if ys else (v.vmax if ax_side=='above' else v.vmin)
                 P.append(v.uv2pg([x,yref])); vals.append(x-datum[0])
             tx=[q[0] for q in tightuv.get(vn,[])]
-            seen=set();PP=[];VV=[]
+            seen=[];PP=[];VV=[]
             for p,val,x in zip(P,vals,[datum[0]]+ux):
-                if round(val,2) in seen: continue
-                seen.add(round(val,2)); PP.append(p); VV.append(dlen(val,2,tight=any(abs(x-t)<0.01 for t in tx)))
+                if any(abs(val-q)<0.005 for q in seen): continue
+                seen.append(val); PP.append(p); VV.append(dlen(val,2,tight=any(abs(x-t)<0.01 for t in tx)))
             ordinate(sh,PP,'x',None,atx,VV)
             occ.add((x0_,min(y1_,atx-4),x1_,atx+16) if ax_side=='above' else (x0_,atx-16,x1_,max(y0_,atx+4)))
             P=[];vals=[]
@@ -812,10 +812,10 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                 xref=(min(q[0] for q in xs) if ay_side=='left' else max(q[0] for q in xs)) if xs else (v.umin if ay_side=='left' else v.umax)
                 P.append(v.uv2pg([xref,y])); vals.append(y-datum[1])
             ty=[q[1] for q in tightuv.get(vn,[])]
-            seen=set();PP=[];VV=[]
+            seen=[];PP=[];VV=[]
             for p,val,y in zip(P,vals,[datum[1]]+uy):
-                if round(val,2) in seen: continue
-                seen.add(round(val,2)); PP.append(p); VV.append(dlen(val,2,tight=any(abs(y-t)<0.01 for t in ty)))
+                if any(abs(val-q)<0.005 for q in seen): continue
+                seen.append(val); PP.append(p); VV.append(dlen(val,2,tight=any(abs(y-t)<0.01 for t in ty)))
             ordinate(sh,PP,'y',None,aty,VV)
             occ.add((aty-14,y0_,min(x0_,aty+3),y1_) if ay_side=='left' else (max(x1_,aty-3),y0_,aty+14,y1_))
     # radii
@@ -847,11 +847,11 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             return None
         cand=[(i,vis_tip(i)) for i in inst]; cand=[(i,t) for i,t in cand if t is not None]
         if not cand:                       # not drawn in the view that faces it: no leader to a hidden feature
-            sh.radii_not_shown.append(dict(view=vn,radius=dlen(rr,2),count=len(inst))); continue
+            sh.radii_not_shown.append(dict(view=vn,radius=dlen(min(inst[0]['face']['segs']),2),count=len(inst))); continue
         pick,tip=max(cand,key=lambda it:(it[1]-cpg)@np.array([-1,1.0]))
         ovt=spec.get('radius_text',{}).get(rr)
         if ovt=='skip': continue
-        nn=len(inst); t=(ovt or f"R{dlen(rr,2)}{io}")+(f" ({nn}X)" if nn>1 else '')
+        nn=len(inst); t=(ovt or f"R{dlen(min(pick['face']['segs']),2)}{io}")+(f" ({nn}X)" if nn>1 else '')
         right=tip[0]>v.cx
         pending.append((v,tip,t,right,None))
     # modeled chamfers: dimensioned in the view that faces them, unless the user said they are a break-all-edges callout
