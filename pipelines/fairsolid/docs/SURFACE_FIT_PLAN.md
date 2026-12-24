@@ -129,8 +129,10 @@ Built, phase B (2026-12-23): each patch is filled between its neighbours' edges.
 - **Bad scan is smoothed, only where it is, and listed.** False pinholes through thin walls are
   closed. A burr on a short stem is drawn flat (`burrs_flattened`). Where a patch keeps failing in
   the same place, the scan there is crumpled or torn: it is smoothed over about four scan edges, and
-  wider and harder each time trouble comes back (`ground_smoothed`: how many, their area, the
-  farthest a point moved). The grade is always taken against the scan as it came.
+  wider and harder each time trouble comes back (`ground_smoothed`: how many, where, their area, the
+  farthest a point moved). Smoothing a bump away draws hundreds of points into one spot, where no
+  patch lies flat, so those are joined. A slit up to two scan edges wide counts as a pinhole. All of
+  it is in `scan_repairs`. The grade is always taken against the scan as it came.
 - **Tight corners.** Where a patch would fold over at a corner, its borders there go back to where
   the scan has them and the slope is not forced. A crumple under 0.25 mm2 that is still left is
   listed in `tight_corners`; a bigger fold, a bulge over scan-free ground or a gap over 0.02 mm is
