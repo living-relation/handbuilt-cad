@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 087aae4
+Last_Verified_SHA: 270ffab
 Updated: 2026-12-23 -- Claude (PC setup waits for running CAD jobs; a refused re-run is said out loud)
 
 ## Current Goal
