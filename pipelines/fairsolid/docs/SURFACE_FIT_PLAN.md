@@ -145,10 +145,12 @@ Built, phase B (2026-12-23): each patch is filled between its neighbours' edges.
 - **The solid is tested the way another program sees it** (2026-12-24). A STEP file carries no
   tolerances, and opening one mends borders that meet at a sharp tip, sometimes badly. So once the
   solid is valid it is saved, opened again, and every face is turned into triangles; one that cannot
-  be loses its sharpest corner like a tip. A border that strays over 0.05 mm from the shared edge
-  between the points it was held at gets its patch cut (0.63 mm on the pump hanger, which CAD had
-  called valid). After up to five such rounds the best solid is kept; `weak_faces_left` counts what
-  is still like that.
+  be loses its sharpest corner like a tip. After up to five such rounds the best solid is kept;
+  `weak_faces_left` counts what is still like that.
+- **A border is looked at 24 times as closely as it is drawn** (2026-12-24). A patch held only at its
+  points can swing off its border between two of them: 22 of the pump hanger's 491 patches did, one by
+  0.9 mm right at a corner, and CAD called them valid. Such a patch is held at more points; one that
+  still strays over 0.02 mm fails and is cured like any other.
 - **Fillets beside patches** are tried one at a time, each in its own process with a time limit:
   OCC can work on one of them without end. OCC can also leave a corner of a fillet open and hide the
   gap (1.8 mm on the knuckle) in that corner's tolerance, which a STEP file does not carry; a fillet

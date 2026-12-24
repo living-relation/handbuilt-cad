@@ -60,7 +60,10 @@ TIP_IDLE = 6
 CALM_NEW_MM = 1.0
 MAX_TURN_DEG = 60.0
 BULGE_TOL = 4.0
-BORDER_FINER = 3
+# A patch's border is looked at this many times as closely as it is drawn; where the
+# surface swings off it between the points, it is held at more of them.
+BORDER_LOOK = 24
+BORDER_FINER = 3, 12
 # At a tight corner three borders can ask for more than one smooth surface can do.
 # A crumple smaller than this is kept and listed; a bigger one is refused.
 MAX_FOLD_MM2 = 0.25
@@ -195,12 +198,12 @@ def outline_uv(net: Net, en: EdgeNet, trial: Trial, loop, laid=None) -> list[np.
     return uv
 
 
-def _between(en: EdgeNet, pcurves, normals=None):
-    """A patch's border sampled BORDER_FINER times as closely: (uv, points, normals)."""
+def _between(en: EdgeNet, pcurves, normals=None, finer: int = 3):
+    """A patch's border sampled `finer` times as closely: (uv, points, normals)."""
     uv, P, N = [], [], []
     for i, (kn, c) in pcurves.items():
         e = en.edges[i]
-        x = np.linspace(0, 1, BORDER_FINER * (len(e.points) - 1) + 1)
+        x = np.linspace(0, 1, finer * (len(e.points) - 1) + 1)
         uv.append(_eval(kn, c, x))
         P.append(_eval(*e.spline, x))
         n = np.full((len(x), 3), np.nan)
@@ -258,12 +261,16 @@ def _tied(en: EdgeNet, trial: Trial, w, border, pcurves, normals, eased, fine, r
     Raises FillError."""
     flat = trial.flat
     got = fill(flat, flat.V, w, area=trial.area, border=(*border, eased), fine=fine)
-    # Held only at its sample points, a fine surface can still swing between them.
-    border = *_between(en, pcurves, normals), eased
-    if _worst(got.surface, border)[0] > MAX_GAP_MM:
-        got = fill(flat, flat.V, w, area=trial.area, border=border, fine=fine)
-        gap, spot = _worst(got.surface, border)
-        got = replace(got, border_gap_mm=gap, gap_at=spot)
+    # Held only at its sample points, a fine surface can still swing between them:
+    # by 0.9 mm within a tenth of a millimetre, seen on the pump hanger.
+    look = _between(en, pcurves, finer=BORDER_LOOK)
+    for finer in (*BORDER_FINER, None):
+        gap, spot = _worst(got.surface, look)
+        if gap <= MAX_GAP_MM or finer is None:
+            break
+        got = fill(flat, flat.V, w, area=trial.area, border=(*_between(en, pcurves, normals, finer), eased),
+                   fine=fine)
+    got = replace(got, border_gap_mm=gap, gap_at=spot)
     fold = 0.0
     if got.border_angle_deg > MAX_TURN_DEG:
         fold = _folded_area(got.surface, trial.filled.surface, rim, flat.locate(got.turn_at[None])[0])
