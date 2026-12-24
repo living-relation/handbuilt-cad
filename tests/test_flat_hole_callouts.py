@@ -58,7 +58,7 @@ def test_a_holes_own_tolerance_is_on_the_flat_pattern_and_only_on_that_hole(tmp_
 
 def test_threads_print_with_the_size_to_cut(tmp_path):
     got, _, _ = draw(tmp_path, angle(hole(40, 35, 3.3)), threads={3.3: ('M4X0.7', .7)})
-    assert got == {'⌀3.3 THRU\nM4X0.7-6H THRU': 1}
+    assert got == {'⌀3.3 THRU\nM4X0.7 THRU': 1}
 
 
 @pytest.mark.parametrize('inner, text', [(True, '⌀3.4 THRU\n⌵ ⌀6.0 X 90°'), (False, '⌀3.4 THRU\n⌵ ⌀6.0 X 90° FAR SIDE')])
@@ -209,7 +209,7 @@ def test_every_bent_flange_gets_its_reach_and_place(tmp_path, segs, want):
     draw(tmp_path, TU.strip(segs, w=61, t=TT, r=2.0), radii=False)
     import re
     ck = json.load(open(tmp_path / 'p.checks.json')); got = set(re.findall(r'(?<![\d.])\d+\.\d(?!\d)', sheets(tmp_path)[0]))
-    assert ck['sizes_missing'] == [] and got - {'0.0', '61.0', '0.8', '1.5', '14.5'} == want       # not the width, the tolerance row, a scale, Y14.5
+    assert ck['sizes_missing'] == [] and got - {'0.0', '61.0', '0.8', '1.5', '14.5', '2.0'} == want       # not the width, the tolerance row, a scale, Y14.5, the bend radius
 
 
 def test_a_missing_bent_height_is_a_warning(tmp_path, monkeypatch):

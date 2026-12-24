@@ -248,16 +248,13 @@ def _other_face(r, q=0):
 
 def test_flat_pattern_sheet_of_a_slanted_flange(tmp_path):
     """rules 50a, 81, 83: 0,0 off the metal is said, with a corner to zero on; bend ordinates carry the bend's tag, a slanted
-    one LEFT and RIGHT in both directions; its angle is a reference; every metric size prints 1 place, the bend
-    table 2."""
+    one LEFT and RIGHT in both directions; its angle is a reference; sizes print as modeled."""
     (t,), ck = _texts(tmp_path, tray(), units='mm', model_units='mm')
     for want in ('0,0 (OFF PART)', 'ZERO ON METAL USE THE CORNER AT X 22.1, Y 0.0', '20.0 B1', '27.0 B2', '113.0 B3 LEFT',
-                 '143.0 B3 RIGHT', '110.0 B3 LEFT', '80.0 B3 RIGHT', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3X ⌀6.0 THRU', 'R2.00',
+                 '143.0 B3 RIGHT', '110.0 B3 LEFT', '80.0 B3 RIGHT', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3X ⌀6.0 THRU', 'R2.0',
                  'FORMED DIMENSIONS ON SHEET 1 GOVERN', 'SAME SIDE AS TOP VIEW, SHEET 1'):
         assert want in t, want
     assert ck['origin_on_part'] is False and ck['side'] == 'same' and ck['formed_sheets'] == [1]
-    import dwg
-    assert dwg.MM_PLACES is None and dwg.dlen(50, u='mm') == '50.0'             # only while a sheet metal part is drawn
 
 
 def test_a_corner_on_the_metal_needs_no_note(tmp_path):
@@ -311,20 +308,19 @@ def _sharp_l():
 
 
 def test_an_unknown_side_is_never_printed_as_known(tmp_path):
-    """rules 80, 83, 86b: nobody can tell which side the supplied flat shows, so the title names none and the tables give no
-    bend direction and no hardware side; flat_side brings all three back."""
+    """rules 80, 83: nobody can tell which side the supplied flat shows, so the title names none and the tables give no
+    bend direction; flat_side brings both back."""
     solid, flat = _sharp_l()
-    nut = dict(pn='CLS-M4-1', desc='clinch nut', hole=5.3, hole_tol=(.08, 0), side='near', min_t=1, min_edge=6, source='test')
-    kw = dict(flat=flat, bends=[dict(id='B1', p0=(28, 0), p1=(28, 40), dir='UP', angle=90)], hardware=[nut])
+    kw = dict(flat=flat, bends=[dict(id='B1', p0=(28, 0), p1=(28, 40), dir='UP', angle=90)])
     (t,), ck = _texts(tmp_path, solid, sheet_metal=dict(kw))
     for no in ('TOP VIEW', 'TOWARD VIEWER', 'UP', 'DOWN', 'NEAR', 'FAR'):
         assert f' {no} ' not in f" {t.replace(',', ' ').replace('.', ' ')} ", no
-    for want in ('DIRECTIONS NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.', 'SIDE NOT CONFIRMED. ASK BEFORE PRESSING IN.',
+    for want in ('DIRECTIONS NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.', 
                  'THE SIDE OF THE PART SHOWN HERE IS NOT CONFIRMED; THE FORMED VIEWS ON SHEET 1 GOVERN.'):
         assert want in t, want
     assert ck['side'] == 'unknown' and any('flat_side' in w for w in ck['unfold']['warnings'])
     (t,), ck = _texts(tmp_path, solid, sheet_metal=dict(kw, flat_side='opposite'))
-    assert 'OPPOSITE SIDE TO TOP VIEW, SHEET 1' in t and 'B1 UP 90°' in t and 'NEAR = TOWARD VIEWER' in t and 'NOT CONFIRMED' not in t
+    assert 'OPPOSITE SIDE TO TOP VIEW, SHEET 1' in t and 'B1 UP 90°' in t and 'NOT CONFIRMED' not in t
     assert ck['side'] == 'opposite' and ck['unfold']['warnings'] == []
 
 

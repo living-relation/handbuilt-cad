@@ -1,7 +1,8 @@
 # drawing/
 
 - Drawing engine (build123d + OCCT hidden-line removal): `part.py` (part drawings, one or more sheets), `partdims.py` (named ordinates, hole tables, angle dimensions), `asm.py` (assemblies), `dwg.py` (sheet, title block, rev log table), `feat.py`, `hw.py`.
-- `sheetmetal.py`, `unfold.py` - sheet metal parts and weldments (DRAWING-RULES 74-103); `unfold.py` lays the formed model flat and gives its bend list (86a); clinch hardware callouts are in `sheetmetal.py` (86b). Tests: `tests/test_sheetmetal.py`, `tests/test_unfold.py`, `tests/test_clinch_hardware.py`.
+- `sheetmetal.py`, `unfold.py` - sheet metal parts and weldments (DRAWING-RULES 74-103); `unfold.py` lays the formed model flat and gives its bend list (86a). Tests: `tests/test_sheetmetal.py`, `tests/test_unfold.py`.
+- `typed.py` - the decimals the engineer typed, for the printed sizes (DRAWING-RULES 50a). Tests: `tests/test_model_decimals.py`.
 - `redline.py` - the light redline of a PROPOSED change on the old drawing, and (`--compare`) the agent-only old / new overlay (DRAWING-RULES 61).
 - `revs.py` - rev letters (A..Z skipping I, L, O, Q, then AA ...), clerical decimals, and the per-model `REVLOG.md`. Tests: `tests/test_revs.py`.
 - `DRAWING-RULES.md` - the drawing rules this engine enforces (marked "(engine)").

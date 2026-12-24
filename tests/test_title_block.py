@@ -140,11 +140,11 @@ def test_metric_title_block_says_mm():
 
 
 def test_dlen_converts_mm_values():
-    assert dwg.dlen(25.4, u='in') == '1.000'
-    assert dwg.dlen(6.35, u='in') == '.250'
+    assert dwg.dlen(25.4, u='in') == '1.00'
+    assert dwg.dlen(6.35, u='in') == '.25'
     assert dwg.dlen(50, u='mm') == '50.0'                    # at least one decimal
     assert dwg.dlen(12.5, u='mm') == '12.5'
-    assert dwg.dlen(3.3, 2, u='mm') == '3.3'
+    assert dwg.dlen(3.3, u='mm') == '3.3'
     assert dwg.units_key(None) is None and dwg.units_key('millimeters') == 'mm' and dwg.units_key('inch') == 'in'
 
 

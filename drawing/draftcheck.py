@@ -237,7 +237,7 @@ def _near_equal(v, vn, recs, edge_ords, gap, out):
         for lo, hi in zip(vals, vals[1:]):
             d = (hi - lo) * v.scale
             if TOL * v.scale < d < gap:
-                out.append(_entry('48', 'near_equal', vn, f"{axis} ordinates {dwg.dlen(hi - lo, 2)} apart", gap_mm=round(d, 2),
+                out.append(_entry('48', 'near_equal', vn, f"{axis} ordinates {dwg.dlen(hi - lo)} apart", gap_mm=round(d, 2),
                                   axis=axis, at=[lo, hi], fix='show the small step in a detail or on named ordinate lines'))
 
 
@@ -410,7 +410,7 @@ def _slot_checks(solid, sheets, texts):
     out = []; bad = {}
     for s in slots(solid):
         r = s['r']; flat = [k for k in 'XYZ' if k != s['axis']]; key = (s['axis'], round(r, 2))
-        w = {dwg.dlen(2 * r, 2, tight=t) for t in (False, True)}; rr = {dwg.dlen(r, 2, tight=t) for t in (False, True)}
+        w = {dwg.dlen(2 * r)}; rr = {dwg.dlen(r)}
         width = any(any(num(x).search(t) for x in w) or any(re.search(r'R\s*' + re.escape(x) + r'(?!\d)', t) for x in rr)
                     for t in texts)
         if not width:      # both sides of the slot on ordinates give its width too
@@ -427,7 +427,7 @@ def _slot_checks(solid, sheets, texts):
         fix = ('give its width and end radius' if prob == 'slot_no_width' else
                'give the centre of each end radius (ordinates), or its centre and SIZE in a hole table')
         out.append(_entry('53', prob, {'Z': 'top', 'X': 'right', 'Y': 'front'}[axis],
-                          f"slot {dwg.dlen(2 * r, 2)} wide", fix, count=len(ss)))
+                          f"slot {dwg.dlen(2 * r)} wide", fix, count=len(ss)))
     return out
 
 

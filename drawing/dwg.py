@@ -301,7 +301,7 @@ TOL_STD={   # mm: (X, X.X, X.XX)
     'ISO 13920-B':(6.0,2.0,1.0),   # ISO 13920 table 1, class B (welded constructions)
 }
 # Which standard each process takes: the general, looser class with room for process variation, never the tightest the
-# process can hold. A tighter tolerance goes beside its own dimension, never in the block.
+# process can hold. Another tolerance is the engineer's to put beside its own dimension, never the program's.
 TOL_CLASS={
     'generic':'ISO 2768-m',       # assemblies and anything that names no process
     'mill':'ISO 2768-m','turn':'ISO 2768-m','saw':'ISO 2768-m',
@@ -435,17 +435,23 @@ def source_name(src):
         raise BadSource(f"spec 'source' must be the model file name with its extension (e.g. bracket.step), got {src!r}")
     return s
 
-INCH_PLACES=3   # inch decimals for this drawing: part drawings set 2 (.XX ±.01), 3 only for tight fits (DRAWING-RULES 50a)
-
-MM_PLACES=None  # the same in mm: every drawing sets 1 (X.X), sheet metal 2 (X.XX), so sizes alike take one row (DRAWING-RULES 50a)
+# ---- printed sizes (DRAWING-RULES 50a): the drawing never picks a precision. A size prints the model's own number.
+NORMAL_PLACES={'in':2,'mm':1}    # the fewest decimals a size prints with, and what a size with no exact number is rounded to
+EXACT_PLACES={'in':4,'mm':3}     # the most decimals a model size is read as an exact number with
+ROW_PLACES={'in':3,'mm':2}       # the finest row of the simple tolerance block (DRAWING-RULES 58)
+TYPED=[]        # the sizes typed by the engineer, for the drawing being made (typed.py); [] when nothing says
+FINE=set()      # printed sizes with more decimals than the finest row (write_checks lists the ones on the sheets)
+TYPED_CLASH=set()   # sizes typed twice with different decimals: the fewer are printed
 
 @contextlib.contextmanager
-def places(inch,mm):
-    """the decimals this drawing's sizes print with, put back after it (DRAWING-RULES 50a)."""
-    global INCH_PLACES,MM_PLACES
-    old=INCH_PLACES,MM_PLACES; INCH_PLACES,MM_PLACES=inch,mm
+def printed_sizes(typed=()):
+    """the typed sizes one drawing's numbers are looked up in, and the lists its checks report; put back after it."""
+    old=list(TYPED),set(FINE),set(TYPED_CLASH)
+    TYPED[:]=typed; FINE.clear(); TYPED_CLASH.clear()
     try: yield
-    finally: INCH_PLACES,MM_PLACES=old
+    finally:
+        TYPED[:]=old[0]
+        for live,was in ((FINE,old[1]),(TYPED_CLASH,old[2])): live.clear(); live.update(was)
 
 def places_text(v,n,clean=5):
     """v with n decimals, rounded once; a half goes up (6.775 -> 6.78), as in the tolerance block and the gauge sizes. A CAD
@@ -454,25 +460,93 @@ def places_text(v,n,clean=5):
     from decimal import Decimal, ROUND_HALF_UP
     return str(Decimal(repr(round(float(v),clean))).quantize(Decimal(1).scaleb(-n),ROUND_HALF_UP))
 
-def dlen(x_mm,dec=2,u=None,tight=False):
-    """a printed length from a value in mm, in the drawing's units.
-    Inches: INCH_PLACES decimals (tight, a tight-fit hole's size or location: 3), no leading zero (ASME Y14.5), e.g. .25, 1.00;
-    3 places .250, 1.000.
-    mm: MM_PLACES decimals, always that many (tight: 2 at least): 50 -> 50.0, 31.39 -> 31.4. Not set (no drawing being
-    made): up to `dec` decimals with trailing zeros dropped, but never fewer than one: 50 -> 50.0, 12.50 -> 12.5.
-    Give it the model's own value, never one already rounded: 143.047 is 143.0, but rounded to 143.05 first it prints 143.1
-    (DRAWING-RULES 50a)."""
-    if (units_key(u) or UNITS)=='in':
-        n=3 if tight else INCH_PLACES
-        s=places_text(round(float(x_mm),5)/MM_PER_IN,n,7)
+def exact_places(x_mm,k):
+    """how many decimals the model's size needs in unit k ('in' or 'mm') to be printed whole, or None when it has no exact
+    number there (worked out from an angle or a bend, or made in the other unit). A fraction of an inch down to 1/64 takes 4
+    places, as shop decimal charts print it (9/32 = .2813).
+    Numbers finer than the tolerance block's last row are held to a millionth of a mm, so a worked-out size is not taken for
+    one by luck."""
+    per=MM_PER_IN if k=='in' else 1.0; v=float(x_mm)/per
+    for n in range(EXACT_PLACES[k]+1):
+        if abs(v-round(v,n))*per<(1e-5 if n<=ROW_PLACES[k] else 1e-6): return n
+    if k=='in' and abs(v*64-round(v*64))*per/64<1e-6: return 4
+    return None
+
+def size_places(x_mm,u=None,kind=None):
+    """decimals a model size prints with (DRAWING-RULES 50a), first that applies: as the engineer typed it (TYPED); all of the
+    model's own number; a number exact in the other unit keeps its tolerance row (X.XX mm is .XXX in; finer: the finest row); else the normal
+    places. Never fewer than the normal places. kind: what is measured, to find it among the typed ones."""
+    k=units_key(u) or UNITS or 'mm'; o='mm' if k=='in' else 'in'; shift=1 if k=='in' else -1
+    own=exact_places(x_mm,k); n=own
+    if own is None:
+        q=exact_places(x_mm,o)
+        n=min(q+shift,ROW_PLACES[k]) if q is not None else 0
+    if TYPED:
+        import typed
+        t=typed.places(TYPED,x_mm,kind)
+        if t:
+            if t.get('clash'): TYPED_CLASH.add(places_text(x_mm if k=='mm' else round(float(x_mm),5)/MM_PER_IN,NORMAL_PLACES[k]))
+            n=max(n,t['decimals'] if t['unit']==k else min(t['decimals']+shift,ROW_PLACES[k]))
+    return max(n,NORMAL_PLACES[k])
+
+def dlen(x_mm,u=None,kind=None,least=0,worked_out=False):
+    """a printed length from a value in mm, in the drawing's units: the model's own number (size_places), 2.15 -> 2.15,
+    50 -> 50.0; inches without a leading zero (ASME Y14.5), .1875, 1.00. Give it the model's own value, never one already
+    rounded. least: the fewest places for a size with no exact number (a bend radius, a weld leg). worked_out: a number the
+    drawing works out itself (a bend allowance), never read as exact."""
+    k=units_key(u) or UNITS or 'mm'
+    n=NORMAL_PLACES[k] if worked_out else size_places(x_mm,k,kind)
+    if worked_out or exact_places(x_mm,k) is None: n=max(least,n)
+    s=places_text(round(float(x_mm),5)/MM_PER_IN,n,7) if k=='in' else places_text(x_mm,n)
+    if k=='in':
         if s.startswith('0.'): s=s[1:]
         elif s.startswith('-0.'): s='-'+s[2:]
-        return s[1:] if s.startswith('-') and not s.strip('-.0') else s
-    if MM_PLACES is not None:
-        s=places_text(x_mm,max(2,MM_PLACES) if tight else MM_PLACES)
-    else:
-        s=fmt(x_mm,max(1,dec)); s=s if '.' in s else s+'.0'
-    return s[1:] if s.startswith('-') and not s.strip('-.0') else s
+    s=s[1:] if s.startswith('-') and not s.strip('-.0') else s
+    if n>ROW_PLACES[k] and not worked_out: FINE.add(s)
+    return s
+
+def dang(deg):
+    """a printed angle: the model's own number up to 2 decimals (22.5°, 90°), else the nearest whole degree."""
+    n=next((n for n in range(3) if abs(deg-round(deg,n))<(1e-3 if n<2 else 1e-5)),0)
+    return places_text(deg,n)+'°'
+
+ADDED_TOL=re.compile(r"±\s*\.?\d|\+/-\s*\.?\d|\+\s*\.?\d[\d.]*\s*[/\n]?\s*-\s*\.?\d")
+def added_tolerance(text):
+    """does this hand-typed text put a tolerance beside a size (±.05, +.003/-.000)? It is the engineer's to give, never the
+    program's or an agent's (DRAWING-RULES 58)."""
+    return bool(ADDED_TOL.search(str(text or '')))
+
+OLD_KEYS={'tight_holes':'nothing gets more decimals or a tolerance by its size','inch_places':"a size prints the model's own number",
+          'mm_places':"a size prints the model's own number"}
+def old_keys(spec):
+    """a WARNING for spec keys that picked decimals or named what goes in a hole: they do nothing any more (DRAWING-RULES 50a, 86b)."""
+    for k,why in OLD_KEYS.items():
+        if spec.get(k) is not None: print(f"WARNING: {spec.get('pn')}: spec '{k}' is not used any more: {why} (DRAWING-RULES 50a)")
+    if (spec.get('sheet_metal') or {}).get('hardware'):
+        print(f"WARNING: {spec.get('pn')}: sheet_metal 'hardware' is not used any more: a part drawing shows the holes as modeled; the hardware "
+              "goes on the assembly drawing and its parts list (DRAWING-RULES 86b)")
+
+_NUM=r'(\d+\.?\d*|\.\d+)'
+def typed_differs(text,sizes_mm,sign=''):
+    """the hand-typed size in `text` when it is none of the model's sizes_mm at the decimals typed, else None (DRAWING-RULES
+    50a). sign: the symbol in front of the size ('⌀', 'R'); '' = the text starts with it, after a count ('2X ')."""
+    m=re.search(re.escape(sign)+r'\s*'+_NUM,str(text)) if sign else re.match(r'\(?\s*(?:\d+X\s+)?'+_NUM,str(text))
+    if not m: return None
+    per=MM_PER_IN if UNITS=='in' else 1.0; n=len(m[1].partition('.')[2])
+    return None if any(abs(float(m[1])-s/per)<=.5*10**-n+1e-6 for s in sizes_mm) else m[1]
+
+def size_checks(sheets,tol=None):
+    """for <pdf>.checks.json: no_tolerance_row: sizes with more decimals than the tolerance block has rows, so the drawing gives
+    them no tolerance; typed_decimals_differ: sizes typed twice with different decimals; added_tolerances: every tolerance beside a size.
+    Each of those must be the engineer's own word (DRAWING-RULES 50a, 58)."""
+    texts=[]
+    for i,sh in enumerate(sheets,1):
+        f0,f1=getattr(sh,'frame_span',(0,0))
+        texts+=[(i,str(it[3])) for j,it in enumerate(sh.items) if it[0]=='tx' and not f0<=j<f1]
+    rows=any(q in str(tol) for q in ('.XXX','X.XX'))
+    no_row=sorted({(i,s) for i,t in texts for s in FINE if rows and re.search(r'(?<![\d.(])'+re.escape(s)+r'(?![\d)])',t)})
+    added=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if added_tolerance(t) and 'MATERIAL:' not in t]
+    return dict(no_tolerance_row=[dict(sheet=i,size=s) for i,s in no_row],typed_decimals_differ=sorted(TYPED_CLASH),added_tolerances=added)
 
 ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
 
@@ -1320,7 +1394,7 @@ def centermark(sh,c,r,arc=False):
 
 def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8):
     """ordinate dims: pts page points, axis 'x' (vertical ext lines to y=at) or 'y'; a value may be given already
-    printed (a string, e.g. a tight-fit hole's 3-place location)"""
+    printed (a string)"""
     # base_pg: page coordinate of datum, vals: values
     order=np.argsort([p[0] if axis=='x' else p[1] for p in pts])
     last=-1e9
@@ -1330,12 +1404,12 @@ def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8):
             x=p[0]; pos=max(x,last+h*1.25); last=pos
             sgn=1 if at>p[1] else -1
             sh.pl([(x,p[1]+sgn*EXT_GAP),(x,at-sgn*3),(pos,at-sgn*0.5)],'dim')
-            sh.txt(pos,at,v if isinstance(v,str) else dlen(v,2),h=h,rot=90,ha='center',va='bottom' if sgn>0 else 'top')
+            sh.txt(pos,at,v if isinstance(v,str) else dlen(v),h=h,rot=90,ha='center',va='bottom' if sgn>0 else 'top')
         else:
             y=p[1]; pos=max(y,last+h*1.25); last=pos
             sgn=1 if at>p[0] else -1
             sh.pl([(p[0]+sgn*EXT_GAP,y),(at-sgn*3,y),(at-sgn*0.5,pos)],'dim')
-            sh.txt(at,pos,v if isinstance(v,str) else dlen(v,2),h=h,ha='left' if sgn>0 else 'right')
+            sh.txt(at,pos,v if isinstance(v,str) else dlen(v),h=h,ha='left' if sgn>0 else 'right')
 
 # ---------------- frame ----------------
 FRAME_M=10.0               # border inset from the sheet edge
@@ -1850,7 +1924,7 @@ def notes_block(sh,x,y,notes,h=2.6,title='NOTES:',width=136,start=1,anchor=True)
 def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     """<pdf minus .pdf>.checks.json: what the engine's drawing rules found, plus the printed notes, for project gates."""
     sha=hashlib.sha256(open(out_pdf,'rb').read()).hexdigest()[:16]
-    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-12-23',tangent_edges_in_pictorial=True,tangent_edges_all_views=True,
+    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-12-24',tangent_edges_in_pictorial=True,tangent_edges_all_views=True,
            dotted_explode_lines=True,notes=list(notes or []),tol_block=tol or tol_block(),units=UNITS)
     if log is not None:
         d['balloon_views']=log.views
@@ -1882,6 +1956,15 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     if d.get('naming_warnings'):     # a warning only: the agent renames the feature by its shape (DRAWING-RULES 105)
         print(f"WARNING: {pn}: {len(d['naming_warnings'])} label(s) or note(s) name what passes through a feature or a "
               f"mating part, not the feature's shape (DRAWING-RULES 105-106): {d['naming_warnings'][:5]}")
+    if d.get('no_tolerance_row'):     # a warning only: the engineer adds a tolerance or changes the model (DRAWING-RULES 50a)
+        print(f"WARNING: {pn}: size(s) with more decimals than the tolerance block has rows, so they have no tolerance: "
+              f"{[x['size'] for x in d['no_tolerance_row'][:8]]} (DRAWING-RULES 50a)")
+    if d.get('typed_decimals_differ'):
+        print(f"WARNING: {pn}: typed with different decimals in different places, the fewer are printed: {d['typed_decimals_differ'][:8]} (DRAWING-RULES 50a)")
+    if d.get('added_tolerances'):
+        print(f"NOTE: {pn}: tolerance(s) beside a size, each must be the engineer's own: {[x['text'] for x in d['added_tolerances'][:8]]} (DRAWING-RULES 58)")
+    if d.get('typed_sizes_differ'):
+        print(f"WARNING: {pn}: typed size(s) that are not the model's: {[(x['text'],x['typed']) for x in d['typed_sizes_differ'][:8]]} (DRAWING-RULES 50a)")
     if d.get('layout_overlaps'):
         d['ok']=False
         print(f"WARNING: {pn}: {len(d['layout_overlaps'])} item(s) touch the title block, tolerance block, rev log or border: "

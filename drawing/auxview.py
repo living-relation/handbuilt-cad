@@ -241,7 +241,7 @@ class _Aux:
             pts, vals = [], []
             for v in [lo[k]] + near_same(C[:, k]):
                 on = rim[np.abs(rim[:, k] - v) < .01] if v == lo[k] else C[np.abs(C[:, k] - v) < .01]
-                p = np.zeros(2); p[k] = v; p[1 - k] = on[:, 1 - k].min(); t = dlen(v - lo[k], 2, tight=any(i['tight'] and abs(c[k] - v) < .01 for i, c in zip(self.seen, C)))
+                p = np.zeros(2); p[k] = v; p[1 - k] = on[:, 1 - k].min(); t = dlen(v - lo[k], kind='distance')
                 if t not in vals:
                     pts.append(p * sc); vals.append(t)
             ordinate(loc, pts, axis, None, lo[1 - k] * sc - ORD_AT, vals)
@@ -414,7 +414,7 @@ def _face_angle(sh, v, aux, given):
         e = (far - c) / np.linalg.norm(far - c); s = ax * np.sign(e @ ax)
         for legs in ([far - c, s * .01], [-e * .01, -s * .01]):
             for r in (12., 16., 20., 26., 32.):
-                tmp = Sheet(); partdims.ang(tmp, c, legs, dict(r=r, text=f'{round(deg, 1):g}°'))
+                tmp = Sheet(); partdims.ang(tmp, c, legs, dict(r=r, text=dwg.dang(deg)))
                 g = dwg.text_shape(tmp.items[-1]).buffer(.5)
                 arc = LineString(tmp.items[0][1])
                 cost = r + 1000 * (hit(g) or not _inside(g)) + 100 * g.intersects(body) + 20 * arc.intersects(body) + 15 * sum(hit(LineString(it[1])) for it in tmp.items if it[0] == 'pl' and it[2] == 'dim')
@@ -422,7 +422,7 @@ def _face_angle(sh, v, aux, given):
                     best = (cost, c, legs, r)
     if best[0] >= 1000:
         return False
-    partdims.ang(sh, best[1], best[2], dict(r=best[3], text=f'{round(deg, 1):g}°'))
+    partdims.ang(sh, best[1], best[2], dict(r=best[3], text=dwg.dang(deg)))
     return True
 
 
@@ -431,7 +431,7 @@ def _callouts(f, hs, proc, spec):
     import part
     sp = {k: v for k, v in spec.items() if k != 'hole_view'}
     sp['hole_text'] = {('Z', k[1]): t for k, t in (spec.get('hole_text') or {}).items() if k[0] == 'ANGLED'}
-    groups, _, flags = part.hole_callouts(f.solid, proc, sp, only={h['id'] for h in hs})
+    groups, _, flags = part.hole_callouts(f.solid, proc, sp, only={h['id'] for h in hs}, world=f.back)
     return [(t, ii) for (_, t), ii in sorted(groups.items(), key=lambda kv: -kv[1][0]['r'])], sp['_hole_unread'], flags
 
 
@@ -631,7 +631,7 @@ def unfinished(spec, solid, sheets, by_model):
     for d, n in sorted(bad.items()):
         out.append(_entry('21c', 'angled_hole_not_called_out', None, _count(f"⌀{dwg.dlen(d)}", n) + ' in an angled face',
                           fix="no view straight at it and no section along it: add a section through it, or 'aux_views': True on an extra sheet"))
-    out += [_entry('21c', 'angled_hole_not_called_out', None, f"⌀{dwg.dlen(2 * max(c['r0'], c['r1']))} X {dwg.fmt(2 * c['half'], 0)}° cone in an angled face",
+    out += [_entry('21c', 'angled_hole_not_called_out', None, f"⌀{dwg.dlen(2 * max(c['r0'], c['r1']))} X {dwg.dang(2 * c['half'])} cone in an angled face",
                    fix='it has no straight bore: give it in a section or a note') for c in cones]
     placed = set().union(*[getattr(s, 'aux_placed', set()) for s in sheets]); left = sum(h['id'] not in placed for _, h in hs) + len(cones)
     if left and not by_model and not any(r['kind'] == 'ang' for r in recs):
