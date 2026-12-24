@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+import re
 from dataclasses import dataclass
 
 import numpy as np
@@ -150,14 +151,12 @@ def _folded_area(surface, trial, outline, at) -> float:
 
 def _crossing(uv, P):
     """The border point nearest to where this outline crosses itself."""
-    from shapely import STRtree, linestrings
-    seg = linestrings(np.stack([uv, np.roll(uv, -1, axis=0)], axis=1))
-    a, b = STRtree(seg).query(seg, predicate="intersects")
-    # Neighbours along the outline share a point; everything else is a crossing.
-    apart = np.minimum((a - b) % len(uv), (b - a) % len(uv))
-    long = np.linalg.norm(np.roll(uv, -1, axis=0) - uv, axis=1) > 1e-9
-    hit = np.flatnonzero((apart > 2) & long[a] & long[b])
-    return P[int(a[hit[0]])] if len(hit) else None
+    from shapely.geometry import Polygon
+    from shapely.validation import explain_validity
+    spot = re.search(r"\[(\S+) (\S+)\]", explain_validity(Polygon(uv)))
+    if spot is None:
+        return None
+    return P[int(np.linalg.norm(uv - np.array(spot.groups(), float), axis=1).argmin())]
 
 
 def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=()) -> Patch:
