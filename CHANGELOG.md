@@ -12,6 +12,12 @@
 - The bezel and the pump hanger are still refused, with the open places named.
 - A curved casting takes about 10 to 60 minutes. Nothing to do on a PC.
 
+## 2026-12-24: Inch weldment drawings print two decimals
+
+- Sizes and cut lengths on inch weldment drawings now print 6.00, not 6.000. The welding shop gets ±.08 in on them, the same as on the metric drawing of the same part. Before it was ±.039 in.
+- Weld sizes and root gaps keep three decimals (a 1/8 in weld stays .125).
+- Nothing to do on a PC.
+
 ## 2026-12-24: Metric drawings print one decimal on every size
 
 - Machined, printed, assembly and weldment drawings in millimeters now print 17.0 and 31.4, not 17.0 and 31.39. Two sizes of one slot no longer get different tolerances just because one is a round number.

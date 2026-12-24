@@ -1,5 +1,5 @@
-"""Metric decimals (DRAWING-RULES 50a; the owner, 2026-12-24, G1 a): one place on every size, two only for tight holes, so two
-sides of one slot never take different tolerances because one of them is a round number."""
+"""Decimals per drawing (DRAWING-RULES 50a; the owner, 2026-12-24, G1 a and G2 a): metric prints one place on every size, two only
+for tight holes, so two sides of one slot never take different tolerances because one is a round number; inch weldments two."""
 import os
 import re
 import sys
@@ -76,3 +76,36 @@ def test_dlen(mm, tight, want):
         assert dwg.dlen(31.39, u='mm', tight=tight) == want
         assert dwg.dlen(-0.001, u='mm') == {1: '0.0', 2: '0.00', None: '0.0'}[mm]
     assert dwg.MM_PLACES is None
+
+
+def _weldment(tmp_path, monkeypatch, units, **kw):
+    """the sample weldment's printed texts and cut list, with a weld table that has a 1/8 in leg and a 1.6 mm gap."""
+    sys.path.insert(0, os.path.join(HERE, '..', 'examples', 'sheetmetal'))
+    import make_sample
+    import sheetmetal as SM
+    got = []; real = SM.render
+    monkeypatch.setattr(SM, 'render', lambda sheets, *a, **k: (got.extend(sheets), real(sheets, *a, **k))[1])
+    s = make_sample.wm201_spec(str(tmp_path)); s.update(model_units=units, weld_table=True, **kw)
+    s['welds'][0]['size'] = ('z', 3.175); s['welds'][1].update(kind='V', angle=60, gap=1.6)
+    SM.make_weldment(s, str(tmp_path / 'w.pdf'))
+    return [str(it[3]) for it in got[0].items if it[0] == 'tx']
+
+
+def test_inch_weldment_prints_two_places(tmp_path, monkeypatch):
+    """rule 50a (the owner, 2026-12-24, G2 a): 2 places on every size and cut length; weld legs and root gaps keep 3."""
+    t = _weldment(tmp_path, monkeypatch, 'in')
+    assert {'6.00', '5.00'} <= set(t) and '6.000' not in t
+    three = [x for x in t if re.fullmatch(r'\d*\.\d{3}', x)]
+    assert three == ['.063'], three                                              # the root gap only
+    assert 'z.125' in t and 'z.13' not in t and '3 x 1.00 (2.00)' in t
+    assert any('.XX' in x and '±.08' in x for x in t)
+    assert (dwg.INCH_PLACES, dwg.MM_PLACES) == (3, None)
+
+
+def test_inch_places_changes_a_weldment(tmp_path, monkeypatch):
+    assert '6.000' in _weldment(tmp_path, monkeypatch, 'in', inch_places=3)
+
+
+def test_metric_weldment_stays_at_one_place(tmp_path, monkeypatch):
+    t = _weldment(tmp_path, monkeypatch, 'mm')
+    assert '152.4' in t and 'z3.2' in t and '1.6' in t
