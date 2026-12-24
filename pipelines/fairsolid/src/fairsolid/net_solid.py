@@ -654,8 +654,9 @@ def _knotted_tips(net: Net, en: EdgeNet, patches) -> list[tuple[int, int]]:
 
 
 def _blunt(net: Net, en: EdgeNet, tips, tries: list) -> bool:
-    """Give each sharp tip to a patch beside it, so the corner there is wide. A tip
-    that comes back near the same place loses more. True when anything changed."""
+    """Give each sharp tip to a patch beside it, so the corner there is wide. A patch
+    whose tip runs into a flat or round takes the bit of that round the tip instead.
+    A tip that comes back near the same place moves more. True when anything changed."""
     changed = False
     C = np.asarray(net.mesh.triangles_center)
     adj = np.asarray(net.mesh.face_adjacency)
@@ -663,13 +664,18 @@ def _blunt(net: Net, en: EdgeNet, tips, tries: list) -> bool:
         x = en.corners[c].pos
         again = sum(np.linalg.norm(x - y) < GROUND_NEAR_EDGES * net.edge_mm for y in tries)
         tries.append(x)
-        tip = (net.lab == rid) & (np.linalg.norm(C - x, axis=1) < TIP_EDGES * (1 + again / 2) * net.edge_mm)
+        close = np.linalg.norm(C - x, axis=1) < TIP_EDGES * (1 + again / 2) * net.edge_mm
+        tip = close & (net.lab == rid)
         a, b = adj[tip[adj[:, 0]] != tip[adj[:, 1]]].T
         near = net.lab[np.where(tip[a], b, a)]
-        near = near[[r != rid and net.surf[int(r)] is None for r in near]]
-        if len(near) and (net.lab[~tip] == rid).any():
-            ids, n = np.unique(near, return_counts=True)
+        near = near[near != rid]
+        free = near[[net.surf[int(r)] is None for r in near]]
+        if len(free) and (net.lab[~tip] == rid).any():
+            ids, n = np.unique(free, return_counts=True)
             net.lab[tip] = ids[n.argmax()]
+            changed = True
+        elif len(near) and not len(free) and net.surf[rid] is None:
+            net.lab[close & np.isin(net.lab, near)] = rid
             changed = True
     return changed
 

@@ -605,6 +605,12 @@ def test_a_sharp_tip_whose_borders_cross_again_is_found_and_blunted():
     changed = net.lab != lab
     assert changed.any() and (net.lab[changed] == 2).all()
     assert np.linalg.norm(C[changed] - [5, 10, 0], axis=1).max() < 2.0
+    # Seen on the knuckle: the tip runs into a flat, so there is no patch to give it to.
+    net.lab[:], net.surf[2] = lab, {"kind": "plane"}
+    assert net_solid._blunt(net, en, [(1, 0)], [])
+    changed = net.lab != lab
+    assert changed.any() and (net.lab[changed] == 1).all()
+    assert np.linalg.norm(C[changed] - [5, 10, 0], axis=1).max() < 2.0
 
 
 def test_a_crumb_that_cannot_be_filled_goes_to_the_patch_round_it():

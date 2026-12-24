@@ -106,7 +106,7 @@ def test_fillet_faces_are_counted_not_reported_as_orphans(part):
 
 
 def test_a_fillet_that_leaves_a_face_with_crossed_edges_is_refused():
-    """Seen on the knuckle: the validity check passed it, an STL export dropped it."""
+    """The validity check passes such a face, an STL export drops it."""
     import cadquery as cq
     box = cq.Workplane().box(10, 10, 10).val()
     rounded = box.fillet(1.0, box.Edges()[:1])
