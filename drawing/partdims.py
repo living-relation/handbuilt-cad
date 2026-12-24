@@ -51,16 +51,6 @@ def floor_below(sh, box):
     return min(ys) if ys else None
 
 
-def _tight(sh, UV, p, k):
-    """does coordinate k of point p in this view place a tight-fit hole (DRAWING-RULES 50a)? Along the hole's own axis: no."""
-    for c, ax in getattr(sh, 'tight_at', []):
-        c = np.asarray(c, float); step = np.array([a == ax for a in 'XYZ'], float)
-        at = float(UV(c)[k])
-        if abs(float(UV(p)[k]) - at) < 0.01 and abs(float(UV(c + step)[k]) - at) < 1e-6:
-            return True
-    return False
-
-
 def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
     """One ordinate group: P(point) -> page xy, UV(point) -> model (u, v) of the view, box = the view's page bbox.
     rec: a list that gets one record per line (point, name, value, the line drawn) for the clear-view check (dimview)."""
@@ -72,7 +62,7 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
     pts = [(origin, o.get('origin_name', ''))] + list(items)
     rows = []
     for j, (p, name) in enumerate(pts):
-        rows.append((P(p), dwg.dlen(abs(float(UV(p)[k] - UV(origin)[k])), 2, tight=_tight(sh, UV, p, k)), name, p, j == 0))
+        rows.append((P(p), dwg.dlen(abs(float(UV(p)[k] - UV(origin)[k])), kind='distance'), name, p, j == 0))
     rows.sort(key=lambda r: r[0][k])
     h = o.get('h', ORD_H)
     if axis == 'u' and side == 'below':            # how far the rotated text reaches: captions go under it
@@ -228,8 +218,7 @@ def htable(sh, views, dims, rec=None):
                     sh.htable_problems = []
                 sh.htable_problems.append(dict(tag=str(tag), problem='no size callout'))
                 print(f"WARNING: hole table row {tag} has no size: give it a 4th item or a 'size_of' entry (DRAWING-RULES 52)")
-            UV = lambda q: v.uv(np.asarray(q, float))
-            cells.append((tag, *(dwg.dlen(abs(float(uv[k])), 2, tight=_tight(sh, UV, p, k)) for k in (0, 1)), size))
+            cells.append((tag, *(dwg.dlen(abs(float(uv[k])), kind='distance') for k in (0, 1)), size))
         x0, y1 = o['at']
         h, rh = o.get('h', 2.2), o.get('row_h', 3.6)
         cw = tuple(o.get('col_w', (10.0, 16.0, 16.0)))[:3]

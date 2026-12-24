@@ -36,7 +36,7 @@ def test_a_thin_floor_is_a_floor(floor):
     """1 mm of metal under an ⌀8 hole used to read as THRU (reported by Spark Robotic Projects too)."""
     for sign in (1, -1):
         (t, n), = callouts(bore(sign * 30, 8, 2 * (60 - floor)))
-        assert n == 1 and 'THRU' not in t and t.startswith(f"⌀8.0 ↧{60 - floor:.1f}")
+        assert n == 1 and 'THRU' not in t and t.startswith(f"⌀8.0 ↧{round(60 - floor, 3)}")
 
 
 @pytest.mark.parametrize('floor', [1.0, .3, .05])
@@ -88,7 +88,7 @@ def test_angled_blind_holes_across_a_round_part():
     assert [h['through'] for _, hs in auxview.holes(p) for h in hs] == [False, False]
 
 
-@pytest.mark.parametrize('skin, text', [(.00015, '⌀8.0 THRU'), (.0009, '⌀8.0 THRU'), (.002, '⌀8.0 ↧60.0'), (.005, '⌀8.0 ↧60.0')])
+@pytest.mark.parametrize('skin, text', [(.00015, '⌀8.0 THRU'), (.0009, '⌀8.0 THRU'), (.002, '⌀8.0 ↧59.998'), (.005, '⌀8.0 ↧59.995')])
 def test_a_slip_in_the_model_is_not_a_floor(skin, text):
     """two faces 0.00015 mm apart that should be one leave a skin over the exit (a flange at Spark Robotic Projects)."""
     assert callouts(bore(30, 8, 2 * (60 - skin))) == [(text, 1)]
@@ -109,9 +109,9 @@ def test_facing_tapped_holes_keep_their_own_thread_and_depth():
         s = Box(60, 40, 30).cut(*tools).solids()[0]
         spec = dict(units='mm', threads={3.3: ('M4X0.7', .7), 5.0: ('M6X1', 1.0)}, thread_depth={3.3: 8, 5.0: 9})
         return sorted((t, len(ii)) for (_, t), ii in part.hole_callouts(s, 'machined', spec)[0].items())
-    assert tapped(bore(30, 3.3, 24), bore(-30, 3.3, 30)) == [('M4X0.7-6H ↧8.0\n⌀3.3 ↧12.0', 1), ('M4X0.7-6H ↧8.0\n⌀3.3 ↧15.0', 1)]
-    assert tapped(bore(30, 3.3, 24), bore(-30, 5, 24)) == [('M4X0.7-6H ↧8.0\n⌀3.3 ↧12.0', 1), ('M6X1-6H ↧9.0\n⌀5.0 ↧12.0', 1)]
-    assert tapped(bore(0, 3.3, 80)) == [('M4X0.7-6H THRU', 1)]
+    assert tapped(bore(30, 3.3, 24), bore(-30, 3.3, 30)) == [('M4X0.7 ↧8.0\n⌀3.3 ↧12.0', 1), ('M4X0.7 ↧8.0\n⌀3.3 ↧15.0', 1)]
+    assert tapped(bore(30, 3.3, 24), bore(-30, 5, 24)) == [('M4X0.7 ↧8.0\n⌀3.3 ↧12.0', 1), ('M6X1 ↧9.0\n⌀5.0 ↧12.0', 1)]
+    assert tapped(bore(0, 3.3, 80)) == [('M4X0.7 THRU', 1)]
 
 
 @pytest.mark.parametrize('core', [2, 6, 9, 9.8])

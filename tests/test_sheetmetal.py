@@ -83,7 +83,7 @@ def test_gauge_and_material_come_from_the_model():
     assert q.value.key == 'material' and q.value.choices[0].startswith('steel_hr')
     spec = dict(units='in', sheet_metal=dict(material='steel', cut='laser', thickness_mm=.0598 * IN, radius=.120 * IN))
     SM.part_setup(spec)                                                        # the model's radius is drawn as modeled,
-    assert 'R.120 INSIDE' in spec['notes'][1] and spec['sheet_metal']['_problems'] == []   # never flagged (no tooling checks)
+    assert 'R.12 INSIDE' in spec['notes'][1] and spec['sheet_metal']['_problems'] == []   # never flagged (no tooling checks)
     assert SM.gauge('steel', 16)['min_flange'] == round(4 * .0598, 3)          # universal 4t, no die-based limit
     ns = SM.nonstandard_row('steel', .090 * IN, .005)
     assert SM.material_line('steel', ns) == '(.090 ±.005) STEEL, NONSTANDARD\nHR, ASTM A1011 CS TYPE B'
@@ -253,7 +253,7 @@ def test_weld_table_numbers_and_merges_identical_welds(tmp_path):
              dict(kind='fillet', side='both', size=z)]
     dwg.set_units('in'); nums, rows = SM.weld_rows(welds, '135', 'in')
     assert nums == ['W1', 'W2', 'W1', 'W3']
-    assert rows[0][:7] == ['W1', 'FILLET', 'ARROW', 'z.080', 'FULL', '4', '135']
+    assert rows[0][:7] == ['W1', 'FILLET', 'ARROW', 'z.08', 'FULL', '4', '135']
     assert rows[1][7:] == ['60°', '.063'] and rows[2][2] == 'BOTH'
     s = make_sample.wm201_spec(str(tmp_path))
     s['welds'][1] = dict(s['welds'][1], kind='V', angle=60, gap=1.6)

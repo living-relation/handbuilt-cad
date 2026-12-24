@@ -57,7 +57,7 @@ def test_a_holes_own_tolerance_is_on_the_flat_pattern_and_only_on_that_hole(tmp_
 
 def test_threads_print_with_the_size_to_cut(tmp_path):
     got, _, _ = draw(tmp_path, angle(hole(40, 35, 3.3)), threads={3.3: ('M4X0.7', .7)})
-    assert got == {'⌀3.3 THRU\nM4X0.7-6H THRU': 1}
+    assert got == {'⌀3.3 THRU\nM4X0.7 THRU': 1}
 
 
 @pytest.mark.parametrize('inner, text', [(True, '⌀3.4 THRU\n⌵ ⌀6.0 X 90°'), (False, '⌀3.4 THRU\n⌵ ⌀6.0 X 90° FAR SIDE')])

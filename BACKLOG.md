@@ -20,4 +20,4 @@ Migrated 2026-11-23 from the old root `STATE.md` "Open" section (Dan's 2026-11-2
 - [BKLG] 2026-12-24 (slanted hole arrow PR) The CAD kernel's hidden-line pass hands back an ellipse seen at an angle as 15 straight pieces, so a slanted hole whose mouth is not square to it looks like a 14-sided shape in VIEW A and at larger scales. The number is right, the picture is not smooth. Asking the kernel for the same edges in 3D gives the true ellipse (tried on one sample): use those points in `dwg.project`.
 
 ## Open questions
-None open.
+- **K1 A size typed with no decimals** (2026-12-24): a drawing now prints the model's own size, and the count of decimals picks the tolerance row. A plain 10 has none, a STEP file never says how many zeros were typed, and Fusion and SOLIDWORKS drawings add zeros to a set count. What should the drawing print? a) ⭐ fill up to the normal places: 10.0 mm (±0.3 on a machined part), 10.00 in (±.01); 2.15 still prints 2.15 · b) as typed: 10 mm gets ±2 mm, .5 in gets ±.1 in, 10 in has no tolerance row; whole sizes from a STEP print this way too · c) other
