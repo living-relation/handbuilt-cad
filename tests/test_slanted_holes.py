@@ -160,3 +160,73 @@ def test_the_view_block_keeps_the_mouth_and_the_whole_circle():
     p = ring(6); f, hs = slant.holes(p)[0]; i = [dict(c=h['base'], r=3.0, rmax=3.0) for h in hs]
     near = slant._near(f.solid, i, {}).bounding_box()
     assert near.size.X < 40 and near.max.Z == pytest.approx(f.solid.bounding_box().max.Z, abs=.05)
+
+
+def arrow(tmp_path, monkeypatch, solid, **kw):
+    """[(what _arrow said, how far the tip is from the nearest mouth, is there a centre line, lines or words under the letter)]"""
+    import dwg
+    from shapely.geometry import box
+    out = []; real = slant._arrow
+
+    def spy(sh, std, keep, mouths, d, label):
+        before = dwg.Sheet(); before.items = list(sh.items); n = len(sh.items)
+        ok = real(sh, std, keep, mouths, d, label); new = sh.items[n:]
+        tip = next(it for it in new if it[0] == 'tri')[1]; letter = box(*dwg._text_box(next(it for it in new if it[0] == 'tx')))
+        gap = min(np.linalg.norm(v.P(p) - q) for v in std.values() for p, _ in mouths for q in tip)
+        out.append((ok, gap, any(it[0] == 'pl' and it[2] == 'ctr' for it in new), sum(g.intersects(letter) for g in part._obstacles(before))))
+        return ok
+    monkeypatch.setattr(slant, '_arrow', spy)
+    ck, _ = draw(tmp_path, solid, **kw)
+    return out, ck
+
+
+def test_the_arrow_uses_whichever_hole_has_room(tmp_path, monkeypatch):
+    """the strut's first hole on the left is under the 26.9 ordinate line; its arrow used to float 18 mm off the part."""
+    got, ck = arrow(tmp_path, monkeypatch, strut())
+    assert got == [(True, pytest.approx(1.5, abs=.01), False, 0)] * 2 and problems(ck) == []
+
+
+def test_a_far_arrow_is_tied_to_its_hole_by_a_centre_line(tmp_path, monkeypatch):
+    """holes in the floor of a deep pocket: the letter stays off the part, so the arrow can't be near them."""
+    p = Box(110, 60, 70).cut(Pos(0, 0, 15) * Box(80, 40, 40), *[Pos(x, 0, -5) * Rot(0, 25, 0) * Cylinder(3, 120) for x in (-15, 10)]).solids()[0]
+    got, ck = arrow(tmp_path, monkeypatch, p)
+    (ok, gap, centre, under), = got
+    assert ok and gap > slant.FAR_TIP and centre and under == 0 and problems(ck) == []
+
+
+def test_a_letter_with_no_clear_place_is_listed(tmp_path, monkeypatch):
+    """lines everywhere: the arrow stays near a hole and the checks say its letter is on a line."""
+    from shapely.geometry import LineString
+    real, lines = slant._arrow, part._obstacles
+
+    def crowded(*a):
+        with monkeypatch.context() as m:
+            m.setattr(part, '_obstacles', lambda sh: lines(sh) + [LineString([(0, y), (500, y)]) for y in range(0, 300, 2)])
+            return real(*a)
+    monkeypatch.setattr(slant, '_arrow', crowded)
+    got, ck = arrow(tmp_path, monkeypatch, strut())
+    assert problems(ck) == [('slant_arrow_not_clear', 'VIEW A'), ('slant_arrow_not_clear', 'VIEW B')] and all(g[1] < slant.FAR_TIP for g in got)
+
+
+def test_the_arrow_of_a_shared_view_points_at_a_hole_seen_on_the_near_side(tmp_path, monkeypatch):
+    """six holes leaning into a round side share one view; the first one is behind the front view, so its arrow would point at nothing."""
+    p = Cylinder(40, 40).cut(*[Rot(0, 0, k * 60 + 15) * Pos(40, 0, 0) * Rot(0, 60, 0) * Cylinder(3, 40) for k in range(6)]).solids()[0]
+    real = slant._arrow; seen = []
+
+    def spy(sh, std, keep, mouths, d, label):
+        seen.append(any(slant._whole(v, rim) for v in slant._lean(std, d) for _, rim in mouths)); return real(sh, std, keep, mouths, d, label)
+    monkeypatch.setattr(slant, '_arrow', spy)
+    ck, _ = draw(tmp_path, p, auto_align=False)
+    assert [c for _, c, _ in views(ck)] == [['6X ⌀6.0']] and seen == [True]
+
+
+def test_the_arrow_goes_to_the_opening_of_a_blind_hole_in_a_round_side(tmp_path, monkeypatch):
+    """its only round edge is at the floor; the opening is a saddle."""
+    p = Cylinder(40, 30).cut(*[Rot(0, 0, k * 360 / 7 + 15) * Rot(0, 90, 0) * Pos(0, 0, 39) * Cylinder(4, 22) for k in range(7)]).solids()[0]
+    real = slant._arrow; ends = []
+
+    def spy(sh, std, keep, mouths, d, label):
+        ends.extend(np.linalg.norm(m[:2]) for m, _ in mouths); return real(sh, std, keep, mouths, d, label)
+    monkeypatch.setattr(slant, '_arrow', spy)
+    ck, _ = draw(tmp_path, p, auto_align=False)
+    assert ends and all(r > 39 for r in ends) and [c for _, c, _ in views(ck)] == [['7X ⌀8.0']]          # the floor is at 28
