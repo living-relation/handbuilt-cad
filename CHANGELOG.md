@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: A drawing template copy that is ahead is no longer called behind
+
+- A project with its own copy of the drawing template (SR Drawing) could be newer than the plugin installed in that chat. The notice then called the copy behind and told Claude to set it back to the older version. Nothing was set back.
+- Now the notice says the plugin is probably the older one, says where to check, and never sends a copy back.
+- It does not call such a copy up to date either, because a mistyped version would look the same.
+- Nothing to do on a PC.
+
 ## 2026-12-24: The flat pattern sheet no longer guesses which side it shows
 
 - When a flat pattern is supplied and nobody can tell which side of the part it shows, the sheet used to say SAME SIDE AS TOP VIEW. If that was wrong, the part could be bent backwards. Now the title names no side, a note says it is not confirmed, and the bend table gives no UP or DOWN until someone says which side it is.
