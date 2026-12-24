@@ -369,17 +369,17 @@ def iron(net: Net, rids) -> int:
     return done
 
 
-def smooth_ground(net: Net, spots, wider=None) -> set[int]:
+def smooth_ground(net: Net, spots, wider=None) -> tuple[set[int], np.ndarray]:
     """Smooth the scan within a few triangles of each spot, and give that ground to
     one patch, so no corner is left on it. A flat or round gives up the little bit
     it has there; the rest of it is not touched. `wider` stretches the ground round
     each spot, and smooths it as much more. Returns the freeform regions whose
-    ground moved."""
+    ground moved, and for each face the number it had before (-1 for a new one)."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
     spots = list(spots)
     if not spots:
-        return set()
+        return set(), np.arange(len(net.lab))
     m = net.mesh
     F, E = np.asarray(m.faces), np.asarray(m.edges_unique)
     V0 = np.asarray(m.vertices, float)
@@ -392,9 +392,9 @@ def smooth_ground(net: Net, spots, wider=None) -> set[int]:
     patches = [r for r, s in net.surf.items() if s is None]
     moved: set[int] = set()
     ground = np.zeros(len(F), bool)
-    for x, grow in zip(spots, wider or [1.0] * len(spots)):
+    for at, grow in zip(net.points_near(spots), wider or [1.0] * len(spots)):
         room = GROUND_EDGES * net.edge_mm * grow
-        away = dijkstra(G, indices=int(np.linalg.norm(V0 - x, axis=1).argmin()), limit=room)
+        away = dijkstra(G, indices=at, limit=room)
         inside = (away[F] < 0.6 * room).all(1)
         ids, n = np.unique(net.lab[inside & np.isin(net.lab, patches)], return_counts=True)
         if len(ids):
@@ -416,8 +416,9 @@ def smooth_ground(net: Net, spots, wider=None) -> set[int]:
         "area_mm2": round(old["area_mm2"] + float(np.asarray(m.area_faces)[ground].sum()), 1),
         "farthest_mm": round(max(old["farthest_mm"], far), 2)}
     net.reshape(V)
-    moved |= net.close_tunnels([int(np.linalg.norm(V - x, axis=1).argmin()) for x in spots])
-    return {r for r in moved if net.surf.get(r, 0) is None}
+    moved = {r for r in moved if net.surf.get(r, 0) is None}
+    changed, came = net.mend(spots)
+    return moved | changed, came
 
 
 def pull_back(net: Net, smooth_pairs: set[tuple[int, int]], scan) -> set[int]:

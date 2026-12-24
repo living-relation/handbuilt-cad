@@ -134,8 +134,8 @@ def _region_borders(en: EdgeNet, rid: int) -> list[tuple[int, bool]]:
     return [x for loop in en.loops(rid) for x in loop]
 
 
-def _key(mask, V, en: EdgeNet, border, calm=()) -> str:
-    h = hashlib.sha1(np.packbits(mask).tobytes())
+def _key(scan, V, en: EdgeNet, border, calm=()) -> str:
+    h = hashlib.sha1(np.ascontiguousarray(scan).tobytes())
     h.update(np.asarray(calm, float).tobytes())
     h.update(V.tobytes())
     for i, _ in border:
@@ -382,6 +382,7 @@ def fill_all(net: Net, en: EdgeNet, trials, cap: float, cache: dict,
     """The filled patches, and why the others failed. A flat or round fails too when
     its outline crosses itself."""
     done, failed, keys, near = {}, {}, {}, {}
+    corners = np.asarray(net.mesh.triangles)
     for rid, s in net.surf.items():
         if s is not None:
             loops = en.loops(rid)
@@ -398,7 +399,7 @@ def fill_all(net: Net, en: EdgeNet, trials, cap: float, cache: dict,
         border = _region_borders(en, rid)
         P = np.vstack([en.edges[i].points for i, _ in border])
         near[rid] = [c for c in calm if np.linalg.norm(P - c, axis=1).min() < CALM_NEW_MM]
-        keys[rid] = _key(net.lab == rid, trials[rid].flat.V, en, border, near[rid]), border
+        keys[rid] = _key(corners[net.lab == rid], trials[rid].flat.V, en, border, near[rid]), border
 
     new = [r for r, (key, _) in keys.items() if key not in cache]
     for rid, got in zip(new, _fill_many((net, en, trials, cap, near), new)):
@@ -489,7 +490,7 @@ class _Builder:
     def _face(self, surface, loops, reverse: bool, pcurve):
         from OCP.TopAbs import TopAbs_FORWARD, TopAbs_REVERSED
         from OCP.TopLoc import TopLoc_Location
-        from OCP.TopoDS import TopoDS_Face, TopoDS_Wire
+        from OCP.TopoDS import TopoDS, TopoDS_Face, TopoDS_Wire
         f = TopoDS_Face()
         self.b.MakeFace(f, surface, TopLoc_Location(), 1e-6)
         for loop in loops:
@@ -504,7 +505,7 @@ class _Builder:
                 self.b.Add(w, ed.Oriented(TopAbs_FORWARD if along else TopAbs_REVERSED))
             w.Closed(True)
             self.b.Add(f, w)
-        return f.Reversed() if reverse else f
+        return TopoDS.Face_s(f.Reversed()) if reverse else f
 
     def exact_face(self, rid: int):
         s, sign = self.net.surf[rid], self.signs[rid]
@@ -958,9 +959,10 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
                      for x in rough.values()]
             worn += rough.values()
             wider = [GROUND_WIDER[min(k, len(GROUND_WIDER) - 1)] for k in tries]
-            for r in smooth_ground(net, rough.values(), wider):
+            moved, came = smooth_ground(net, rough.values(), wider)
+            for r in moved:
                 trials.pop(r, None)
-            was = np.r_[was, net.lab[len(was):]]            # closed tunnels add faces
+            was = np.where(came < 0, net.lab, was[came])     # closing a tunnel adds and drops faces
             torn = [r for r in failed if r not in spots and r not in rough and net.surf[r] is None]
             trials = _cut(net, trials, torn + again, cap, min_area, was)
             continue

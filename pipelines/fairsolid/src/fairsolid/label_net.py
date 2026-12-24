@@ -19,7 +19,7 @@ from functools import cached_property
 import numpy as np
 import trimesh
 
-from .scan_tunnels import close_tunnels
+from .scan_tunnels import SHORT_EDGES, close_tunnels, drop_short_edges
 
 # A face may join an exact region only this close to its surface (x tolerance)
 # and this well lined up with it.
@@ -132,23 +132,39 @@ class Net:
         self.normals = smooth_normals(self.mesh)
         self.__dict__.pop("scan_tree", None)
 
-    def close_tunnels(self, near) -> set[int]:
-        """Close false tunnels again; smoothed ground draws a wide one narrow.
-        Returns the freeform regions whose ground changed."""
-        old = np.asarray(self.mesh.triangles)
+    def points_near(self, spots) -> list[int]:
+        """The scan point nearest to each spot, leaving out points no face uses."""
+        used = np.unique(np.asarray(self.mesh.faces))
+        P = np.asarray(self.mesh.vertices)[used]
+        return [int(used[np.linalg.norm(P - x, axis=1).argmin()]) for x in spots]
+
+    def mend(self, spots) -> tuple[set[int], np.ndarray]:
+        """Clean up after the ground near these spots was smoothed: close the tunnels
+        it drew narrow, and join points it drew together. Returns the freeform
+        regions whose ground changed, and for each face the number it had before
+        (-1 for a new one)."""
+        n = len(self.lab)
+        old, lab0 = np.asarray(self.mesh.triangles), self.lab
         rounds = [r for r, s in self.surf.items() if s is not None and s.kind == "round"]
-        mesh, lab, necks = close_tunnels(self.mesh, self.lab, rounds, near)
-        if not necks:
-            return set()
-        self.mesh, self.lab = mesh, lab
+        mesh, lab, necks = close_tunnels(self.mesh, self.lab, rounds, self.points_near(spots))
+        mesh, left = drop_short_edges(mesh, SHORT_EDGES * self.edge_mm)
+        came = np.where(left < n, left, -1)
+        if mesh is self.mesh:
+            return set(), came
+        self.mesh, self.lab = mesh, lab[left]
         self.normals = smooth_normals(mesh)
         self.__dict__.pop("scan_tree", None)
-        done = self.log.setdefault("tunnels_closed", {"count": 0, "longest_neck_mm": 0.0})
-        done["count"] += len(necks)
-        done["longest_neck_mm"] = round(max(done["longest_neck_mm"], *necks), 2)
-        same = (np.asarray(mesh.triangles)[:len(old)] == old).all((1, 2))
-        hit = set(lab[:len(old)][~same].tolist()) | set(lab[len(old):].tolist())
-        return {r for r in hit if self.surf.get(r, 0) is None}
+        if necks:
+            done = self.log.setdefault("tunnels_closed", {"count": 0, "longest_neck_mm": 0.0})
+            done["count"] += len(necks)
+            done["longest_neck_mm"] = round(max(done["longest_neck_mm"], *necks), 2)
+        same = (came >= 0) & (np.asarray(mesh.triangles) == old[came]).all((1, 2))
+        gone = np.setdiff1d(np.arange(n), came)
+        hit = set(self.lab[~same].tolist()) | set(lab0[gone].tolist())
+        hit = {r for r in hit if self.surf.get(r, 0) is None}
+        for r in set(self.surf) - set(self.region_ids()):
+            del self.surf[r], self.areas[r]
+        return hit, came
 
     def region_ids(self) -> list[int]:
         return [int(x) for x in np.unique(self.lab)]
@@ -256,7 +272,9 @@ def closed_scan(mesh: trimesh.Trimesh, labels, areas: list[dict], tol: float):
         mesh.invert()
     mesh, lab, necks = close_tunnels(mesh, lab, [a["id"] for a in areas if a.get("kind") in ("hole", "boss")])
     log["tunnels_closed"] = {"count": len(necks), "longest_neck_mm": round(max(necks, default=0.0), 2)}
-    mesh, lab = split_long_edges(mesh, lab, LONG_EDGE_FACES * float(np.median(mesh.edges_unique_length)))
+    edge = float(np.median(mesh.edges_unique_length))
+    mesh, left = drop_short_edges(mesh, SHORT_EDGES * edge)
+    mesh, lab = split_long_edges(mesh, lab[left], LONG_EDGE_FACES * edge)
     return mesh, lab, areas, log
 
 

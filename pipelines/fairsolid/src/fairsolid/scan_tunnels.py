@@ -23,6 +23,10 @@ SLIT_WIDTH_EDGES = 2.0
 MAX_PASSES = 60
 IDLE_PASSES = 3
 TIGHT_RINGS = 2            # this many edges round a cap are drawn tight
+# Edges shorter than this, in scan edges, are drawn together to one point. A bump
+# smoothed away leaves hundreds of them in one spot, and no patch lies flat there.
+SHORT_EDGES = 0.2
+SHORT_PASSES = 6
 
 
 def necks(mesh: trimesh.Trimesh, limit: float, roots) -> tuple[list[tuple[float, np.ndarray]], np.ndarray]:
@@ -191,3 +195,63 @@ def close_tunnels(mesh: trimesh.Trimesh, labels, keep=(), near=None):
     if closed:
         _draw_tight(mesh, np.concatenate(caps))
     return mesh, lab, closed
+
+
+def drop_short_edges(mesh: trimesh.Trimesh, limit: float):
+    """The same closed surface without edges under `limit`: (mesh, numbers of the
+    faces that are left). Vertices keep their numbers; the ones no longer used stay
+    in the list."""
+    V, F = np.asarray(mesh.vertices).copy(), np.asarray(mesh.faces).copy()
+    alive = np.ones(len(F), bool)
+    for _ in range(SHORT_PASSES):
+        E = np.unique(np.sort(np.vstack([F[alive][:, [0, 1]], F[alive][:, [1, 2]], F[alive][:, [2, 0]]]), axis=1), axis=0)
+        d = np.linalg.norm(V[E[:, 0]] - V[E[:, 1]], axis=1)
+        k = np.flatnonzero(d < limit)
+        ends = np.unique(E[k])
+        near = np.zeros(len(V), bool)
+        near[ends] = True
+        around: dict[int, set[int]] = {int(v): set() for v in ends}
+        for f in np.flatnonzero(alive & near[F].any(1)).tolist():
+            for v in F[f].tolist():
+                if v in around:
+                    around[v].add(f)
+        n = 0
+        for i in k[np.argsort(d[k])].tolist():
+            a, b = E[i].tolist()
+            if around.get(a) and around.get(b) and _join(V, F, around, a, b, limit):
+                alive[[f for f in around.pop(b) if (F[f] == a).sum() > 1]] = False
+                around[a] = {f for f in around[a] if alive[f]}
+                n += 1
+        if n == 0:
+            break
+    left = np.flatnonzero(alive)
+    if len(left) == len(F):
+        return mesh, left
+    return trimesh.Trimesh(V, F[left], process=False), left
+
+
+def _join(V, F, around, a: int, b: int, limit: float) -> bool:
+    """Draw vertex b into a, when the surface stays closed and does not turn over."""
+    fa, fb = around[a], around[b]
+    both = fa & fb
+    ring_a, ring_b = ({int(v) for f in fs for v in F[f]} - {a, b} for fs in (fa, fb))
+    if len(both) != 2 or len(ring_a & ring_b) != 2:
+        return False
+    stay = np.array(sorted((fa | fb) - both), int)
+    T = F[stay]
+    old = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    size = np.linalg.norm(old, axis=1)
+    longest = np.linalg.norm(V[T] - V[np.roll(T, 1, axis=1)], axis=2).max(1)
+    real = size > limit * longest                # a needle has no side worth keeping
+    P = V[T].copy()
+    moved = (T == a) | (T == b)
+    for x in ((V[a] + V[b]) / 2, V[a].copy(), V[b].copy()):
+        P[moved] = x
+        new = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+        if (np.einsum("ij,ij->i", new, old) > 0.3 * size * np.linalg.norm(new, axis=1))[real].all():
+            V[a] = V[b] = x
+            for f in fb:
+                F[f, F[f] == b] = a
+            around[a] = fa | fb
+            return True
+    return False

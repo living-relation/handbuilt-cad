@@ -20,7 +20,7 @@ from fairsolid.net_solid import _between, _crossing, _folded_area, _outline_ok, 
 from fairsolid.patch_fill import FillError, Unrolled, fill, unroll
 from fairsolid.region_plan import is_disc, iron, recut, smooth_ground, split_region
 from fairsolid.scan_local import ScanSurface
-from fairsolid.scan_tunnels import close_tunnels
+from fairsolid.scan_tunnels import close_tunnels, drop_short_edges
 from fairsolid.stages import s60_assemble
 from fairsolid.stages.s60_assemble import assemble
 from fairsolid.stages.s70_deviate import compare
@@ -141,8 +141,9 @@ def test_joints_have_no_gap_and_no_false_crease(built):
     assert max(b["gap_mm"] for b in borders) < 0.02
     smooth = [b["angle_deg"] for b in borders if b["smooth"]]
     if name == "crowned":
-        # The dome meets four walls at a real edge: that edge must stay.
-        assert not smooth
+        # The dome meets four walls and a hole at a real edge: those edges must stay.
+        # Only the two cuts across the ring-shaped dome itself are smooth.
+        assert len(smooth) <= 2 and max(smooth) < 1.0
         assert min(b["angle_deg"] for b in borders) > 60
     else:
         assert smooth and max(smooth) < 3.0
@@ -285,6 +286,22 @@ def test_a_narrow_slit_is_closed_and_a_thin_rib_is_not_cut():
     assert close_tunnels(rib, lab)[2] == []
 
 
+def test_points_drawn_into_one_spot_are_joined():
+    """A smoothed-away bump leaves a heap of tiny triangles that no patch can cover."""
+    mesh = trimesh.creation.icosphere(4, 10.0)
+    V = np.asarray(mesh.vertices).copy()
+    heap = np.linalg.norm(V - V[0], axis=1) < 3.0
+    V[heap] = V[0] + 0.02 * (V[heap] - V[0])
+    mesh = trimesh.Trimesh(V, mesh.faces, process=False)
+    edge = float(np.median(mesh.edges_unique_length))
+    got, left = drop_short_edges(mesh, 0.2 * edge)
+    assert got.is_watertight and got.is_winding_consistent and got.euler_number == 2
+    assert got.edges_unique_length.min() >= 0.2 * edge and len(left) == len(got.faces) < len(mesh.faces)
+    assert got.volume == pytest.approx(mesh.volume, rel=1e-3)
+    far = ~heap[mesh.faces[left]].any(1)
+    assert np.array_equal(got.triangles[far], mesh.triangles[left][far])
+
+
 def test_a_fitted_hole_is_never_closed():
     mesh, lab = _pierced_plate([(4, 4, 1)])
     assert close_tunnels(mesh, lab, keep=[2])[2] == []
@@ -404,7 +421,7 @@ def test_crumpled_ground_is_smoothed_only_where_it_is():
     lab = np.where(C[:, 0] < 10, 1, 2)
     lab[C[:, 1] < 9] = 3                                     # a fitted flat close by
     net = Net(mesh, lab.copy(), {1: None, 2: None, 3: Exact("plane", 3, n=np.array([0.0, 0.0, 1.0]))}, {1: [], 2: [], 3: []}, mesh.face_normals, TOL, 0.5)
-    assert smooth_ground(net, [spot]) == {1, 2}
+    assert smooth_ground(net, [spot])[0] == {1, 2}
     got = np.asarray(net.mesh.vertices)
     assert np.abs(got[near, 2]).max() < 0.08
     assert np.array_equal(got[F[lab == 3].ravel()], V[F[lab == 3].ravel()])
