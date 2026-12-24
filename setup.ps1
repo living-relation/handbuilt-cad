@@ -15,6 +15,7 @@
 #   Claude knows they are there. -NoPopup: no window or prompt of any kind (the automatic re-run): a missing WSL stops.
 #   Refuses a first setup on a PC with too little free disk space (-MinFreeGB, default 20), and any run on a PC with a do-not-install marker file
 #   (%LOCALAPPDATA%\handbuilt-cad-no-install), so a small PC never gets the CAD toolkit by accident.
+#   Waits for running CAD jobs: exit 7 and nothing changed when one uses the same Python (scripts/cad-jobs.ps1 lists them).
 #   Also links this clone into WSL (~/projects/handbuilt-cad) and runs the WSL half (setup.sh) there, so this one command
 #   does the whole toolkit install. -NoWsl skips it. Chat, Cowork, and Claude Code get skills when the handbuilt-cad
 #   plugin is on for the claude.ai account. This script does not add that plugin and does not copy skills onto this machine.
@@ -40,6 +41,17 @@ if (-not $oldStamp) { try {
   $free = [math]::Floor((New-Object IO.DriveInfo $drive).AvailableFreeSpace / 1GB)
   if ($free -lt $MinFreeGB) { Write-Host "STOP: only $free GB free on $drive; handbuilt-cad setup needs at least $MinFreeGB GB (Python, the CAD libraries, WSL packages and sim tools). Nothing changed." -ForegroundColor Red; exit 4 }
 } catch { Write-Host "free space on the system drive could not be read; continuing" } }
+
+# 0a2. Never under a running CAD job (DECISIONS 2026-12-23): builds use the same Python environments, and a clone or package
+#      that changes under them breaks them. Read-only look, before anything changes; it never stops the job.
+if (-not $WhatIf) {
+  $jobs = @(& (Join-Path (Join-Path $Root 'scripts') 'cad-jobs.ps1') -Root $Root -WslDistro $WslDistro)
+  if ($LASTEXITCODE) {
+    foreach ($j in $jobs) { Write-Host $j }
+    Write-Host 'WAIT: setup did not run and nothing changed: a CAD job uses the same Python (or could not be ruled out). Run setup again when it has finished.' -ForegroundColor Yellow
+    exit 7
+  }
+}
 
 # 0b. Package home. A plugin copy's folder changes with every version and a download is temporary, so a package that
 #     is not a git checkout is copied to %LOCALAPPDATA%\handbuilt-cad\package and run from there with the same parameters.
@@ -549,6 +561,7 @@ else {
   # it before it runs; stdin is then pointed at /dev/null so nothing in setup.sh can read the rest of the pipe.
   $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("exec </dev/null; $cmd"))
   & wsl.exe -d $WslDistro -- bash -lc "echo $b64 | base64 -d | bash"
+  if ($LASTEXITCODE -eq 7) { Write-Host 'WAIT: a CAD job started in WSL while setup ran, so the WSL half was not touched. Run setup again when it has finished.' -ForegroundColor Yellow; exit 7 }
   if ($LASTEXITCODE -ne 0) { throw "WSL setup: failed in $WslDistro (exit $LASTEXITCODE). Fix the error above and re-run, or use -NoWsl." }
   # Part cfd (opt-in, X1 a, 2026-12-22): OpenFOAM from the openfoam.org apt repo and Elmer built from its pinned source,
   # as root through wsl.exe (no WSL password). Both scripts skip what is already installed. Never removed by uninstall.

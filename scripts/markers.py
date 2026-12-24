@@ -7,7 +7,7 @@ The plugin carries `SETUP-ID` (a committed file). Setup writes the value it ran 
 The SessionStart check compares the two and speaks only when they differ. A test fails when SETUP-ID is stale.
 
     python scripts/markers.py show     print the computed id
-    python scripts/markers.py write    rewrite SETUP-ID
+    python scripts/markers.py write    rewrite SETUP-ID and add it to SETUP-ID-HISTORY
     python scripts/markers.py check    exit 1 when SETUP-ID is stale
 
 The drawing template id is a fingerprint of `drawing/DRAWING-RULES.md` (the one drawing template). It is the newest
@@ -36,6 +36,8 @@ SETUP_FILES = [
     "install.cmd",
     "pc-setup.ps1",
     "install-plugins.ps1",
+    "scripts/cad-jobs.ps1",
+    "scripts/cad-jobs.sh",
     "scripts/retire-cli-copy.ps1",
     "scripts/retire-cli-copy.py",
     "scripts/verify-install.sh",
@@ -48,6 +50,7 @@ SETUP_FILES = [
     ".gitleaks-version",
 ]
 SETUP_FILE = "SETUP-ID"
+SETUP_HISTORY = "SETUP-ID-HISTORY"  # every SETUP-ID so far, oldest first: tells an older plugin copy that a PC is newer
 
 
 def setup_id(root: Path = ROOT) -> str:
@@ -114,6 +117,17 @@ def committed(root: Path = ROOT) -> str:
     return p.read_text(encoding="utf-8").strip() if p.is_file() else ""
 
 
+def setup_history(root: Path = ROOT) -> list[str]:
+    p = root / SETUP_HISTORY
+    return p.read_text(encoding="utf-8").split() if p.is_file() else []
+
+
+def set_up_by_newer(have: str, root: Path = ROOT) -> bool:
+    """True when a stamp's id is not in this copy's list: a newer version set this PC up, so this copy leaves it alone."""
+    known = setup_history(root)
+    return bool(have and known and have not in known)
+
+
 def main(argv=None) -> int:
     args = argv if argv is not None else sys.argv[1:] or ["show"]
     cmd = args[0]
@@ -125,6 +139,9 @@ def main(argv=None) -> int:
         return 0
     if cmd == "write":
         (ROOT / SETUP_FILE).write_text(want + "\n", encoding="utf-8")
+        if want not in setup_history():
+            with open(ROOT / SETUP_HISTORY, "a", encoding="utf-8", newline="\n") as f:
+                f.write(want + "\n")
         print("wrote SETUP-ID %s" % want)
         return 0
     if cmd == "check":

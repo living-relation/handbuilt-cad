@@ -216,9 +216,9 @@ automations:
     owner: maintainer
   - id: setup-check
     script: hooks/setup_check.py
-    helpers: [hooks/hooks.json, hooks/cursor-hooks.json, SETUP-ID, scripts/markers.py, scripts/doctor.py, tests/test_setup_markers.py]
+    helpers: [hooks/hooks.json, hooks/cursor-hooks.json, SETUP-ID, SETUP-ID-HISTORY, scripts/cad-jobs.ps1, scripts/cad-jobs.sh, scripts/markers.py, scripts/doctor.py, tests/test_setup_markers.py, tests/test_cad_jobs.py]
     trigger: agent-hook:SessionStart (hooks/hooks.json); agent-hook:sessionStart (Cursor hooks/cursor-hooks.json)
-    reads: [SETUP-ID, the setup stamp setup wrote on this PC (LOCALAPPDATA handbuilt-cad or ~/.config/handbuilt-cad, setup-id.json)]
+    reads: [SETUP-ID, SETUP-ID-HISTORY, the setup stamp setup wrote on this PC (LOCALAPPDATA handbuilt-cad or ~/.config/handbuilt-cad, setup-id.json)]
     writes: []
     committed: no
     auto_commit: false

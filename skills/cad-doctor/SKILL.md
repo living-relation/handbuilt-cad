@@ -21,8 +21,8 @@ Two layers, two words:
 
 ## Steps
 1. Run `python "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.py"`. Show the table as it is.
-2. "Up to date": stop. A "no setup stamp" line is not a problem; never offer to install on a machine that has none.
-3. If PC setup is behind: update it at once, without asking (the owner, 2026-12-22): say in one line that the CAD setup is re-running with the same parts as last time and takes a few minutes, then run what the behind notice says (cad-setup step 0: this plugin copy's `setup.ps1 -Pieces <last parts> -NoPopup`; a clone PC: `git -C <clone> pull --ff-only` when it is on main with no local changes, then its `setup.ps1`; plain Linux: `bash "${CLAUDE_PLUGIN_ROOT}/setup.sh"`). Then `bash "$CAD_HOME/scripts/verify-install.sh"` must pass. A PC with no setup stamp is never set up from here (setup also refuses a do-not-install PC).
+2. "Up to date": stop. A stamp "newer than this plugin copy" is fine too: leave that PC alone. A "no setup stamp" line is not a problem; never offer to install on a machine that has none.
+3. If PC setup is behind: update it at once, without asking (the owner, 2026-12-22): say in one line that the CAD setup is re-running with the same parts as last time and takes a few minutes, then run what the behind notice says (cad-setup step 0: this plugin copy's `setup.ps1 -Pieces <last parts> -NoPopup`; a clone PC: `git -C <clone> pull --ff-only` when it is on main with no local changes, then its `setup.ps1`; plain Linux: `bash "${CLAUDE_PLUGIN_ROOT}/setup.sh"`). Then `bash "$CAD_HOME/scripts/verify-install.sh"` must pass. Look for running CAD jobs first and wait for them, and take a refusal as the answer: both as in cad-setup step 0. A PC with no setup stamp is never set up from here (setup also refuses a do-not-install PC).
 4. If the plugin is behind: claude.ai sync updates it; `/reload-plugins` loads it now.
 5. Re-run the doctor after a fix and show the new table.
 

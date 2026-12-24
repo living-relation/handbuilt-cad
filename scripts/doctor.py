@@ -79,9 +79,11 @@ def run() -> tuple[list[tuple[str, str, str]], list[str]]:
         have = str(d.get("setup_id", "")) if isinstance(d, dict) else ""
         if want and have == want:
             rows.append(("OK", "PC setup", "setup_id %s matches the plugin (%s)" % (have, p)))
+        elif markers.set_up_by_newer(have):
+            rows.append(("OK", "PC setup", "setup_id %s is newer than this plugin copy (%s): leave it (%s)" % (have, want, p)))
         else:
             rows.append(("BEHIND", "PC setup", "plugin %s, stamp %s (%s)" % (want, have or "none", p)))
-            fixes.append("PC setup: re-run now with the same parts, no questions (cad-setup step 0: setup.ps1 -Pieces <last parts> from this plugin copy, Windows, does both halves; a clone PC pulls its clone first when on main and clean), or the handbuilt-cad setup shortcut; setup.sh on plain Linux; verify-install must pass. Once per PC.")
+            fixes.append("PC setup: re-run now with the same parts, no questions, once no CAD job is running (cad-setup step 0: setup.ps1 -Pieces <last parts> from this plugin copy, Windows, does both halves; a clone PC pulls its clone first when on main and clean), or the handbuilt-cad setup shortcut; setup.sh on plain Linux; verify-install must pass. Once per PC.")
     return rows, sorted(set(fixes), key=fixes.index)
 
 

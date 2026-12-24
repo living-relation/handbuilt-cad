@@ -25,6 +25,12 @@ NO_MODELS=0; WITH_FS=0; SIM=1; PROFILE=1; NO_HOOKS=0
 # --sim is the default now; still accepted so old commands keep working.
 for a in "$@"; do case $a in --no-models) NO_MODELS=1;; --with-fairsolid) WITH_FS=1;; --sim) SIM=1;; --no-sim) SIM=0;; --no-profile) PROFILE=0;; --no-hooks) NO_HOOKS=1;; *) echo "unknown option $a"; exit 2;; esac; done
 
+# 0. Never under a running CAD job (DECISIONS 2026-12-23): builds use the same Python environment. Read-only look.
+if ! bash scripts/cad-jobs.sh "$VENV"; then
+  echo "WAIT: setup did not run and nothing changed: a CAD job uses the same Python. Run setup again when it has finished." >&2
+  exit 7
+fi
+
 # 1. pinned uv (use the one on PATH if it is the pinned version, else fetch into .tools/)
 UV=$(command -v uv || true)
 if [ -z "$UV" ] || [ "$("$UV" --version | awk '{print $2}')" != "$UV_VERSION" ]; then
