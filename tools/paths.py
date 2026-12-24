@@ -45,7 +45,7 @@ def in_git(p) -> bool:
     while not q.exists():
         q = q.parent
     try:
-        r = subprocess.run(["git", "-C", str(q), "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", str(q), "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError:  # git not installed: fall back to looking for a .git entry
         return any((d / ".git").exists() for d in (q.resolve(), *q.resolve().parents))
     return r.returncode == 0 and r.stdout.strip() == "true"

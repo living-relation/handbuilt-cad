@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23: Finished work is no longer called unfinished on Windows
+
+- The check that a pull request is fully wrapped up could say a file was missing when Windows had only failed to read GitHub's answer. It now reads the answer right, and says "not checked" when it can't.
+- The other scripts that read GitHub or git answers got the same fix.
+
 ## 2026-12-23: CAD PC setup waits for running CAD jobs
 
 - Setup no longer runs while a CAD job is running, because both use the same Python. It names the job, changes nothing and stops.

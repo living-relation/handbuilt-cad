@@ -57,7 +57,7 @@ def has_synced(cfg: Path) -> bool:
 
 def claude(exe: str, cfg: Path, *args: str) -> tuple[int, str]:
     env = dict(os.environ, CLAUDE_CONFIG_DIR=str(cfg))
-    p = subprocess.run([exe, *args], capture_output=True, text=True, env=env, timeout=300)
+    p = subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=300)
     return p.returncode, " ".join((p.stdout + " " + p.stderr).split())
 
 

@@ -101,7 +101,7 @@ def home_copy() -> Path | None:
 
 def remote_head(url: str) -> str:
     try:
-        r = subprocess.run(["git", "ls-remote", url, "HEAD"], capture_output=True, text=True, timeout=30,
+        r = subprocess.run(["git", "ls-remote", url, "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
                            creationflags=_no_window())
         out = r.stdout.split()
         return out[0] if r.returncode == 0 and out else ""
@@ -136,11 +136,11 @@ def _rm(path: Path) -> None:
 def clone(url: str, into: Path) -> str:
     if into.exists():
         _rm(into)
-    r = subprocess.run(["git", "clone", "-q", "--depth", "1", url, str(into)], capture_output=True, text=True,
+    r = subprocess.run(["git", "clone", "-q", "--depth", "1", url, str(into)], capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=GIT_TIMEOUT_S, creationflags=_no_window())
     if r.returncode != 0:
         raise RuntimeError("git clone failed: " + " ".join((r.stderr or "").split())[:200])
-    return subprocess.run(["git", "-C", str(into), "rev-parse", "HEAD"], capture_output=True, text=True,
+    return subprocess.run(["git", "-C", str(into), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=30, creationflags=_no_window()).stdout.strip()
 
 
