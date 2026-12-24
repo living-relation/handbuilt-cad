@@ -9,6 +9,15 @@
 - A wide flat pattern (about 200 mm across and 100 mm or more high on the sheet) no longer stops the drawing with an error.
 - Nothing to do on a PC.
 
+## 2026-12-24: The title block date is the approval date
+
+- The DATE box now shows the day the drawing was approved. It used to show the day the drawing was made.
+- APPROVED BY and DATE are filled together, from the engineer's approval: their initials and that day. Until then both are blank, and the check file and the build say the drawing is for review, not finished.
+- An approval with no date anywhere stops the drawing. Today's date is never filled in, and an agent never fills in an approval nobody gave.
+- The rev log row for that revision carries the same date; the check file lists a row that differs.
+- There is no drawn date.
+- Nothing to do on a PC.
+
 ## 2026-12-24: A part made by more than one process gets both tolerance sets in one block
 
 - A part that is cut or bent (or welded, or printed) and then machined now shows two columns in its tolerance block when machining holds tighter: the first steps' tolerances, then `MACHINED (MACH)`. Same block size, same text size, same three rows.

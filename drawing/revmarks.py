@@ -342,7 +342,7 @@ def check(spec, rev, rep, revlog_path=None):
     """The checks.json fields for the revision record: `rev_marks_missing` (letters with no triangle) and
     `revlog_date_problems` (set by dwg.resolve_revlog from the release records)."""
     return dict(rev_marks_missing=missing(spec, rev, rep, logged_letters(spec, revlog_path)),
-                revlog_date_problems=list(spec.get('_revlog_date_problems') or []))
+                revlog_date_problems=list(spec.get('_revlog_date_problems') or []),approval=spec.get('_approval'))
 
 
 def raise_if_problems(pn, ck):
