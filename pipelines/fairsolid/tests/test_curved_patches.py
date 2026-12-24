@@ -405,6 +405,11 @@ def test_crumpled_ground_is_smoothed_only_where_it_is():
     mid = (np.linalg.norm(C - spot, axis=1) < 0.7) & (lab != 3)
     assert len(set(net.lab[mid].tolist())) == 1
     assert net.log["ground_smoothed"]["count"] == 1
+    # A flat gives up the corner it has on crumpled ground, and keeps the rest.
+    before = net.lab == 3
+    smooth_ground(net, [np.array([10.0, 9.0, 0.0])], [2.0])
+    lost = before & (net.lab != 3)
+    assert lost.any() and np.linalg.norm(C[lost] - [10.0, 9.0, 0.0], axis=1).max() < 2.5
 
 
 def test_a_patch_round_a_neighbour_is_cut_at_its_neck():

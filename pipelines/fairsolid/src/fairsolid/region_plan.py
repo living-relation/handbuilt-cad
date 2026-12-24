@@ -349,9 +349,10 @@ def iron(net: Net, rids) -> int:
 
 def smooth_ground(net: Net, spots, wider=None) -> set[int]:
     """Smooth the scan within a few triangles of each spot, and give that ground to
-    one patch, so no corner is left on it. Fitted flats and rounds are not touched.
-    `wider` stretches the ground round each spot. Returns the freeform regions
-    whose ground moved."""
+    one patch, so no corner is left on it. A flat or round gives up the little bit
+    it has there; the rest of it is not touched. `wider` stretches the ground round
+    each spot, and smooths it as much more. Returns the freeform regions whose
+    ground moved."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
     spots = list(spots)
@@ -366,24 +367,25 @@ def smooth_ground(net: Net, spots, wider=None) -> set[int]:
     G = coo_matrix((d, (i, j)), shape=(len(V),) * 2).tocsr()
     A = coo_matrix((np.ones(len(i)), (i, j)), shape=G.shape).tocsr()
     many = np.maximum(np.asarray(A.sum(1)).ravel(), 1)
-    free = np.isin(net.lab, [r for r, s in net.surf.items() if s is None])
-    held = np.zeros(len(V), bool)
-    held[F[~free]] = True
+    patches = [r for r, s in net.surf.items() if s is None]
     moved: set[int] = set()
     ground = np.zeros(len(F), bool)
     for x, grow in zip(spots, wider or [1.0] * len(spots)):
         room = GROUND_EDGES * net.edge_mm * grow
         away = dijkstra(G, indices=int(np.linalg.norm(V0 - x, axis=1).argmin()), limit=room)
-        pull = np.where(held, 0.0, np.clip(1.5 * (1 - away / room), 0, 1))
-        k = np.flatnonzero(pull > 0)
-        for _ in range(GROUND_SWEEPS):
-            V[k] += pull[k, None] * ((A[k] @ V) / many[k, None] - V[k])
-        moved |= set(net.lab[(pull[F] > 0).any(1)].tolist())
-        inside = free & (away[F] < 0.6 * room).all(1)
-        if inside.any():
-            ids, n = np.unique(net.lab[inside], return_counts=True)
+        inside = (away[F] < 0.6 * room).all(1)
+        ids, n = np.unique(net.lab[inside & np.isin(net.lab, patches)], return_counts=True)
+        if len(ids):
+            moved |= set(net.lab[inside].tolist())
             net.lab[inside] = ids[n.argmax()]
             ground |= inside
+        held = np.zeros(len(V), bool)
+        held[F[~np.isin(net.lab, patches)]] = True
+        pull = np.where(held, 0.0, np.clip(1.5 * (1 - away / room), 0, 1))
+        k = np.flatnonzero(pull > 0)
+        for _ in range(int(GROUND_SWEEPS * grow ** 2)):
+            V[k] += pull[k, None] * ((A[k] @ V) / many[k, None] - V[k])
+        moved |= set(net.lab[(pull[F] > 0).any(1)].tolist())
     far = float(np.linalg.norm(V - V0, axis=1).max())
     old = net.log.get("ground_smoothed", {"count": 0, "area_mm2": 0.0, "farthest_mm": 0.0})
     net.log["ground_smoothed"] = {

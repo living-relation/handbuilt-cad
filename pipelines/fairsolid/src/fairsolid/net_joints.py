@@ -277,9 +277,10 @@ def crease_points(net: Net, en: EdgeNet, rid: int) -> np.ndarray:
 
 
 def set_joints(net: Net, en: EdgeNet, trials: dict[int, Trial], signs: dict[int, float],
-               scan: ScanSurface) -> None:
+               scan: ScanSurface, loose=()) -> None:
     """Mark smooth borders, straighten free curves into their corners' common
-    slope, and give each smooth border its shared normals."""
+    slope, and give each smooth border its shared normals. No curve is turned at
+    the corners in `loose`: there that ties a knot."""
     around: dict[int, list[int]] = {}
     for i, e in enumerate(en.edges):
         around.setdefault(e.start, []).append(i)
@@ -289,7 +290,7 @@ def set_joints(net: Net, en: EdgeNet, trials: dict[int, Trial], signs: dict[int,
     on_sheet: dict[int, list[int]] = {}
     for c, es in around.items():
         smooth = [en.edges[i] for i in es if en.edges[i].smooth]
-        if not smooth:
+        if not smooth or c in loose:
             slope[c] = None
             continue
         ns = np.array([(e.normals[0] if e.start == c else e.normals[-1]) for e in smooth])

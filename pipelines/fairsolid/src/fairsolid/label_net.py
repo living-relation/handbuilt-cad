@@ -333,13 +333,17 @@ def _border_len(comp, adj, seg, n):
     return out
 
 
-def _smooth_borders(lab, adj, seg, cost, edge_mm) -> None:
+def _smooth_borders(lab, adj, seg, cost, edge_mm, only=None) -> None:
     """Move border faces to the neighbour that gives a shorter border, unless the
-    scan says they lie on their own surface."""
+    scan says they lie on their own surface. With `only`, just those regions'
+    borders move."""
     ab = np.vstack([adj, adj[:, ::-1]])
     w = np.r_[seg, seg] / edge_mm * BORDER_WEIGHT
     for sweep in range(SMOOTH_SWEEPS):
         x = lab[ab[:, 0]] != lab[ab[:, 1]]
+        if only is not None:
+            mine = np.isin(lab, list(only))
+            x &= mine[ab[:, 0]] | mine[ab[:, 1]]
         faces = np.unique(ab[x, 0])
         faces = faces[(faces % 2) == (sweep % 2)]
         if len(faces) == 0:
@@ -510,7 +514,7 @@ def tidy(net: Net, min_area: float, *, smooth: bool = True, only=None) -> None:
     """Smooth the borders, drop specks and split every region into connected pieces.
 
     Trimming tongues never quite comes to rest: each pass finds a few more at the
-    borders it has just moved. With `only`, just these regions are trimmed,
+    borders it has just moved. With `only`, just these regions are smoothed and trimmed,
     and a small one that is not among them is left alone."""
     m = net.mesh
     adj = np.asarray(m.face_adjacency)
@@ -519,7 +523,7 @@ def tidy(net: Net, min_area: float, *, smooth: bool = True, only=None) -> None:
     C, farea = np.asarray(m.triangles_center), np.asarray(m.area_faces)
     cost = _cost(net.surf, C, net.normals, net.tol)
     if smooth:
-        _smooth_borders(net.lab, adj, seg, cost, net.edge_mm)
+        _smooth_borders(net.lab, adj, seg, cost, net.edge_mm, only)
     net.log["tongue_faces"] = net.log.get("tongue_faces", 0) + _trim_tongues(net, net.lab, adj, cost, only)
     net.log["specks_absorbed"] = net.log.get("specks_absorbed", 0) + \
         _absorb_small(net.lab, adj, seg, net.surf, farea, cost, min_area, STRAY_EDGES * net.edge_mm,

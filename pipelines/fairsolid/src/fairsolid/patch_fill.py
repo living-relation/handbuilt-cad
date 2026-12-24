@@ -266,6 +266,20 @@ def _smoothed(V, F, sweeps: int) -> np.ndarray:
     return V
 
 
+def _laps_over(uv, F) -> bool:
+    """True when a layout's rim crosses itself: the piece then lies over itself,
+    though no triangle is turned over."""
+    from shapely import LinearRing
+    run = np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    key, back = run[:, 0] * (F.max() + 1) + run[:, 1], run[:, 1] * (F.max() + 1) + run[:, 0]
+    after = {int(a): int(b) for a, b in run[~np.isin(key, back)]}
+    at = first = next(iter(after))
+    loop = [first]
+    while (at := after.pop(at)) != first and at in after:
+        loop.append(at)
+    return len(loop) > 2 and not LinearRing(uv[loop]).is_simple
+
+
 def _lay_flat(scan, F, V) -> Unrolled:
     n, area = _face_normals(V, F)
     ok = area > 1e-12
@@ -286,7 +300,9 @@ def _lay_flat(scan, F, V) -> Unrolled:
             u = u - (u @ mean) * mean
             u /= np.linalg.norm(u)
             v = np.cross(mean, u)
-            return Unrolled(scan, F, np.column_stack([(scan - o) @ u, (scan - o) @ v]), False, (o, u, v))
+            flat = np.column_stack([(scan - o) @ u, (scan - o) @ v])
+            if not _laps_over(flat, F):
+                return Unrolled(scan, F, flat, False, (o, u, v))
     uv = _conformal(V, F)
     if float(_uv_area(uv, F).sum()) < 0:
         uv[:, 1] *= -1
@@ -297,6 +313,8 @@ def _lay_flat(scan, F, V) -> Unrolled:
     w = area[ok] / np.maximum(np.abs(_uv_area(uv, F))[ok], 1e-12)
     if float(np.percentile(w, 95) / max(np.percentile(w, 5), 1e-12)) > 60.0:
         raise FillError("laying the region flat stretches it too much")
+    if _laps_over(uv, F):
+        raise FillError("the region laps over itself when laid flat")
     uv -= uv.mean(0)
     axes = np.linalg.svd(uv - uv.mean(0), full_matrices=False)[2]
     if np.linalg.det(axes) < 0:
