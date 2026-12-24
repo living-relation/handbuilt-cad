@@ -221,7 +221,7 @@ def test_assembly_notes_leave_edge_work_off(tmp_path):
 def test_weldment_notes_leave_edge_work_off(tmp_path):
     import make_sample
     spec = make_sample.wm201_spec(str(tmp_path))
-    plain = list(spec.get('notes') or SM.weld_notes('steel'))
+    plain = list(spec.get('notes') or SM.weld_notes())
     spec['notes_add'] = ['GRIND WELDS FLUSH ON TOP. DEBURR ALL EDGES.', 'BREAK ALL EDGES .02.']
     SM.make_weldment(spec, str(tmp_path / 'w.pdf'))
     ck = json.load(open(tmp_path / 'w.checks.json'))

@@ -5,6 +5,33 @@
 - A part folder such as `press-jig_1130` was skipped: it got no note saying what is in it, and a warning said the name needed a date ending that it already had. Hyphens now count.
 - The next CAD setup or folder check adds the missing notes. Nothing already in a folder is changed.
 
+## 2026-12-24: Sheet metal and weldment drawings print only what the model or the engineer says
+
+- MATERIAL prints the model's own words with the gauge and stock thickness. `Stainless Steel` no longer turns into 304 with a standard and a 2B finish. The standard prints only when the grade is named in the model or picked by the engineer.
+- A model that says only `Steel` gets its gauge and thickness, with no stock tolerance and no standard, because hot rolled, cold rolled and galvanized sheet differ. A warning says which picks would give one.
+- The bend radius comes from the model. When nobody could read it, the drawing says so in place of a number.
+- The K factor is marked `ASSUMED, NOT FROM THE MODEL` unless the engineer gives it.
+- The weld process and weld quality print only when the engineer gives them (`weld_process`, `weld_quality`). A weldment no longer needs a material.
+- Gone: the notes on the shop's own bend deduction, the sheet size to cut from, the rolling direction, each item's piece drawing and bolted-on parts; and the grain arrow, unless the engineer sets a grain direction.
+- The material names `aluminum` and `copper` now mean just those metals. For the named grades use `al5052` and `c110`.
+- Nothing to do on a PC.
+
+## 2026-12-24: The title block date is the approval date
+
+- The DATE box now shows the day the drawing was approved. It used to show the day the drawing was made.
+- APPROVED BY and DATE are filled together, from the engineer's approval: their initials and that day. Until then both are blank, and the check file and the build say the drawing is for review, not finished.
+- An approval with no date anywhere stops the drawing. Today's date is never filled in, and an agent never fills in an approval nobody gave.
+- The rev log row for that revision carries the same date; the check file lists a row that differs.
+- There is no drawn date.
+## 2026-12-24: Slots and cut-outs in bent sheet metal are sized on the flat pattern
+- The flat pattern sheet now gives the size and place of every slot, window and odd-shaped cut-out, like it already did for round holes. Before, they were drawn with no size, so a shop could not cut them from the drawing.
+- A slot reads `2X SLOT 6.0 X 20.0 OVERALL THRU` and a window `CUTOUT 12.0 WIDE X 30.0 HIGH THRU`, both placed by their center. Other shapes get their corners, arc centers and radii.
+- The sheets of the bent part no longer repeat the corner radii of those openings, and what you type on one moves to the flat pattern.
+- A side that is neither straight nor an arc can't be sized. The drawing says so and the check file lists it.
+- Callouts on the flat pattern keep off the bend table, the title and the openings.
+- A wide flat pattern (about 200 mm across and 100 mm or more high on the sheet) no longer stops the drawing with an error.
+- Nothing to do on a PC.
+
 ## 2026-12-24: A part made by more than one process gets both tolerance sets in one block
 
 - A part that is cut or bent (or welded, or printed) and then machined now shows two columns in its tolerance block when machining holds tighter: the first steps' tolerances, then `MACHINED (MACH)`. Same block size, same text size, same three rows.
@@ -14,6 +41,7 @@
 - Two drawings are only for a part that would need a third set. The second drawing can name the first with a `MADE FROM` note.
 - Every value comes from the approved table; none is new.
 - Nothing to do on a PC.
+
 ## 2026-12-24: One yes or no question when something is out of date
 
 - The on/off switch for automatic CAD updates is gone. When the CAD setup on your PC is out of date, Claude asks "Update it now?" and you tap Yes or No. On Yes, Claude does all of it. On No, it asks again only when the next version is out.
