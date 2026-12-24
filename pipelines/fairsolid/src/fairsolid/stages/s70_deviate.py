@@ -23,6 +23,10 @@ from ..subproc import emit
 # Samples used for the deviation statistic. 50k is enough for stable
 # percentiles on a part with a few hundred square centimetres of surface.
 DEVIATION_SAMPLES = 50_000
+# The search lists every scan triangle that could be nearest. For a solid that
+# is far off the scan (a wrong axis) that is thousands a point: all points at
+# once took over 10 GB and could bring the whole machine down.
+QUERY_POINTS = 2_000
 
 
 def compare(
@@ -54,8 +58,9 @@ def compare(
     )
 
     pts, _ = trimesh.sample.sample_surface(recon, samples, seed=0)
-    _, dist, _ = trimesh.proximity.ProximityQuery(scan).on_surface(pts)
-    dist = np.abs(np.asarray(dist, dtype=float))
+    query = trimesh.proximity.ProximityQuery(scan)
+    dist = np.abs(np.concatenate([query.on_surface(pts[i:i + QUERY_POINTS])[1]
+                                  for i in range(0, len(pts), QUERY_POINTS)]).astype(float))
 
     within = float(np.count_nonzero(dist <= tol)) / len(dist)
     p95 = float(np.percentile(dist, 95))
