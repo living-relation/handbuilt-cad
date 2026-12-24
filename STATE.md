@@ -13,7 +13,7 @@ Updated: 2026-12-24 -- Claude (countersinks print at every angle, FAR SIDE on th
 - Detail: none
 
 ## Next Single Step
-- [NEXT] When the owner answers V1 (BACKLOG.md, Open questions), build that: how PC setup updates itself; then the curved castings follow-ups from BACKLOG.md (bumps at tight corners, speed, the bezel in one go).
+- [NEXT] When the owner answers V1 or G3 (BACKLOG.md, Open questions), build that: V1 how PC setup updates itself, G3 decimals on sheet metal; then the curved castings follow-ups from BACKLOG.md (bumps at tight corners, speed, the bezel in one go).
 
 ## Pointers
 - Branch_States: none
