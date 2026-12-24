@@ -30,6 +30,7 @@ QUERY_POINTS = 2_000
 # OCC now and then leaves a face out of the mesh at one fineness and not at the
 # next. Such a face is meshed again on its own with these, in shares of `tol`.
 OTHER_FINENESS = (0.1, 0.35, 0.5, 1.0)
+MESH_TURN_RAD = 0.3
 
 
 def _triangles(solid, tol: float) -> tuple[np.ndarray, float]:
@@ -55,13 +56,15 @@ def _triangles(solid, tol: float) -> tuple[np.ndarray, float]:
         tris = np.array([got.Triangle(i).Get() for i in range(1, got.NbTriangles() + 1)])
         return np.array([[p.X(), p.Y(), p.Z()] for p in nodes])[tris - 1]
 
-    BRepMesh_IncrementalMesh(solid.wrapped, tol * 0.2, False, 0.1, True)
+    # The distance limit does the work. A turn limit much under MESH_TURN_RAD made
+    # OCC refine one face with a pinched corner for more than ten minutes.
+    BRepMesh_IncrementalMesh(solid.wrapped, tol * 0.2, False, MESH_TURN_RAD, True)
     out, lost = [], 0.0
     for f in solid.Faces():
         got = read(f.wrapped)
         for share in OTHER_FINENESS if got is None else ():
             again = TopoDS.Face_s(BRepBuilderAPI_Copy(f.wrapped, True, False).Shape())
-            BRepMesh_IncrementalMesh(again, tol * share, False, 0.1 if share < 0.5 else 0.3, False)
+            BRepMesh_IncrementalMesh(again, tol * share, False, MESH_TURN_RAD if share < 0.5 else 0.5, False)
             got = read(again)
             if got is not None:
                 break

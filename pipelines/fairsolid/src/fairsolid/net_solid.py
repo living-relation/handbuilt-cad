@@ -53,6 +53,7 @@ REFINE_ROUNDS = 2
 TIP_LOOK_MM = 2.5
 TIP_EDGES = 2.0
 TIP_ROUNDS = 3
+TIP_IDLE = 6
 CALM_NEW_MM = 1.0
 MAX_TURN_DEG = 60.0
 BULGE_TOL = 4.0
@@ -64,6 +65,7 @@ FOLD_LOOK_MM = 3.0
 FOLD_STEP_MM = 0.05
 ABSORB_MIN_AREAS = 3.0
 CRUMB_AREAS = 0.25
+TIRED_ROUNDS = 3
 CRUMB_RINGS = 3
 CORNER_SHIFT_MM = 4.0
 LET_GO_DEG = 45.0
@@ -1009,10 +1011,11 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
     calm = list(calm)                    # trouble spots: borders there follow the scan
     worn: list[np.ndarray] = []          # and where that was not enough
     stuck, fewest, idle, turn = {}, math.inf, 0, 0
+    failing: dict[int, int] = {}         # rounds in a row each patch has failed
     closed: list[tuple] = []             # (sharp tips left, a finished solid)
     blunted: list[np.ndarray] = []
     crumbs: list[np.ndarray] = []
-    while turn < MAX_ROUNDS and idle < (TIP_ROUNDS if closed else IDLE_ROUNDS):
+    while turn < MAX_ROUNDS and idle < (TIP_IDLE if closed else IDLE_ROUNDS):
         turn += 1
         en = settle(net, cuts, slack)
         if any(s is None and r not in trials for r, s in net.surf.items()):
@@ -1053,6 +1056,12 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
             gone = _swallow(net, small, crumbs) if small else set()
             trials = {r: x for r, x in trials.items() if r not in gone}
             failed = {r: x for r, x in failed.items() if r not in gone}
+            # One that has failed round after round, each time somewhere else, asks too
+            # much of a single surface, whatever is done to its borders.
+            failing = {r: failing.get(r, 0) + 1 for r in failed}
+            tired = [r for r, n in failing.items() if n >= TIRED_ROUNDS and net.surf[r] is None]
+            failing = {r: n for r, n in failing.items() if r not in tired}
+            failed = {r: x for r, x in failed.items() if r not in tired}
             # A knot in one corner stays in that corner however the patch is cut,
             # so the first answer to it is a calmer border there.
             spots = {r: x.where for r, x in failed.items() if x.where is not None
@@ -1071,7 +1080,7 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
                 trials.pop(r, None)
             was = np.where(came < 0, net.lab, was[came])     # closing a tunnel adds and drops faces
             torn = [r for r in failed if r not in spots and r not in rough and net.surf[r] is None]
-            trials = _cut(net, trials, torn + again, cap, min_area, was)
+            trials = _cut(net, trials, torn + tired + again, cap, min_area, was)
             continue
         # More cuts do not always help; the closest round is the one to keep.
         bad: set[int] = set()

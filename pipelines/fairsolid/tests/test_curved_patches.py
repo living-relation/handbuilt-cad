@@ -637,3 +637,27 @@ def test_a_crumb_that_comes_back_takes_in_the_ground_round_it():
         net_solid._swallow(net, [7], tries)
         return np.asarray(net.mesh.vertices)[:, 2].max()
     assert height([]) > 0.9 and height([np.array([5.0, 5.0, 1.0])] * 2) < 0.1
+
+
+def test_a_patch_that_keeps_failing_is_cut_whatever_the_reason(monkeypatch):
+    """Failing somewhere else each time, it was only ever given calmer borders."""
+    _, mesh, labels, areas = CURVED_PARTS["rolled_nose"]()
+    real, cuts, rounds = net_solid.fill_all, [], []
+
+    def fails(net, en, trials, cap, cache, calm):
+        patches, failed = real(net, en, trials, cap, cache, calm)
+        rounds.append(1)
+        if not cuts:
+            r = max(patches, key=lambda r: trials[r].area)
+            patches.pop(r)
+            failed[r] = FillError("the patch outline crosses itself", [100.0 * len(rounds), 0, 0])
+        return patches, failed
+    real_cut = net_solid._cut
+
+    def cut(net, trials, rids, *a, **k):
+        cuts.extend(rids)
+        return real_cut(net, trials, rids, *a, **k)
+    monkeypatch.setattr(net_solid, "fill_all", fails)
+    monkeypatch.setattr(net_solid, "_cut", cut)
+    s60_assemble.assemble_patches(mesh, labels, areas, tol=TOL, noise_mm=0.02)
+    assert cuts and len(rounds) >= net_solid.TIRED_ROUNDS
