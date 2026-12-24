@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: living-relation/project-thread-sk9iok
-Last_Verified_SHA: 5ead16f
-Updated: 2026-12-23 -- state_manager
+Last_Verified_SHA: d6dced1
+Updated: 2026-12-24 -- Claude
 
 ## Current Goal
 - Objective: close the bezel, knuckle and pump hanger scans with curved patches; prove PR 203 on the owner's PC
@@ -13,7 +13,7 @@ Updated: 2026-12-23 -- state_manager
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Get the pump hanger and knuckle to close (outlines that cross at moved corners), then the bezel; PR from this branch
+- [NEXT] Merge PR 209; what is left is in BACKLOG.md (curved castings PR)
 
 ## Pointers
 - Branch_States: none

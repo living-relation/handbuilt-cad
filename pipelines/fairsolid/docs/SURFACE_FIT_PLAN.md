@@ -213,8 +213,13 @@ replaces the open-body and rough-fill bullets above:
   solid, 470 patches, 91.7% within 0.2 mm, median 0.05 mm, volume within 0.01% of the scan. So does
   the pump hanger: 488 patches, 91.1%, median 0.05 mm, volume 0.3% off. Fuel pump: 223 patches (was
   338), 93.4%. Pedal adapter: 258 patches (was 456), 85.2%, about 6% of it one opening the scan never
-  saw. No sharp tips left on any of them, and every face could be sampled. The PR 203 build of the fuel pump was repeated on the owner's
-  PC (12.5 min) and its STEP opened and cut in FreeCAD as one valid solid.
+  saw. No sharp tips left on any of
+  them, and every face could be sampled. The bezel closed for the first time too: 618 patches, 83.4%,
+  median 0.07 mm, volume 1.5% under the scan, one weak face and 17 sharp tips left at its ragged rim.
+  That was a run carried on from saved rounds; one from the raw scan takes over an hour.
+  On the owner's PC the fuel pump took 4 min (12.5 before) and the pump hanger 19 min, both from the
+  raw scan (93.4% and 90.9%). FreeCAD opens each as one valid solid, loosest border 0.034 mm, and a
+  6 mm hole at five places cuts cleanly.
 - **Dents are not curves.** A part with under 15% curved ground, most of which not even its own smooth
   surface fits, tries cells first: those spots are where the scan saw nothing, and patches would copy
   them (the simulated plate came out 6.4% too small that way, 0.03% off with cells).
