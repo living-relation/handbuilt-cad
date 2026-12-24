@@ -11,15 +11,6 @@
 - The material names `aluminum` and `copper` now mean just those metals. For the named grades use `al5052` and `c110`.
 - Nothing to do on a PC.
 
-## 2026-12-24: Slots and cut-outs in bent sheet metal are sized on the flat pattern
-- The flat pattern sheet now gives the size and place of every slot, window and odd-shaped cut-out, like it already did for round holes. Before, they were drawn with no size, so a shop could not cut them from the drawing.
-- A slot reads `2X SLOT 6.0 X 20.0 OVERALL THRU` and a window `CUTOUT 12.0 WIDE X 30.0 HIGH THRU`, both placed by their center. Other shapes get their corners, arc centers and radii.
-- The sheets of the bent part no longer repeat the corner radii of those openings, and what you type on one moves to the flat pattern.
-- A side that is neither straight nor an arc can't be sized. The drawing says so and the check file lists it.
-- Callouts on the flat pattern keep off the bend table, the title and the openings.
-- A wide flat pattern (about 200 mm across and 100 mm or more high on the sheet) no longer stops the drawing with an error.
-- Nothing to do on a PC.
-
 ## 2026-12-24: The title block date is the approval date
 
 - The DATE box now shows the day the drawing was approved. It used to show the day the drawing was made.
@@ -27,6 +18,13 @@
 - An approval with no date anywhere stops the drawing. Today's date is never filled in, and an agent never fills in an approval nobody gave.
 - The rev log row for that revision carries the same date; the check file lists a row that differs.
 - There is no drawn date.
+## 2026-12-24: Slots and cut-outs in bent sheet metal are sized on the flat pattern
+- The flat pattern sheet now gives the size and place of every slot, window and odd-shaped cut-out, like it already did for round holes. Before, they were drawn with no size, so a shop could not cut them from the drawing.
+- A slot reads `2X SLOT 6.0 X 20.0 OVERALL THRU` and a window `CUTOUT 12.0 WIDE X 30.0 HIGH THRU`, both placed by their center. Other shapes get their corners, arc centers and radii.
+- The sheets of the bent part no longer repeat the corner radii of those openings, and what you type on one moves to the flat pattern.
+- A side that is neither straight nor an arc can't be sized. The drawing says so and the check file lists it.
+- Callouts on the flat pattern keep off the bend table, the title and the openings.
+- A wide flat pattern (about 200 mm across and 100 mm or more high on the sheet) no longer stops the drawing with an error.
 - Nothing to do on a PC.
 
 ## 2026-12-24: A part made by more than one process gets both tolerance sets in one block
