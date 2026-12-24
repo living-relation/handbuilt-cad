@@ -54,7 +54,7 @@ MAX_LINES = 12
 KEEP_DAYS = 14
 GIT_TIMEOUT_S = 5
 OFF_LINE = ("This repo's copy of the drawing template is out of date. Say \"update the drawing template\" to do it once, or "
-            "\"turn automatic CAD updates on\" to have it done by itself.")
+            "\"turn automatic CAD updates on for this repo\" to have it done by itself.")
 
 
 def _read(p: Path) -> str:
@@ -108,6 +108,11 @@ def known_copy(plugin: Path, name: str) -> dict:
         if isinstance(c, dict) and name and str(c.get("repo", "")).lower() == name.lower():
             return c
     return {}
+
+
+def keeps_copy(plugin: Path, root: Path) -> bool:
+    """Does this repo keep its own copy of the drawing template (a stamp, or listed as a known copy)?"""
+    return not (root / LOG).is_file() and bool(stamps(root) or known_copy(plugin, repo_name(root)))
 
 
 def _since(lines: list[tuple[str, str, str]], have: str) -> tuple[list[tuple[str, str, str]], bool]:

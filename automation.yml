@@ -217,9 +217,9 @@ automations:
   - id: auto-update-switch
     script: hooks/auto_update.py
     helpers: [hooks/setup_check.py, hooks/drawing_copy_check.py, scripts/doctor.py, scripts/uninstall.ps1, scripts/uninstall.sh, skills/cad-doctor/SKILL.md, skills/cad-setup/SKILL.md, tests/test_auto_update.py]
-    trigger: manual, the agent on the user's own answer (cad-doctor and cad-setup skills); uninstall runs remove; setup-check and drawing-copy-check only read the choice
+    trigger: manual, the agent on the user's own answer (cad-doctor and cad-setup skills); uninstall runs remove; setup-check and drawing-copy-check read the choices
     reads: ["the working repo: .handbuilt-cad.json (checkout, else origin's trunk) and its origin URL", "the setup stamp of this PC", "the user's Claude settings.json (autoMode.allow)"]
-    writes: ["the working repo: .handbuilt-cad.json", "LOCALAPPDATA handbuilt-cad (or ~/.config/handbuilt-cad) auto-update.json", "on: one sentence under autoMode.allow in each Claude Code profile's settings.json, only where setup has run; off and remove take only that out"]
+    writes: ["a repo choice: .handbuilt-cad.json in the working repo", "LOCALAPPDATA handbuilt-cad (or ~/.config/handbuilt-cad) auto-update.json", "on --pc: one sentence under autoMode.allow in each Claude Code profile's settings.json, only where setup has run; off --pc and remove take only that out"]
     committed: no
     auto_commit: false
     enabled: true
@@ -227,10 +227,10 @@ automations:
     owner: maintainer
   - id: setup-check
     script: hooks/setup_check.py
-    helpers: [hooks/hooks.json, hooks/cursor-hooks.json, hooks/auto_update.py, hooks/cad_rules_pointer.py, SETUP-ID, SETUP-ID-HISTORY, scripts/cad-jobs.ps1, scripts/cad-jobs.sh, scripts/markers.py, scripts/doctor.py, tests/test_setup_markers.py, tests/test_cad_jobs.py]
+    helpers: [hooks/hooks.json, hooks/cursor-hooks.json, hooks/auto_update.py, hooks/cad_rules_pointer.py, hooks/drawing_copy_check.py, SETUP-ID, SETUP-ID-HISTORY, scripts/cad-jobs.ps1, scripts/cad-jobs.sh, scripts/markers.py, scripts/doctor.py, tests/test_setup_markers.py, tests/test_cad_jobs.py]
     trigger: agent-hook:SessionStart (hooks/hooks.json); agent-hook:sessionStart (Cursor hooks/cursor-hooks.json)
     reads: [SETUP-ID, SETUP-ID-HISTORY, the setup stamp setup wrote on this PC (LOCALAPPDATA handbuilt-cad or ~/.config/handbuilt-cad, setup-id.json)]
-    writes: []
+    writes: ["auto-update-asked.txt next to the setup stamp: which session asks the once-per-PC question"]
     committed: no
     auto_commit: false
     enabled: true

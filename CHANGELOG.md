@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24: The PC has its own update switch
+
+- All your projects on a PC share one CAD setup, so its automatic updates now have one switch for the whole PC. A repo's switch covers only that repo's own copy of the drawing template. Both are off until you choose.
+- Claude asks about the PC once, not in every repo, and asks about a repo only when it keeps a copy of the template.
+- Say "turn automatic CAD updates on for this PC" or "for this repo", or "off". An answer you already gave on a PC is kept.
+- Only one CAD setup runs at a time on a PC. A second session that finds it out of date skips it, and a late one stops when there is nothing left to do.
+- The setup itself changed, so each PC shows as out of date once.
+
 ## 2026-12-24: Printed sizes are rounded once
 
 - Some sizes were rounded twice, so a few printed one step too high or too low: a bend line at 143.047 mm printed 143.1 and now prints 143.0. This hit ordinates, hole and radius callouts and the flat pattern, in inches and metric. Before, a tight 3-place inch location could be off by .001.
