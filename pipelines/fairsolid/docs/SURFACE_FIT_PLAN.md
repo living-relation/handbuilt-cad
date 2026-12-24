@@ -140,10 +140,13 @@ Built, phase B (2026-12-23): each patch is filled between its neighbours' edges.
 - **Sharp tips.** Two borders that leave a corner side by side can cross again a hair further on.
   CAD calls such a face valid, yet a program that turns it into triangles (a viewer, an STL export)
   can leave it out. Border curves get enough knots not to hook at their ends, and a tip that still
-  crosses goes to the patch beside it. The grade counts a face it could not sample as a miss
+  crosses goes to the patch beside it. Once the solid is valid every face is turned into triangles as
+  a test; one that cannot be loses its sharpest corner the same way. The grade counts a face it could not sample as a miss
   (`not_sampled_mm2`).
 - **Fillets beside patches** are tried one at a time, each in its own process with a time limit:
-  OCC can work on one of them without end. One that is stopped is listed with the rest that were skipped.
+  OCC can work on one of them without end. OCC can also leave a corner of a fillet open and hide the
+  gap (1.8 mm on the knuckle) in that corner's tolerance, which a STEP file does not carry; a fillet
+  that leaves more than 0.05 mm is refused. Both are listed with the rest that were skipped.
 - **Checked:** `60_assemble.json` gives the largest gap and the largest crease over all smooth
   joints, and `60_borders.json` gives both for every border.
 - The scan-to-parametric skill still asks the user before any freeform surface is used.
@@ -196,9 +199,10 @@ replaces the open-body and rough-fill bullets above:
   0.03 mm, worst spot 2.2 mm. Pedal adapter: 92.6% within 0.18 mm where the scan has data, worst
   spot 1.7 mm; 86.6% counting one flat opening the scan never saw. Both grade MARGINAL.
 - **Third real-scan check (2026-12-24).** The knuckle closes for the first time: one valid
-  solid, 461 patches, 91.3% within 0.2 mm, median 0.05 mm, volume within 0.01% of the scan. Fuel
-  pump: 226 patches (was 338), 93.6%. Pedal adapter: 256 patches (was 456), 83.6%, of which 1.4%
-  were faces that could not be sampled. The PR 203 build of the fuel pump was repeated on the owner's
+  solid, 461 patches, 91.6% within 0.2 mm, median 0.05 mm, volume within 0.01% of the scan. So does
+  the pump hanger: 492 patches, 91.2%, median 0.05 mm, volume 0.2% off. Fuel pump: 221 patches (was
+  338), 93.4%. Pedal adapter: 291 patches (was 456), 85.7%, about 6% of it one opening the scan never
+  saw. No sharp tips left on any of them, and every face could be sampled. The PR 203 build of the fuel pump was repeated on the owner's
   PC (12.5 min) and its STEP opened and cut in FreeCAD as one valid solid.
 - **Dents are not curves.** A part with under 15% curved ground, most of which not even its own smooth
   surface fits, tries cells first: those spots are where the scan saw nothing, and patches would copy

@@ -590,15 +590,18 @@ def test_a_sharp_tip_whose_borders_cross_again_is_found_and_blunted():
         P = np.column_stack([5 + 8 * d, 10 + 8 * d * bend(8 * d), 0 * d])
         return SimpleNamespace(kind="free", points=P, start=0, end=1)
 
-    def knotted(first, second):
+    def knotted(first, second, undrawn=()):
         edges = [edge(first), edge(second)]
         fits = {1: SimpleNamespace(pcurves={k: spline_through(d, e.points[:, :2], 8.0, 0.4)
                                             for k, e in enumerate(edges)})}
         ends = [Corner(0, [1, 2], np.array([x, 10.0, 0.0])) for x in (5.0, 13.0)]
         en = SimpleNamespace(edges=edges, corners=ends,
                              loops=lambda r: [[(0, True), (1, False)]] if r == 1 else [])
-        return net_solid._knotted_tips(net, en, fits), en
-    assert knotted(lambda s: 0.2 + 0 * s, lambda s: -0.2 + 0 * s)[0] == []
+        return net_solid._knotted_tips(net, en, fits, undrawn), en
+    apart = (lambda s: 0.2 + 0.01 * s, lambda s: -0.2 - 0.01 * s)
+    assert knotted(*apart)[0] == []
+    # Nothing crosses, yet the CAD engine cannot draw the face: its sharpest corner is widened.
+    assert knotted(*apart, {1})[0] == [(1, 0)] and knotted(*apart, {2})[0] == []
     tips, en = knotted(lambda s: 0.2 * np.tanh(s - 0.3), lambda s: -0.2 * np.tanh(s - 0.35))
     assert (1, 0) in tips
     assert net_solid._blunt(net, en, [(1, 0)], [])
@@ -611,6 +614,14 @@ def test_a_sharp_tip_whose_borders_cross_again_is_found_and_blunted():
     changed = net.lab != lab
     assert changed.any() and (net.lab[changed] == 1).all()
     assert np.linalg.norm(C[changed] - [5, 10, 0], axis=1).max() < 2.0
+
+
+def test_a_face_that_cannot_be_turned_into_triangles_is_found():
+    import cadquery as cq
+    good = cq.Face.makePlane(10, 10)
+    corners = [(20, 0, 0), (30, 10, 0), (30, 0, 0), (20, 10, 0), (20, 0, 0)]          # a bow tie
+    bow = cq.Face.makeFromWires(cq.Wire.makePolygon([cq.Vector(*p) for p in corners]))
+    assert net_solid._undrawn({3: good.wrapped, 8: bow.wrapped}) == {8}
 
 
 def test_a_crumb_that_cannot_be_filled_goes_to_the_patch_round_it():

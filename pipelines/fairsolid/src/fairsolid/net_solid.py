@@ -52,7 +52,8 @@ REFINE_ROUNDS = 2
 # scan edges, in up to so many rounds.
 TIP_LOOK_MM = 2.5
 TIP_EDGES = 2.0
-TIP_ROUNDS = 3
+TIP_ROUNDS = 5
+TIP_STEP = 25                    # of the 250 steps looked at: far enough out to read the angle
 TIP_IDLE = 6
 CALM_NEW_MM = 1.0
 MAX_TURN_DEG = 60.0
@@ -64,6 +65,7 @@ MAX_FOLD_MM2 = 0.25
 FOLD_LOOK_MM = 3.0
 FOLD_STEP_MM = 0.05
 ABSORB_MIN_AREAS = 3.0
+DRAW_MM, DRAW_RAD = 0.1, 0.5     # triangles about as coarse as a viewer's
 CRUMB_AREAS = 0.25
 TIRED_ROUNDS = 3
 CRUMB_RINGS = 3
@@ -620,9 +622,28 @@ def to_solid(net: Net, en: EdgeNet, signs, patches: dict[int, Patch]):
     return solid, faces
 
 
-def _knotted_tips(net: Net, en: EdgeNet, patches) -> list[tuple[int, int]]:
+def _undrawn(faces) -> set[int]:
+    """Regions whose finished face the CAD engine cannot turn into triangles. Its
+    validity check passes such a face; a viewer or an STL export leaves it out."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
+    out = set()
+    for rid, face in faces.items():
+        f = TopoDS.Face_s(BRepBuilderAPI_Copy(face, True, False).Shape())
+        BRepMesh_IncrementalMesh(f, DRAW_MM, False, DRAW_RAD, False)
+        if BRep_Tool.Triangulation_s(f, TopLoc_Location()) is None:
+            out.add(rid)
+    return out
+
+
+def _knotted_tips(net: Net, en: EdgeNet, patches, undrawn=()) -> list[tuple[int, int]]:
     """Tips where the two borders cross once more past the corner they share:
-    (region, corner). The crossing is often a hair wide and CAD calls the face valid, but a program that turns it into triangles can leave the face out."""
+    (region, corner). The crossing is often a hair wide and CAD calls the face valid,
+    but a program that turns it into triangles can leave the face out. An `undrawn`
+    region with no such tip is given by its sharpest corner."""
     def leaving(rid, i, from_start):
         """The first stretch of a border away from its corner, on the face's layout."""
         e = en.edges[i]
@@ -642,14 +663,21 @@ def _knotted_tips(net: Net, en: EdgeNet, patches) -> list[tuple[int, int]]:
 
     out = []
     for rid in net.surf:
+        found, sharpest = [], []
         for loop in en.loops(rid):
             for (i, fwd_i), (j, fwd_j) in zip(loop, loop[1:] + loop[:1]):
                 a, b = leaving(rid, i, not fwd_i), leaving(rid, j, fwd_j)
-                # The first steps share the corner itself; they are left out.
-                p, q, r, z = a[1:-1, None], a[2:, None], b[None, 1:-1], b[None, 2:]
-                if ((side(p, q, r) * side(p, q, z) < 0) & (side(r, z, p) * side(r, z, q) < 0)).any():
-                    e = en.edges[j]
-                    out.append((rid, e.start if fwd_j else e.end))
+                corner = en.edges[j].start if fwd_j else en.edges[j].end
+                p, q, r, z = a[:-1, None], a[1:, None], b[None, :-1], b[None, 1:]
+                hit = (side(p, q, r) * side(p, q, z) < 0) & (side(r, z, p) * side(r, z, q) < 0)
+                hit[0, 0] = False                # the two first steps share the corner itself
+                if hit.any():
+                    found.append((rid, corner))
+                u, v = a[TIP_STEP] - a[0], b[TIP_STEP] - b[0]
+                sharpest.append((-(u @ v) / max(np.linalg.norm(u) * np.linalg.norm(v), 1e-12), corner))
+        if rid in undrawn and not found and sharpest:
+            found = [(rid, min(sharpest)[1])]
+        out += found
     return out
 
 
@@ -1099,7 +1127,7 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
                 was.log = net.log
                 broken = _bad_faces(solid, faces)
                 if not broken:
-                    tips = _knotted_tips(was, en, patches)
+                    tips = _knotted_tips(was, en, patches, _undrawn(faces))
                     closed.append((len(tips), len(closed), (solid, was.copy(), en, patches, faces)))
                 net = scan.net = was
                 trials = fits
