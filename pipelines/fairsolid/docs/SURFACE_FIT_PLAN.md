@@ -7,6 +7,11 @@ found no software, company, package or CAD add-on using it (not a legal trademar
 Status: all parts decided; the code is in `pipelines/fairsolid/`. The old `surface-fit` branch is
 archived (see `docs/FAIRSOLID.md`).
 
+**Finished 2026-12-24 (the owner):** no more development of the fitting; PROPOSED and "not yet" items below are
+not planned. The tool stays as it is, and a part it can't close is modeled by hand from the scan. Known limits
+that stay: small bumps at tight corners (fuel pump: up to 2.7 mm off the scan, 28 mm2 in all), minutes to hours
+per curved casting, and one weak face and 17 sharp tips on the bezel's ragged rim.
+
 ## Why
 Scanned meshes carry scan texture and noise. A workable model must be a smooth solid that
 never inherits that texture. Instead of copying the mesh, Fairsolid will fit clean surfaces

@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: e468553
+Last_Verified_SHA: d959168
 Updated: 2026-12-24 -- Claude (holes sized in views square to them, on the flat pattern for bent sheet metal)
 
 ## Current Goal
@@ -13,7 +13,7 @@ Updated: 2026-12-24 -- Claude (holes sized in views square to them, on the flat 
 - Detail: none
 
 ## Next Single Step
-- [NEXT] The curved castings follow-ups from BACKLOG.md (bumps at tight corners, speed).
+- [NEXT] Take the next job from BACKLOG.md or the owner; no more scan fitting development (DECISIONS.md 2026-12-24).
 
 ## Pointers
 - Branch_States: none
