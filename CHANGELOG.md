@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24: Slots and cut-outs in bent sheet metal are sized on the flat pattern
+- The flat pattern sheet now gives the size and place of every slot, window and odd-shaped cut-out, like it already did for round holes. Before, they were drawn with no size, so a shop could not cut them from the drawing.
+- A slot reads `2X SLOT 6.0 X 20.0 OVERALL THRU` and a window `CUTOUT 12.0 WIDE X 30.0 HIGH THRU`, both placed by their center. Other shapes get their corners, arc centers and radii.
+- The sheets of the bent part no longer repeat the corner radii of those openings, and what you type on one moves to the flat pattern.
+- A side that is neither straight nor an arc can't be sized. The drawing says so and the check file lists it.
+- Callouts on the flat pattern keep off the bend table, the title and the openings.
+- A wide flat pattern (about 200 mm across and 100 mm or more high on the sheet) no longer stops the drawing with an error.
+- Nothing to do on a PC.
+
 ## 2026-12-24: A part made by more than one process gets both tolerance sets in one block
 
 - A part that is cut or bent (or welded, or printed) and then machined now shows two columns in its tolerance block when machining holds tighter: the first steps' tolerances, then `MACHINED (MACH)`. Same block size, same text size, same three rows.
@@ -9,6 +18,7 @@
 - Two drawings are only for a part that would need a third set. The second drawing can name the first with a `MADE FROM` note.
 - Every value comes from the approved table; none is new.
 - Nothing to do on a PC.
+
 ## 2026-12-24: One yes or no question when something is out of date
 
 - The on/off switch for automatic CAD updates is gone. When the CAD setup on your PC is out of date, Claude asks "Update it now?" and you tap Yes or No. On Yes, Claude does all of it. On No, it asks again only when the next version is out.

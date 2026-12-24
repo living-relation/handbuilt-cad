@@ -385,10 +385,10 @@ def slots(solid):
             if any(feat.inside(solid, p) for p in air) or not all(feat.inside(solid, p) for p in wall):
                 continue
             if best is None or L < best[0]:
-                best = (L, j)
+                best = (L, j, mid)
         if best:
             used |= {i, best[1]}
-            out.append(dict(axis=a['axis'], r=a['r'], ends=[a['base'], E[best[1]]['base']]))
+            out.append(dict(axis=a['axis'], r=a['r'], ends=[a['base'], E[best[1]]['base']], mid=best[2]))
     return out
 
 
@@ -400,7 +400,8 @@ def _texts(sheets):
     return out
 
 
-def _slot_checks(solid, sheets, texts):
+def _slot_checks(solid, sheets, texts, cuts=None):
+    """rule 53. cuts: the openings the flat pattern sheet sizes and places (cutouts.Told)."""
     cover = {k: [] for k in 'XYZ'}
     for sh in sheets:
         for k, vals in getattr(sh, 'size_cover', {}).items():
@@ -409,6 +410,8 @@ def _slot_checks(solid, sheets, texts):
     num = lambda s: re.compile(r'(?<![\d.])' + re.escape(s) + r'(?![\d])')
     out = []; bad = {}
     for s in slots(solid):
+        if cuts and cuts.find(s['mid'], feat.AX[s['axis']]):
+            continue
         r = s['r']; flat = [k for k in 'XYZ' if k != s['axis']]; key = (s['axis'], round(r, 2))
         w = {dwg.dlen(2 * r)}; rr = {dwg.dlen(r)}
         width = any(any(num(x).search(t) for x in w) or any(re.search(r'R\s*' + re.escape(x) + r'(?!\d)', t) for x in rr)
@@ -488,7 +491,7 @@ def drawing(spec, solid, sheets, left_to_model=()):
     for t in texts:
         if OVER_BUMPS.search(t):
             out.append(_entry('47', 'over_bumps', None, t, sheet=None, fix='dimension the bump itself in a detail'))
-    sl = [] if by_model else _slot_checks(solid, sheets, texts)
+    sl = [] if by_model else _slot_checks(solid, sheets, texts, (spec.get('sheet_metal') or {}).get('_cuts'))
     out += [dict(w, sheet=None) for w in sl]
     out += _duplicates(sheets)
     out += [_entry('21d', 'hole_not_visible', vn, (f"{n}X " if n > 1 else '') + t, sheet=None,
