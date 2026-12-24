@@ -551,12 +551,14 @@ def test_a_region_bent_over_an_edge_is_cut_along_the_edge():
 
 
 def test_refusal_says_how_many_faces_fail_and_where():
-    net = SimpleNamespace(region_ids=lambda: list(range(40)))
+    mesh = SimpleNamespace(triangles_center=np.array([[1.0, 2, 3], [40, 41, 42], [42, 41, 42]]))
+    net = SimpleNamespace(region_ids=lambda: list(range(40)), mesh=mesh, lab=np.array([0, 5, 5]))
     stuck = {3: FillError("the surface stays 0.04 mm off its border", [10.2, 0, 5]),
              4: FillError("the surface stays 0.31 mm off its border", [12, 0, 5]),
-             9: FillError("the patch outline crosses itself", [80, 1, 5])}
+             9: FillError("the patch outline crosses itself", [80, 1, 5]),
+             5: FillError("the surface bulges away from the scan")}          # no place named: its middle
     text = net_solid._still_open(net, stuck, 11)
-    assert "3 of 40 faces" in text and "(10, 0, 5), (80, 1, 5)" in text
+    assert "4 of 40 faces" in text and "(10, 0, 5), (80, 1, 5), (41, 41, 42)" in text
     assert text.count("off its border") == 1                  # the same reason once, whatever its number
 
 

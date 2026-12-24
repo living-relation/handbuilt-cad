@@ -336,9 +336,9 @@ def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=
     room = BULGE_TOL * net.tol + 2 * net.edge_mm
     P = got.surface.at(_inside(rim, 2 * net.edge_mm))
     if len(P):
-        away = net.scan_tree.query(P)[0]
-        if away.max() > room:
-            raise FillError("the surface bulges away from the scan", P[int(away.argmax())])
+        # No place is named: it lies out in the air, and the cure is a cut.
+        if net.scan_tree.query(P)[0].max() > room:
+            raise FillError("the surface bulges away from the scan")
     # A smoothed border cuts across the scan's zigzag; points it leaves outside
     # belong to the patch next door.
     from shapely import contains_xy
@@ -1047,8 +1047,9 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
                      and cut_neck(net, r, x.where)}
             failed = {r: x for r, x in failed.items() if r not in necks}
             # A crumb that cannot be filled is a burr; smoothing round it only feeds it.
-            small = [r for r in failed if net.surf[r] is None and trials.get(r) is not None
-                     and trials[r].area < CRUMB_AREAS * min_area]
+            farea = np.asarray(net.mesh.area_faces)
+            small = [r for r in failed if net.surf[r] is None
+                     and farea[net.lab == r].sum() < CRUMB_AREAS * min_area]
             gone = _swallow(net, small, crumbs) if small else set()
             trials = {r: x for r, x in trials.items() if r not in gone}
             failed = {r: x for r, x in failed.items() if r not in gone}
@@ -1116,9 +1117,13 @@ def _still_open(net: Net, stuck: dict[int, FillError], turns: int) -> str:
     if not stuck:
         return text
     places: list[np.ndarray] = []
-    for x in stuck.values():
-        if x.where is not None and all(np.linalg.norm(x.where - p) > PLACE_MM for p in places):
-            places.append(x.where)
+    C = np.asarray(net.mesh.triangles_center)
+    for rid, x in stuck.items():
+        where = x.where
+        if where is None and (net.lab == rid).any():
+            where = C[net.lab == rid].mean(axis=0)
+        if where is not None and all(np.linalg.norm(where - p) > PLACE_MM for p in places):
+            places.append(where)
     text += (f"; {len(stuck)} of {len(net.region_ids())} faces still fail ("
              + "; ".join(sorted({re.sub(r"[0-9.]+ mm", "a little", str(x)) for x in stuck.values()})[:4]) + ")")
     if places:
