@@ -209,7 +209,7 @@ def test_every_bent_flange_gets_its_reach_and_place(tmp_path, segs, want):
     draw(tmp_path, TU.strip(segs, w=61, t=TT, r=2.0), radii=False)
     import re
     ck = json.load(open(tmp_path / 'p.checks.json')); got = set(re.findall(r'(?<![\d.])\d+\.\d(?!\d)', sheets(tmp_path)[0]))
-    assert ck['sizes_missing'] == [] and got - {'0.0', '61.0', '0.8', '1.5', '14.5'} == want       # not the width, the tolerance row, a scale, Y14.5
+    assert ck['sizes_missing'] == [] and got - {'0.0', '61.0', '0.8', '1.5', '14.5', '2.0'} == want       # not the width, the tolerance row, a scale, Y14.5, the bend radius
 
 
 def test_a_missing_bent_height_is_a_warning(tmp_path, monkeypatch):
