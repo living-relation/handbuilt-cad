@@ -61,13 +61,13 @@ def wm201_spec(out):
     from build123d import Compound
     step = os.path.join(out, 'WM-201.step'); export_step(Compound(children=list(P.values())), step)
     tube = 'SQ TUBE 1 x 1 x .083 WALL, A500 GR B'
-    items = [dict(item=1, qty=1, desc='BASE PLATE 6.000 x 5.000', stock='PL .250 STEEL, A36 (TOL PER ASTM A6)',
+    items = [dict(item=1, qty=1, desc='BASE PLATE 6.00 x 5.00', stock='PL .250 STEEL, A36 (TOL PER ASTM A6)',
                   shapes=[P['plate']], balloon=(G.PLW * 0.8, G.PLD * 0.2, G.PT), balloon_off=(25, -12)),
              dict(item=2, qty=2, desc='UPRIGHT', stock=tube, length=G.ZT - G.PT, angles=(0, 45),
                   shapes=[P['up_l'], P['up_r']], balloon=(G.UX[0], G.YC - G.TS / 2, G.PT + 60), balloon_off=(-24, 8)),
              dict(item=3, qty=1, desc='TOP RAIL', stock=tube, length=G.UX[1] + G.TS - G.UX[0], angles=(45, 45),
                   shapes=[P['rail']], balloon=((G.UX[0] + G.UX[1]) / 2 + 10, G.YC - G.TS / 2, G.ZT - 10), balloon_off=(14, 22)),
-             dict(item=4, qty=2, desc='GUSSET 1.000 x 1.000', stock=sheetmetal.material_line('steel', '10 GA').split('\n')[0]
+             dict(item=4, qty=2, desc='GUSSET 1.00 x 1.00', stock=sheetmetal.material_line('steel', '10 GA').split('\n')[0]
                   .replace('STEEL', 'STEEL, HR, A1011 CS'), shapes=[P['g_l'], P['g_r']],
                   balloon=(G.UX[0] + G.TS + G.G * 0.25, G.YC - G.GT / 2, G.PT + G.G * 0.3), balloon_off=(-22, -16))]
     xr = G.UX[1] + G.TS

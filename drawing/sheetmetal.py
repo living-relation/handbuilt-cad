@@ -1224,6 +1224,11 @@ class WeldSymbolError(ValueError):
     """a weld symbol that breaks rules 87-90 (size letter, system)."""
 
 
+def _weld_len(val, units=None):
+    """a weld leg or root gap: inch sheets keep 3 places (z.125, not z.13), whatever the sheet's sizes print (rule 88)."""
+    return dlen(val, u=units, tight=units_key(units or dwg.UNITS) == 'in')
+
+
 def weld_size(size, units=None):
     """'z' + size: size is ('z', mm) / ('a', mm) / 'z.12' text. Inch sheets take z (leg) only (rule 88)."""
     if size in (None, ''):
@@ -1233,7 +1238,7 @@ def weld_size(size, units=None):
         txt = size
     else:
         letter, val = size
-        rest = dlen(val); txt = letter + rest
+        rest = _weld_len(val, units); txt = letter + rest
     if letter not in WELD_LETTERS:
         raise WeldSymbolError(f"weld size {size!r}: ISO 2553 sizes start with their letter (z leg, a throat)")
     if units_key(units or dwg.UNITS) == 'in' and letter != 'z':
@@ -1291,7 +1296,7 @@ def weld_symbol(sh, tip, start, kind='fillet', side='arrow', size=None, length='
 def weld_key(sh, x, y, units=None, process='135'):
     """the small weld symbol key (rule 94): arrow side, other side, intermittent."""
     mm = units_key(units or dwg.UNITS) == 'mm'
-    z = 'z' + dlen(3.0 if mm else .125 * IN, u=units)
+    z = 'z' + _weld_len(3.0 if mm else .125 * IN, units)
     il = '3 x ' + dlen(25.0 if mm else IN, u=units) + ' (' + dlen(50.0 if mm else 2 * IN, u=units) + ')'
     sh.txt(x, y + 9, 'WELD SYMBOL KEY (ISO 2553 SYSTEM B)', h=2.3, ha='left', bold=True)
     kx = x + 25
@@ -1366,7 +1371,7 @@ def weld_rows(welds, process='135', units=None):
                          (f"{sz}/{osz}" if side == 'both' and osz != sz else sz) or '-', str(w.get('length') or 'FULL'), 0,
                          w.get('process', process),
                          f"{float(w['angle']):g}°" if w.get('angle') is not None else '-',
-                         dlen(w['gap'], u=units) if w.get('gap') is not None else '-'])
+                         _weld_len(w['gap'], units) if w.get('gap') is not None else '-'])
         i = keys[k]; rows[i][5] += int(w.get('places') or 1); nums.append(rows[i][0])
     for rw in rows:
         rw[5] = str(rw[5])
@@ -1382,8 +1387,8 @@ def weld_table(sh, x0, ytop, rows):
 
 
 def make_weldment(spec, out_pdf, png_prefix=None):
-    """Weldment drawing; sizes in mm to 1 place (DRAWING-RULES 50a). See _make_weldment."""
-    with dwg.places(dwg.INCH_PLACES, int(spec.get('mm_places', 1))):
+    """Weldment drawing; sizes in inches to 2 places, in mm to 1 (DRAWING-RULES 50a). See _make_weldment."""
+    with dwg.places(int(spec.get('inch_places', 2)), int(spec.get('mm_places', 1))):
         return _make_weldment(spec, out_pdf, png_prefix)
 
 
