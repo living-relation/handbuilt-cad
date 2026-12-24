@@ -21,37 +21,6 @@
       {
         "command": "python \"${CURSOR_PLUGIN_ROOT}/hooks/drawing_copy_check.py\"",
         "timeout": 15
-      },
-      {
-        "command": "python \"${CURSOR_PLUGIN_ROOT}/hooks/window_cleanup.py\" start",
-        "timeout": 15
-      }
-    ],
-    "preToolUse": [
-      {
-        "command": "python \"${CURSOR_PLUGIN_ROOT}/hooks/window_cleanup.py\" pre",
-        "timeout": 15,
-        "matcher": "Shell|start_process|interact_with_process|fusion_mcp_execute"
-      }
-    ],
-    "postToolUse": [
-      {
-        "command": "python \"${CURSOR_PLUGIN_ROOT}/hooks/window_cleanup.py\" post",
-        "timeout": 20,
-        "matcher": "Shell|start_process|fusion_mcp_execute|tabs_|browser_navigate|browser_close|open_application"
-      }
-    ],
-    "stop": [
-      {
-        "command": "python \"${CURSOR_PLUGIN_ROOT}/hooks/window_cleanup.py\" stop",
-        "timeout": 30,
-        "loop_limit": 1
-      }
-    ],
-    "sessionEnd": [
-      {
-        "command": "python \"${CURSOR_PLUGIN_ROOT}/hooks/window_cleanup.py\" end",
-        "timeout": 10
       }
     ]
   }
