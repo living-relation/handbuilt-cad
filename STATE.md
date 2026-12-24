@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 3f6594f
-Updated: 2026-12-23 -- Claude (the plugin update line is short and shows no ID codes)
+Last_Verified_SHA: cdf54d3
+Updated: 2026-12-23 -- Claude (CAD skills start on more of the ways the owner asks)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-23 -- Claude (the plugin update line is short and shows no ID c
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-23 The plugin update line is short; 2026-12-23 Short flats of a faceted curve are never chamfers; 2026-12-23 The flat pattern is unfolded from the formed model by default (DECISIONS.md)
+- Latest_ADR: 2026-12-23 The skill trigger test measures only the skill choice; 2026-12-23 The plugin update line is short; 2026-12-23 Short flats of a faceted curve are never chamfers (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
