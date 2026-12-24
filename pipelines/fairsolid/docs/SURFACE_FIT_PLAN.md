@@ -216,7 +216,8 @@ replaces the open-body and rough-fill bullets above:
   saw. No sharp tips left on any of
   them, and every face could be sampled. The bezel closed for the first time too: 618 patches, 83.4%,
   median 0.07 mm, volume 1.5% under the scan, one weak face and 17 sharp tips left at its ragged rim.
-  That was a run carried on from saved rounds; one from the raw scan takes over an hour.
+  From the raw scan it closes in round 32 (about 2.5 hours in a busy cloud session). The limit was
+  30 rounds, which refused it with one face open, so it is 60 now.
   On the owner's PC the fuel pump took 4 min (12.5 before) and the pump hanger 19 min, both from the
   raw scan (93.4% and 90.9%). FreeCAD opens each as one valid solid, loosest border 0.034 mm, and a
   6 mm hole at five places cuts cleanly.

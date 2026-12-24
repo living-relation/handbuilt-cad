@@ -35,7 +35,8 @@ from .solid_tidy import AssemblyError, write_step
 
 # A joint further apart than this, mm, is a gap: the patch is cut and refilled.
 MAX_GAP_MM = 0.02
-MAX_ROUNDS = 30
+# A large, ragged scan needs many rounds: the bezel had 1 of 679 faces open after 30.
+MAX_ROUNDS = 60
 # Stop sooner when this many rounds in a row leave as many patches open as before.
 IDLE_ROUNDS = 8
 # Trouble spots closer together than this are named once.

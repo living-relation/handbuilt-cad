@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24: A large, ragged casting gets the rounds it needs
+
+- From the raw scan the bezel was refused at the limit of 30 repair rounds with 1 of its 679 faces open. Two rounds more close it. The limit is now 60 rounds and 5 hours.
+- A part that makes no progress for 8 rounds still stops early, as before.
+- Nothing to do on a PC.
+
 ## 2026-12-24: Printed sizes are rounded once
 
 - Some sizes were rounded twice, so a few printed one step too high or too low: a bend line at 143.047 mm printed 143.1 and now prints 143.0. This hit ordinates, hole and radius callouts and the flat pattern, in inches and metric. Before, a tight 3-place inch location could be off by .001.

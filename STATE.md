@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: b2428c4
-Updated: 2026-12-24 -- Claude (printed sizes are rounded once)
+Last_Verified_SHA: fc62047
+Updated: 2026-12-24 -- Claude (curved castings get up to 60 rounds)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -13,7 +13,7 @@ Updated: 2026-12-24 -- Claude (printed sizes are rounded once)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] The curved castings follow-ups from BACKLOG.md (bumps at tight corners, speed, the bezel in one go).
+- [NEXT] The curved castings follow-ups from BACKLOG.md (bumps at tight corners, speed).
 
 ## Pointers
 - Branch_States: none
