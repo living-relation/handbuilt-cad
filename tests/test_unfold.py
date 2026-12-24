@@ -295,9 +295,54 @@ def test_flat_side_is_named_when_it_cannot_be_checked(tmp_path):
     solid = Box(60, 40, 1.5) + Pos(0, 0, 10) * Box(1.5, 40, 20)                  # sharp corners: it does not unfold
     flat = Box(60, 40, 1.5)
     sp = _spec(tmp_path, solid, flat=flat, bends=[], nonstandard=dict(tol_in=.005), mode='draft'); SM.part_setup(sp)
-    assert any("flat_side" in w for w in sp['sheet_metal']['_unfold']['warnings']) and sp['sheet_metal']['_flat_side'] == 'same'
+    assert any("flat_side" in w for w in sp['sheet_metal']['_unfold']['warnings']) and sp['sheet_metal']['_flat_side'] is None
     sp['sheet_metal']['flat_side'] = 'opposite'; SM.part_setup(sp)
     assert sp['sheet_metal']['_flat_side'] == 'opposite' and not any("flat_side" in w for w in sp['sheet_metal']['_unfold']['warnings'])
     sp['sheet_metal']['flat_side'] = 'back'
     with pytest.raises(ValueError, match='flat_side'):
         SM.part_setup(sp)
+
+
+def _sharp_l():
+    """an L with a sharp corner, which does not unfold, and the flat somebody supplies for it."""
+    solid = Pos(30, 20, .75) * Box(60, 40, 1.5) + Pos(.75, 20, 15) * Box(1.5, 40, 30)
+    return solid, Pos(44, 20, .75) * Box(88, 40, 1.5) - Pos(60, 20, 0) * Cylinder(2.65, 10)
+
+
+def test_an_unknown_side_is_never_printed_as_known(tmp_path):
+    """rules 80, 83, 86b: nobody can tell which side the supplied flat shows, so the title names none and the tables give no
+    bend direction and no hardware side; flat_side brings all three back."""
+    solid, flat = _sharp_l()
+    nut = dict(pn='CLS-M4-1', desc='clinch nut', hole=5.3, hole_tol=(.08, 0), side='near', min_t=1, min_edge=6, source='test')
+    kw = dict(flat=flat, bends=[dict(id='B1', p0=(28, 0), p1=(28, 40), dir='UP', angle=90)], hardware=[nut])
+    (t,), ck = _texts(tmp_path, solid, sheet_metal=dict(kw))
+    for no in ('TOP VIEW', 'TOWARD VIEWER', 'UP', 'DOWN', 'NEAR', 'FAR'):
+        assert f' {no} ' not in f" {t.replace(',', ' ').replace('.', ' ')} ", no
+    for want in ('DIRECTIONS NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.', 'SIDE NOT CONFIRMED. ASK BEFORE PRESSING IN.',
+                 'THE SIDE OF THE PART SHOWN HERE IS NOT CONFIRMED; THE FORMED VIEWS ON SHEET 1 GOVERN.'):
+        assert want in t, want
+    assert ck['side'] == 'unknown' and any('flat_side' in w for w in ck['unfold']['warnings'])
+    (t,), ck = _texts(tmp_path, solid, sheet_metal=dict(kw, flat_side='opposite'))
+    assert 'OPPOSITE SIDE TO TOP VIEW, SHEET 1' in t and 'B1 UP 90°' in t and 'NEAR = TOWARD VIEWER' in t and 'NOT CONFIRMED' not in t
+    assert ck['side'] == 'opposite' and ck['unfold']['warnings'] == []
+
+
+def test_a_bend_with_no_direction_prints_none(tmp_path):
+    """it used to print UP."""
+    assert SM.direction_lines([dict(id='B1', dir='UP'), dict(id='B2')]) == [
+        'UP = TOWARD VIEWER.', '- = NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.']
+    assert SM.direction_lines([]) == SM.direction_lines([dict(id='B1', dir='DOWN')]) == ['UP = TOWARD VIEWER.']
+    solid, flat = _sharp_l()
+    sp = _spec(tmp_path, solid, flat=flat, bends=[dict(id='B1', p0=(28, 0), p1=(28, 40), angle=90)], flat_side='same', nonstandard=dict(tol_in=.005), mode='draft')
+    SM.part_setup(sp)
+    assert any('no direction was given for B1' in w for w in sp['sheet_metal']['_unfold']['warnings'])
+
+
+def test_directions_right_from_either_side_are_no_difference_while_the_side_is_unknown(tmp_path):
+    """the flat is much wider than the model, so its side can't be told."""
+    s = strip([30, 90, 60]); r = U.unfold(s, K); b = r.flat.bounding_box().size
+    flat = Pos(b.X / 2, 40, .75) * Box(b.X, 80, 1.5)
+    for d in ('UP', 'DOWN'):
+        sp = _spec(tmp_path, s, flat=flat, bends=[dict(r.bends[0], dir=d)], nonstandard=dict(tol_in=.005), mode='draft'); SM.part_setup(sp)
+        sm = sp['sheet_metal']
+        assert sm['_flat_side'] is None and not any('bends' in x for x in sm['_unfold']['differences'])
