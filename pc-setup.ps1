@@ -12,8 +12,9 @@
        afterwards;
     4. the package home itself (%LOCALAPPDATA%\handbuilt-cad\package), when offline.
   setup.ps1 copies the package into the package home and runs from there. Every part stays optional: setup.ps1 shows
-  a menu when started here. A PC that keeps a git clone of handbuilt-cad (a plugin developer's PC) is told to update
-  that clone instead, unless -UsePackageHome.
+  a menu when started here. On a PC that keeps a git clone of handbuilt-cad (a plugin developer's PC) it updates that
+  clone (only a clean main, git pull --ff-only) and runs the clone's setup.ps1 instead, unless -UsePackageHome or
+  -Download. It waits for a running CAD job: exit 7 and nothing changed.
 
   First run on a new PC: ask Claude "set up this PC for CAD" (skill handbuilt-cad:cad-setup), or run the one line in
   INSTALL.md, which downloads this file and runs it.
@@ -90,8 +91,48 @@ if ($Pieces) { $fwd.Pieces = $Pieces }
 if ($Skip) { $fwd.Skip = $Skip }
 if ($UsePackageHome) { $fwd.UsePackageHome = $true }
 
+# A clone PC (the setup stamp names the clone): the clone is the toolkit there, so update and run it, not the plugin copy.
+function Find-Clone {
+  $st = Read-Json (Join-Path (Join-Path $local 'handbuilt-cad') 'setup-id.json')
+  $dir = if ($st) { [string]$st.clone } else { '' }
+  if ($dir -and (Test-Path -LiteralPath (Join-Path $dir '.git')) -and (Test-Package $dir)) { return $dir }
+  return ''
+}
+# Update the clone only when that is safe; returns why not, or nothing when it is up to date.
+function Update-Clone([string]$Dir) {
+  if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return 'git was not found' }
+  $ErrorActionPreference = 'Continue'   # git writes normal progress to stderr; 5.1 would stop on it
+  $branch = [string](& git -C $Dir rev-parse --abbrev-ref HEAD 2>$null)
+  if ($branch -ne 'main') { return "it is on branch $branch, not main" }
+  $changes = @(& git -C $Dir status --porcelain 2>$null).Count
+  if ($changes) { return "it has $changes uncommitted change(s)" }
+  & git -C $Dir pull --ff-only --quiet 2>$null | Out-Null
+  if ($LASTEXITCODE) { return 'git pull --ff-only failed' }
+  return ''
+}
+function Wait-Close {
+  if (-not $WhatIf -and [Environment]::UserInteractive -and -not $env:CI) { try { if (-not [Console]::IsInputRedirected) { [void](Read-Host 'Press Enter to close') } } catch { } }
+}
+
 $src = $null
-if (-not $Download) { $src = Find-PluginCopy }
+$clone = if ($UsePackageHome -or $Download) { '' } else { Find-Clone }
+if ($clone) {
+  if (-not $WhatIf -and -not $Where) {
+    $check = Join-Path (Join-Path $PSScriptRoot 'scripts') 'cad-jobs.ps1'
+    if (Test-Path -LiteralPath $check) {
+      $jobs = @(& $check -Root $clone)
+      if ($LASTEXITCODE) {
+        foreach ($j in $jobs) { Write-Host $j }
+        Write-Host 'WAIT: nothing changed: a CAD job uses the same toolkit (or could not be ruled out). Run this again when it has finished.' -ForegroundColor Yellow
+        Wait-Close; exit 7
+      }
+    }
+    $why = Update-Clone $clone
+    if ($why) { Write-Host "This PC runs the CAD toolkit from the clone $clone, and it was left as it is: $why. Setup did not run." -ForegroundColor Yellow; Wait-Close; exit 5 }
+  }
+  $src = [pscustomobject]@{ At = ''; Dir = $clone; Kind = 'clone this PC runs from' }
+}
+if (-not $src -and -not $Download) { $src = Find-PluginCopy }
 $tmp = $null
 $code = 0
 try {
@@ -117,5 +158,5 @@ try {
 } finally {
   if ($tmp -and (Test-Path -LiteralPath $tmp)) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
-if (-not $WhatIf -and [Environment]::UserInteractive -and -not $env:CI) { try { if (-not [Console]::IsInputRedirected) { [void](Read-Host 'Press Enter to close') } } catch { } }
+Wait-Close
 exit $code

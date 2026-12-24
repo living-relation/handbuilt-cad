@@ -231,7 +231,8 @@ class Hook(unittest.TestCase):
     def test_every_hook_cursor_runs_finds_its_files_in_the_copy(self):
         """Each file a Cursor hook reads from the plugin folder is inside what the copy carries."""
         carried = tuple(n + "/" for n in cr.INCLUDE) + cr.FILES
-        for needed in ("CAD-RULES.md", "drawing/DRAWING-RULES.md", "SETUP-ID", "drawing/TEMPLATE-LOG.md",
+        for needed in ("CAD-RULES.md", "drawing/DRAWING-RULES.md", "SETUP-ID", "SETUP-ID-HISTORY", "drawing/TEMPLATE-LOG.md",
+                       "scripts/cad-jobs.ps1", "scripts/cad-jobs.sh",
                        "drawing/template-copies.json", "hooks/cad_rules_pointer.py", "hooks/setup_check.py"):
             self.assertTrue(any(needed == c or needed.startswith(c) for c in carried), needed)
         cursor = json.loads((ROOT / "hooks" / "cursor-hooks.json").read_text(encoding="utf-8"))["hooks"]
