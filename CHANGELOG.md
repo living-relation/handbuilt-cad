@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24: The scan fitting tools are finished; hard parts are modeled by hand
+
+- No more work goes into making the automatic scan fitting better. The tools stay as they are.
+- When a scan does not close into a clean solid, agents now model the part by hand from the scan, instead of tuning the fitting.
+- Nothing to do on a PC.
+
 ## 2026-12-24: Initials only in DRAWN BY and APPROVED BY
 
 - Both boxes now hold a person's initials and nothing else, on every drawing template. The title block has one date: the DATE box right of APPROVED BY.
