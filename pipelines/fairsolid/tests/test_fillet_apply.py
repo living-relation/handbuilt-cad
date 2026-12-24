@@ -103,3 +103,16 @@ def test_fillet_faces_are_counted_not_reported_as_orphans(part):
     out = apply_fillets(sharp.shape, fillets, faces)
     assert out.report["fillet_faces"] >= len(fillets)
     assert out.report["faces_without_area"] == 0
+
+
+def test_a_fillet_that_leaves_a_face_with_crossed_edges_is_refused():
+    """Seen on the knuckle: the validity check passed it, an STL export dropped it."""
+    import cadquery as cq
+    box = cq.Workplane().box(10, 10, 10).val()
+    rounded = box.fillet(1.0, box.Edges()[:1])
+    assert not fillet_apply._no_triangles(box.wrapped, rounded.wrapped)
+    corners = [(20, 0, 0), (30, 10, 0), (30, 0, 0), (20, 10, 0), (20, 0, 0)]          # a bow tie
+    bow = cq.Face.makeFromWires(cq.Wire.makePolygon([cq.Vector(*p) for p in corners]))
+    both = cq.Compound.makeCompound([rounded, bow])
+    assert fillet_apply._no_triangles(box.wrapped, both.wrapped)
+    assert not fillet_apply._no_triangles(both.wrapped, both.wrapped)                 # not this fillet's doing
