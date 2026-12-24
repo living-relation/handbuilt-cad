@@ -12,7 +12,7 @@ def axname(d):
 
 def cyl_faces(solid):
     out=[]
-    for f in solid.faces():
+    for i,f in enumerate(solid.faces()):
         a=BRepAdaptor_Surface(f.wrapped)
         t=a.GetType()
         if t not in (GeomAbs_Cylinder,GeomAbs_Cone): continue
@@ -41,7 +41,7 @@ def cyl_faces(solid):
             q=sorted((float(loc@d)+s*v*math.cos(sa),abs(r+v*math.sin(sa))) for v in (v0,v1)); ends=(q[0][1],q[1][1])
         radial=(pc-base0)-((pc-base0)@d)*d
         concave=bool(nn@radial<0)
-        out.append(dict(concave=concave,face=f,kind='cyl' if half is None else 'cone',r=r,axis=n,d=d,base=base,t0=t0,t1=t1,span=u1-u0,half=half,ends=ends,bb=bb))
+        out.append(dict(i=i,concave=concave,face=f,kind='cyl' if half is None else 'cone',r=r,axis=n,d=d,base=base,t0=t0,t1=t1,span=u1-u0,half=half,ends=ends,bb=bb))
     return out
 
 CURVE_TURN=20.0     # degrees: a flat face that turns less than this at both of its long edges is part of a curve
@@ -158,7 +158,29 @@ def lone_cones(solid):
     return [dict(k,axis=g[0]['axis'],base=g[0]['base']) for g in groups if all(c['kind']=='cone' for c in g)
             for k in _sinks(g) if k['span']>2*math.pi-0.05]
 
-def analyze(solid):
+def mouth(h,hi):
+    """(points round the hole's mouth at its high or low end, is that mouth square to the hole). Square: the edges level
+    with the end run the whole way round, so a depth or a step's width is the same all round it (DRAWING-RULES 21c)."""
+    d=h['d']; end=h['hi'] if hi else h['lo']; e1=np.cross(d,[1,0,0] if abs(d[0])<0.9 else [0,1,0]); e1/=np.linalg.norm(e1); e2=np.cross(d,e1)
+    sweep=0.0; rim=[]
+    for f in h['all_faces']:
+        E=[]
+        for e in f.edges():
+            p=np.array([tuple(e.position_at(t)) for t in np.linspace(0,1,17)]); t=p@d; q=p-h['base']
+            a=np.unwrap(np.arctan2(q@e2,q@e1))
+            if abs(a[-1]-a[0])<1e-6 and np.ptp(a)<1e-6: continue            # the seam, or a cut along the hole
+            E.append((p,t,np.abs(np.diff(a)).sum()))
+        if not E: continue
+        lo=min(t.min() for _,t,_ in E); top=max(t.max() for _,t,_ in E)
+        if abs((top if hi else lo)-end)>0.05: continue
+        for p,t,s in E:
+            if np.abs(t-end).max()<0.05: sweep+=s
+            if (t.mean()>(lo+top)/2)==hi: rim.append(p)
+    return (np.vstack(rim) if rim else np.zeros((0,3))),sweep>2*math.pi-0.1
+
+def analyze(solid,broken=False):
+    """(holes, radii, bosses). broken: a hole stays a hole when a wider step of it runs off an edge or a slanted face; that step
+    is left out of 'segs' and listed in 'broken' {r: (t0, t1)} (holes at a slant, DRAWING-RULES 21c)."""
     cf=cyl_faces(solid)
     holes=[];radii=[];bosses=[]
     # cluster coaxial
@@ -189,9 +211,12 @@ def analyze(solid):
         segs={}
         for c in cyls:
             k=next((q for q in segs if abs(q-c['r'])<1e-3),float(c['r'])); s=segs.setdefault(k,[c['t0'],c['t1'],0.0]); s[0]=min(s[0],c['t0']); s[1]=max(s[1],c['t1']); s[2]+=c['span']
+        part={k:v[:2] for k,v in segs.items() if v[2]<=2*math.pi-0.05}
+        if broken and concave and len(part)<len(segs): segs={k:v for k,v in segs.items() if k not in part}
+        else: part={}
         full_circle = all(v[2]>2*math.pi-0.05 for v in segs.values())
         cones=[c for c in g if c['kind']=='cone' and c['concave']]
-        rec=dict(axis=g[0]['axis'],d=g[0]['d'],base=g[0]['base'],segs={k:v[:2] for k,v in segs.items()},cones=[(c['t0'],c['t1'],c['half']) for c in cones],sinks=_sinks(cones),concave=concave,full=full_circle,span=max(v[2] for v in segs.values()),faces=[c['face'] for c in cyls])
+        rec=dict(axis=g[0]['axis'],d=g[0]['d'],base=g[0]['base'],segs={k:v[:2] for k,v in segs.items()},cones=[(c['t0'],c['t1'],c['half']) for c in cones],sinks=_sinks(cones),concave=concave,full=full_circle,span=max(v[2] for v in segs.values()),faces=[c['face'] for c in cyls],all_faces=[c['face'] for c in g],broken=part,id=min(c['i'] for c in g))
         if full_circle and concave: holes.append(rec)
         elif full_circle: bosses.append(rec)
         else: radii.append(rec)
@@ -199,7 +224,7 @@ def analyze(solid):
     for h in holes:
         d=h['d']; ks=sorted(h['segs'])  # radii ascending
         rmin=ks[0]; t0,t1=h['segs'][rmin]
-        lo=min([v[0] for v in h['segs'].values()]+[c[0] for c in h['cones']]); hi=max([v[1] for v in h['segs'].values()]+[c[1] for c in h['cones']])
+        S=[*h['segs'].values(),*h['broken'].values()]; lo=min([v[0] for v in S]+[c[0] for c in h['cones']]); hi=max([v[1] for v in S]+[c[1] for c in h['cones']])
         perp=np.cross(d,[1,0,0] if abs(d[0])<0.9 else [0,1,0]); perp/=np.linalg.norm(perp)
         probe=0.35*rmin+0.1; off=perp*0.5*rmin
         open_lo = not inside(solid,h['base']+off+(lo-probe)*d)
