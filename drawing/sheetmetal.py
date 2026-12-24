@@ -1628,7 +1628,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     s = spec.get('scale') or pick_scale(min(170 / max(W + D, 1), (262 - 122 - 38) / max(H + D, 1)))
     cr = dwg.company_row(spec)   # whose design (DRAWING-RULES 43)
     info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=rev or '-',
-                revlog=revrows, company=cr['company'], logo=cr['logo'], drawn=spec['_drawn'], approved=spec.get('approved'),
+                revlog=revrows, company=cr['company'], logo=cr['logo'], drawn=spec['_drawn'], approved=spec.get('approved'), date=spec['_approval']['date'],
                 scale=scale_str(s), tol=spec.get('tol') or weldment_tol_block(units, spec.get('process'), spec.get('tol_sets')), projection=proj)
     sh = Sheet(); frame(sh, info, 1, 1)
     # same box either way: third angle puts the top view above the front and the right view to its right; first angle
@@ -1685,7 +1685,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     extra = dict(sheets=1, projection=proj, weld_system='ISO 2553:2019 system B', welds=len(welds),
                  weld_table=wrows if wt else None, weld_numbers=wnums if wt else None,
                  cut_list=cut_rows(items, units), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
-                 layout_overlaps=lay, revlog_date_problems=spec.get('_revlog_date_problems', []),
+                 layout_overlaps=lay, revlog_date_problems=spec.get('_revlog_date_problems', []), approval=spec.get('_approval'),
                  company_row=cr['report'], notes_refused=refused, notes_trimmed=trimmed, **dwg.size_checks([sh], info['tol']), **proc_ck)
     spec['_checks'] = write_checks(out_pdf, spec['pn'], None, notes, info['tol'], extra)
     if lay:

@@ -535,7 +535,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     cr=company_row(spec)   # whose design: locked to this PC's company and logo unless the spec names a customer (DRAWING-RULES 43)
     info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],units=spec.get('units'),source=src,rev=rev or '-',
               revlog=revrows,company=cr['company'],logo=cr['logo'],projection=spec.get('projection'),
-              drawn=spec['_drawn'],approved=spec.get('approved'),process=proc)
+              drawn=spec['_drawn'],approved=spec.get('approved'),date=spec['_approval']['date'],process=proc)
     if sm and sm.get('_mode')=='draft': info['draft']=True   # stamp on sheet 1, DRAFT in the sheets 2+ strip (DRAWING-RULES 99)
     info['tol']=spec.get('tol')
     if not info['tol'] and pkind=='cut' and not sm:   # flat part, only cut: its cut process, by thickness (rule 58)
