@@ -220,8 +220,8 @@ def _open(line,h,hi):
     return True
 
 def analyze(solid,broken=False):
-    """(holes, radii, bosses). broken: a hole stays a hole when a wider step of it runs off an edge or a slanted face; that step
-    is left out of 'segs' and listed in 'broken' {r: (t0, t1)} (holes at a slant, DRAWING-RULES 21c)."""
+    """(holes, radii, bosses). broken: a hole stays a hole when a wider step of it runs off an edge or an angled face; that step
+    is left out of 'segs' and listed in 'broken' {r: (t0, t1)} (holes in angled faces, DRAWING-RULES 21c)."""
     cf=cyl_faces(solid); line=_Line(solid)
     holes=[];radii=[];bosses=[]
     # cluster coaxial
@@ -252,12 +252,13 @@ def analyze(solid,broken=False):
         segs={}
         for c in cyls:
             k=next((q for q in segs if abs(q-c['r'])<1e-3),float(c['r'])); s=segs.setdefault(k,[c['t0'],c['t1'],0.0]); s[0]=min(s[0],c['t0']); s[1]=max(s[1],c['t1']); s[2]+=c['span']
+        runs={k:[(c['t0'],c['t1']) for c in cyls if abs(c['r']-k)<1e-3] for k in segs}      # each face's own run: equal counterbores on both ends are two
         part={k:v[:2] for k,v in segs.items() if v[2]<=2*math.pi-0.05}
         if broken and concave and len(part)<len(segs): segs={k:v for k,v in segs.items() if k not in part}
         else: part={}
         full_circle = all(v[2]>2*math.pi-0.05 for v in segs.values())
         cones=[c for c in g if c['kind']=='cone' and c['concave']]
-        rec=dict(axis=g[0]['axis'],d=g[0]['d'],base=g[0]['base'],segs={k:v[:2] for k,v in segs.items()},cones=[(c['t0'],c['t1'],c['half']) for c in cones],sinks=_sinks(cones),concave=concave,full=full_circle,span=max(v[2] for v in segs.values()),faces=[c['face'] for c in cyls],all_faces=[c['face'] for c in g],broken=part,id=min(c['i'] for c in g))
+        rec=dict(axis=g[0]['axis'],d=g[0]['d'],base=g[0]['base'],segs={k:v[:2] for k,v in segs.items()},runs=runs,cones=[(c['t0'],c['t1'],c['half']) for c in cones],sinks=_sinks(cones),concave=concave,full=full_circle,span=max(v[2] for v in segs.values()),faces=[c['face'] for c in cyls],all_faces=[c['face'] for c in g],broken=part,id=min(c['i'] for c in g))
         if full_circle and concave: holes.append(rec)
         elif full_circle: bosses.append(rec)
         else: radii.append(rec)

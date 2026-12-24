@@ -481,7 +481,7 @@ def formed_callouts(spec, proc, sm, sheets):
 
     import feat
     import part as _P
-    import slant
+    import auxview
     if not spec.get('file'):
         return []
     solid = _P._load_solid(dict(spec)); r = sm.get('_model'); back = sm.get('_flat_side') == 'opposite'
@@ -489,8 +489,8 @@ def formed_callouts(spec, proc, sm, sheets):
     sp = dict(spec, hole_text=text, sheet_metal=None); sp.pop('hole_view', None)
     same = lambda p: np.asarray(p, float)
     todo = [(solid, same, [h for h in feat.analyze(solid)[0] if h['axis']], sp, None)]
-    todo += [(f.solid, f.back, hs, dict(sp, hole_text={('Z', k[1]): t for k, t in text.items() if k[0] == 'SLANT'}), {h['id'] for h in hs})
-             for f, hs in slant.holes(solid)]
+    todo += [(f.solid, f.back, hs, dict(sp, hole_text={('Z', k[1]): t for k, t in text.items() if k[0] == 'ANGLED'}), {h['id'] for h in hs})
+             for f, hs in auxview.holes(solid)]
     out = []
     for body, world, hs, s, only in todo:
         near, at = {}, {}
@@ -1509,6 +1509,8 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
         raise dwg.UnitsUnknown(f"{spec.get('pn')}: weldment drawing needs the model's units (weld sizes, cut lengths); "
                                "set the model's units or spec 'units' after checking the model (DRAWING-RULES 43)")
     proj = dwg.projection_key(spec.get('projection'))   # third (default) or first (DRAWING-RULES 46); raises BadProjection
+    dwg.refuse_angled(spec['pn'], [f"a dimension on the {d[1]} view" for d in spec.get('dims') or [] if not dwg.square_view(d[1])]
+                      + [f"a weld symbol on the {w['view']} view" for w in spec.get('welds') or [] if not dwg.square_view(w.get('view', 'front'))])
     check_tol(spec.get('tol'), spec.get('units'))
     src = source_name(spec.get('source') or spec.get('file', ''))
     mk = material_key(spec.get('material')); m = MATERIALS[mk]

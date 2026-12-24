@@ -4,7 +4,7 @@ from build123d import *
 from shapely.geometry import LineString as SLine, Polygon as SPoly, Point as SPoint, box as sbox
 from dwg import *
 from dwg import _tw, _text_box
-import feat, slant
+import feat, auxview
 
 TAP={2.5:('M3x0.5',0.5),3.3:('M4x0.7',0.7),4.2:('M5x0.8',0.8),5.0:('M6x1.0',1.0),6.8:('M8x1.25',1.25),8.5:('M10x1.5',1.5),10.2:('M12x1.75',1.75)}
 VIEW_FOR_AXIS={'Z':'top','X':'right','Y':'front'}
@@ -55,13 +55,62 @@ def _near_hi(ax,spec):
     d=VIEWDIR.get(vn,VIEWDIR[VIEW_FOR_AXIS[ax]])[0]['XYZ'.index(ax)] or VIEWDIR[VIEW_FOR_AXIS[ax]][0]['XYZ'.index(ax)]
     return d>0
 
+OPPOSITE={'front':'back','back':'front','top':'bottom','bottom':'top','right':'left','left':'right'}
+
+def hole_views(V,spec,solid,secslot=None):
+    """{hole id: dict(view, hi, want)}: the one view each hole's callout goes on, and which end of the hole that view looks at.
+    A hole is called out only where its mouth is seen (DRAWING-RULES 21d): the view of its axis, else the one looking the
+    other way. view None: no view on this sheet shows it; want names the views that may ([]: only a section can)."""
+    from shapely.strtree import STRtree
+    out={}; drawn={}
+    for h in feat.analyze(solid)[0]:
+        ax=h['axis']
+        if not ax: continue
+        main=(spec.get('hole_view') or {}).get(ax) or VIEW_FOR_AXIS[ax]
+        if main not in V and spec.get('_far_only') is None: continue
+        near=_near_hi(ax,spec); sides=[(main,near),(OPPOSITE.get(main),not near)]
+        if not h['through']: sides=[q for q in sides if q[1]==h['open_hi']]
+        sides=[q for q in sides if q[0]]
+        def seen(vn,hi):      # at least half of the mouth is drawn in visible lines
+            v=V[vn]; rim=feat.mouth(h,hi)[0]
+            if not len(rim): return True
+            if vn not in drawn: drawn[vn]=STRtree([SLine([v.uv2pg(x) for x in q]) for q in v.vis if len(q)>1])
+            rim=[SPoint(v.P(p)) for p in rim[::max(1,len(rim)//24)]]
+            return len(set(drawn[vn].query(rim,predicate='dwithin',distance=0.4)[0]))>=len(rim)/2
+        got=next((q for q in sides if q[0] in V and seen(*q)),None)
+        want=[] if got else [vn for vn,_ in sides if vn in VIEWDIR and (vn not in V or vn==secslot)]
+        out[h['id']]=dict(view=got[0],hi=got[1],want=[]) if got else dict(view=None,hi=sides[-1][1] if sides else near,want=want)
+    return out
+
+def _split_views(gl,where,far):
+    """callout groups [((axis, text), holes)] -> [((axis, text), holes, view)] with only the holes that view shows. A blind hole on
+    the far face that matches the one in front of it on the same line is covered by that one's callout, which then ends in
+    BOTH SIDES; the others go to `far`."""
+    out=[]
+    for (ax,t),inst in gl:
+        by=defaultdict(list); hid=[i for i in inst if i['hole']['id'] in where and where[i['hole']['id']]['view'] is None]
+        for i in inst:
+            w=where.get(i['hole']['id'])
+            if w is None or w['view'] is None: continue
+            h=i['hole']; twin=None if h['through'] else next((q for q in hid if not q['hole']['through'] and q['entry_hi']!=i['entry_hi'] and np.linalg.norm(q['hole']['base']-h['base'])<0.01),None)
+            if twin: hid=[q for q in hid if q is not twin]
+            by[w['view'],t if twin is None else t+('\n' if '\n' in t else ' ')+'BOTH SIDES'].append(i)
+        out+=[((ax,u),ii,vn) for (vn,u),ii in by.items()]
+        for want in dict.fromkeys(tuple(where[q['hole']['id']]['want']) for q in hid):
+            far+=[dict(axis=ax,text=t,want=want,holes=[q['hole'] for q in hid if tuple(where[q['hole']['id']]['want'])==want])]
+    return out
+
 def _hole_steps(h):
     """the counterbores and countersinks of one hole, by the end they are cut from (DRAWING-RULES 21b):
     (bores, sinks, problems). bores: (hi, dia, depth from that end); sinks: (hi, dia, full angle); problems: (cone or bore
     in words, why it is not called out)."""
     r0=min(h['segs']); t0,t1=h['segs'][r0]; bores=[]; sinks=[]; probs=[]
-    for k in sorted(h['segs'])[1:]:
-        a,b=h['segs'][k]; hi=(a+b)>(t0+t1)
+    steps=[]
+    for k in sorted(h['segs'])[1:]:      # equal ones on both ends are two
+        ends={}
+        for a,b in h['runs'][k]: ends.setdefault(a+b>t0+t1,[]).append((a,b))
+        steps+=[(k,hi,min(q[0] for q in ab),max(q[1] for q in ab)) for hi,ab in sorted(ends.items())]
+    for k,hi,a,b in steps:
         if a>t0-0.05 and b<t1+0.05: probs.append((f"⌀{dlen(2*k)} bore",'it is inside the hole, not at either end')); continue
         dp=h['hi']-a if hi else b-h['lo']; what=f"⌀{dlen(2*k)} bore"
         if not h['through'] and hi!=h['open_hi']: probs.append((what,'it is at the closed end of a blind hole')); continue
@@ -86,10 +135,10 @@ def tight_hole(th,d):
     return th is True or any(abs(d-k)<0.08 for k in (th or []) if not isinstance(th,bool))
 
 def hole_callouts(solid,process,spec,only=None,near=None):
-    """the callouts of the holes along X, Y and Z. only: hole ids, for holes that run at a slant (slant.py turns the part so
+    """the callouts of the holes along X, Y and Z. only: hole ids, for holes in angled faces (auxview.py turns the part so
     they run along Z, seen from +Z): just those, and what differs round a mouth that is not square to the hole is not printed
     but listed (DRAWING-RULES 21c). near: {hole id: is the high end of its axis the near side}, for a callout on another view
-    (the flat pattern, DRAWING-RULES 81)."""
+    (the flat pattern, DRAWING-RULES 81; the view that shows the hole, 21d)."""
     holes,radii,_=feat.analyze(solid,broken=only is not None)
     if only is not None: holes=[h for h in holes if h['axis']=='Z' and h['id'] in only]; radii=[]
     unread=[]     # cones and bores no callout gives: (axis, words, why), one per hole
@@ -102,7 +151,7 @@ def hole_callouts(solid,process,spec,only=None,near=None):
         t0,t1=h['segs'][r0]
         ax=h['axis']
         # entry side: a through hole is read from the side its callout's view looks at
-        entry_hi=(near or {}).get(h['id'],_near_hi(ax,spec)) if h['through'] else h['open_hi']
+        look=(near or {}).get(h['id'],_near_hi(ax,spec)); entry_hi=look if h['through'] else h['open_hi']
         key=None; lines=[]
         dk=round(d0,1)
         thr=None; tapd=d0
@@ -155,8 +204,9 @@ def hole_callouts(solid,process,spec,only=None,near=None):
             lines=[_SM.hardware_callout(hw,d0,spec.get('units')) or lines[0]]
         for side in (entry_hi,not entry_hi):     # the near side's steps, then the far side's, each named (DRAWING-RULES 21b)
             fs='' if side==entry_hi else ' FAR SIDE'
-            lines+=[f"⌴ ⌀{dlen(d,2)} ↧{dlen(dp,1)}{fs}" for hi,d,dp in bores if hi==side]
-            lines+=[f"⌵ ⌀{dlen(d,1)} X {fmt(a_,0)}°{fs}" for hi,d,a_ in sinks if hi==side]
+            for t in [f"⌴ ⌀{dlen(d,2)} ↧{dlen(dp,1)}" for hi,d,dp in bores if hi==side]+[f"⌵ ⌀{dlen(d,1)} X {fmt(a_,0)}°" for hi,d,a_ in sinks if hi==side]:
+                if fs and t in lines: lines[lines.index(t)]=t+' BOTH SIDES'      # the same step on both faces is said once
+                else: lines.append(t+fs)
         bn=spec.get('boss_note',{}).get(dk)
         if bn and not h['through'] and depth<7: lines.append(bn)
         txt='\n'.join(lines)
@@ -165,7 +215,7 @@ def hole_callouts(solid,process,spec,only=None,near=None):
         if ovt: txt=ovt
         else: unread+=[(ax,f"{w} in the ⌀{dlen(d0,2)} hole",why) for w,why in probs]
         center=h['base']+entry*h['d']
-        groups[(ax,txt+('' if (entry_hi or h['through']) else '\n(FROM '+{'Z':'BOTTOM','X':'-X SIDE','Y':'-Y SIDE'}[ax]+')'))].append(dict(c=center,r=r0,rmax=max([r0]+[q[1]/2 for q in bores+sinks if q[0]==entry_hi]),entry_hi=entry_hi,tight=fit,hole=h,own=bool(ovt),thread=bool(thr),steps=bool(bores or sinks)))
+        groups[(ax,txt)].append(dict(c=center,r=r0,rmax=max([r0]+[q[1]/2 for q in bores+sinks if q[0]==entry_hi]),entry_hi=entry_hi,tight=fit,hole=h,own=bool(ovt),thread=bool(thr),steps=bool(bores or sinks)))
     rgroups=defaultdict(list)
     for r in radii:
         rr=min(r['segs']); 
@@ -267,7 +317,7 @@ def _load_solid(spec):
 # Sheets 2+ repeat nothing from sheet 1 unless their overrides ask for it (DRAWING-RULES 45): no overall dims, hole
 # callouts, ordinates, notes, section or details. The trimetric is drawn once, on spec 'iso_sheet' (default 1).
 NO_REPEAT=dict(overall=False,max_hole_groups=0,hole_callouts=False,center_marks=True,notes=[],ordinates=False,dims=[],details=[],
-               slant_views=None)
+               aux_views=None)
 # the standard view a section lines up with: a right or top section sits beside / above (first angle: left of / below)
 # the front view, a front section in line with the top view; the cutting line is drawn on that view (DRAWING-RULES 46)
 SECTION_PARENT={'right':'front','top':'front','front':'top'}
@@ -278,6 +328,19 @@ def _sheet_spec(spec,ov,no):
     sp.pop('section',None)
     sp.update(ov)
     return sp
+
+def angled_dims(spec,extra):
+    """what the spec puts on a view that does not look straight at it: dimensions, notes, tables and flags on a trimetric, a
+    detail of one with sizes in it, hole callouts sent to a view that sees those holes side-on (DRAWING-RULES 49)."""
+    out=[]; bad=lambda v: not square_view(v)
+    for no,sp in enumerate([spec]+list(extra),1):
+        out+=[f"sheet {no}: {d[0]!r} on the {d[1]} view" for d in sp.get('dims') or [] if d and d[0]!='text' and bad(d[1])]
+        out+=[f"sheet {no}: detail {d.get('label','')} of the {d['parent']} view has sizes" for d in sp.get('details') or []
+              if bad(d['parent']) and any(d.get(k) for k in ('ords','tags','angs','dims'))]
+        for ax,vn in (sp.get('hole_view') or {}).items():
+            if vn in VIEWDIR and (bad(vn) or not VIEWDIR[vn][0]['XYZ'.index(ax)]): out.append(f"sheet {no}: the callouts of the holes along {ax} on the {vn} view")
+    return out+[f"note flag {m.get('note')} on the {m['view']} view" for m in spec.get('note_flags') or []
+                if bad(m.get('view')) and m.get('sheet',1)<=1+len(extra)]
 
 import re as _re
 EDGE_NOTE=_re.compile(r"\b(BREAK\b.*\bEDGES?|EDGES?\b.*\bBREAK|SHARP\s+EDGES?|DEBURR|DE-BURR|CHAMFER\s+ALL|ALL\s+EDGES|BURRS?\b)",_re.I)
@@ -400,6 +463,13 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     import dwg as _dwg
     with _dwg.places(int(spec.get('inch_places',2)),int(spec.get('mm_places',1))): return _make_part(spec,out_pdf,out_dxf,png_prefix)
 
+def aux_todo(sheets):
+    """the holes in angled faces no view on these sheets sizes yet (auxview.draw's records)."""
+    done=set().union(*[getattr(s,k,set()) for s in sheets for k in ('aux_done','aux_noted')]); out=[]
+    for t in (t for s in sheets for t in getattr(s,'aux_todo',[])):
+        if not t['ids']<=done and not any(t['ids']==q['ids'] for q in out): out.append(t)
+    return out
+
 def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     """Part drawing: sheet 1 (the display sheet), then one sheet per spec['extra_sheets'] entry (overrides of the spec:
     views, hide_views, view_at, section, details, dims, scale, rotate ...), then any install-step sheets (DRAWING-RULES 31),
@@ -429,6 +499,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     proc='machined' if pkind in ('cut','bent','welded') else pkind   # a cut-only flat part is dimensioned like a machined one; only its tolerance block differs
     extra=list(spec.get('extra_sheets') or [])
     groups=spec.get('stage_sheets') or []      # step sheets (install steps) after the part sheets: DRAWING-RULES 31
+    refuse_angled(spec['pn'],angled_dims(spec,extra))   # before the heavy work
     import asm as _A0
     nst=_A0.stage_sheet_count(groups)
     n=1+len(extra)+nst+(1 if sm else 0)
@@ -444,17 +515,71 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     elif not info['tol']:
         info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'))   # by process and material (DRAWING-RULES 58)
     sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
-    labels=slant.used_labels([spec]+extra)
+    labels=auxview.used_labels([spec]+extra); ord_on=bool(spec.get('ordinates',proc=='machined'))
     for i,ov in enumerate([None]+extra):
         no=i+1
         sp=spec if ov is None else _sheet_spec(spec,ov,no)
-        sp['_labels']=labels
-        sh,V,s,sinfo=_part_sheet(sp,no,n,info,revrows if no==1 else None,proc)
+        sp['_labels']=labels; sp['_ord_on']=ord_on
+        got=_part_sheet(sp,no,n,info,revrows if no==1 else None,proc)
+        want=[] if sm else sorted({k for q in got[0].holes_far for k in q['want'][-1:]}-set(got[1]))
+        if want and i==0 and not extra and not spec.get('hide_views'):      # holes no view here shows: the view that looks at them, on this sheet when it stays readable
+            sp2=dict(sp,views=list(spec.get('views',['front','top','right']))+want); g2=_part_sheet(sp2,no,n,info,revrows,proc)
+            if g2[0].views_fit and g2[2]>=.6*got[2] and set(want)<=g2[0].holes_on: got=g2; sp['_hole_flags'],sp['_hole_unread'],sp['_view_modes']=(sp2.get(k) for k in ('_hole_flags','_hole_unread','_view_modes'))
+        sh,V,s,sinfo=got
         sheets.append(sh); flags+= [dict(f,sheet=no) if no>1 else f for f in sp.get('_hole_flags') or []]
         if s1 is None: s1=s; spec['_view_stats']={k:getattr(v,'stats',{}) for k,v in V.items()}
         for k in V:
             shown[k].append(no)
         if 'iso' in V: iso_tan+=len(V['iso'].tan)
+        labels=labels|{v['view'] for v in getattr(sh,'aux_views',[])}
+        if i==0: V1=V
+    def more(ov,why,rule='21c',**kw):      # one more sheet, for what found no place on the ones there are (DRAWING-RULES 21c)
+        nonlocal n,labels
+        sp=_sheet_spec(spec,ov,2); sp.update(_labels=labels,_ord_on=ord_on,**kw); sp.pop('aux_at',None)
+        sh,V,s_,_=_part_sheet(sp,len(sheets)+1,n+1,info,None,proc)
+        def keep():
+            nonlocal n,labels,flags
+            extra.append(ov); sheets.append(sh); n+=1; labels=labels|{v['view'] for v in getattr(sh,'aux_views',[])}|auxview.used_labels([sp])
+            for i,q in enumerate(sheets[:-1],1): recount(q,i,n)
+            for k in V: shown[k].append(len(sheets))
+            flags+=[dict(f,sheet=len(sheets)) for f in sp.get('_hole_flags') or []]
+            print(f"NOTE: {spec['pn']}: sheet {len(sheets)} added for {why} (DRAWING-RULES {rule})")
+        return sh,keep
+    while True:      # auxiliary views that found no room: a sheet with just the view they are projected from
+        left=set().union(*[t['ids'] for t in aux_todo(sheets) if not t['hidden']]); best=None
+        if not left: break
+        lean=auxview.lean_views(V1,_load_solid(dict(spec)),left)
+        for sc in [None]+[q for q in STD_SCALES if q<s1][:3]:
+            got=more(dict(aux_views=True,chamfers=False,hide_views=[k for k in ('front','top','right') if lean and k not in lean],**({'scale':sc} if sc else {})),'auxiliary views that had no room',_aux_only=left)
+            if best is None or len(got[0].aux_done)>len(best[0].aux_done): best=got
+            if left<=best[0].aux_done: break
+        if not best[0].aux_done&left: break
+        best[1]()
+    def far_todo():      # holes along X, Y or Z called out nowhere yet, because no view on their sheet shows them (DRAWING-RULES 21d)
+        done=set().union(*[s_.holes_done for s_ in sheets]); out=[]
+        for q in (q for s_ in sheets for q in s_.holes_far):
+            hs=[h for h in q['holes'] if h['id'] not in done and not (sm and h['through'])]; done|={h['id'] for h in hs}      # sheet metal: the flat pattern has those (rule 81)
+            if hs: out.append(dict(q,holes=hs))
+        return out
+    todo=[] if sm else far_todo(); want=sorted({k for q in todo for k in q['want']}); ids={h['id'] for q in todo for h in q['holes']}
+    while want:      # the views that look at them, on a sheet of their own
+        up=[k for k in ('front','top','right') if k=='front' or k in want or (k=='right' and 'back' in want)]      # the back view lines up beyond the right one
+        got=more(dict(views=['front','top','right']+[k for k in want if k not in up],hide_views=[k for k in ('top','right') if k not in up],hole_callouts=True,
+                      max_hole_groups=99,min_hole=0,ordinates=ord_on,chamfers=False,radii=False),'holes the views on sheet 1 do not show','21d',_far_only=ids)
+        used=sorted(got[0].holes_on&set(want))
+        if used==want: got[1](); todo=far_todo(); break
+        want=used      # leave off the views that show none of them after all
+    solid_=_load_solid(dict(spec)) if todo else None
+    cuts=[dict(text=(f"{len(q['holes'])}X " if len(q['holes'])>1 and not _re.match(r'\d+X ',q['text']) else '')+q['text'],frame=auxview.straight(q['holes'][0]),hole=q['holes'][0],ids=set(),
+               far={h['id'] for h in q['holes']}) for q in todo]
+    for t in aux_todo(sheets)+cuts:      # no view can look straight at them: a section along the hole
+        ov=auxview.section_sheet(t,next(c for c in auxview.LETTERS if c not in labels))
+        if ov is None: continue
+        try: sh,keep=more(ov,*(('a section along a hole no view shows','21d') if 'far' in t else ('a section along a hole in an angled face',)))
+        except RuntimeError as e: print(f"WARNING: {spec['pn']}: no section along the hole {t['text'].splitlines()[0]}: {e}"); continue
+        if 'far' in t: sh.holes_done|=t['far']; keep()
+        elif sh.aux_noted: sh.aux_noted|=t['ids']; keep()
+    for q in far_todo(): spec.setdefault('_holes_hidden',[]).append((VIEW_FOR_AXIS[q['axis']],q['text'].split('\n')[0],len(q['holes'])))
     spec['_revlog_src']=revsrc
     if extra: spec['_hole_flags']=flags
     sm_ck=None
@@ -509,7 +634,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     dcx=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'dim_crossings',[])]   # DRAWING-RULES 62
     per=lambda a:[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,a,[])]
     szm=sizes_missing(spec,_load_solid(dict(spec)),sheets) if not sm and getattr(sheets[0],'size_ord',False) else []
-    edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),faceted_edges=per('faceted_edges'),slant_views=per('slant_views'),
+    edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),faceted_edges=per('faceted_edges'),aux_views=per('aux_views'),
                  dims_made_ordinate=per('converted_dims'),sizes_missing=szm)
     import draftcheck
     try: dfw=draftcheck.drawing(spec,_load_solid(dict(spec)),sheets[:1+len(extra)],szm+edge_ck['radii_not_shown'])
@@ -612,27 +737,41 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     spec.setdefault('_view_modes',{}).update({k:v.mode for k,v in V.items()})
     slot_right='right'
     Wf=V['front'].w; Hf=V['front'].h; Ht=V['top'].h; Wr=V[slot_right].w
-    gx=spec.get('gx',42); gy=spec.get('gy',36)
+    gx=gr=spec.get('gx',42); gy=gt=spec.get('gy',36)      # gr, gt: the gaps before the right and the top view
     lo=0 if sheet_no==1 else view_floor(1)-view_floor(sheet_no)   # sheets 2+: the thin strip frees 42 mm (DRAWING-RULES 98)
     areaW=spec.get('areaW',280); areaH=spec.get('areaH',178+lo)   # 280: keeps views left of the rev log
-    smax=min((areaW-gx-30)/(Wf+Wr),(areaH-gy-22)/(Hf+Ht))
-    s=spec.get('scale') or pick_scale(smax)
+    if spec.get('_far_only') is not None:      # an added sheet: the views left off take no room
+        if 'top' in spec['hide_views']: Ht=gt=0
+        if 'right' in spec['hide_views']: Wr=gr=0
+    # views that look the other way line up beyond the standard ones (left of the front, below it, right of the right view)
+    more=[k for k in ('left','back','bottom') if k in V and k not in (spec.get('view_at') or {}) and k not in (spec.get('hide_views') or ())]
+    Wm={k:V[k].w for k in more if k!='bottom'}; Hb=V['bottom'].h if 'bottom' in more else 0; gm=(gx*len(Wm),gy*bool(Hb))
+    smax=min((areaW-gr-gm[0]-30)/(Wf+Wr+sum(Wm.values())),(areaH-gt-gm[1]-22)/(Hf+Ht+Hb))
+    s=spec.get('scale') or pick_scale(smax); fits=s<=smax+1e-9
     for v in V.values(): v.scale=s; v.w=(v.umax-v.umin)*s; v.h=(v.vmax-v.vmin)*s
     # placement
-    totW=Wf*s+gx+Wr*s; totH=Hf*s+gy+Ht*s
+    totW=Wf*s+gr+Wr*s; totH=Hf*s+gt+Ht*s
     x0=22+(areaW-totW)/2+8; y0=spec.get('area_y0',86-lo)+(areaH-totH)/2
     fx=x0+Wf*s/2; fy=y0+Hf*s/2
     if projection_key(spec.get('projection'))=='first':
         # first angle (DRAWING-RULES 46): the top view below the front, the right view to its left; sections move with
         # their slot. The block is mirrored inside the same area, so the scale and room stay the same.
-        fx=x0+Wr*s+gx+Wf*s/2; fy=y0+Ht*s+gy+Hf*s/2
+        fx=x0+Wr*s+gr+Wf*s/2; fy=y0+Ht*s+gt+Hf*s/2
         V['front'].place(fx,fy)
         V['top'].place(fx,y0+Ht*s/2)
         V[slot_right].place(x0+Wr*s/2,fy)
     else:
         V['front'].place(fx,fy)
-        V['top'].place(fx,y0+Hf*s+gy+Ht*s/2)
-        V[slot_right].place(x0+Wf*s+gx+Wr*s/2,fy)
+        V['top'].place(fx,y0+Hf*s+gt+Ht*s/2)
+        V[slot_right].place(x0+Wf*s+gr+Wr*s/2,fy)
+    if more:      # the block of three, moved to make room, then the others round it: third angle in this order, first angle mirrored
+        flip=projection_key(spec.get('projection'))=='first'; q=-1 if flip else 1
+        dx=q*(Wm.get('left',0)*s+gx*('left' in Wm)-Wm.get('back',0)*s-gx*('back' in Wm))/2; dy=q*(Hb*s+gm[1])/2
+        for k in ('front','top',slot_right): V[k].place(V[k].cx+dx,V[k].cy+dy)
+        fx+=dx; fy+=dy
+        if 'left' in more: V['left'].place(fx-q*(Wf+Wm['left'])*s/2-q*gx,fy)
+        if 'bottom' in more: V['bottom'].place(fx,fy-q*(Hf+Hb)*s/2-q*gy)
+        if 'back' in more: V['back'].place(fx+q*(Wf/2+Wr+Wm['back']/2)*s+q*(gx+gr),fy)
     for k,at in (spec.get('view_at') or {}).items():      # a view's page centre (e.g. one large view on its own sheet)
         if k in V: V[k].place(*at)
     for k in spec.get('hide_views') or ():                  # standard views left off this sheet (DRAWING-RULES 45)
@@ -651,7 +790,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             isc=spec.get('iso_scale') or max([q for q in STD_SCALES if q<=isc+1e-9] or [STD_SCALES[-1]])
             iso.scale=isc; iso.w=(iso.umax-iso.umin)*isc; iso.h=(iso.vmax-iso.vmin)*isc
             iso.place((isb[0]+isb[2])/2,(isb[1]+isb[3])/2+4)
-    sh=Sheet(); occ=Occ(); occ.rects=sh.rects
+    sh=Sheet(); occ=Occ(); occ.rects=sh.rects; sh.views_fit=fits
     sh.anch['view'].update(V)
     for k,v in V.items(): occ.add(v.bbox())
     occ.add(rlr)
@@ -716,7 +855,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         if rv is not None:
             overall_dim(sh,rv,'h',paren(dlen(D,2)),('below','above'),lambda sd,pr:side_pos(rv,sd,probe=pr),dim_x)
     # manual dims; each is recorded for the clear-view check (DRAWING-RULES 49: dimension only where the feature is seen)
-    recs=[]
+    recs=[]; ovals=[]; pending=[]; sh.aux_noted=set()
     vn_ok=lambda d:d[1] in V and d[1]!=secslot
     for d in spec.get('dims',[]):
         kind=d[0]
@@ -734,6 +873,11 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             recs.append(dict(kind='lin',view=vn,name=o.get('name') or t,value=t,points=[p1,p2],items=sh.items[n1:],orient=orient,side=side,at=at,opts=o))
         elif kind=='note':
             _,vn,p,text,dx,dy=d[:6]; v=V[vn]; tip=v.P(p)
+            hid=auxview.hole_at(solid,p) if auxview.SIZED.search(str(text)) else None
+            if hid is not None:      # the size of a hole in an angled face: in a section through it, never on the oval a standard view shows
+                if vn==secslot: sh.aux_noted.add(hid)
+                else: ovals.append((vn,str(text).split('\n')[0],'left off')); continue
+            if dx is None: pending.append((v,tip,text,tip[0]>=v.cx,None)); continue      # placed with the hole callouts
             n1=len(sh.items); leader(sh,tip,tip+np.array([dx,dy]),text)
             recs.append(dict(kind='note',view=vn,name=str(text).split('\n')[0],text=str(text),value='',points=[p],items=sh.items[n1:],opts=d[6] if len(d)>6 else {}))
         elif kind=='text':
@@ -741,7 +885,9 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     # named ordinates, hole tables, angle dimensions (DRAWING-RULES 51, 52, 65)
     import partdims
     dl=spec.get('dims',[])
-    groups,rgroups,hole_flags=hole_callouts(solid,proc,spec)
+    where=hole_views(V,spec,solid,secslot); only=spec.get('_far_only')      # the sheet added for the holes sheet 1 can't show
+    groups,rgroups,hole_flags=hole_callouts(solid,proc,spec,near={k:w['hi'] for k,w in where.items()})
+    if only is not None: groups={k:q for k,ii in groups.items() if (q:=[i for i in ii if i['hole']['id'] in only])}
     sh.tight_at=[(i['c'],ax) for (ax,_t),inst in groups.items() for i in inst if i['tight']]   # partdims gives these one more place (rule 50a)
     _with_rec(partdims.ords,sh,V,dl,recs)
     for r_ in _with_rec(partdims.htable,sh,V,dl,recs): occ.add(r_)
@@ -751,6 +897,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             try:
                 for k in range(3): sh.size_cover['XYZ'[k]].append(float(np.asarray(p_,float)[k]))
             except Exception: pass
+    ovals+=[(r_['view'],f"hole table {r_.get('name')}",'printed') for r_ in recs if r_['kind']=='htable' and r_['view']!=secslot
+            and any(auxview.hole_at(solid,p_) is not None for p_ in r_.get('points') or [])]
     import dimview      # sections and details are the owner's exceptions (DRAWING-RULES 49); a warning, never a fail
     sh.unclear_dims=dimview.check(sh,V,solid,recs,skip_views=(secslot,) if secslot else (),spec=spec)
     sh.edge_ords={vn:{a:sorted({round(float(q[k]),3) for q in qs}|{round(float((V[vn].umin,V[vn].vmin)[k]),3)}) for k,a in enumerate('xy')}
@@ -759,20 +907,18 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     for f in hole_flags:
         if f.get('kind')=='missing_thread_depth':
             print(f"WARNING: {spec.get('pn','')}: blind {f['thread']} is missing thread_depth; callout has no invented depth")
-    ordpts=defaultdict(list); pending=[]; marked=defaultdict(list); tightuv=defaultdict(list)
+    ordpts=defaultdict(list); marked=defaultdict(list); tightuv=defaultdict(list)
     gl=sorted(groups.items(),key=lambda kv:(kv[0][0],-kv[1][0]['r']))
     if proc!='machined':
         gl=[g for g in gl if g[1][0]['r']*2>=spec.get('min_hole',2.5)]
         gl=sorted(gl,key=lambda kv:-len(kv[1]))[:spec.get('max_hole_groups',4)]
     if not spec.get('hole_callouts',True): gl=[]
-    for (ax,txt),inst in gl:
-        vn=VIEW_FOR_AXIS[ax]
-        if spec.get('hole_view',{}).get(ax): vn=spec['hole_view'][ax]
-        if vn not in V: continue
+    sh.holes_far=[]; sh.hole_leaders=[]; gl=_split_views(gl,where,sh.holes_far); sh.holes_done={i['hole']['id'] for _,ii,_ in gl for i in ii}; sh.holes_on={vn for *_,vn in gl}
+    for (ax,txt),inst,vn in gl:
         v=V[vn]
         for i in inst:
             centermark(sh,v.P(i['c']),i['r']*v.scale); marked[vn].append(v.P(i['c']))   # inside the bore, not the counterbore
-            ordpts[vn].append(i['c'])
+            ordpts[vn].append(i['c']); sh.hole_leaders.append((vn,v.P(i['c']),i['rmax']*v.scale,txt.split('\n')[0]))
             if i.get('tight'): tightuv[vn].append(v.uv(i['c']))
         # choose instance farthest from view center toward right/up
         cpg=np.array([v.cx,v.cy])
@@ -915,17 +1061,22 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     if notes: notes_block(sh,14,72,notes,h=2.3,width=128)   # a sheet with no notes has no NOTES block (DRAWING-RULES 56)
     for dt in spec.get('details',[]):
         draw_detail(sh,V[dt['parent']],dt)
-    sv=spec.get('slant_views')
-    if spec.get('hole_callouts',True) if sv is None else sv:     # holes no standard view looks straight into (DRAWING-RULES 21c)
-        left=slant.draw(sh,V,solid,spec,proc,keepouts(sheet_no,revrows),secslot)
-        if left: place_leaders(sh,occ,left,ymin=view_floor(sheet_no))
+    sv=spec.get('aux_views')
+    if spec.get('hole_callouts',True) if sv is None else sv:     # auxiliary views: holes no standard view looks straight at (DRAWING-RULES 21c)
+        given=defaultdict(list)      # angles the spec dimensions itself
+        for r_ in recs:
+            if r_.get('legs'):
+                a_,b_=(V[r_['view']].uv(q)-V[r_['view']].uv(r_['points'][0]) for q in r_['legs']); given[r_['view']].append(dimview._angle(a_,b_))
+        auxview.draw(sh,V,solid,spec,proc,keepouts(sheet_no,revrows),secslot,given)
     import draftcheck      # drafting practice (DRAWING-RULES 109); a warning, never a fail
     try: sh.drafting_warnings=draftcheck.sheet(sh,V,recs,spec,solid,secslot)
     except Exception as e:      # never lose a drawing over the check itself
         print(f"WARNING: {spec.get('pn')}: drafting check failed on sheet {sheet_no}: {e!r}")
         sh.draft=None; sh.drafting_warnings=[draftcheck.failed(e)]
     if spec.get('hole_callouts',True): sh.drafting_warnings+=draftcheck.unread_steps(spec)
-    sh.drafting_warnings+=getattr(sh,'slant_warnings',[])
+    sh.drafting_warnings+=getattr(sh,'aux_warnings',[])
+    sh.drafting_warnings+=[draftcheck._entry('21c','angled_hole_on_oval',vn,t,fix=f"{was}: a standard view shows this hole as an oval, so it can't be "
+                                             "sized there: the auxiliary view, or a section through it, gives the size") for vn,t,was in ovals]
     return sh,V,s,info
 
 def _detail_body(sh,pv,dt,px,py):
@@ -990,7 +1141,7 @@ def _obstacles(sh):
             try: G.append(SPoly(it[1][0]).buffer(0))
             except Exception: pass
         elif it[0]=='tri': G.append(SPoly(it[1]))
-        elif it[0]=='tx' and str(it[3]).strip(): G.append(sbox(*_text_box(it)))
+        elif it[0]=='tx' and str(it[3]).strip(): G.append(text_shape(it))
     for r in sh.rects: G.append(sbox(*r))
     return G
 

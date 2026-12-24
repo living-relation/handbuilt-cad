@@ -98,7 +98,7 @@ def test_a_hole_in_a_slanted_flange_takes_its_own_words(tmp_path):
     base = TU.strip([60, 45, 40], w=50, t=TT, r=2.0); import math
     x = 60 + 4 * math.sin(math.pi / 4) + 20 * math.cos(math.pi / 4); z = 4 * (1 - math.cos(math.pi / 4)) + 20 * math.sin(math.pi / 4)
     solid = base.cut(Pos(x, 25, z) * Rot(0, -45, 0) * Cylinder(3, 12), hole(20, 25, 6)).solids()[0]
-    got, _, _ = draw(tmp_path, solid, hole_text={('SLANT', 6.0): '⌀6.0 ±0.05 THRU'})
+    got, _, _ = draw(tmp_path, solid, hole_text={('ANGLED', 6.0): '⌀6.0 ±0.05 THRU'})
     assert got == {'⌀6.0 ±0.05 THRU': 1, '⌀6.0 THRU': 1}
 
 

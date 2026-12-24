@@ -20,10 +20,11 @@ view, dim and fix. A warning, never a failed build: the agent fixes each one bef
     leader_off        63  a leader ends off the part
     leader_wrong_size 63  a radius or diameter callout ends on something that is not that size
     leader_not_floor  63  a note about a FLOOR does not end on a face seen square-on in that view
-    slant_hole_not_called_out 21c  a hole that runs at a slant has no callout on any sheet
-    slant_hole_on_oval       21c  it is called out on the oval it shows as, because no clear spot took a view straight into it
-    slant_step_not_called_out 21c  a step or a depth of it differs round its mouth, so no number is printed
-    slant_hole_not_located   21c  no angle on the drawing and no note that the 3D model gives its place and angle
+    angled_hole_not_called_out 21c  a hole in an angled face has no callout on any sheet
+    angled_hole_on_oval       21c  the spec sizes it where a standard view shows it as an oval (a note there is left off)
+    angled_step_not_called_out 21c  a step or a depth of it differs round its mouth, so no number is printed
+    aux_arrow_not_clear       21c  the viewing arrow of an auxiliary view has no clear place at its face
+    angled_hole_not_located   21c  no angle on the drawing and no note that the 3D model gives its place and angle
     hole_step_not_called_out  21b  a countersink, taper or wider bore was found in a hole and its callout does not give it
     no_model_note     64  sizes are left to the 3D model and no note says so
     text_overlap     13a  text is printed over other text
@@ -70,6 +71,22 @@ def unread_steps(spec):
     return [_entry('21b', 'hole_step_not_called_out', view[ax], (f"{n}X " if n > 1 else '') + what,
                    fix=f"not on the drawing ({why}): size it in spec 'hole_text', a note or a section, or ask the user")
             for ax, what, why, n in spec.get('_hole_unread') or []]
+
+
+def two_leaders(sh, V, recs):
+    """rule 21d: a hole gets one leader in a view. A typed size on a hole that already has a callout is a second one."""
+    from auxview import SIZED
+    out = []; said = list(getattr(sh, 'hole_leaders', []))
+    for r in recs:
+        if r['kind'] != 'note' or not SIZED.search(str(r.get('text') or r['name'])):
+            continue
+        tip = V[r['view']].P(np.asarray(r['points'][0], float))
+        first = next((t for vn, c, rad, t in said if vn == r['view'] and np.linalg.norm(tip - c) <= rad + .6), None)
+        if first is not None:
+            out.append(_entry('21d', 'two_leaders_on_a_hole', r['view'], r['name'], other=first,
+                              fix="one leader per hole: take this note off, or word the hole's own callout with spec 'hole_text'"))
+        said.append((r['view'], tip, .4, r['name']))
+    return out
 
 
 def _overlap(a, b, gap=0.0):
@@ -265,7 +282,7 @@ def angle_text(sh, gap=ANGLE_GAP):
 def text_overlaps(sh):
     """rule 13a: dimension, callout and note text printed over other text, or with a line drawn through it (a leader, an
     extension line, the part; one-letter marks such as a table origin's X and Y sit on lines on purpose). One entry for each kind with the first ten. Text round an angle is `angle_text`'s."""
-    from shapely.geometry import LineString, box as sbox
+    from shapely.geometry import LineString
     from shapely.strtree import STRtree
     f0, f1 = getattr(sh, 'frame_span', (0, 0))
     ang = getattr(sh, 'ang_texts', [])
@@ -277,19 +294,16 @@ def text_overlaps(sh):
             lines.append(LineString(np.vstack([it[1], it[1][:1]]) if it[3] else it[1]))
         if it[0] != 'tx' or not str(it[3]).strip() or any(it is q for q in ang):
             continue
-        a, b, c, d = dwg._text_box(it)
-        dx, dy = (0.3 * it[4], 0.2) if it[7] == 90 else (0.2, 0.3 * it[4])       # the box leaves line spacing round the letters
         if not (len(it) > 9 and it[9]):                                        # a masked text blanks what is under it
-            tx.append((str(it[3]).split('\n')[0], (a + dx, b + dy, c - dx, d - dy)))
+            tx.append((str(it[3]).split('\n')[0], dwg.text_shape(it, .3 * it[4], .2)))      # the box leaves line spacing round the letters
     out = []
-    hits = [f"{a[0]} / {b[0]}" for i, a in enumerate(tx) for b in tx[i + 1:] if _overlap(a[1], b[1])]
+    hits = [f"{a[0]} / {b[0]}" for i, a in enumerate(tx) for b in tx[i + 1:] if _overlap(a[1].bounds, b[1].bounds) and a[1].intersection(b[1]).area > 0]
     if hits:
         out.append(_entry('13a', 'text_overlap', None, hits[0], count=len(hits), items=hits[:10],
                           fix='move one of each pair, or give the crowded features a larger view or a detail'))
     if lines and tx:
         tree = STRtree(lines); hits = []
-        for t, b in tx:
-            g = sbox(*b)
+        for t, g in tx:
             if len(t.strip()) > 1 and any(lines[k].intersection(g).length > 1.0 for k in tree.query(g)):
                 hits.append(t)
         if hits:
@@ -333,6 +347,7 @@ def sheet(sh, V, recs, spec, solid, secslot=None):
         _order(V[vn], vn, rs, out)
     out += angle_text(sh, float(spec.get('angle_gap', ANGLE_GAP)))
     out += text_overlaps(sh)
+    out += two_leaders(sh, V, live)
     # rule 50: one method on a sheet
     lin = [r for r in live if r['kind'] == 'lin']
     ords = getattr(sh, 'size_ord', False) or any(r['kind'] == 'ord' for r in recs)
@@ -476,8 +491,10 @@ def drawing(spec, solid, sheets, left_to_model=()):
     sl = [] if by_model else _slot_checks(solid, sheets, texts)
     out += [dict(w, sheet=None) for w in sl]
     out += _duplicates(sheets)
-    import slant
-    out += [dict(w, sheet=None) for w in slant.unfinished(spec, solid, sheets, by_model)]
+    out += [_entry('21d', 'hole_not_visible', vn, (f"{n}X " if n > 1 else '') + t, sheet=None,
+                   fix='no view shows this hole, so it has no callout: give it in a section') for vn, t, n in spec.get('_holes_hidden') or []]
+    import auxview
+    out += [dict(w, sheet=None) for w in auxview.unfinished(spec, solid, sheets, by_model)]
     if (left_to_model or sl) and not by_model:
         out.append(_entry('64', 'no_model_note', None, f"{len(left_to_model) + len(sl)} size(s) not on the drawing", sheet=None,
                           fix='dimension them, or add a note that the 3D model defines the rest'))

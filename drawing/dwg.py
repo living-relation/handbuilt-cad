@@ -680,6 +680,23 @@ def basis(cam,up=(0,0,1)):
 VIEWDIR={'front':((0,-1,0),(0,0,1)),'top':((0,0,1),(0,1,0)),'right':((1,0,0),(0,0,1)),'left':((-1,0,0),(0,0,1)),
          'back':((0,1,0),(0,0,1)),'bottom':((0,0,-1),(0,-1,0)),'iso':((1,-1.55,1.15),(0,0,1)),'iso2':((-1,-1.55,1.15),(0,0,1))}
 
+class AngledView(ValueError):
+    """a size, callout or note on a view that does not look straight at its feature (DRAWING-RULES 49)."""
+
+def square_view(name):
+    """does this view look straight along X, Y or Z? A trimetric does not: nothing on it shows at its true size."""
+    return name not in VIEWDIR or sum(abs(x)>1e-9 for x in VIEWDIR[name][0])==1
+
+def refuse_angled(pn,found):
+    if found: raise AngledView(f"{pn}: a size, callout or note goes only in a view that looks straight at its feature, never on a "
+                               f"trimetric (DRAWING-RULES 49): {'; '.join(found)}. Move it to a front, top, right or section view")
+
+def recount(sh,no,n):
+    """a sheet was added after this one was drawn: its SHEET box says 'no OF n' again."""
+    is_no=lambda t:re.fullmatch(rf'{no} OF \d+',str(t))
+    sh.items=[(*it[:3],f'{no} OF {n}',*it[4:]) if it[0]=='tx' and is_no(it[3]) else it for it in sh.items]
+    sh.cells=[(c[0],c[1],f'{no} OF {n}',*c[3:]) if c[0]=='SHEET' else c for c in sh.cells]
+
 def edge_pts(e,defl=0.02):
     try:
         a=BRepAdaptor_Curve(e.wrapped); g=GCPnts_QuasiUniformDeflection(a,defl)
@@ -1668,9 +1685,20 @@ def _text_box(it):
     _,x,y,t,h,ha,va,rot=it[:8]
     t=str(t); w=_tw(t,h,len(it)>8 and it[8]); H=(t.count('\n')+1)*h*1.6
     if rot==90: w,H=H,w
+    elif rot: a=math.radians(rot); w,H=abs(w*math.cos(a))+abs(H*math.sin(a)),abs(w*math.sin(a))+abs(H*math.cos(a))      # turned text sits on its centre
     x0={'left':x,'right':x-w,'center':x-w/2}.get(ha,x-w/2) if rot!=90 else x-w/2
     y0={'bottom':y,'top':y-H,'center':y-H/2}.get(va,y-H/2) if rot!=90 else (y if va=='bottom' else y-H)
     return (x0,y0,x0+w,y0+H)
+
+def text_shape(it,line=0.0,end=0.0):
+    """the outline of a 'tx' item, turned with it (text square to an angled face in an auxiliary view). line, end: trimmed off
+    above and below the letters and off both ends."""
+    from shapely.geometry import box as sbox
+    from shapely.affinity import rotate
+    b=_text_box(it); rot=it[7]
+    if rot in (0,90): dx,dy=(line,end) if rot else (end,line); return sbox(b[0]+dx,b[1]+dy,b[2]-dx,b[3]-dy)
+    w=_tw(it[3],it[4],len(it)>8 and it[8])/2-end; h=(it[3].count('\n')+1)*it[4]*.8-line; x,y=it[1:3]
+    return rotate(sbox(x-w,y-h,x+w,y+h),rot,origin=(x,y))
 
 def cell_problems(sh,sheet_no=None,tol=0.05):
     """title block and sheet 2+ strip text that leaves its own box (frame() records every labelled box in sh.cells):
@@ -1722,7 +1750,7 @@ def layout_problems(sh,sheet_no=None,tol=0.05):
                 q=[tuple(v) for v in (np.vstack([it[1],it[1][:1]]) if it[3] else it[1])]
                 geo=LineString(q)
             elif it[0]=='tri': geo=Polygon([tuple(v) for v in it[1]])
-            else: geo=sbox(*bb)
+            else: geo=text_shape(it)
             if geo.intersects(g): hits.append(n)
         if hits: out.append(dict(sheet=sn,kind={'pl':'line','tx':'text','tri':'arrowhead'}[it[0]],what=what,
                                  bbox=[round(float(v),1) for v in bb],hits=hits))

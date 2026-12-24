@@ -17,6 +17,7 @@ section views and details are the owner's exceptions and are not tested) and ret
                   0.3 and 1.2; closer prints as one line): two features line up behind each other and the reader cannot tell which one is meant
     along_dashed  a dimension or ordinate line runs along a dashed line (hidden or tangent edge) of the view, closer than
                   `dash_gap` page mm (default 0.8) for `dash_len` page mm or more (default 3.0), so the two read as one
+    angle_not_true  an angle whose sides are not parallel to the screen: the view shows another angle than the model has
     name_unclear  an ordinate name is a feature with two edges (NOTCH, SLOT, TAB ...) with no word saying which edge or the
                   centre is meant: write NOTCH TOP, SLOT LEFT, TAB CTR (DRAWING-RULES 51)
 
@@ -165,6 +166,10 @@ def _axis(r):
     return None
 
 
+def _angle(a, b):
+    return float(np.degrees(np.arccos(np.clip(a @ b / max(np.linalg.norm(a) * np.linalg.norm(b), 1e-12), -1, 1))))
+
+
 def check(sh, V, solid, records, skip_views=(), spec=None):
     """the 'unclear_dims' entries for one sheet (see the module text). records: [{kind, view, name, value, points, items,
     axis, opts}] as part._part_sheet and partdims record them."""
@@ -205,6 +210,12 @@ def check(sh, V, solid, records, skip_views=(), spec=None):
                                     depth_mm=round(abs(b[1]), 2),
                                     fix=f"another edge {b[0]:.2f} mm away on the page, {abs(b[1]):.1f} mm "
                                         f"{'behind' if b[1] < 0 else 'in front'}: dimension each where it can be told apart"))
+        if r.get('legs'):
+            q = [np.asarray(p, float) - np.asarray(r['points'][0], float) for p in r['legs']]
+            true, seen = (_angle(*x) for x in (q, [np.array([p @ v.r, p @ v.u]) for p in q]))
+            if abs(true - seen) > .1:
+                out.append(dict(base, problem='angle_not_true', fix=f"{true:.1f} deg in the model, {seen:.1f} on this view: its two sides are not "
+                                "parallel to the screen. Give it in a view or section that looks straight at it, or take all three points at one depth"))
         if r['kind'] in ('ord', 'lin') and r.get('items'):
             run = _along_dashed(r['items'], dashed.get(vn) or [], v.bbox(), dgap, dlen)
             if run >= dlen:

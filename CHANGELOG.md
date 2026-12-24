@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: Holes are sized the way a machinist reads them
+- A hole in an angled face now gets a proper auxiliary view: a view square to that face, lined up with it, showing just the face, its hole sizes and where the holes sit. The angle of the face is given in the view that shows it edge-on.
+- Nothing is sized on a trimetric or on a hole that shows as an oval any more. When a sheet has no room, the view goes on another sheet. When no view can show the hole, a section does.
+- A hole gets one leader, in a view where you can see it. A hole on the far face used to be called out from the near side with "(FROM -X SIDE)", sometimes as a second leader on the same circle. Now the left, bottom or back view is added for it. Two equal holes facing each other get one callout that ends in BOTH SIDES.
+- Two equal counterbores on both faces of a plate used to print one wrong depth. Fixed.
+- Agents now look up drawing practice online before they answer or build, and link what they read.
+
 ## 2026-12-24: A tiny slip in the model no longer turns a through hole blind
 
 - Two faces of a model that should be one, less than 0.001 mm apart, could leave a skin across a hole. The drawing then said the hole was blind. Metal that thin is now ignored and the hole says `THRU`.
