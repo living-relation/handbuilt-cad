@@ -178,24 +178,49 @@ def mouth(h,hi):
             if (t.mean()>(lo+top)/2)==hi: rim.append(p)
     return (np.vstack(rim) if rim else np.zeros((0,3))),sweep>2*math.pi-0.1
 
-def _apart(solid,g):
+class _Line:
+    """where straight lines cross the faces of a solid: exact, so metal of any thickness is found."""
+    def __init__(self,solid):
+        from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+        self.solid=solid; self.x=IntCurvesFace_ShapeIntersector(); self.x.Load(solid.wrapped,1e-6)
+    def cuts(self,p,d,t0,t1):
+        """[(t, face), ...] in order, for the points p+t*d with t from t0 to t1."""
+        from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+        self.x.Perform(gp_Lin(gp_Pnt(*map(float,p)),gp_Dir(*map(float,d))),float(t0),float(t1))
+        return sorted(((self.x.WParameter(i),self.x.Face(i)) for i in range(1,self.x.NbPnt()+1)),key=lambda q:q[0])
+    def metal(self,p,d,t0,t1):
+        """is there metal anywhere on the line from t0 to t1?"""
+        ts=[t0,*(t for t,_ in self.cuts(p,d,t0,t1)),t1]
+        return any(b-a>1e-4 and self.solid.is_inside(Vector(*(p+(a+b)/2*d)),1e-6) for a,b in zip(ts,ts[1:]))
+
+def _apart(line,g):
     """the faces of one axis, parted where solid metal lies across it between two full round holes: two blind holes drilled
     toward each other are two holes, never one through hole. A gap of air (a clevis, a slot, a cross bore) keeps them one."""
     def bored(q): return any(sum(c['span'] for c in q if c['kind']=='cyl' and abs(c['r']-r)<1e-3)>2*math.pi-0.05 for r in {c['r'] for c in q if c['kind']=='cyl'})
-    out=[[]]; top=None; d,base=g[0]['d'],g[0]['base']; cuts=None
-    order=sorted(g,key=lambda c:c['t0'])
+    out=[[]]; top=None; order=sorted(g,key=lambda c:c['t0'])
     for k,c in enumerate(order):
-        if top is not None and c['t0']>top+0.01 and bored(out[-1]) and bored(order[k:]):
-            if cuts is None: cuts=sorted(float(np.array(tuple(p))@d) for p,_ in solid.find_intersection_points(Axis(tuple(base),tuple(d))))
-            ts=[top,*(t for t in cuts if top<t<c['t0']),c['t0']]
-            if any(b-a>1e-3 and inside(solid,base+(a+b)/2*d) for a,b in zip(ts,ts[1:])): out.append([])
+        if top is not None and c['t0']>top+1e-3 and bored(out[-1]) and bored(order[k:]) and line.metal(g[0]['base'],g[0]['d'],top,c['t0']): out.append([])
         out[-1].append(c); top=c['t1'] if top is None else max(top,c['t1'])
     return out
+
+def _open(line,h,hi):
+    """is a hole open at its high or low end? Followed on a line inside its smallest bore, from the middle of it to a little
+    past the end: any metal there is a floor, however thin. So is a ball end, which is farther off on that line."""
+    from OCP.GeomAbs import GeomAbs_Sphere
+    d=h['d'] if hi else -h['d']; r=min(h['segs']); a,b=h['segs'][r]; end=h['hi'] if hi else -h['lo']; mid=(a+b)/2*(1 if hi else -1)
+    e1=np.cross(d,[1,0,0] if abs(d[0])<0.9 else [0,1,0]); e1/=np.linalg.norm(e1); p=h['base']+0.5*r*(0.8*e1+0.6*np.cross(d,e1))      # off any seam
+    if line.metal(p,d,mid,end+0.35*r+0.1): return False
+    for t,f in line.cuts(p,d,end,end+1.1*r)[:1]:
+        s=BRepAdaptor_Surface(f)
+        if s.GetType()==GeomAbs_Sphere:
+            c=s.Sphere().Location(); q=np.array([c.X(),c.Y(),c.Z()])-h['base']
+            if np.linalg.norm(q-(q@d)*d)<0.01: return False
+    return True
 
 def analyze(solid,broken=False):
     """(holes, radii, bosses). broken: a hole stays a hole when a wider step of it runs off an edge or a slanted face; that step
     is left out of 'segs' and listed in 'broken' {r: (t0, t1)} (holes at a slant, DRAWING-RULES 21c)."""
-    cf=cyl_faces(solid)
+    cf=cyl_faces(solid); line=_Line(solid)
     holes=[];radii=[];bosses=[]
     # cluster coaxial
     groups=[]
@@ -211,7 +236,7 @@ def analyze(solid,broken=False):
         # countersink (2026-12-22 SR Drawing fix), so a convex cone is left out of the hole's group
         cc=[c for c in g if c['concave']]
         cv=[c for c in g if c['kind']=='cyl' and not c['concave']]
-        if cc: newg+=_apart(solid,cc)
+        if cc: newg+=_apart(line,cc)
         for c in cv: newg.append([c])
     groups=newg
     for g in groups:
@@ -239,13 +264,8 @@ def analyze(solid,broken=False):
         d=h['d']; ks=sorted(h['segs'])  # radii ascending
         rmin=ks[0]; t0,t1=h['segs'][rmin]
         S=[*h['segs'].values(),*h['broken'].values()]; lo=min([v[0] for v in S]+[c[0] for c in h['cones']]); hi=max([v[1] for v in S]+[c[1] for c in h['cones']])
-        perp=np.cross(d,[1,0,0] if abs(d[0])<0.9 else [0,1,0]); perp/=np.linalg.norm(perp)
-        probe=0.35*rmin+0.1; off=perp*0.5*rmin
-        # just past the end too: a floor thinner than the probe is still a floor
-        open_lo = not any(inside(solid,h['base']+off+(lo-q)*d) for q in (0.03,probe))
-        open_hi = not any(inside(solid,h['base']+off+(hi+q)*d) for q in (0.03,probe))
-        h['open_lo']=open_lo; h['open_hi']=open_hi; h['lo']=lo; h['hi']=hi
-        h['through']=open_lo and open_hi
+        h['lo']=lo; h['hi']=hi; h['open_lo']=_open(line,h,False); h['open_hi']=_open(line,h,True)
+        h['through']=h['open_lo'] and h['open_hi']
         h['dia']=2*rmin; h['len']=t1-t0
     return holes,radii,bosses
 
