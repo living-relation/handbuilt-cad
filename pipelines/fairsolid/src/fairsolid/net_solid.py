@@ -1095,7 +1095,7 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
     worn: list[np.ndarray] = []          # and where that was not enough
     stuck, fewest, idle, turn = {}, math.inf, 0, 0
     failing: dict[int, int] = {}         # rounds in a row each patch has failed
-    closed: list[tuple] = []             # (sharp tips left, a finished solid)
+    closed: list[tuple] = []             # (weak faces and sharp tips left, a finished solid)
     blunted: list[np.ndarray] = []
     crumbs: list[np.ndarray] = []
     while turn < MAX_ROUNDS and idle < (TIP_IDLE if closed else IDLE_ROUNDS):
@@ -1169,15 +1169,18 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
         idle = 0                         # every patch closed: whatever opens next is new trouble
         bad: set[int] = set()
         broken: list[int] = []
-        tips = None
+        tips, loose = None, []
         for _, _, was, en, signs, patches, fits in sorted(good, key=lambda g: g[:2]):
             try:
                 solid, faces = to_solid(was, en, signs, patches)
                 was.log = net.log
-                broken = _bad_faces(solid, faces) or _stray({r: faces[r] for r in patches})
+                broken = _bad_faces(solid, faces)
                 if not broken:
-                    tips = _knotted_tips(was, en, patches, _undrawn(solid, faces))
-                    closed.append((len(tips), len(closed), (solid, was.copy(), en, patches, faces)))
+                    loose = _stray({r: faces[r] for r in patches})
+                    undrawn = _undrawn(solid, faces)
+                    tips = _knotted_tips(was, en, patches, undrawn)
+                    closed.append(((len(undrawn | set(loose)), len(tips)), len(closed),
+                                   (solid, was.copy(), en, patches, faces)))
                 net = scan.net = was
                 trials = fits
                 break
@@ -1186,9 +1189,9 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
         good.clear()
         if tips is not None:
             before = net.lab.copy()
-            if not tips or len(closed) > TIP_ROUNDS or not _blunt(net, en, tips, blunted):
+            if len(closed) > TIP_ROUNDS or not (_blunt(net, en, tips, blunted) or loose):
                 break
-            trials = _refit_changed(net, trials, cap, min_area, before)
+            trials = _cut(net, trials, loose, cap, min_area, before)
             continue
         if broken:
             failed = {r: FillError("its finished face is not valid") for r in broken if net.surf[r] is None}
@@ -1198,7 +1201,7 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
         _free(net, {a: "its outline crosses itself once its edges are exact" for a in bad})
     if closed:
         left, _, got = min(closed, key=lambda c: c[:2])
-        net.log["sharp_tips_left"] = left
+        net.log["weak_faces_left"], net.log["sharp_tips_left"] = left
         got[1].log = net.log
         return got
     raise AssemblyError(_still_open(net, stuck, turn))

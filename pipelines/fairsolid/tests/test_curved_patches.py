@@ -696,3 +696,23 @@ def test_a_patch_that_keeps_failing_is_cut_whatever_the_reason(monkeypatch):
     monkeypatch.setattr(net_solid, "_cut", cut)
     s60_assemble.assemble_patches(mesh, labels, areas, tol=TOL, noise_mm=0.02)
     assert cuts and len(rounds) >= net_solid.TIRED_ROUNDS
+
+
+@pytest.mark.parametrize("cured", [True, False])
+def test_a_patch_with_a_stray_border_is_cut_and_the_best_solid_is_kept(monkeypatch, cured):
+    _, mesh, labels, areas = CURVED_PARTS["rolled_nose"]()
+    looks, cuts = [], []
+
+    def stray(faces):
+        looks.append(1)
+        return [max(faces)] if len(looks) == 1 or not cured else []
+    real_cut = net_solid._cut
+
+    def cut(net, trials, rids, *a, **k):
+        cuts.extend(rids)
+        return real_cut(net, trials, rids, *a, **k)
+    monkeypatch.setattr(net_solid, "_stray", stray)
+    monkeypatch.setattr(net_solid, "_cut", cut)
+    done, report = s60_assemble.assemble_patches(mesh, labels, areas, tol=TOL, noise_mm=0.02)
+    assert cuts and len(looks) > 1 and done.report["valid"]
+    assert report["weak_faces_left"] == (0 if cured else 1)

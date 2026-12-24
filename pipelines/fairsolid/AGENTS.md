@@ -46,7 +46,7 @@ Fairsolid is Grok Bot's private helper tool (see README). It is not meant for ma
   and rounds, filled patches for a part with curved areas (`method` in `60_assemble.json`). A curved
   casting takes 10 to 60 minutes. Report the numbers from `60_assemble.json`: how many patches, the
   largest gap and crease at a smooth joint, `patches_off_scan`, and `scan_repairs` (bad scan that was
-  smoothed over: how much, how far it moved). Tell the user when `sharp_tips_left` or the grade's
+  smoothed over: how much, how far it moved). Tell the user when `weak_faces_left` or the grade's
   `not_sampled_mm2` is not 0: a print or STL export can miss those faces. If it is refused, the reason
   and the open places are in `FAILED.md`; use the faceted fallback and say so. Ask the user before a result with freeform patches
   goes any further than a check (scan-to-parametric skill).
