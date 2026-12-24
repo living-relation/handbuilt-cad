@@ -15,7 +15,9 @@ import math
 import os
 import re
 import sys
+import tempfile
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 import numpy as np
 
@@ -65,6 +67,7 @@ MAX_FOLD_MM2 = 0.25
 FOLD_LOOK_MM = 3.0
 FOLD_STEP_MM = 0.05
 ABSORB_MIN_AREAS = 3.0
+OPEN_MM = 0.05
 DRAW_MM, DRAW_RAD = 0.1, 0.5     # triangles about as coarse as a viewer's
 CRUMB_AREAS = 0.25
 TIRED_ROUNDS = 3
@@ -622,20 +625,66 @@ def to_solid(net: Net, en: EdgeNet, signs, patches: dict[int, Patch]):
     return solid, faces
 
 
-def _undrawn(faces) -> set[int]:
-    """Regions whose finished face the CAD engine cannot turn into triangles. Its
-    validity check passes such a face; a viewer or an STL export leaves it out."""
+def _undrawn(solid, faces) -> set[int]:
+    """Regions whose finished face cannot be turned into triangles once the solid has
+    been saved as STEP and opened again. The CAD engine's validity check passes such
+    a face; a viewer or an STL export leaves it out. Opening a STEP file mends borders
+    that meet at a sharp tip, and can break them, so the solid in memory says too little."""
     from OCP.BRep import BRep_Tool
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Reader, STEPControl_Writer
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
     from OCP.TopLoc import TopLoc_Location
     from OCP.TopoDS import TopoDS
+
+    def in_order(shape):
+        out, ex = [], TopExp_Explorer(shape, TopAbs_FACE)
+        while ex.More():
+            out.append(TopoDS.Face_s(ex.Current()))
+            ex.Next()
+        return out
+    with tempfile.TemporaryDirectory(prefix="reopen_") as tmp:
+        path = str(Path(tmp, "solid.step"))
+        writer, reader = STEPControl_Writer(), STEPControl_Reader()
+        writer.Transfer(solid, STEPControl_AsIs)
+        writer.Write(path)
+        reader.ReadFile(path)
+        reader.TransferRoots()
+        opened = in_order(reader.OneShape())
+    if len(opened) != len(faces):                   # a face went missing: nothing to match by
+        opened = list(faces.values())
     out = set()
-    for rid, face in faces.items():
-        f = TopoDS.Face_s(BRepBuilderAPI_Copy(face, True, False).Shape())
-        BRepMesh_IncrementalMesh(f, DRAW_MM, False, DRAW_RAD, False)
-        if BRep_Tool.Triangulation_s(f, TopLoc_Location()) is None:
+    for rid, face in zip(faces, opened):
+        BRepMesh_IncrementalMesh(face, DRAW_MM, False, DRAW_RAD, False)
+        if BRep_Tool.Triangulation_s(face, TopLoc_Location()) is None:
             out.add(rid)
+    return out
+
+
+def _stray(faces) -> list[int]:
+    """Regions whose own drawing of a border leaves the shared border by more than
+    OPEN_MM between the points it was held at. CAD calls the face valid and only
+    loosens the tolerance there, which a STEP file does not carry."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    out = []
+    for rid, face in faces.items():
+        surface, ex, gap = BRepAdaptor_Surface(face), TopExp_Explorer(face, TopAbs_EDGE), 0.0
+        while ex.More() and gap <= OPEN_MM:
+            edge = TopoDS.Edge_s(ex.Current())
+            ex.Next()
+            if BRep_Tool.Tolerance_s(edge) <= OPEN_MM:
+                continue
+            curve, flat = BRepAdaptor_Curve(edge), BRepAdaptor_Curve2d(edge, face)
+            for t in np.linspace(curve.FirstParameter(), curve.LastParameter(), 400):
+                uv = flat.Value(t)
+                gap = max(gap, curve.Value(t).Distance(surface.Value(uv.X(), uv.Y())))
+        if gap > OPEN_MM:
+            out.append(rid)
     return out
 
 
@@ -1125,9 +1174,9 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
             try:
                 solid, faces = to_solid(was, en, signs, patches)
                 was.log = net.log
-                broken = _bad_faces(solid, faces)
+                broken = _bad_faces(solid, faces) or _stray({r: faces[r] for r in patches})
                 if not broken:
-                    tips = _knotted_tips(was, en, patches, _undrawn(faces))
+                    tips = _knotted_tips(was, en, patches, _undrawn(solid, faces))
                     closed.append((len(tips), len(closed), (solid, was.copy(), en, patches, faces)))
                 net = scan.net = was
                 trials = fits

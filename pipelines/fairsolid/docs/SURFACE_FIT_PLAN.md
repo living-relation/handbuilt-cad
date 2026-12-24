@@ -140,9 +140,14 @@ Built, phase B (2026-12-23): each patch is filled between its neighbours' edges.
 - **Sharp tips.** Two borders that leave a corner side by side can cross again a hair further on.
   CAD calls such a face valid, yet a program that turns it into triangles (a viewer, an STL export)
   can leave it out. Border curves get enough knots not to hook at their ends, and a tip that still
-  crosses goes to the patch beside it. Once the solid is valid every face is turned into triangles as
-  a test; one that cannot be loses its sharpest corner the same way. The grade counts a face it could not sample as a miss
+  crosses goes to the patch beside it. The grade counts a face it could not sample as a miss
   (`not_sampled_mm2`).
+- **The solid is tested the way another program sees it** (2026-12-24). A STEP file carries no
+  tolerances, and opening one mends borders that meet at a sharp tip, sometimes badly. So once the
+  solid is valid it is saved, opened again, and every face is turned into triangles; one that cannot
+  be loses its sharpest corner like a tip. A border that strays over 0.05 mm from the shared edge
+  between the points it was held at counts as broken, and its patch is cut (0.63 mm on the pump hanger,
+  which CAD had called valid).
 - **Fillets beside patches** are tried one at a time, each in its own process with a time limit:
   OCC can work on one of them without end. OCC can also leave a corner of a fillet open and hide the
   gap (1.8 mm on the knuckle) in that corner's tolerance, which a STEP file does not carry; a fillet

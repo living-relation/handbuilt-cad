@@ -621,7 +621,25 @@ def test_a_face_that_cannot_be_turned_into_triangles_is_found():
     good = cq.Face.makePlane(10, 10)
     corners = [(20, 0, 0), (30, 10, 0), (30, 0, 0), (20, 10, 0), (20, 0, 0)]          # a bow tie
     bow = cq.Face.makeFromWires(cq.Wire.makePolygon([cq.Vector(*p) for p in corners]))
-    assert net_solid._undrawn({3: good.wrapped, 8: bow.wrapped}) == {8}
+    both = cq.Compound.makeCompound([good, bow])
+    assert net_solid._undrawn(both.wrapped, {3: good.wrapped, 8: bow.wrapped}) == {8}
+
+
+def test_a_border_that_strays_between_its_points_is_found():
+    """Seen on the pump hanger: 0.63 mm off, hidden in the edge's tolerance."""
+    import cadquery as cq
+    from OCP.BRep import BRep_Builder, BRep_Tool
+    from OCP.gp import gp_Vec2d
+    from OCP.TopoDS import TopoDS
+    points = [[cq.Vector(x, y, 0.02 * x * y) for y in range(0, 11, 2)] for x in range(0, 11, 2)]
+    face = cq.Face.makeSplineApprox(points)
+    assert net_solid._stray({5: face.wrapped}) == []
+    edge = TopoDS.Edge_s(face.Edges()[0].wrapped)
+    drawn = BRep_Tool.CurveOnSurface_s(edge, face.wrapped, 0.0, 1.0)
+    u0, u1, v0, v1 = face._uvBounds()
+    BRep_Builder().UpdateEdge(edge, drawn.Translated(gp_Vec2d(0.06 * (u1 - u0), 0.06 * (v1 - v0))),
+                              face.wrapped, 0.7)
+    assert net_solid._stray({5: face.wrapped}) == [5]
 
 
 def test_a_crumb_that_cannot_be_filled_goes_to_the_patch_round_it():
