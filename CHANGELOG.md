@@ -6,6 +6,13 @@
 - Claude still does it for you when you ask. Only when it is refused, it says what refused it and gives you one ready line, with that PC's real paths, to paste into PowerShell. The question now says so too.
 - Nothing to do on a PC. A PC that is already on stays on.
 
+## 2026-12-24: Test windows are closed by one plugin, not two
+
+- With both of your plugins on, the same clean-up of leftover test windows ran twice at every step of a session. The CAD plugin's copy is gone; the other plugin does it alone, as before.
+- A repo that has only the CAD plugin no longer gets that clean-up.
+- Agents still close what they opened in Fusion or harness.design before they hand the app back.
+- Nothing to do on a PC.
+
 ## 2026-12-24: A tiny slip in the model no longer turns a through hole blind
 
 - Two faces of a model that should be one, less than 0.001 mm apart, could leave a skin across a hole. The drawing then said the hole was blind. Metal that thin is now ignored and the hole says `THRU`.

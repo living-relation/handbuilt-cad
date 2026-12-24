@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 3ed1d40
+Last_Verified_SHA: c365d7e
 Updated: 2026-12-24 -- Claude (a refused PC update switch gives one line to paste)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-24 -- Claude (a refused PC update switch gives one line to past
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-24 A refused PC update switch gives one line to paste; 2026-12-24 Metal thinner than 0.001 mm across a hole is a slip in the model; 2026-12-24 Holes on one line are parted where solid metal lies across it (DECISIONS.md)
+- Latest_ADR: 2026-12-24 A refused PC update switch gives one line to paste; 2026-12-24 The plugin closes test windows no more; 2026-12-24 Metal thinner than 0.001 mm across a hole is a slip in the model (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

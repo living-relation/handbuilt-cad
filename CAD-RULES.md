@@ -83,16 +83,9 @@ Two desktop apps have a per-PC lock, so only one agent drives each at a time: lo
 - **harness.design needs the lock** for the desktop app only: an agent clicking it, or the user driving it by hand. The harness.design cloud (MCP) tools do not need it, except an agent delete, which goes through the desktop app under the lock. `-Files` takes harness document ids or titles (`rBjB,QjYZ`).
 - **Acquire** before use: `... app-lock.ps1 acquire -Name fusion-desktop|harness-design -Holder <your name> -Kind claude-code|cursor|remote -Repo <repo path> -Files <documents>`
 - **Check in** at least every 10 minutes while working: `... app-lock.ps1 checkin -Name <name> -Holder <your name>` (Claude Code and Cursor may add `-StartPinger` on acquire; a hidden pinger then checks in every 5 minutes and exits with the session).
+- **Close your windows first.** Before you release, close the documents, windows and dialogs your scripts opened in the app. Never close one you can't tie to your own work, and never end Fusion or harness.design by name.
 - **Release** when done: `... app-lock.ps1 release -Name <name> -Holder <your name>`
 - **Stale locks:** `... app-lock.ps1 check -Name <name>` clears a lock only when the last check-in was 15+ minutes ago AND the app is idle (`Fusion360.exe` not running; `harness.design.exe` with no open editor). Otherwise it says to ask the owner. `status` shows who holds it.
-
-## Test windows (close what a test opened)
-When a test on the desktop or in a browser ends (a drawing editor, a viewer, a CAD program, a page), the session closes every window, tab and terminal it opened, unless the user still needs it; then it says so in the reply. The `window_cleanup.py` hook holds the turn while one is still open and prints the close and keep commands.
-- The test browser is Chrome with its own throwaway profile, never Edge (the user, 2026-12-23). Use it headless when nobody has to look; otherwise one window, reused for every try. If the PC has no Chrome, tell the user; don't use Edge instead.
-- Close the window first, then stop its server. A window opened with `--app=...` in a browser that is already running belongs to the one the user browses with, so stopping the server leaves it open, and ending that browser closes the user's own pages.
-- Never close a window you can't tie to your own test, and never end a browser, Fusion or a terminal by name.
-- Run tests with no window where you can. On a PC, also through a remote tool, start the others with `python "$env:LOCALAPPDATA\agent-window-cleanup\window_cleanup.py" run <name> -- <command>`: it closes what it opened when the command ends (`--hold` keeps it up until `end-run <name>`, 10 minutes unless `--for` says more; `open <address> --run <name>` shows a page in its one window; `--again` is the next try in that window; `--hidden` loads pages with no window).
-- Windows opened from inside Fusion or another app are listed as "not proven": close them yourself while you still hold the app lock.
 
 ## Electrical and design plans
 1. **Plan document.** Every design with electronics includes a plan document with wiring tables, a schematic, and an electronics BOM.
