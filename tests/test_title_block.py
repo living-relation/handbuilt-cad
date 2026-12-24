@@ -59,6 +59,37 @@ def test_approved_by_beside_drawn_by():
     assert 'JS' in [it[3] for it in _texts(_frame(approved='JS'))]
 
 
+def _row(**kw):
+    sh = _frame(**kw); return {c[0]: c[2] for c in sh.cells}, [c[0] for c in sh.cells]
+
+
+def test_drawn_by_and_approved_by_hold_initials_only_and_one_date_box_follows(capsys):
+    """The owner, 2026-12-24: only initials in DRAWN BY and APPROVED BY; one DATE box right of APPROVED BY."""
+    vals, order = _row(approved='js', date='2026-12-24')
+    assert vals['DRAWN BY'] == 'DG' and vals['APPROVED BY'] == 'JS' and vals['DATE'] == '2026-12-24'
+    assert order.count('DATE') == 1 and order[order.index('APPROVED BY') + 1] == 'DATE' and order[order.index('DRAWN BY') + 1] == 'APPROVED BY'
+    for dated in ('JS 2026-12-22', 'JS, 12/22/26', 'JS (2026-12-22)', 'js - 22.12.2026'):   # a date typed after the initials is dropped
+        assert _row(approved=dated)[0]['APPROVED BY'] == 'JS', dated
+        assert 'initials only' in capsys.readouterr().out
+    assert _row(approved=None)[0]['APPROVED BY'] == '' and _row(approved='')[0]['APPROVED BY'] == ''   # blank until someone approves
+    for bad in ('John Smith', 'JS / AB', 'Claude', 'J', 'JSMITH', '2026-12-22'):
+        with pytest.raises(ValueError, match='initials only'): _frame(approved=bad)
+    for bad in ('Dan G', 'DG 2026-12-22x', 'Claude', ''):
+        if bad == '': continue
+        with pytest.raises(ValueError, match='initials only'): _frame(drawn=bad)
+    assert _row(drawn='DG 2026-12-22')[0]['DRAWN BY'] == 'DG'
+
+
+def test_every_template_sends_its_initials_through_the_one_bottom_row():
+    """part, assembly, sheet metal and weldment drawings: none prints a DRAWN BY / APPROVED BY / DATE value of its own."""
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'drawing')
+    for f in ('part.py', 'asm.py', 'sheetmetal.py'):
+        src = open(os.path.join(d, f), encoding='utf-8').read()
+        assert 'frame(sh' in src and "'APPROVED BY'" not in src and "'DRAWN BY'" not in src, f
+    sh = dwg.Sheet(); dwg.frame(sh, dict(title='T', pn='P', drawn='DG', approved='JS'), 2, 3)   # later sheets: no initials or date at all
+    assert not {'DRAWN BY', 'APPROVED BY', 'DATE'} & {c[0] for c in sh.cells}
+
+
 def test_tol_in_other_units_is_an_error():
     with pytest.raises(dwg.TolUnitsMismatch):
         dwg.check_tol(dwg.tol_block('mm'), 'in')

@@ -7,6 +7,12 @@
 - A new test stops such copies from coming back.
 - Nothing changes in your projects, and there is nothing to do on a PC.
 
+## 2026-12-24: Initials only in DRAWN BY and APPROVED BY
+
+- Both boxes now hold a person's initials and nothing else, on every drawing template. The title block has one date: the DATE box right of APPROVED BY.
+- Before, the APPROVED BY box also accepted a date typed after the initials, and the rule text said it had room for one. Now a date typed there is dropped with a warning, and a full name or an agent name stops the drawing.
+- Nothing to do on a PC.
+
 ## 2026-12-24: Test windows are closed by one plugin, not two
 
 - With both of your plugins on, the same clean-up of leftover test windows ran twice at every step of a session. The CAD plugin's copy is gone; the other plugin does it alone, as before.

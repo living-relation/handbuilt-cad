@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 108c236
+Last_Verified_SHA: e468553
 Updated: 2026-12-24 -- Claude (no copy of the other plugin's files here any more)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-24 -- Claude (no copy of the other plugin's files here any more
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: DECISIONS 2026-12-24 (no copy of the shared toolkit here)
+- Latest_ADR: 2026-12-24 This repo holds no copy of the shared toolkit; 2026-12-24 DRAWN BY and APPROVED BY hold initials only (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
