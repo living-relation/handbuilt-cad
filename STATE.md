@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 270ffab
-Updated: 2026-12-23 -- Claude (PC setup waits for running CAD jobs; a refused re-run is said out loud)
+Last_Verified_SHA: fe833f2
+Updated: 2026-12-23 -- Claude (scripts read git and gh answers right on Windows; the close-out check no longer misreads them)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-23 -- Claude (PC setup waits for running CAD jobs; a refused re
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-23 PC setup waits for running CAD jobs; 2026-12-23 The skill trigger test measures only the skill choice; 2026-12-23 The plugin update line is short (DECISIONS.md)
+- Latest_ADR: 2026-12-23 Scripts read git and gh output as UTF-8; 2026-12-23 PC setup waits for running CAD jobs; 2026-12-23 The skill trigger test measures only the skill choice (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
