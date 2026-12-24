@@ -10,7 +10,7 @@
 - A mostly flat part keeps its true flats: dents where the scanner saw nothing are no longer copied into the solid.
 - A rounded edge that keeps the CAD engine busy without end is stopped after 30 seconds. One that leaves a corner open is taken back. Both stay sharp and are listed as left out.
 - The bezel's scan is ragged at its thin rim, so 1 of its 678 faces could still go missing in an STL. The report counts such faces.
-- A curved casting takes about 4 to 20 minutes on the home PC (the fuel pump took 12.5 before); one as large as the bezel takes over an hour. Nothing to do on a PC.
+- On the home PC the fuel pump now takes 4 minutes (12.5 before) and the pump hanger 19. One as large as the bezel takes over an hour. Nothing to do on a PC.
 
 ## 2026-12-24: Inch weldment drawings print two decimals
 
