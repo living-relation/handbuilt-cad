@@ -26,6 +26,8 @@ CORNER_EASE_MM = 1.5
 CORNER_BLEND_MM = 4.0
 TURN_MM = 2.5
 FIT_KNOT_MM = 1.5
+# A fitted curve leaves its end within 30 degrees of the points it follows.
+END_COS = 0.87
 REFINED_KNOT_MM = 2.0
 SHORT_EDGE_MM = 2.0
 CALM_MM = 2.0
@@ -231,19 +233,33 @@ def _ease(s, length, blend):
 
 
 def spline_through(t, Q, length: float, knot_mm: float = FIT_KNOT_MM):
-    """Cubic B-spline (knots, coefficients) close to Q(t), exact at both ends."""
+    """Cubic B-spline (knots, coefficients) close to Q(t), exact at both ends.
+
+    Too few knots for a run that starts unevenly give the curve a hook at its end, a
+    hair long. Next to another border at a sharp corner the two then cross, and CAD
+    can no longer turn the face into triangles. Such a run gets more knots."""
     from scipy.interpolate import make_lsq_spline
     Q = np.asarray(Q, float)
-    spans = int(np.clip(round(length / knot_mm), 1, max(1, (len(t) - 1) // 2)))
-    dense = np.linspace(0, 1, max(len(t), 4 * (spans + 3)))
-    D = np.column_stack([np.interp(dense, t, Q[:, k]) for k in range(Q.shape[1])]) if len(dense) > len(t) else Q
-    x = dense if len(dense) > len(t) else np.asarray(t, float)
-    kn = np.r_[[0.0] * 4, np.linspace(0, 1, spans + 1)[1:-1], [1.0] * 4]
-    w = np.ones(len(x))
-    w[0] = w[-1] = 1e4
-    c = make_lsq_spline(x, D, kn, 3, w=w).c.copy()
-    c[0], c[-1] = Q[0], Q[-1]
-    return kn, c
+    most = max(1, (len(t) - 1) // 2)
+    spans = int(np.clip(round(length / knot_mm), 1, most))
+    ends = [d / max(float(np.linalg.norm(d)), 1e-12) for d in (Q[1] - Q[0], Q[-2] - Q[-1])]
+    best = None
+    while True:
+        dense = np.linspace(0, 1, max(len(t), 4 * (spans + 3)))
+        D = np.column_stack([np.interp(dense, t, Q[:, k]) for k in range(Q.shape[1])]) if len(dense) > len(t) else Q
+        x = dense if len(dense) > len(t) else np.asarray(t, float)
+        kn = np.r_[[0.0] * 4, np.linspace(0, 1, spans + 1)[1:-1], [1.0] * 4]
+        w = np.ones(len(x))
+        w[0] = w[-1] = 1e4
+        c = make_lsq_spline(x, D, kn, 3, w=w).c.copy()
+        c[0], c[-1] = Q[0], Q[-1]
+        straight = min(float(d @ v) / max(float(np.linalg.norm(v)), 1e-12)
+                       for d, v in zip(ends, (c[1] - c[0], c[-2] - c[-1])))
+        if best is None or straight > best[0]:
+            best = straight, kn, c
+        if straight > END_COS or spans >= most:
+            return best[1:]
+        spans = min(2 * spans, most)
 
 
 def classify(net: Net, en: EdgeNet, trials, signs, scan: ScanSurface) -> None:

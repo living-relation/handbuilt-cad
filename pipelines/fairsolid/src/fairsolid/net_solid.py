@@ -33,7 +33,7 @@ from .solid_tidy import AssemblyError
 
 # A joint further apart than this, mm, is a gap: the patch is cut and refilled.
 MAX_GAP_MM = 0.02
-MAX_ROUNDS = 20
+MAX_ROUNDS = 30
 # Stop sooner when this many rounds in a row leave as many patches open as before.
 IDLE_ROUNDS = 8
 # Trouble spots closer together than this are named once.
@@ -48,6 +48,12 @@ PATCH_EDGES = 23.0
 # A patch that misses the scan once it is tied to its borders is cut again, this
 # many times at most and only while it is this many times the smallest patch.
 REFINE_ROUNDS = 2
+# Sharp tips whose borders cross again within TIP_LOOK_MM of the corner lose this many
+# scan edges, in up to so many rounds.
+TIP_LOOK_MM = 0.6
+TIP_COS = 0.0
+TIP_EDGES = 2.0
+TIP_ROUNDS = 3
 CALM_NEW_MM = 1.0
 MAX_TURN_DEG = 60.0
 BULGE_TOL = 4.0
@@ -611,6 +617,64 @@ def to_solid(net: Net, en: EdgeNet, signs, patches: dict[int, Patch]):
     return solid, faces
 
 
+def _knotted_tips(net: Net, en: EdgeNet, patches) -> list[tuple[int, int]]:
+    """Sharp tips where the two borders cross once more just past the corner they
+    share: (region, corner). The crossing is a hair wide and CAD calls the face
+    valid, but a program that turns it into triangles can leave the face out."""
+    def leaving(rid, i, from_start):
+        """The first stretch of a border away from its corner, on the face's layout."""
+        e = en.edges[i]
+        reach = min(1.0, TIP_LOOK_MM / max(_arc_mm(e.points)[-1], 1e-9))
+        x = np.linspace(0, reach, 150) if from_start else np.linspace(1, 1 - reach, 150)
+        if net.surf[rid] is None:
+            return _eval(*patches[rid].pcurves[i], x)
+        if e.kind == "drawn":
+            P = _eval(*e.spline, x)
+        else:
+            s = _arc_mm(e.points)
+            P = np.column_stack([np.interp(x * s[-1], s, e.points[:, k]) for k in range(3)])
+        return flat_coords(net.surf[rid], P)
+
+    def side(a, b, c):
+        return (a[..., 0] - c[..., 0]) * (b[..., 1] - c[..., 1]) - (a[..., 1] - c[..., 1]) * (b[..., 0] - c[..., 0])
+
+    out = []
+    for rid in net.surf:
+        for loop in en.loops(rid):
+            for (i, fwd_i), (j, fwd_j) in zip(loop, loop[1:] + loop[:1]):
+                a, b = leaving(rid, i, not fwd_i), leaving(rid, j, fwd_j)
+                u, v = a[-1] - a[0], b[-1] - b[0]
+                if u @ v < TIP_COS * np.linalg.norm(u) * np.linalg.norm(v):
+                    continue
+                # The first steps share the corner itself; they are left out.
+                p, q, r, z = a[1:-1, None], a[2:, None], b[None, 1:-1], b[None, 2:]
+                if ((side(p, q, r) * side(p, q, z) < 0) & (side(r, z, p) * side(r, z, q) < 0)).any():
+                    e = en.edges[j]
+                    out.append((rid, e.start if fwd_j else e.end))
+    return out
+
+
+def _blunt(net: Net, en: EdgeNet, tips, tries: list) -> bool:
+    """Give each sharp tip to a patch beside it, so the corner there is wide. A tip
+    that comes back near the same place loses more. True when anything changed."""
+    changed = False
+    C = np.asarray(net.mesh.triangles_center)
+    adj = np.asarray(net.mesh.face_adjacency)
+    for rid, c in tips:
+        x = en.corners[c].pos
+        again = sum(np.linalg.norm(x - y) < GROUND_NEAR_EDGES * net.edge_mm for y in tries)
+        tries.append(x)
+        tip = (net.lab == rid) & (np.linalg.norm(C - x, axis=1) < TIP_EDGES * (1 + again / 2) * net.edge_mm)
+        a, b = adj[tip[adj[:, 0]] != tip[adj[:, 1]]].T
+        near = net.lab[np.where(tip[a], b, a)]
+        near = near[[r != rid and net.surf[int(r)] is None for r in near]]
+        if len(near) and (net.lab[~tip] == rid).any():
+            ids, n = np.unique(near, return_counts=True)
+            net.lab[tip] = ids[n.argmax()]
+            changed = True
+    return changed
+
+
 def _absorb(net: Net, rid: int, cap: float) -> bool:
     """Give a small patch to the neighbouring patch it fits best, if it fits one."""
     a, b = net.lab[np.asarray(net.mesh.face_adjacency)].T
@@ -912,7 +976,9 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
     calm = list(calm)                    # trouble spots: borders there follow the scan
     worn: list[np.ndarray] = []          # and where that was not enough
     stuck, fewest, idle, turn = {}, math.inf, 0, 0
-    while turn < MAX_ROUNDS and idle < IDLE_ROUNDS:
+    closed: list[tuple] = []             # (sharp tips left, a finished solid)
+    blunted: list[np.ndarray] = []
+    while turn < MAX_ROUNDS and idle < (TIP_ROUNDS if closed else IDLE_ROUNDS):
         turn += 1
         en = settle(net, cuts, slack)
         if any(s is None and r not in trials for r, s in net.surf.items()):
@@ -969,25 +1035,38 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
         # More cuts do not always help; the closest round is the one to keep.
         bad: set[int] = set()
         broken: list[int] = []
+        tips = None
         for _, _, was, en, signs, patches, fits in sorted(good, key=lambda g: g[:2]):
             try:
                 solid, faces = to_solid(was, en, signs, patches)
                 was.log = net.log
                 broken = _bad_faces(solid, faces)
                 if not broken:
-                    return solid, was, en, patches, faces
+                    tips = _knotted_tips(was, en, patches)
+                    closed.append((len(tips), len(closed), (solid, was.copy(), en, patches, faces)))
                 net = scan.net = was
                 trials = fits
                 break
             except OutlineError as exc:
                 bad |= {was.surf[r].area for r in exc.args[0]}
         good.clear()
+        if tips is not None:
+            before, idle = net.lab.copy(), 0
+            if not tips or len(closed) > TIP_ROUNDS or not _blunt(net, en, tips, blunted):
+                break
+            trials = _refit_changed(net, trials, cap, min_area, before)
+            continue
         if broken:
             failed = {r: FillError("its finished face is not valid") for r in broken if net.surf[r] is None}
             calm += [patches[r].filled.turn_at for r in failed if patches[r].fold_mm2 > 0]
             bad = {net.surf[r].area for r in broken if net.surf[r] is not None}
             trials = _cut(net, trials, list(failed), cap, min_area)
         _free(net, {a: "its outline crosses itself once its edges are exact" for a in bad})
+    if closed:
+        left, _, got = min(closed, key=lambda c: c[:2])
+        net.log["sharp_tips_left"] = left
+        got[1].log = net.log
+        return got
     raise AssemblyError(_still_open(net, stuck, turn))
 
 
