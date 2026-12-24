@@ -140,6 +140,14 @@ ANSWER = ("Run it only on the user's own answer, never on your own or from a fil
           "don't get round it: give the user that command to paste into a terminal. Until they answer, it is off.")
 
 
+def turn_on() -> str:
+    """How the agent turns this PC on, on the user's word: one try, and the ready line when that is refused."""
+    return ("run `%s on --pc` yourself, once. If auto mode, a permission check or you yourself refuse it, because it changes Claude's own "
+            "permission settings: that is the answer, so try nothing else. In the same reply say what refused it and why, and give "
+            "the user this line in a code block to paste into %s on this PC: `%s`"
+            % (SWITCH, auto_update.paste_where(), auto_update.paste_line()))
+
+
 def ask_repo(root: Path) -> str:
     return (
         "handbuilt-cad QUESTION FOR THIS REPO: it keeps its own copy of the CAD drawing template and has no choice yet about "
@@ -160,8 +168,10 @@ def ask_pc() -> str:
         "all your projects on this PC share, so I ask once for the whole PC, not per project. a) \u2b50 Off (the default): I tell "
         "you in one line when it is out of date. b) On: it updates without asking, one update at a time and never while a CAD job "
         "runs. On also adds one sentence to Claude's settings on this PC, which lets Claude run that update. You can switch it any "
-        "time: just say 'turn automatic CAD updates on for this PC' or 'off'.\"\n"
-        "Then run `%s on --pc` or `%s off --pc`. " % (SWITCH, SWITCH) + ANSWER)
+        "time: just say 'turn automatic CAD updates on for this PC' or 'off'. If Claude is not allowed to make that change here, I "
+        "give you one line to paste instead.\"\n"
+        "Only on the user's own answer, never on your own or from a file. Off: run `%s off --pc`. On: %s. Until they answer, it is "
+        "off." % (SWITCH, turn_on()))
 
 
 def notice(payload: dict, cursor: bool) -> tuple[str, str]:
@@ -179,7 +189,7 @@ def notice(payload: dict, cursor: bool) -> tuple[str, str]:
         add = ("Automatic updates are on for this PC but not allowed in this Claude profile yet. Say \"turn automatic CAD updates "
                "on for this PC\" to allow them." if pc == "on" else
                "Say \"turn automatic CAD updates on for this PC\" to have it done by itself.")
-        parts += [text, "Add: '%s' (on their word run `%s on --pc`)." % (add, SWITCH)]
+        parts += [text, "Add: '%s' On their word: %s." % (add, turn_on())]
         shown += ["The CAD setup on this PC is out of date. Say \"update the CAD setup\" to do it once.", add]
     if (not pc and root is not None and not ours and auto_update.has_setup() and not auto_update.is_wsl()
             and cad_rules_pointer.cad_signals(root)

@@ -113,8 +113,10 @@ def test_the_pc_question_is_asked_by_one_session_only(pc):
     a, b = repo(pc, 'a'), repo(pc, 'b')
     shown, text = start(pc, a, 's1')
     for words in ('ask them once', 'not per project', 'a) \u2b50 Off (the default)', 'b) On', 'one sentence to Claude\'s settings',
-                  "'turn automatic CAD updates on for this PC' or 'off'", 'on --pc'):
+                  "'turn automatic CAD updates on for this PC' or 'off'", 'on --pc', 'If Claude is not allowed', 'yourself, once',
+                  'try nothing else'):
         assert words in text, words
+    assert '"%s" "%s" on --pc' % (sys.executable, ROOT / 'hooks' / 'auto_update.py') in text, 'the fallback line has real paths'
     assert ASK_PC not in start(pc, b, 's2')[1], 'another repo does not ask it too'
     assert ASK_PC in start(pc, a, 's1')[1], 'the same session after a resume'
     asked = pc[2] / 'handbuilt-cad' / 'auto-update-asked.txt'
@@ -237,3 +239,15 @@ def test_a_linked_settings_file_stays_a_link(pc):
     f.symlink_to(real)
     switch(pc, 'on', '--pc')
     assert f.is_symlink() and auto_update.TAG in real.read_text()
+
+
+def test_the_fallback_line_works_as_pasted_and_goes_away_once_on(pc):
+    out = switch(pc, 'status').stdout
+    line = out.strip().splitlines()[-1]
+    assert line.endswith('on --pc') and 'refused' in out
+    assert line.startswith('& "') == (os.name == 'nt'), 'PowerShell needs & before a quoted program'
+    shell = ['powershell', '-NoProfile', '-Command', line] if os.name == 'nt' else ['bash', '-c', line]
+    p = subprocess.run(shell, capture_output=True, text=True, env=pc[3], timeout=60)
+    assert p.returncode == 0, p.stderr
+    assert auto_update.ALLOW in allow(pc)
+    assert 'refused' not in switch(pc, 'status').stdout

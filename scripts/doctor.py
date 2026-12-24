@@ -87,7 +87,7 @@ def run() -> tuple[list[tuple[str, str, str]], list[str]]:
         else:
             rows.append(("BEHIND", "PC setup", "plugin %s, stamp %s (%s)" % (want, have or "none", p)))
             fixes.append("PC setup: re-run with the same parts (automatic updates on for this PC: now, no questions; else on the user's word), once no CAD job is running (cad-setup step 0: setup.ps1 -Pieces <last parts> from this plugin copy, Windows, does both halves; a clone PC pulls its clone first when on main and clean), or the handbuilt-cad setup shortcut; setup.sh on plain Linux; verify-install must pass. Once per PC.")
-    rows.append(("--", "Updates", auto_update.pc_line() + " Switch: hooks/auto_update.py on|off --pc"))
+    rows.append(("--", "Updates", auto_update.pc_line() + " Switch: hooks/auto_update.py on|off --pc (refused: `status` prints a line for the user to paste)"))
     root = auto_update.repo_root(Path.cwd())
     if root is not None and drawing_copy_check.keeps_copy(ROOT, root):
         rows.append(("--", "Updates", auto_update.repo_line(root) + " Switch: hooks/auto_update.py on|off"))

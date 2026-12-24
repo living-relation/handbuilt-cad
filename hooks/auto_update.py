@@ -16,7 +16,9 @@ Two things can go out of date, and each has its own switch, off until the user c
 Claude's auto mode refuses to re-run setup by itself, because nobody asked for it in that chat. The documented way to
 allow a routine action is one plain sentence under `autoMode.allow` in the user's own Claude settings
 (code.claude.com/docs/en/auto-mode-config). `on --pc` adds it in every Claude Code profile of this user, `off --pc` takes
-exactly that out again. Cursor has no such list; there the PC's choice is enough. Stdlib only; keeps no backups.
+exactly that out again. Cursor has no such list; there the PC's choice is enough. `on --pc` changes what Claude may do, so
+auto mode or Claude itself can refuse it even on the user's yes. That is the answer: the agent then gives the user the
+ready line (paste_line), once, and tries nothing else (DECISIONS 2026-12-24, a refused switch). Stdlib only; keeps no backups.
 """
 from __future__ import annotations
 
@@ -105,6 +107,16 @@ def pc_choice() -> str:
     """'on', 'off' or '' (never chosen) for the CAD setup of this PC."""
     got = pc_record()["pc"]
     return got if got in ("on", "off") else ""
+
+
+def paste_line() -> str:
+    """For when Claude may not turn this PC on: the one line the user can paste. Real paths, and the Python that runs this script,
+    because plain `python` can be the Microsoft Store placeholder."""
+    return '%s"%s" "%s" on --pc' % ("& " if os.name == "nt" else "", sys.executable or "python", Path(__file__).resolve())
+
+
+def paste_where() -> str:
+    return "PowerShell" if os.name == "nt" else "a terminal"
 
 
 def is_wsl() -> bool:
@@ -324,6 +336,8 @@ def switch_pc(value: str) -> int:
 def status(root: Path | None) -> int:
     print(repo_line(root))
     print(pc_line())
+    if has_setup() and not (pc_choice() == "on" and allowed_here()):
+        print("If Claude is refused the switch, this line turns this PC on when the user pastes it into %s:\n%s" % (paste_where(), paste_line()))
     return 0
 
 

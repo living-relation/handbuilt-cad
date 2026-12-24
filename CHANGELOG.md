@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24: A refused update switch gives you the line to paste
+
+- Turning automatic CAD updates on for a PC changes Claude's own permission settings, so Claude can be refused that step even after your yes. It happened on a real PC the same day.
+- Claude still does it for you when you ask. Only when it is refused, it says what refused it and gives you one ready line, with that PC's real paths, to paste into PowerShell. The question now says so too.
+- Nothing to do on a PC. A PC that is already on stays on.
+
 ## 2026-12-24: A tiny slip in the model no longer turns a through hole blind
 
 - Two faces of a model that should be one, less than 0.001 mm apart, could leave a skin across a hole. The drawing then said the hole was blind. Metal that thin is now ignored and the hole says `THRU`.
