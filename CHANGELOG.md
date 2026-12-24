@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24: Part folders with a hyphen in the name get their folder note
+
+- A part folder such as `press-jig_1130` was skipped: it got no note saying what is in it, and a warning said the name needed a date ending that it already had. Hyphens now count.
+- The next CAD setup or folder check adds the missing notes. Nothing already in a folder is changed.
+
 ## 2026-12-24: A part made by more than one process gets both tolerance sets in one block
 
 - A part that is cut or bent (or welded, or printed) and then machined now shows two columns in its tolerance block when machining holds tighter: the first steps' tolerances, then `MACHINED (MACH)`. Same block size, same text size, same three rows.
