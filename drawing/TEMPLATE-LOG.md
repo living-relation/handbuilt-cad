@@ -20,7 +20,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 8fd1bf9a4fb3 2026-12-24: When nobody can tell which side a supplied flat pattern shows, the title names no side, a note says it is not confirmed, and bend directions and hardware sides print a dash with a line that says so; a bend supplied with no direction prints a dash, not UP (DRAWING-RULES 80, 83, 86a, 86b)
+- 8fd1bf9a4fb3 2026-12-24: When nobody can tell which side a supplied flat pattern shows, the title names no side, a note says it is not confirmed, and bend directions and hardware sides print a dash with a line that says so; a bend supplied with no direction prints a dash, not UP (DRAWING-RULES 80, 83, 86a, 86b) (PR 213)
 - 2213469b104b 2026-12-24: Flat pattern sheet: 0,0 with no metal under it says (OFF PART) and a note gives a corner on the metal to zero on; bend line locations carry the bend's name, a slanted one LEFT and RIGHT, and its angle prints under the bend table; metric sheet metal prints 2 places on every size; note 1 names every sheet with formed sizes; the title says SAME SIDE or OPPOSITE SIDE and the top view's sheet (DRAWING-RULES 50a, 80, 81, 83, 86a) (PR 212)
 - 623401b2a381 2026-12-24: A sheet metal size matches a model only inside its own printed tolerance, nothing added; metric sizes that fit none are asked about, no metric table (DRAWING-RULES 74, 75) (PR 211)
 - feccabf6836b 2026-12-23: Faceted curves are not chamfers; warnings for text over text and lines through text (DRAWING-RULES 13a, 19, 109) (PR 199)
