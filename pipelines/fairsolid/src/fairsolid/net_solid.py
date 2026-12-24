@@ -14,17 +14,18 @@ import hashlib
 import math
 import os
 import re
+import sys
 from dataclasses import dataclass, replace
 
 import numpy as np
 
 from .label_net import Exact, Net, tidy
-from .net_edges import (EdgeNet, _newton, build_edges, draw_edges, flat_coords, from_flat, occ_surface, smooth_curve,
-                        stiffer)
-from .net_joints import (_arc_mm, _ease, _eval, classify, crease_points, outward_sign, refine_corners, refine_curves, set_joints,
-                         spline_through)
+from .net_edges import (EdgeNet, _newton, build_edges, closer, draw_edges, flat_coords, from_flat, occ_surface,
+                        smooth_curve, stiffer)
+from .net_joints import (_arc_mm, _ease, _eval, classify, crease_points, outward_sign, refine_corners, refine_curves,
+                         set_joints, spline_through)
 from .patch_fill import FillError, Filled, fill
-from .region_plan import (Trial, RIM_FACES, half_shells, inner_weights, iron, join_patches, judge,
+from .region_plan import (Trial, RIM_FACES, cut_neck, half_shells, inner_weights, iron, join_patches, judge,
                           pull_back, recut, refit, smooth_ground, split_region, split_until_filled, try_fill, vertex_weights)
 from .scan_local import ScanSurface
 from .solid_tidy import AssemblyError
@@ -314,7 +315,7 @@ def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=
     n = np.cross(flat.V[flat.F[:, 1]] - flat.V[flat.F[:, 0]], flat.V[flat.F[:, 2]] - flat.V[flat.F[:, 0]])
     lean = np.einsum("ij,ij->i", probe[flat.F[:, 0]], n)
     if float(np.abs(lean[lean < 0]).sum()) > 0.05 * float(np.abs(lean).sum()):
-        raise FillError("the surface folds over itself")
+        raise FillError("the surface folds over itself", flat.V[flat.F[int(lean.argmin())]].mean(0))
     # The scan's points say nothing about a stretch that has none.
     room = BULGE_TOL * net.tol + 2 * net.edge_mm
     P = got.surface.at(_inside(rim, 2 * net.edge_mm))
@@ -334,9 +335,41 @@ def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=
                  fold)
 
 
+_job: tuple | None = None                 # what forked workers fill from
+
+
+def _fill_one(rid: int, job=None):
+    net, en, trials, cap, near = job or _job
+    try:
+        return fill_region(net, en, rid, trials[rid], cap, near[rid])
+    except FillError as exc:
+        return exc
+
+
+def _fill_many(job, rids) -> list:
+    """Fill these patches side by side, in the order asked."""
+    global _job
+    from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+    n = max(1, min(8, (os.cpu_count() or 2) - 1))
+    if sys.platform != "linux" or min(n, len(rids)) < 2:
+        with ThreadPoolExecutor(n) as pool:
+            return list(pool.map(lambda r: _fill_one(r, job), rids))
+    # Threads spend much of the time waiting for each other. A forked worker sees
+    # the whole net without a copy; elsewhere it would have to be sent over.
+    import multiprocessing
+    import warnings
+    _job = job
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)    # forking beside idle BLAS threads
+            with ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("fork")) as pool:
+                return list(pool.map(_fill_one, rids))
+    finally:
+        _job = None
+
+
 def fill_all(net: Net, en: EdgeNet, trials, cap: float, cache: dict,
              calm=()) -> tuple[dict[int, Patch], dict[int, FillError]]:
-    from concurrent.futures import ThreadPoolExecutor
     done, failed, keys, near = {}, {}, {}, {}
     for rid, s in net.surf.items():
         if s is not None:
@@ -349,16 +382,9 @@ def fill_all(net: Net, en: EdgeNet, trials, cap: float, cache: dict,
         near[rid] = [c for c in calm if np.linalg.norm(P - c, axis=1).min() < CALM_NEW_MM]
         keys[rid] = _key(net.lab == rid, trials[rid].flat.V, en, border, near[rid]), border
 
-    def one(rid):
-        try:
-            return fill_region(net, en, rid, trials[rid], cap, near[rid])
-        except FillError as exc:
-            return exc
     new = [r for r, (key, _) in keys.items() if key not in cache]
-    # Nearly all the time goes into the sparse solver, which lets threads run.
-    with ThreadPoolExecutor(max(1, min(8, (os.cpu_count() or 2) - 1))) as pool:
-        for rid, got in zip(new, pool.map(one, new)):
-            cache[keys[rid][0]] = got
+    for rid, got in zip(new, _fill_many((net, en, trials, cap, near), new)):
+        cache[keys[rid][0]] = got
     for rid, (key, border) in keys.items():
         got = cache[key]
         if isinstance(got, FillError):
@@ -366,7 +392,8 @@ def fill_all(net: Net, en: EdgeNet, trials, cap: float, cache: dict,
         else:
             # Edge numbers change when another patch is cut; the order round the
             # outline does not.
-            done[rid] = Patch(got.filled, dict(zip([i for i, _ in border], got.pcurves.values())), got.p95, got.fold_mm2)
+            curves = dict(zip([i for i, _ in border], got.pcurves.values()))
+            done[rid] = Patch(got.filled, curves, got.p95, got.fold_mm2)
     return done, failed
 
 
@@ -687,7 +714,7 @@ def _untangle(net: Net, en: EdgeNet, trials, plain: dict[int, np.ndarray], pulle
 
     Where two surfaces meet at a shallow angle their crossing wanders, and near a
     corner two borders can then swap sides. Those borders go back to where the
-    scan puts them (`plain`), then to a stiffer curve through the same points. Two
+    scan puts them (`plain`), then closer to its every bend, then to a stiffer curve. Two
     that run into each other just short of their corner leave a tail with nothing
     in it: the corner belongs where they meet. `pulled` counts how often each corner
     has moved. Returns how many borders and corners changed."""
@@ -752,13 +779,15 @@ def _untangle(net: Net, en: EdgeNet, trials, plain: dict[int, np.ndarray], pulle
                 moved = True
             else:
                 hit.update(pair)
-        hit = {i for i in hit if en.edges[i].kind in ("drawn", "free") and calm.get(i, 0) < 2}
+        hit = {i for i in hit if en.edges[i].kind in ("drawn", "free") and calm.get(i, 0) < 3}
         if not hit and not moved:
             break
         for i in hit:
             calm[i] = calm.get(i, 0) + 1
             e = en.edges[i]
-            e.points = plain[i] if calm[i] == 1 else stiffer(net, e, plain[i])
+            if calm[i] == 2:
+                plain[i] = closer(net, en, e, len(plain[i]) - 1)
+            e.points = stiffer(net, e, plain[i]) if calm[i] == 3 else plain[i]
     return len(calm) + sum(pulled.values()) - before
 
 
@@ -835,6 +864,12 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
         again = [r for r in off if trials[r].area > REFINE_MIN_AREAS * min_area] if refined < REFINE_ROUNDS else []
         if failed or again:
             refined += bool(again)
+            was = net.lab.copy()
+            # Where a patch reaches nearly all the way round a neighbour, its borders
+            # run into each other across the neck. It is cut there.
+            necks = {r for r, x in failed.items() if x.where is not None and "crosses itself" in str(x)
+                     and cut_neck(net, r, x.where)}
+            failed = {r: x for r, x in failed.items() if r not in necks}
             # A knot in one corner stays in that corner however the patch is cut,
             # so the first answer to it is a calmer border there.
             spots = {r: x.where for r, x in failed.items() if x.where is not None
@@ -845,7 +880,6 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
             rough = {r: x.where for r, x in failed.items() if r not in spots and x.where is not None
                      and not any(np.linalg.norm(x.where - c) < 2 * net.edge_mm for c in worn)}
             worn += rough.values()
-            was = net.lab.copy()
             for r in smooth_ground(net, rough.values()):
                 trials.pop(r, None)
             trials = _cut(net, trials, [r for r in failed if r not in spots and r not in rough] + again,

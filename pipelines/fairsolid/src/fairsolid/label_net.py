@@ -29,6 +29,8 @@ JOIN_ANGLE_DEG = 35.0
 # An unlabelled strip narrower than this many face widths is an edge band, not
 # a surface of its own: it is shared out between its neighbours.
 BAND_WIDTH_FACES = 4.0
+# Scan faces further than this off a flat or round, in scan edges, are not part of it.
+STRAY_EDGES = 1.0
 
 # Border smoothing: what one face width of extra border costs, against one
 # tolerance of extra distance to the owner's surface.
@@ -269,26 +271,28 @@ def components(mask: np.ndarray, adj: np.ndarray, lab: np.ndarray | None = None)
 
 
 def _cost(net_surf, C, N, tol):
-    """cost(face indices, region) -> misfit of those faces on that region's surface."""
+    """cost(face indices, region) -> misfit of those faces on that region's surface,
+    whether they really fit it, and how far off it they lie (mm)."""
     cos_ok = math.cos(math.radians(JOIN_ANGLE_DEG))
     free = 0.75
 
     def cost(fi, rid):
         s = net_surf[rid]
         if s is None:
-            return np.full(len(fi), free), np.ones(len(fi), bool)
+            return np.full(len(fi), free), np.ones(len(fi), bool), np.zeros(len(fi))
         dist = np.abs(s.signed(C[fi])) / tol
         line = np.abs(np.einsum("ij,ij->i", s.normals(C[fi]), N[fi]))
-        return dist + 2.0 * (1.0 - line), (dist <= JOIN_TOL) & (line >= cos_ok)
+        return dist + 2.0 * (1.0 - line), (dist <= JOIN_TOL) & (line >= cos_ok), dist * tol
     return cost
 
 
-def _grow(lab, adj, cost, *, forced: np.ndarray | None = None, ban: np.ndarray | None = None) -> None:
+def _grow(lab, adj, cost, *, forced: np.ndarray | None = None, ban: np.ndarray | None = None,
+          reach: float = np.inf) -> None:
     """Fill unlabelled faces from their neighbours, cheapest owner first, in place.
 
     Without `forced`, a face joins only a region it really fits. Faces in
-    `forced` take the best neighbour whatever it costs. `ban` names a region each
-    face must not join."""
+    `forced` take the best neighbour whatever it costs, as long as they lie within
+    `reach` mm of its surface. `ban` names a region each face must not join."""
     ab = np.vstack([adj, adj[:, ::-1]])
     while True:
         front = (lab[ab[:, 0]] >= 0) & (lab[ab[:, 1]] < 0)
@@ -302,8 +306,8 @@ def _grow(lab, adj, cost, *, forced: np.ndarray | None = None, ban: np.ndarray |
         c = np.full(len(tgt), np.inf)
         for rid in np.unique(src):
             k = np.flatnonzero(src == rid)
-            v, ok = cost(tgt[k], int(rid))
-            c[k] = v if forced is not None else np.where(ok, v, np.inf)
+            v, ok, off = cost(tgt[k], int(rid))
+            c[k] = np.where(off <= reach if forced is not None else ok, v, np.inf)
         good = np.isfinite(c)
         if not good.any():
             return
@@ -365,8 +369,11 @@ def _smooth_borders(lab, adj, seg, cost, edge_mm) -> None:
         lab[faces[r[first]]] = new
 
 
-def _absorb_small(lab, adj, seg, farea, cost, min_area) -> int:
-    """Pieces under `min_area` go to their neighbours. Returns how many went."""
+def _absorb_small(lab, adj, surf, farea, cost, min_area, reach: float) -> int:
+    """Pieces under `min_area` go to their neighbours. Returns how many went.
+
+    A cluster of them that lies further than `reach` mm off the flats and rounds
+    beside it becomes one freeform region instead, if together they are big enough."""
     gone = 0
     for _ in range(6):
         comp = components(np.ones(len(lab), bool), adj, lab)
@@ -375,9 +382,17 @@ def _absorb_small(lab, adj, seg, farea, cost, min_area) -> int:
         small = area < min_area
         if small.all() or not small.any():
             break
-        kill = small[comp]
+        kill, was = small[comp], lab.copy()
         lab[kill] = -1
         gone += int(small.sum())
+        _grow(lab, adj, cost, forced=kill, reach=reach)
+        left = components(lab < 0, adj)
+        for c in np.flatnonzero(np.bincount(left[left >= 0], farea[left >= 0]) >= min_area):
+            k = left == c
+            names = np.bincount(was[k], farea[k])
+            names[[r for r in range(len(names)) if surf.get(r, 0) is not None]] = 0
+            if names.any():
+                lab[k] = int(names.argmax())
         _grow(lab, adj, cost, forced=kill)
     return gone
 
@@ -494,7 +509,7 @@ def tidy(net: Net, min_area: float, *, smooth: bool = True, only=None) -> None:
         _smooth_borders(net.lab, adj, seg, cost, net.edge_mm)
     net.log["tongue_faces"] = net.log.get("tongue_faces", 0) + _trim_tongues(net, net.lab, adj, cost, only)
     net.log["specks_absorbed"] = net.log.get("specks_absorbed", 0) + \
-        _absorb_small(net.lab, adj, seg, farea, cost, min_area)
+        _absorb_small(net.lab, adj, net.surf, farea, cost, min_area, STRAY_EDGES * net.edge_mm)
     fix_pinches(m, net.lab, cost)
     comp = components(np.ones(len(net.lab), bool), adj, net.lab)
     seen: set[int] = set()
@@ -562,10 +577,21 @@ def build_net(mesh: trimesh.Trimesh, labels, areas: list[dict], tol: float, *,
             surf[rid], src[rid] = None, []
             lab[faces] = rid
             n_new += 1
-    _grow(lab, adj, cost, forced=np.ones(len(lab), bool))
+    # What is left is narrow, mostly rounded-off edges, and goes to its neighbours.
+    # A strip that lies well off every flat and round beside it is a surface too.
+    everywhere = np.ones(len(lab), bool)
+    _grow(lab, adj, cost, forced=everywhere, reach=STRAY_EDGES * edge_mm)
+    comp = components(lab < 0, adj)
+    strips = 0
+    for c in np.flatnonzero(np.bincount(comp[comp >= 0], farea[comp >= 0]) >= min_area):
+        rid = max(surf) + 1
+        surf[rid], src[rid] = None, []
+        lab[comp == c] = rid
+        strips += 1
+    _grow(lab, adj, cost, forced=everywhere)
     if (lab < 0).any():
         raise NetError("part of the scan touches no fitted area")
     net = Net(mesh=mesh, lab=lab, surf=surf, areas=src, normals=N, tol=float(tol), edge_mm=edge_mm)
-    net.log.update(fillets_folded_into_flats=fillets, charts_added=n_new)
+    net.log.update(fillets_folded_into_flats=fillets, charts_added=n_new, strips_added=strips)
     tidy(net, min_area)
     return net

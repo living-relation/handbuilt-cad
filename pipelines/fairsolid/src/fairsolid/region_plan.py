@@ -59,6 +59,10 @@ LEAN_OK_DEG = 2.5
 HEIGHT_OK_TOL = 0.4
 PULL_BACK_MM = 5.0
 # Crumpled ground is smoothed this many scan edges round a spot, in this many sweeps.
+# How far to either side of a narrow neck its two ends are looked for, in scan edges.
+NECK_REACH_EDGES = (1.0, 1.5, 2.0, 3.0, 4.5)
+NECK_NEXT_EDGES = 2.5
+NECK_TRIES = 60
 GROUND_EDGES = 4.0
 GROUND_SWEEPS = 10
 
@@ -220,13 +224,54 @@ def _across_hole(F) -> tuple[int, int] | None:
     return (at[0], at[1]) if at[0] != at[1] else None
 
 
-def split_region(net: Net, rid: int) -> list[int]:
+def _pieces(edges) -> int:
+    """How many separate chains these edges form."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    if len(edges) == 0:
+        return 0
+    v, e = np.unique(edges, return_inverse=True)
+    e = e.reshape(-1, 2)
+    return int(connected_components(coo_matrix((np.ones(len(e)), e.T), shape=(len(v),) * 2), directed=False)[0])
+
+
+def _across_neck(G, C, F, spot, edge_mm: float) -> tuple[int, int] | None:
+    """Two faces on either side of the narrow place at `spot`, or None if the piece
+    is not narrow there. `G` holds the distances between touching faces."""
+    from scipy.sparse.csgraph import connected_components, dijkstra
+    side = np.sort(F[:, [[0, 1], [1, 2], [2, 0]]], axis=2).reshape(-1, 2)
+    _, back, n = np.unique(side, axis=0, return_inverse=True, return_counts=True)
+    rim = (n[back.ravel()] == 1).reshape(-1, 3)
+    side = side.reshape(-1, 3, 2)
+    # The spot comes from a smoothed outline, so the neck can be a little way off.
+    # The narrowest one near it is the one to cut.
+    off = np.linalg.norm(C - spot, axis=1)
+    here = np.argsort(off)[:NECK_TRIES]
+    here = here[off[here] < max(NECK_NEXT_EDGES * edge_mm, 1.01 * off.min())]
+    away = np.atleast_2d(dijkstra(G, indices=here, limit=(max(NECK_REACH_EDGES) + 1.5) * edge_mm))
+    for wide in NECK_REACH_EDGES:
+        for d in away:
+            near = d <= wide * edge_mm
+            ring = np.flatnonzero((d <= (wide + 1.5) * edge_mm) & ~near)
+            # Narrow means that two separate stretches of the border come this close.
+            if len(ring) < 2 or _pieces(side[near][rim[near]]) < 2:
+                continue
+            n, own = connected_components(G[ring][:, ring], directed=False)
+            size = np.bincount(own, minlength=n)
+            big = np.argsort(-size)[:2]
+            if n >= 2 and size[big[1]] >= 4:
+                return tuple(int(ring[own == b][d[ring[own == b]].argmax()]) for b in big)
+    return None
+
+
+def split_region(net: Net, rid: int, at=None) -> list[int]:
     """Cut a freeform region in two across its longest way, measured along the scan.
 
     Every face goes to the nearer of two faces, so both halves hang together; a
     straight cut through rough ground leaves loose crumbs. The two are the ones
     furthest apart, or, in a region with a hole, two on opposite sides of its
-    smallest hole: the cut then runs through the hole and opens it."""
+    smallest hole: the cut then runs through the hole and opens it. With `at`, the
+    cut runs through the narrow neck at that spot; if there is none, nothing is cut."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
     k = np.flatnonzero(net.lab == rid)
@@ -239,10 +284,13 @@ def split_region(net: Net, rid: int) -> list[int]:
     G = coo_matrix((np.r_[d, d], (np.r_[a, b], np.r_[b, a])), shape=(len(k), len(k))).tocsr()
     far = dijkstra(G, indices=0)
     out = [rid]
+    neck = None if at is None else _across_neck(G, C, np.asarray(net.mesh.faces)[k], at, net.edge_mm)
+    if at is not None and neck is None:
+        return out
     if np.isinf(far).any():                 # already in pieces: those are the cut
         part = np.isinf(far)
     else:
-        ends = _across_hole(np.asarray(net.mesh.faces)[k])
+        ends = neck or _across_hole(np.asarray(net.mesh.faces)[k])
         one = dijkstra(G, indices=int(np.argmax(far)) if ends is None else ends[0])
         two = dijkstra(G, indices=int(np.argmax(one)) if ends is None else ends[1])
         part = two < one
@@ -251,6 +299,15 @@ def split_region(net: Net, rid: int) -> list[int]:
     net.lab[k[part]] = new
     out.append(new)
     return out
+
+
+def cut_neck(net: Net, rid: int, at) -> bool:
+    """Cut a patch whose outline is knotted at `at`: through its own narrow neck
+    there, or else through that of the neighbour whose tongue reaches into it."""
+    C = np.asarray(net.mesh.triangles_center)
+    close = np.unique(net.lab[np.linalg.norm(C - at, axis=1) < NECK_NEXT_EDGES * net.edge_mm]).tolist()
+    return any(len(split_region(net, r, at)) > 1 for r in [rid] + [r for r in close if r != rid]
+               if net.surf.get(r, 0) is None)
 
 
 def iron(net: Net, rids) -> int:

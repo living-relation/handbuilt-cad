@@ -13,7 +13,7 @@ import trimesh
 
 from curved_parts import CURVED_PARTS
 from fairsolid.geom import Frame
-from fairsolid.label_net import Net, NetError, closed_scan, split_long_edges
+from fairsolid.label_net import Exact, Net, NetError, build_net, closed_scan, split_long_edges, tidy
 from fairsolid import net_solid
 from fairsolid.net_edges import Corner, Edge, EdgeNet, _farthest, smooth_curve
 from fairsolid.net_solid import _between, _crossing, _folded_area, _outline_ok, _worst
@@ -405,3 +405,57 @@ def test_crumpled_ground_is_smoothed_only_where_it_is():
     mid = (np.linalg.norm(C - spot, axis=1) < 0.7) & (lab != 3)
     assert len(set(net.lab[mid].tolist())) == 1
     assert net.log["ground_smoothed"]["count"] == 1
+
+
+def test_a_patch_round_a_neighbour_is_cut_at_its_neck():
+    """A letter C whose ends nearly touch: a cut anywhere else leaves a knot."""
+    x = np.arange(-6, 6.01, 0.25)
+    X, Y = (a.ravel() for a in np.meshgrid(x, x, indexing="ij"))
+    i = np.arange(len(X)).reshape(len(x), len(x))
+    p, q, s, t = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
+    mesh = trimesh.Trimesh(np.column_stack([X, Y, np.zeros(len(X))]),
+                           np.vstack([np.column_stack([p, q, s]), np.column_stack([p, s, t])]), process=False)
+    C = mesh.triangles_center
+    inner = np.linalg.norm(C[:, :2] - [0, 4.0], axis=1) < 1.5        # leaves a neck half a mm wide at the top
+    lab = np.where(inner, 2, 1)
+    net = Net(mesh, lab.copy(), {1: None, 2: None}, {1: [], 2: []}, mesh.face_normals, TOL, 0.25)
+    assert split_region(net, 1, np.array([0.0, -4.0, 0.0])) == [1]    # nothing narrow there
+    assert len(split_region(net, 1, np.array([0.0, 5.8, 0.0]))) == 2
+    top = (np.abs(C[:, 1] - 5.75) < 0.2) & ~inner
+    left, right = (set(net.lab[top & side].tolist()) for side in (C[:, 0] < -1, C[:, 0] > 1))
+    assert left and right and not left & right
+
+
+def _ridge():
+    """A flat with a rounded ridge across it, 3 mm wide and 2 mm high."""
+    x, y = np.arange(-8, 8.01, 0.5), np.arange(0, 30.01, 0.5)
+    X, Y = (a.ravel() for a in np.meshgrid(x, y, indexing="ij"))
+    i = np.arange(len(X)).reshape(len(x), len(y))
+    p, q, s, t = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
+    Z = 2.0 * np.sqrt(np.clip(1 - (X / 1.5) ** 2, 0, None))
+    mesh = trimesh.Trimesh(np.column_stack([X, Y, Z]),
+                           np.vstack([np.column_stack([p, q, s]), np.column_stack([p, s, t])]), process=False)
+    flat = Exact("plane", 1, n=np.array([0.0, 0.0, 1.0]), d=0.0)
+    return mesh, flat, mesh.triangles_center
+
+
+def test_a_narrow_strip_well_off_every_flat_is_a_surface_of_its_own():
+    mesh, _, C = _ridge()
+    area = {"id": 1, "kind": "plane", "final": {"normal": [0.0, 0.0, 1.0], "offset_mm": 0.0}}
+    net = build_net(mesh, np.where(np.abs(C[:, 2]) < 1e-9, 1, -1), [area], TOL,
+                    charts=lambda mask, normals: [], min_area=10.0)
+    assert net.log["strips_added"] == 1
+    high = C[:, 2] > 1.0
+    assert all(net.surf[r] is None for r in set(net.lab[high].tolist()))
+
+
+def test_a_cluster_of_specks_is_not_given_to_a_flat_far_below_it():
+    mesh, flat, C = _ridge()
+    high = C[:, 2] > 1e-9
+    lab = np.where(high, 2 + (C[:, 1] // 2).astype(int), 1)              # each speck is too small on its own
+    ids = np.unique(lab).tolist()
+    net = Net(mesh, lab, {r: flat if r == 1 else None for r in ids}, {r: [] for r in ids},
+              mesh.face_normals, TOL, 0.5)
+    tidy(net, 20.0, smooth=False)
+    top = set(net.lab[C[:, 2] > 1.0].tolist())
+    assert len(top) == 1 and net.surf[top.pop()] is None
