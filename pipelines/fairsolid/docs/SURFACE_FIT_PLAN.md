@@ -173,7 +173,7 @@ replaces the open-body and rough-fill bullets above:
   knuckle, dash housing) were all refused: about 60% of their areas are freeform, so the flats and
   rounds alone enclose only scraps. That is why
   curved areas are now filled between shared edges (part 4, phase B).
-- **Second real-scan check (2026-12-24).** The archived fuel pump (338 patches) and pedal
+- **Second real-scan check (2026-12-23).** The archived fuel pump (338 patches) and pedal
   adapter (456 patches) each close as one valid solid. Fuel pump: 94.9% within 0.2 mm, median
   0.03 mm, worst spot 2.2 mm. Pedal adapter: 92.6% within 0.18 mm where the scan has data, worst
   spot 1.7 mm; 86.6% counting one flat opening the scan never saw. Both grade MARGINAL.
