@@ -16,6 +16,13 @@
 - The count comes first on every callout: `4X R5.0 INSIDE`, not `R5.0 INSIDE (4X)`.
 - Agents now look up drawing practice online before they answer or build, and link what they read.
 
+## 2026-12-24: The CAD plugin holds no pieces of the other plugin
+
+- The CAD plugin's repo carried 15 files copied from the other plugin (project state checks and a rule text). They are gone, so nothing there can fall behind or be updated twice.
+- The file guard, the secret scan and every CAD test stay.
+- A new test stops such copies from coming back.
+- Nothing changes in your projects, and there is nothing to do on a PC.
+
 ## 2026-12-24: The scan fitting tools are finished; hard parts are modeled by hand
 
 - No more work goes into making the automatic scan fitting better. The tools stay as they are.

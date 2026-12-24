@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: d959168
+Last_Verified_SHA: de42be3
 Updated: 2026-12-24 -- Claude (holes sized in views square to them, on the flat pattern for bent sheet metal)
 
 ## Current Goal
