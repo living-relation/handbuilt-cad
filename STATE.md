@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 999ef52
-Updated: 2026-12-24 -- Claude (workstation-core project files checked: all current, version stamp brought up to date)
+Last_Verified_SHA: 85c6d63
+Updated: 2026-12-24 -- Claude (release check knows SR Fasteners numbers; a Fusion export splits into a release with placements kept)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-24 -- Claude (workstation-core project files checked: all curre
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-23 One plugin update line per reply; 2026-12-23 Scripts read git and gh output as UTF-8; 2026-12-23 Curved areas are filled inside stage 60 (DECISIONS.md)
+- Latest_ADR: 2026-12-24 The release check and the BOM check share one list of SR Fasteners number shapes; 2026-12-23 One plugin update line per reply; 2026-12-23 Curved areas are filled inside stage 60 (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
