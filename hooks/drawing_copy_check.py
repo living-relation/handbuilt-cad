@@ -12,6 +12,9 @@ This hook, run in that repo:
   - HB is newer: tells the agent what changed since the stamp (the log lines above it) and to bring the copy up to
     date through that repo's own branch, PR and checks, without asking the owner, setting the stamp in the same PR.
     Silent when every newer line says "(no copy change)";
+  - stamp id is not in this plugin's log: when the stamp was matched on or after the log's newest day, this plugin may be
+    the older one (a session that has not synced yet), so it says it can't tell, names HB's log on GitHub to check, and
+    never sends the copy back. Matched earlier than that, or not an id at all: the id is wrong, compare the whole copy;
   - no stamp, but the repo is listed in `drawing/template-copies.json` (matched by the repo name in its origin URL):
     tells the agent to bring the copy up to date and add the stamp, so switching a known copy on needs no step by hand;
   - any other repo, no git repo, the handbuilt-cad repo itself, or a plugin copy without the log: silent.
@@ -39,6 +42,9 @@ STAMP = "hb-drawing-template.json"
 STATE_SUFFIX = "hb-drawing-copy.json"
 NO_COPY_CHANGE = "(no copy change)"
 LOG_LINE = re.compile(r"^- ([0-9a-f]{12}) (\d{4}-\d{2}-\d{2}): (.+)$")
+STAMP_ID = re.compile(r"[0-9a-f]{12}")
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+HB_LOG_URL = "https://github.com/living-relation/handbuilt-cad/blob/main/drawing/TEMPLATE-LOG.md"
 MAX_LINES = 12
 KEEP_DAYS = 14
 GIT_TIMEOUT_S = 5
@@ -112,24 +118,32 @@ def _bullets(lines: list[tuple[str, str, str]]) -> str:
     return "\n".join(shown)
 
 
-def findings(plugin: Path, root: Path) -> tuple[str, str]:
-    """(notice text, state key). Empty text when there is nothing to say."""
+def _plugin_may_be_older(stamp: dict, have: str, newest_day: str) -> bool:
+    """A stamp id this log does not have: could it be newer than the log? Every id up to the log's newest day is in the log,
+    so only one matched on that day or later can be. The day alone can't prove it: a mistyped id looks the same."""
+    day = str(stamp.get("matched", "")).strip()
+    return bool(STAMP_ID.fullmatch(have) and DAY.fullmatch(day) and day >= newest_day)
+
+
+def findings(plugin: Path, root: Path) -> tuple[str, str, bool]:
+    """(notice text, state key, whether the copy is known to need work). Empty text when there is nothing to say."""
     lines = log_lines(plugin)
     if not lines or (root / LOG).is_file():  # no log in this copy, or this is the handbuilt-cad repo itself
-        return "", ""
+        return "", "", False
     want, want_date = lines[0][0], lines[0][1]
     rules, log = plugin / RULES, plugin / LOG
     found = stamps(root)
-    key = want + "|" + ",".join("%s=%s" % (s, _json(root / s).get("template_id", "")) for s in found)
+    data = {s: _json(root / s) for s in found}
+    key = want + "|" + ",".join("%s=%s" % (s, d.get("template_id", "")) for s, d in data.items())
     how = ("on a branch, change the copy to match each item, run this repo's own tests and checks, set `template_id` "
            "to %s and `matched` to today's date in the stamp in the same PR, and open and close out the PR by this "
            "repo's own rules. Tell the owner in one line that the copy is being brought up to HB's template %s. A "
            "deliberate difference stays only if this repo's own decisions record it; list it in the stamp's "
            "`kept_differences`. HB's full rules: %s; the log: %s." % (want, want, rules, log))
     if found:
-        parts = []
+        parts, unsure = [], []
         for s in found:
-            have = str(_json(root / s).get("template_id", "")).strip()
+            have = str(data[s].get("template_id", "")).strip()
             if have == want:
                 continue
             newer, known = _since(lines, have)
@@ -138,19 +152,29 @@ def findings(plugin: Path, root: Path) -> tuple[str, str]:
             if known:
                 parts.append("`%s` matched HB template %s; HB is now %s (%s). Changes since, newest first:\n%s"
                              % (s, have, want, want_date, _bullets(newer)))
+            elif _plugin_may_be_older(data[s], have, want_date):
+                unsure.append("`%s` names HB template %s, matched %s." % (s, have, data[s]["matched"]))
             else:
                 parts.append("`%s` names HB template %s, which is not in HB's log, so compare the whole copy with "
                              "HB's rules. HB is now %s (%s). Newest changes:\n%s"
                              % (s, have or "(none)", want, want_date, _bullets(newer)))
+        ahead = ("handbuilt-cad drawing template: this repo keeps its own copy, and its stamp names a version that this "
+                 "session's handbuilt-cad plugin does not know.\n" + "\n".join(unsure) + "\nThe newest the plugin knows is "
+                 "%s (%s), so the plugin is probably older than the copy, but a mistyped id would look the same. Do not set "
+                 "the stamp or the copy back to %s. Look the id up in HB's own log: %s. There, and the newest: nothing to do. "
+                 "There, with newer lines above it: bring the copy up to those. Not there: the id is wrong, so compare the "
+                 "whole copy with HB's rules on GitHub and correct the stamp through this repo's own PR. If you can't open "
+                 "that log, change nothing; this notice ends when the plugin updates." % (want, want_date, want, HB_LOG_URL)
+                 if unsure else "")
         if not parts:
-            return "", key
-        return ("handbuilt-cad drawing template (DECISIONS 2026-12-22, copies follow HB): this repo keeps its own copy "
+            return ahead, key, False
+        return ((ahead + "\n\n" if ahead else "") + "handbuilt-cad drawing template (DECISIONS 2026-12-22, copies follow HB): this repo keeps its own copy "
                 "of HB's drawing template and it is behind.\n" + "\n".join(parts) + "\nBring the copy up to date now, "
                 "without asking the owner (the owner, 2026-12-22: a copy looks in HB for updates every time HB "
-                "changes): " + how), key
+                "changes): " + how), key, True
     copy = known_copy(plugin, repo_name(root))
     if not copy:
-        return "", ""
+        return "", "", False
     what = str(copy.get("what") or "its copy")
     return ("handbuilt-cad drawing template (DECISIONS 2026-12-22, copies follow HB): HB lists this repo (%s: %s) as "
             "keeping its own copy of HB's drawing template, but the repo has no `%s` stamp, so nothing tells it when "
@@ -158,7 +182,7 @@ def findings(plugin: Path, root: Path) -> tuple[str, str]:
             "rules (this repo's own records name the HB version it last matched; HB's log lists every change since "
             "2026-12-21 with its id), bring the copy up to date, and add the stamp next to the copy "
             '(`{"template_id": "%s", "matched": "<today>", "copy": "<folder of the copy>", "kept_differences": []}`). '
-            "Newest HB changes:\n%s\nThen %s" % (repo_name(root), what, STAMP, want, _bullets(lines), how)), key
+            "Newest HB changes:\n%s\nThen %s" % (repo_name(root), what, STAMP, want, _bullets(lines), how)), key, True
 
 
 def store_dir() -> Path:
@@ -191,14 +215,14 @@ def _cwd(payload: dict) -> Path:
     return Path(str(payload.get("cwd") or os.getcwd()))
 
 
-def check(payload: dict, plugin: Path = PLUGIN) -> str:
-    """The notice to inject, or ''."""
+def check(payload: dict, plugin: Path = PLUGIN) -> tuple[str, bool]:
+    """(the notice to inject or '', whether the copy is known to need work)."""
     root = repo_root(_cwd(payload))
     if root is None:
-        return ""
-    text, key = findings(plugin, root)
+        return "", False
+    text, key, work = findings(plugin, root)
     if is_cursor(payload):
-        return text
+        return text, work
     session = str(payload.get("session_id") or "")
     event = str(payload.get("hook_event_name") or "")
     path = store_dir() / ("%s.%s" % (_safe(session), STATE_SUFFIX)) if session else None
@@ -211,8 +235,8 @@ def check(payload: dict, plugin: Path = PLUGIN) -> str:
         except OSError:
             pass
     if event == "UserPromptSubmit" and key == seen:
-        return ""
-    return text
+        return "", False
+    return text, work
 
 
 def main() -> int:
@@ -223,7 +247,7 @@ def main() -> int:
         payload = json.loads(raw) if raw.strip() else {}
         if not isinstance(payload, dict):
             return 0
-        text = check(payload, Path(os.environ.get("HBCAD_DRAWING_COPY_PLUGIN") or PLUGIN))
+        text, work = check(payload, Path(os.environ.get("HBCAD_DRAWING_COPY_PLUGIN") or PLUGIN))
         if not text:
             return 0
         if is_cursor(payload):
@@ -231,7 +255,9 @@ def main() -> int:
         else:
             event = str(payload.get("hook_event_name") or "SessionStart")
             out = {"systemMessage": "handbuilt-cad: this repo's copy of the HB drawing template is behind HB; the "
-                                    "agent will bring it up to date through a PR.",
+                                    "agent will bring it up to date through a PR." if work else
+                                    "handbuilt-cad: this repo's copy of the HB drawing template names a version this "
+                                    "session's plugin does not know, so the plugin is probably the older one.",
                    "hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}
         sys.stdout.write(json.dumps(out) + "\n")
     except Exception:  # fail open: a notice must never block a session

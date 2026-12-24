@@ -14,6 +14,8 @@ stamp file named `hb-drawing-template.json` next to their copy:
 At each session start, and when HB changes during a session, the handbuilt-cad plugin compares the stamp with the
 newest id here. When HB is newer it tells that session what changed since the stamp, and the session brings its copy up
 to date through that repo's own PR and checks, without asking the owner (DECISIONS 2026-12-22, copies follow HB).
+A stamp id the plugin's own log does not have, matched on or after the log's newest day, may simply be newer than the plugin:
+the session is then sent to this log on GitHub to check, never told to go back.
 `kept_differences` lists deliberate differences that repo's own decisions record.
 
 Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing-log "<what changed> (DRAWING-RULES <n>)"`.

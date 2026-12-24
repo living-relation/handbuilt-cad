@@ -29,7 +29,7 @@ def plugin(tmp_path, log=LOG):
     return p
 
 
-def repo(tmp_path, name='work', origin=None, stamp=None, at='SRDrawing'):
+def repo(tmp_path, name='work', origin=None, stamp=None, at='SRDrawing', matched=None):
     r = tmp_path / name
     r.mkdir()
     subprocess.run(['git', 'init', '-q', str(r)], check=True)
@@ -38,7 +38,8 @@ def repo(tmp_path, name='work', origin=None, stamp=None, at='SRDrawing'):
     if stamp is not None:
         d = r / at if at else r
         d.mkdir(parents=True, exist_ok=True)
-        (d / 'hb-drawing-template.json').write_text(json.dumps({'template_id': stamp}), encoding='utf-8')
+        (d / 'hb-drawing-template.json').write_text(json.dumps(
+            {'template_id': stamp, **({'matched': matched} if matched else {})}), encoding='utf-8')
     return r
 
 
@@ -77,6 +78,37 @@ def test_current_copy_and_no_copy_change_lines_are_quiet(tmp_path):
 def test_unknown_stamp_id_compares_the_whole_copy(tmp_path):
     text = context(run(tmp_path, plugin(tmp_path), repo(tmp_path, stamp='0123456789ab', at='')))
     assert 'not in HB\'s log' in text and 'First change' in text
+
+
+def test_a_copy_newer_than_the_plugin_is_never_sent_back(tmp_path):
+    """reported from SR Drawing 2026-12-24: the installed plugin was older than HB main, so its log lacked the copy's id, and
+    the notice told the agent to set the stamp back. A day can't tell ahead from mistyped, so it says neither."""
+    plug = plugin(tmp_path)
+    for i, day in enumerate(('2026-12-22', '2026-12-24')):                       # the log's newest day, and later
+        r = repo(tmp_path, 'r%d' % i, stamp='0123456789ab', matched=day)
+        out = run(tmp_path, plug, r, 'UserPromptSubmit', session='s%d' % i); text = context(out)
+        assert 'Do not set the stamp or the copy back to cccccccccccc' in text and 'TEMPLATE-LOG.md' in text
+        assert 'it is behind' not in text and 'set `template_id`' not in text and 'Bring the copy up to date now' not in text
+        assert 'a mistyped id would look the same' in text, 'not reported as up to date either'
+        assert 'behind' not in out['systemMessage']
+        assert run(tmp_path, plug, r, 'UserPromptSubmit', session='s%d' % i) is None, 'once per change'
+
+
+def test_an_unknown_id_that_cannot_be_newer_compares_the_whole_copy(tmp_path):
+    plug = plugin(tmp_path)
+    for i, (stamp, day) in enumerate((('0123456789ab', '2026-12-21'), ('0123456789ab', 'soon'), ('cccccccccccx', '2026-12-24'),
+                                      ('', '2026-12-24'))):
+        text = context(run(tmp_path, plug, repo(tmp_path, 'r%d' % i, stamp=stamp, matched=day)))
+        assert 'not in HB\'s log' in text and 'it is behind' in text
+
+
+def test_one_stamp_behind_and_one_unknown_each_get_their_own_words(tmp_path):
+    r = repo(tmp_path, stamp='aaaaaaaaaaaa')
+    (r / 'other').mkdir()
+    (r / 'other' / 'hb-drawing-template.json').write_text(json.dumps({'template_id': '0123456789ab', 'matched': '2026-12-23'}), encoding='utf-8')
+    text = context(run(tmp_path, plugin(tmp_path), r))
+    assert '`other/hb-drawing-template.json` names HB template 0123456789ab, matched 2026-12-23.' in text
+    assert '`SRDrawing/hb-drawing-template.json` matched HB template aaaaaaaaaaaa' in text and 'it is behind' in text
 
 
 def test_repo_without_a_copy_is_quiet(tmp_path):
