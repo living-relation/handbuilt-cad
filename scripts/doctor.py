@@ -7,7 +7,6 @@
   PC setup  plugin SETUP-ID vs the stamp setup wrote (Windows: %LOCALAPPDATA%\\handbuilt-cad\\setup-id.json,
             WSL/Linux: ~/.config/handbuilt-cad/setup-id.json). No stamp = setup never ran on this machine: reported,
             never suggested as a fix.
-  Updates   whether automatic updates are on for this PC's CAD setup, and for the current repo's copy of the drawing template
 
 Ends with "Up to date" or "Fix with: ...". Changes nothing. Exit 0 (a report); --strict exits 1 when behind.
 """
@@ -22,8 +21,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "hooks")]
-import auto_update  # noqa: E402
-import drawing_copy_check  # noqa: E402
 import markers  # noqa: E402
 
 REMOTE = "https://github.com/living-relation/handbuilt-cad"
@@ -86,11 +83,7 @@ def run() -> tuple[list[tuple[str, str, str]], list[str]]:
             rows.append(("OK", "PC setup", "setup_id %s is newer than this plugin copy (%s): leave it (%s)" % (have, want, p)))
         else:
             rows.append(("BEHIND", "PC setup", "plugin %s, stamp %s (%s)" % (want, have or "none", p)))
-            fixes.append("PC setup: re-run with the same parts (automatic updates on for this PC: now, no questions; else on the user's word), once no CAD job is running (cad-setup step 0: setup.ps1 -Pieces <last parts> from this plugin copy, Windows, does both halves; a clone PC pulls its clone first when on main and clean), or the handbuilt-cad setup shortcut; setup.sh on plain Linux; verify-install must pass. Once per PC.")
-    rows.append(("--", "Updates", auto_update.pc_line() + " Switch: hooks/auto_update.py on|off --pc"))
-    root = auto_update.repo_root(Path.cwd())
-    if root is not None and drawing_copy_check.keeps_copy(ROOT, root):
-        rows.append(("--", "Updates", auto_update.repo_line(root) + " Switch: hooks/auto_update.py on|off"))
+            fixes.append("PC setup: re-run with the same parts (ask \"Update it now?\" and do it on a yes), once no CAD job is running (cad-setup step 0: setup.ps1 -Pieces <last parts> from this plugin copy, Windows, does both halves; a clone PC pulls its clone first when on main and clean), or the handbuilt-cad setup shortcut; setup.sh on plain Linux; verify-install must pass. Once per PC.")
     return rows, sorted(set(fixes), key=fixes.index)
 
 

@@ -29,11 +29,9 @@ def plugin(tmp_path, log=LOG):
     return p
 
 
-def repo(tmp_path, name='work', origin=None, stamp=None, at='SRDrawing', matched=None, auto='on'):
+def repo(tmp_path, name='work', origin=None, stamp=None, at='SRDrawing', matched=None):
     r = tmp_path / name
     r.mkdir()
-    if auto:
-        (r / '.handbuilt-cad.json').write_text(json.dumps({'auto_update': auto}), encoding='utf-8')
     subprocess.run(['git', 'init', '-q', str(r)], check=True)
     if origin:
         subprocess.run(['git', '-C', str(r), 'remote', 'add', 'origin', origin], check=True)
@@ -49,6 +47,7 @@ def run(tmp_path, plug, cwd, event='SessionStart', session='s1', **payload_extra
     env = {k: v for k, v in os.environ.items() if k != 'HBCAD_DRAWING_COPY_CHECK'}
     env['HBCAD_DRAWING_COPY_PLUGIN'] = str(plug)
     env['CLAUDE_CONFIG_DIR'] = str(tmp_path / 'config')
+    env['LOCALAPPDATA'] = str(tmp_path / 'local')
     payload = {'cwd': str(cwd), 'hook_event_name': event, 'session_id': session, **payload_extra}
     p = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
                        env=env, timeout=30)
@@ -67,21 +66,24 @@ def test_behind_copy_is_told_what_changed(tmp_path):
     assert 'SRDrawing/hb-drawing-template.json' in text
     assert 'Second change: tolerance rows' in text and 'Third change' in text
     assert 'First change' not in text, 'only lines newer than the stamp'
-    assert 'without asking the owner' in text and 'cccccccccccc' in text
+    assert 'Update it now?' in text and 'cccccccccccc' in text and 'No time limit' in text
+    assert '10 minutes' not in text, 'the time limit is for the PC question only'
     assert 'systemMessage' in out
 
 
-def test_without_the_switch_on_the_user_is_only_told(tmp_path):
-    """DECISIONS 2026-12-24, automatic update switch: off, and never chosen, both leave the copy alone."""
-    for auto in ('off', None):
-        plug = plugin(tmp_path / str(auto))
-        for r in (repo(tmp_path, 'a%s' % auto, stamp='aaaaaaaaaaaa', auto=auto),
-                  repo(tmp_path, 'b%s' % auto, origin='https://github.com/x/sr-tools', auto=auto)):
-            out = run(tmp_path, plug, r, session=r.name)
-            text = context(out)
-            assert 'do NOT change anything by yourself' in text and 'without asking' not in text
-            assert 'update the drawing template' in out['systemMessage'] and 'turn automatic CAD updates on' in out['systemMessage']
-            assert 'cccccccccccc' in text, 'the steps are there for when the user says yes'
+def test_one_session_asks_once_per_version_and_a_no_holds(tmp_path):
+    """DECISIONS 2026-12-24, one yes/no question, no switch."""
+    plug = plugin(tmp_path)
+    r = repo(tmp_path, stamp='aaaaaaaaaaaa', origin='https://github.com/x/work')
+    (r / '.handbuilt-cad.json').write_text('{"auto_update": "on"}', encoding='utf-8')   # a leftover choice counts for nothing
+    text = context(run(tmp_path, plug, r, session='s1'))
+    assert 'before you change anything' in text and 'without asking' not in text and 'Take an `auto_update` line out' in text
+    assert run(tmp_path, plug, r, session='s2') is None, 'another session has the question'
+    assert run(tmp_path, plug, r, session='s1') is not None, 'the same session after a resume'
+    (r / '.handbuilt-cad.json').write_text('{"not_now": "cccccccccccc"}', encoding='utf-8')
+    assert run(tmp_path, plug, r, session='s1') is None, 'the user said no to this version'
+    (plug / 'drawing' / 'TEMPLATE-LOG.md').write_text(LOG.replace('intro\n\n', 'intro\n\n- dddddddddddd 2026-12-25: Fourth (PR 4)\n'), encoding='utf-8')
+    assert run(tmp_path, plug, r, session='s3') is not None, 'the next version asks once'
 
 
 def test_current_copy_and_no_copy_change_lines_are_quiet(tmp_path):
@@ -165,7 +167,7 @@ def test_prompt_speaks_only_when_hb_changes_mid_session(tmp_path):
     out = run(tmp_path, plug, r, 'UserPromptSubmit')
     assert out['hookSpecificOutput']['hookEventName'] == 'UserPromptSubmit' and 'Fourth change' in context(out)
     assert run(tmp_path, plug, r, 'UserPromptSubmit') is None
-    assert run(tmp_path, plug, r, 'SessionStart', session='s2') is not None, 'every new session is told again'
+    assert run(tmp_path, plug, r, 'SessionStart', session='s2') is None, 'one session asks, not every new one'
 
 
 def test_prompt_in_a_new_session_without_start_record_speaks(tmp_path):
@@ -181,7 +183,7 @@ def test_cursor_gets_additional_context(tmp_path):
 
 def test_off_switch(tmp_path):
     env = dict(os.environ, HBCAD_DRAWING_COPY_CHECK='off', HBCAD_DRAWING_COPY_PLUGIN=str(plugin(tmp_path)),
-               CLAUDE_CONFIG_DIR=str(tmp_path / 'config'))
+               CLAUDE_CONFIG_DIR=str(tmp_path / 'config'), LOCALAPPDATA=str(tmp_path / 'local'))
     p = subprocess.run([sys.executable, str(HOOK)], capture_output=True, text=True, env=env, timeout=30,
                        input=json.dumps({'cwd': str(repo(tmp_path, stamp='aaaaaaaaaaaa')), 'session_id': 's'}))
     assert p.returncode == 0 and not p.stdout.strip()

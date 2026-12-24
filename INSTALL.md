@@ -4,7 +4,7 @@ Claude Chat, Cowork, and Claude Code get the skills when you add this repo's cat
 
 The Claude catalog is in this repo: `.claude-plugin/marketplace.json`, named `handbuilt-cad-plugins`. It lists only handbuilt-cad, with source `./` (this repo). On claude.ai you paste `living-relation/handbuilt-cad`. Do not add another plugin to that file. The Cursor marketplace at `.cursor-plugin/marketplace.json` also lists only this plugin (`"source": "."`). Do not add a marketplace here that lists other repos.
 
-Two words are used everywhere. **Plugin** is the handbuilt-cad copy from claude.ai; it updates itself and carries skills, hooks and rules. **PC setup** is running `setup.ps1` (from the plugin copy, the **handbuilt-cad setup** shortcut or a clone) or `setup.sh` on a computer (tools, venvs, WSL link); once per PC, no clone needed. A session-start notice says when the PC setup is behind the plugin (`SETUP-ID`), and the `cad-doctor` skill shows both. A machine where setup never ran gets no notice. Whether a behind setup updates itself is your choice per repo: [Automatic updates](#automatic-updates-on-or-off).
+Two words are used everywhere. **Plugin** is the handbuilt-cad copy from claude.ai; it updates itself and carries skills, hooks and rules. **PC setup** is running `setup.ps1` (from the plugin copy, the **handbuilt-cad setup** shortcut or a clone) or `setup.sh` on a computer (tools, venvs, WSL link); once per PC, no clone needed. A session-start notice says when the PC setup is behind the plugin (`SETUP-ID`), and the `cad-doctor` skill shows both. A machine where setup never ran gets no notice. One session then asks you whether to update it: [Updates](#updates-one-yes-or-no-question).
 
 `<projects>` means your Projects folder.
 
@@ -151,27 +151,27 @@ Set up handbuilt-cad on this PC, then stop for the plugin steps. Skills come onl
 
 6. Updates: re-run the same setup command for the toolkit. That is a full reinstall of the toolkit pieces setup manages, and it still must not copy skills onto this machine. On claude.ai, Turn Sync automatically on. Updates arrive automatically after merges to main. Check for updates in the catalog forces it sooner. The Cursor local copy still updates by re-running the install-plugins script, which replaces the old copy. Leave Cursor Auto Refresh off.
 
-7. Ask me whether the CAD setup on this PC may update itself: off (the default) or on. Say that all my projects on this PC share it, so you ask once for the whole PC, and that I can switch it any time ("turn automatic CAD updates on for this PC" or "off"). Then run hooks/auto_update.py on --pc or off --pc, as the cad-doctor skill says. On also adds one sentence to Claude's settings on this PC.
+7. Tell me in one line how updates work: when the CAD setup on this PC is out of date, one session asks me "Update it now?" and does it on my yes. There is nothing for me to switch on or paste.
 
 8. Finish with a short report: what you ran, the exit code, which plugin clicks are still mine, and anything you could not run.
 ```
 
-## Automatic updates: on or off
+## Updates: one yes or no question
 
-The plugin itself always updates through claude.ai sync. Two things it leaves behind can go out of date, and each has its own switch. **Both are off until you choose**, and neither changes the other.
+The plugin itself always updates through claude.ai sync. Two things it leaves behind can go out of date. For each, one session asks you once, and there is nothing to switch on or off.
 
 | | This PC | This repo |
 |---|---|---|
 | Covers | the CAD setup, which all your projects on the PC share | the repo's own copy of the drawing template (`hb-drawing-template.json`) |
-| Asked | once per PC, and after every setup you do | once, only in a repo that keeps such a copy |
-| Tell Claude | "turn automatic CAD updates on for this PC" (or "off") | "turn automatic CAD updates on for this repo" (or "off") |
-| By hand | `python <plugin or clone>/hooks/auto_update.py on --pc` (or `off --pc`) | the same without `--pc`, from the repo folder |
-| Saved in | the setup's own folder on that PC | `.handbuilt-cad.json` in the repo |
+| The question | "The CAD setup on this PC is out of date. Update it now?" | "This repo's copy of the CAD drawing template is out of date. Update it now?" |
+| Yes | Claude re-runs the setup with the same parts as last time | Claude updates the copy through that repo's own pull request and checks |
+| No | not asked again until the next version | not asked again until the next version |
+| No answer | in a claude.ai project thread the card says "No answer in 10 minutes = Yes, it installs."; everywhere else the question waits | the question waits |
 
-- **Off:** one line tells you when something is out of date. "Update the CAD setup" does it once.
-- **On for this PC:** the setup updates with no question at the start of a session, never while a CAD job runs. Only one setup runs at a time: when two sessions both find it out of date, the second one skips it.
-- **What On adds to your PC:** one sentence under `autoMode.allow` in Claude's own settings (`~/.claude/settings.json`, and any other Claude Code profile you have). Without it Claude's auto mode refuses to re-run setup by itself. Off and uninstall take it out again.
-- **On for a repo:** the copy is brought up to date through that repo's own pull request and checks.
+- **One at a time:** one session per PC asks, one setup runs at a time, and setup never runs while a CAD job does. It waits and tells you.
+- **Why the 10 minutes only work in a project thread:** in the Claude Code app or terminal a question card can only time out through a setting that covers every question (`askUserQuestionTimeout`), so the plugin leaves that alone.
+- **If Claude is refused** (auto mode or a permission check), it says so and stops. Nothing changes.
+- **You had the on/off switch of 2026-12-24:** your choice no longer counts, and the next setup removes it. If you had it on, uninstall takes its one sentence out of Claude's settings.
 
 ## 4. Manual steps
 
