@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24: The flat pattern sheet no longer guesses which side it shows
+
+- When a flat pattern is supplied and nobody can tell which side of the part it shows, the sheet used to say SAME SIDE AS TOP VIEW. If that was wrong, the part could be bent backwards. Now the title names no side, a note says it is not confirmed, and the bend table gives no UP or DOWN until someone says which side it is.
+- The same goes for the face that clinch nuts and studs are pressed into.
+- A bend that came with no direction used to print UP. It now prints a dash and says so.
+- Flat patterns made from the model itself are not affected: their side is always known.
+- Nothing to do on a PC.
+
 ## 2026-12-24: The flat pattern sheet says where 0,0 is and which bend is which
 
 - On a part with a slanted flange the 0,0 corner can fall where there is no metal. A shop that zeroed there would cut the part off position. The sheet now says 0,0 is off the part, draws the corner, and gives a corner on the metal to zero on.

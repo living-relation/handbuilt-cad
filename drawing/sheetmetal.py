@@ -476,11 +476,14 @@ def hardware_callout(rows, d_mm, units=None):
 HARDWARE_COLS = (11, 11, 32, 52, 34, 13)
 
 
-def hardware_table(sh, x0, ytop, rows, units=None):
-    """TAG | QTY | PART NUMBER | DESCRIPTION | HOLE | SIDE under the bend table (rule 86b). Returns the bottom y."""
+def hardware_table(sh, x0, ytop, rows, units=None, side_known=True):
+    """TAG | QTY | PART NUMBER | DESCRIPTION | HOLE | SIDE under the bend table (rule 86b). Returns the bottom y. SIDE is
+    read from the side the flat pattern shows, so it stays '-' while nobody knows which side that is (rule 80); the formed views
+    do not show the hardware (rule 86b), so the shop has to ask."""
     y = table(sh, x0, ytop, HARDWARE_COLS, ['TAG', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'HOLE', 'SIDE'],
-              [[r['tag'], len(r['pts']), r['pn'], str(r['desc']).upper(), hole_size(r, units), r['side']] for r in rows], title='CLINCH HARDWARE')
-    sh.txt(x0, y - 3, 'SIDE = FACE THE HARDWARE IS PRESSED INTO, AS SEEN HERE. NEAR = TOWARD VIEWER.', h=2.2, ha='left', va='top')
+              [[r['tag'], len(r['pts']), r['pn'], str(r['desc']).upper(), hole_size(r, units), r['side'] if side_known else '-'] for r in rows], title='CLINCH HARDWARE')
+    sh.txt(x0, y - 3, 'SIDE = FACE THE HARDWARE IS PRESSED INTO, AS SEEN HERE. NEAR = TOWARD VIEWER.' if side_known else
+           'SIDE NOT CONFIRMED. ASK BEFORE PRESSING IN.', h=2.2, ha='left', va='top')
     return y - 6
 
 
@@ -574,16 +577,32 @@ def table(sh, x0, ytop, cols, header, rows, title=None, h=2.2, rh=4.6):
 BEND_COLS = (12, 19, 13, 17, 9, 22, 23)
 
 
-def bend_table(sh, x0, ytop, bends, g, r_mm, order=None):
-    """BEND | DIRECTION | ANGLE | INSIDE R | K | BEND ALLOW. | BEND DEDUCT. (rule 82), then the UP / order line."""
+def direction_lines(bends, side_known=True, top_sheet=1):
+    """what the bend table says about UP and DOWN. They are read from the side the flat pattern shows, so while nobody knows
+    which side that is, or a bend came with no direction, the sheet sends the shop to the formed views (rules 80, 83)."""
+    no = [b['id'] for b in bends if not side_known or not b.get('dir')]
+    out = ['UP = TOWARD VIEWER.'] if len(no) < len(bends) or not bends else []
+    if no:
+        out.append(f"{'DIRECTIONS' if len(no) == len(bends) else '- ='} NOT CONFIRMED. BEND AS SHOWN ON SHEET {top_sheet}.")
+    return out
+
+
+def bend_table(sh, x0, ytop, bends, g, r_mm, order=None, side_known=True, top_sheet=1):
+    """BEND | DIRECTION | ANGLE | INSIDE R | K | BEND ALLOW. | BEND DEDUCT. (rule 83), then the UP / order line. A direction
+    nobody can back up prints '-'."""
     rows = []
     for b in bends:
         a = float(b['angle']); r = b.get('r', r_mm)          # the model's angle; never assumed (rule 78)
-        rows.append([b['id'], b.get('dir', 'UP'), f"{a:g}°", 'R' + dlen(r), f"{g['k']:.2f}".lstrip('0'),
+        rows.append([b['id'], b.get('dir') or '-' if side_known else '-', f"{a:g}°", 'R' + dlen(r), f"{g['k']:.2f}".lstrip('0'),
                      dlen(bend_allowance(a, r, g['t_mm'], g['k'])), dlen(bend_deduction(a, r, g['t_mm'], g['k'])) if a < 180 else '-'])     # a hem has no mold line corner
     y = table(sh, x0, ytop, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
               rows, title='BEND TABLE')
-    lines = ['UP = TOWARD VIEWER.' + (f" BEND ORDER: {order}." if order else '')] + slant_lines(bends)
+    lines = direction_lines(bends, side_known, top_sheet)
+    if order and lines[0].startswith('UP'):
+        lines[0] += f" BEND ORDER: {order}."
+    elif order:
+        lines.append(f"BEND ORDER: {order}.")
+    lines += slant_lines(bends)
     for i, line in enumerate(lines):
         sh.txt(x0, y - 3 - 3.6 * i, line, h=2.2, ha='left', va='top')
     return y - 6 - 3.6 * (len(lines) - 1)
@@ -671,8 +690,10 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     org = P(bb.min.X, bb.min.Y)
     ty = y1 + head
     sh.txt((x0 + x1) / 2, ty + 5, 'FLAT PATTERN', h=3.8, bold=True)
-    side = 'OPPOSITE SIDE TO' if sm.get('_flat_side') == 'opposite' else 'SAME SIDE AS'
-    sub = f"BLANK {dlen(W)} x {dlen(H)}  ({side} TOP VIEW, SHEET {top_sheet})"
+    seen = sm.get('_flat_side')                           # None: nobody can tell, so nothing on the sheet says it (rule 80)
+    sub = f"BLANK {dlen(W)} x {dlen(H)}"
+    if seen:
+        sub += f"  ({'OPPOSITE SIDE TO' if seen == 'opposite' else 'SAME SIDE AS'} TOP VIEW, SHEET {top_sheet})"
     if s != info.get('_s1', s):
         sub += f"  SCALE {scale_str(s)}"
     sh.txt((x0 + x1) / 2, ty, sub, h=2.4)
@@ -732,16 +753,18 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     if sm.get('grain', 'x'):
         grain_arrow(sh, x0 + 10, y0 - 36, sm.get('grain', 'x'))
     tx, ty = sm.get('bend_table_at', (max(262, x1 + 12 + right_w + 5), 228))
-    yb = bend_table(sh, tx, ty, bends, g, r_mm, sm.get('order'))
+    yb = bend_table(sh, tx, ty, bends, g, r_mm, sm.get('order'), bool(seen), top_sheet)
     if hws:
         hx, hy = sm.get('hardware_table_at', (tx, yb - 4))
-        hardware_table(sh, hx, hy, list(hws.values()), units)
+        hardware_table(sh, hx, hy, list(hws.values()), units, bool(seen))
     import part as _P
     for dt in sm.get('details', []):
         _P.draw_detail(sh, V, dt)
     notes = sm.get('flat_notes') or [
         f"FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON {sheets_text(formed)} GOVERN.",
         f"BEND LINES ARE BEND CENTER LINES ({'THIN PHANTOM' if sty == 'phantom' else 'THIN CONTINUOUS, ISO 128'})."]
+    if not seen and not sm.get('flat_notes'):
+        notes.append(f"THE SIDE OF THE PART SHOWN HERE IS NOT CONFIRMED; THE FORMED VIEWS ON SHEET {top_sheet} GOVERN.")
     if off0 and not sm.get('flat_notes'):
         c = off0['corner']
         notes.append('0,0 IS OFF THE PART, WHERE ITS LEFTMOST AND BOTTOM EDGES WOULD MEET.'
@@ -765,7 +788,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             at = (150, max(64, 24 + tall))
         put(sh, *sm.get('problems_at', at))
     return dict(blank=[round(W / IN, 3), round(H / IN, 3)], flat_scale=scale_str(s), bends=[b['id'] for b in bends],
-                bend_line_style=sty, side=sm.get('_flat_side') or 'same', origin_on_part=off0 is None, formed_sheets=list(formed), view=V, hardware=[dict(tag=r['tag'], pn=r['pn'], qty=len(r['pts']), side=r['side'], source=r['source']) for r in hws.values()])
+                bend_line_style=sty, side=seen or 'unknown', origin_on_part=off0 is None, formed_sheets=list(formed), view=V, hardware=[dict(tag=r['tag'], pn=r['pn'], qty=len(r['pts']), side=r['side'], source=r['source']) for r in hws.values()])
 
 
 def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=()):
@@ -933,8 +956,10 @@ _FLIP = {'UP': 'DOWN', 'DOWN': 'UP'}
 
 
 def _angles(bends, flip=False):
-    """[(angle, direction), ...] of a bend list, sorted; flip: as seen from the other face."""
-    return sorted((round(float(b['angle']), 1), _FLIP.get(b.get('dir', 'UP'), b.get('dir', 'UP')) if flip else b.get('dir', 'UP')) for b in bends)
+    """[(angle, direction), ...] of a bend list, sorted; flip: as seen from the other face. A bend with no direction keeps
+    'NO DIRECTION', which matches nothing."""
+    d = lambda b: b.get('dir') or 'NO DIRECTION'
+    return sorted((round(float(b['angle']), 1), _FLIP.get(d(b), d(b)) if flip else d(b)) for b in bends)
 
 
 def flat_side(face, bends, model_face, model_bends):
@@ -979,16 +1004,20 @@ def unfold_report(sm, g, units=None):
     'warnings', 'differences'}. A supplied flat is compared with the unfolded model: size, cut area, holes, bends, and
     bend reliefs the formed model does not have. Also settles which side the flat pattern is seen from (sm['_flat_side'],
     rule 80): the model's own blank always shows the top view's side; a supplied flat is looked at, else sheet_metal
-    ['flat_side'] says."""
+    ['flat_side'] says. None when neither can tell: the sheet then names no side and no bend directions."""
     named = sm.get('flat_side')
     if named not in (None,) + FLAT_SIDES:
         raise ValueError(f"sheet_metal['flat_side'] must be one of {FLAT_SIDES}, got {named!r} (rule 80)")
     r = sm.get('_model'); supplied = sm.get('flat') is not None and sm['flat'] is not sm.get('_unfolded')
     out = dict(source='supplied' if supplied else 'model' if r else None, checked_against_model=bool(r), reason=sm.get('_model_error'),
                warnings=list(r.warnings) if r else [], differences=[])
-    sm['_flat_side'] = (named or 'same') if supplied else 'same'
-    no_side = ("which side the supplied flat pattern shows could not be checked, so its title says the same side as the top view: "
-               "look, and set sheet_metal['flat_side'] to 'same' or 'opposite'")
+    sm['_flat_side'] = named if supplied else 'same'
+    no_side = ("nobody can tell which side the supplied flat pattern shows, so its sheet names no side, no bend directions and no hardware "
+               "sides: look, and set sheet_metal['flat_side'] to 'same' or 'opposite'")
+    no_dir = [b['id'] for b in sm.get('bends') or [] if not b.get('dir')] if supplied else []
+    if no_dir:
+        out['warnings'].append(f"no direction was given for {', '.join(no_dir)}, so the bend table prints none: set 'dir' to 'UP' (toward the "
+                               "viewer of the flat pattern) or 'DOWN'")
     if supplied and not r and named is None:
         out['warnings'].append(no_side)
     if not (supplied and r):
@@ -1009,10 +1038,10 @@ def unfold_report(sm, g, units=None):
         out['warnings'].append(no_side)
     elif seen and named and seen != named:
         diff.append(f"sheet_metal['flat_side'] says {named}, but the flat pattern shows the {'opposite side to' if seen == 'opposite' else 'same side as'} the top view")
-    sm['_flat_side'] = seen or named or 'same'
+    sm['_flat_side'] = seen or named
     flip = sm['_flat_side'] == 'opposite'                  # UP and DOWN are read from the side the flat pattern shows
     have, want = _angles(bends), _angles(r.bends, flip)
-    if have != want:
+    if have != want and (sm['_flat_side'] or have != _angles(r.bends, True)):      # side unknown: right from either side will do
         say = lambda bs: ', '.join(f"{n}X {a:g}° {d}" for (a, d), n in sorted(Counter(bs).items())) or 'none'
         diff.append(f"bends {say(have)}, the model has {say(want)}" + (' seen from the side the flat pattern shows' if flip else ''))
     relief = lambda f, bs, rad: [problem_text(p, units) for p in flat_problems(f, bs, g, rad) if p.get('past') is not None]
