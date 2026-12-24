@@ -10,6 +10,7 @@
   "branch_owners": [
     "living-relation"
   ],
+  "shared_files": "off",
   "autopilot": {
     "tracker": "github",
     "spec_home": "github-issues",
@@ -25,6 +26,5 @@
     "test": "python -m pytest -q",
     "typecheck": null,
     "ui": null
-  },
-  "template_id": "7b63200b7814"
+  }
 }
