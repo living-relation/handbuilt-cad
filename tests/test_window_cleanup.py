@@ -552,7 +552,10 @@ class TestRealDesktop:
         real.show("http://127.0.0.1:8932/", ME)
         assert real.wait("TEST PAGE"), real.titles()
         handle = next(h for h, w in real.m.DESK.windows().items() if "TEST PAGE" in w["title"])
-        assert real.m.DESK.page(handle) == ("http://127.0.0.1:8932/", 0)
+        stop, page = time.time() + 20, ("", 0)   # the title is up a moment before the browser gives its address
+        while time.time() < stop and not page[0]:
+            page = real.m.DESK.page(handle)
+        assert page == ("http://127.0.0.1:8932/", 0)
         real.hook("post", ME, tool_response="ok", **call)
         server.kill()
         server.wait()
