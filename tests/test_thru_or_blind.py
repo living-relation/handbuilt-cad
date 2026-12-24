@@ -1,0 +1,88 @@
+"""THRU only on holes that go through: two blind holes facing each other are two holes, and a thin floor is a floor (DRAWING-RULES 21a)."""
+import math
+import os
+import sys
+
+import pytest
+from build123d import Box, Cone, Cylinder, Pos, Rot, Sphere
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'drawing'))
+import feat
+import part
+import slant
+
+
+def bore(x, d, L=20):
+    return Pos(x, 0, 0) * Rot(0, 90, 0) * Cylinder(d / 2, L)
+
+
+def callouts(*tools, block=(60, 40, 30)):
+    s = Box(*block).cut(*tools).solids()[0]
+    return sorted((t, len(ii)) for (_, t), ii in part.hole_callouts(s, 'machined', dict(units='mm'))[0].items())
+
+
+@pytest.mark.parametrize('left', [8, 6])
+def test_blind_holes_from_both_ends_are_two_holes(left):
+    """equal sizes read as one THRU hole, unequal ones as a THRU hole with a counterbore."""
+    assert callouts(bore(30, 8), bore(-30, left)) == sorted([('⌀8.0 ↧10.0', 1), (f'⌀{left}.0 ↧10.0\n(FROM -X SIDE)', 1)])
+
+
+def test_a_thin_wall_between_them_counts():
+    assert callouts(bore(30, 8, 59), bore(-30, 8, 60)) == [('⌀8.0 ↧29.5', 1), ('⌀8.0 ↧30.0\n(FROM -X SIDE)', 1)]
+
+
+@pytest.mark.parametrize('floor', [1.0, .3, .05, .005])
+def test_a_thin_floor_is_a_floor(floor):
+    """1 mm of metal under an ⌀8 hole used to read as THRU (reported by Spark Robotic Projects too)."""
+    for sign in (1, -1):
+        (t, n), = callouts(bore(sign * 30, 8, 2 * (60 - floor)))
+        assert n == 1 and 'THRU' not in t and t.startswith(f"⌀8.0 ↧{60 - floor:.1f}")
+
+
+@pytest.mark.parametrize('floor', [1.0, .3, .05])
+def test_a_drill_point_that_ends_close_to_the_far_face(floor):
+    h = 4 / math.tan(math.radians(59)); deep = 60 - floor - h
+    tip = Pos(30 - deep - h / 2, 0, 0) * Rot(0, -90, 0) * Cone(4, 0, h)
+    assert not any('THRU' in t for t, _ in callouts(bore(30, 8, 2 * deep).fuse(tip)))
+
+
+def test_a_ball_end_is_a_floor():
+    assert callouts(bore(30, 8, 40).fuse(Pos(10, 0, 0) * Sphere(4))) == [('⌀8.0 ↧20.0', 1)]
+
+
+def holes(solid):
+    return sorted((round(h['dia'], 1), h['through']) for h in feat.analyze(solid.solids()[0])[0])
+
+
+def test_true_through_holes_stay_through():
+    block = Box(60, 40, 30)
+    lean = Pos(0, 0, 25) * Rot(0, 25, 0) * Box(120, 80, 20)
+    assert holes(block.cut(lean, Cylinder(4, 80))) == [(8, True)]                                         # out of a slanted face
+    assert holes(Rot(0, 90, 0) * Cylinder(20, 60).cut(Rot(0, 90, 0) * Cylinder(4, 80))) == [(8, True)]    # both ends in a round face
+    for d in (8, 8.5, 12):                                                                                # into another hole, equal size too
+        s = block.cut(Rot(90, 0, 0) * Cylinder(d / 2, 60), Pos(0, 0, 20) * Cylinder(4, 40))
+        assert holes(s) == sorted([(8, True), (round(d, 1), True)])
+    assert holes(Cylinder(30, 20).cut(Cylinder(20, 30), Pos(25, 0, 0) * Rot(0, 90, 0) * Cylinder(3, 20))) == [(6, True), (40, True)]
+    slit = Pos(-10, 0, 0) * Box(2, 30, 60)                                                                # it ends in a narrow slot
+    assert callouts(bore(30, 8, 78), slit)[0][0] == '⌀8.0 THRU'
+
+
+def test_a_gap_of_air_keeps_one_through_hole():
+    assert callouts(bore(0, 8, 80), Box(20, 60, 20)) == [('⌀8.0 THRU', 1)]                       # a clevis
+    assert callouts(bore(0, 8, 80), Cylinder(9, 40)) == [('⌀18.0 THRU', 1), ('⌀8.0 THRU', 1)]       # a wider cross bore
+
+
+def test_a_solid_plate_between_two_drilled_plates_parts_them():
+    s = [Pos(x, 0, 5) * Box(10, 60, 30) for x in (-12, 12)]
+    assert callouts(bore(30, 8, 26), bore(-30, 8, 26), *s) == [('⌀8.0 THRU', 2)]
+
+
+def test_steps_on_both_ends_of_a_real_through_hole_stay_with_it():
+    c = Pos(28.5, 0, 0) * Rot(0, 90, 0) * Cone(3, 6, 3)
+    (t, n), = callouts(bore(0, 6, 80), bore(-30, 12, 10), c)
+    assert n == 1 and t.startswith('⌀6.0 THRU') and '⌴ ⌀12.0' in t and '⌵ ⌀12.0' in t
+
+
+def test_slanted_blind_holes_across_a_round_part():
+    p = Cylinder(40, 30).cut(*[Rot(0, 0, a) * Pos(39, 0, 0) * bore(0, 8, 22) for a in (20, 200)]).solids()[0]
+    assert [h['through'] for _, hs in slant.holes(p) for h in hs] == [False, False]
