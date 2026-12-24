@@ -195,7 +195,7 @@ def test_inside_and_outside_radius_are_two_callouts(tmp_path, monkeypatch):
     export_step(s, f)
     _draw(tmp_path, f, process='mill', material='6061-T6', hole_callouts=True)
     t = [str(it[3]) for it in got[0].items if it[0] == 'tx']
-    assert 'R5.0 INSIDE (4X)' in t and 'R5.0 OUTSIDE (4X)' in t and 'R5.0 (8X)' not in t
+    assert '4X R5.0 INSIDE' in t and '4X R5.0 OUTSIDE' in t and '8X R5.0' not in t
 
 
 def test_a_broken_check_is_reported_not_hidden(tmp_path, block, monkeypatch):

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-24: Bent sheet metal parts size their holes on the flat pattern only
+- Holes in a bent part are cut while the sheet is still flat, so their sizes, tolerances, threads, countersinks and places are now on the flat pattern sheet and nowhere else. The sheets of the bent part keep the bent sizes and angles, and a note points to the flat pattern.
+- A hole that is made after bending can be named in the job. It is then left out of the flat pattern, sized on the bent part, and marked AFTER BENDING.
+- Every bent flange now gets its height and place on the bent part's sheet by itself, and a missing one is a warning. Before, only the overall sizes were placed, plus a stray number where a bend starts.
+- One drill through two flanges is now counted as two holes in the flat blank.
+- A hole size on the flat pattern no longer sits across the blank's edge, and its leader no longer crosses another one.
+
+## 2026-12-24: Holes are sized the way a machinist reads them
+- A hole in an angled face now gets a proper auxiliary view: a view square to that face, lined up with it, showing just the face, its hole sizes and where the holes sit. The angle of the face, and where it starts, are given in the view that shows it edge-on.
+- Nothing is sized on a trimetric or on a hole that shows as an oval any more. When a sheet has no room, the view goes on another sheet. When no view can show the hole, a section does.
+- A hole gets one leader, in a view where you can see it. A hole on the far face used to be called out from the near side with "(FROM -X SIDE)", sometimes as a second leader on the same circle. Now the left, bottom or back view is added for it. Two equal holes facing each other get one callout that ends in BOTH SIDES.
+- Two equal counterbores on both faces of a plate used to print one wrong depth. Fixed.
+- A ring groove cut in a face (a bore with a core left standing in it) used to read as closed at both ends, so its depth was not called out in a normal view. It now reads as open, with its depth. Parts with hundreds of holes are read about four times faster.
+- The count comes first on every callout: `4X R5.0 INSIDE`, not `R5.0 INSIDE (4X)`.
+- Agents now look up drawing practice online before they answer or build, and link what they read.
+
 ## 2026-12-24: The CAD plugin holds no pieces of the other plugin
 
 - The CAD plugin's repo carried 15 files copied from the other plugin (project state checks and a rule text). They are gone, so nothing there can fall behind or be updated twice.

@@ -128,7 +128,7 @@ def _sheet_metal(tmp_path, units, **kw):
 def test_sheet_metal_prints_like_the_other_drawings(tmp_path, units, blank, holes, table, fine):
     """rule 50a (the owner, 2026-12-24, G3 a): 2 places in inches and 1 in mm on both sheets; only the bend table keeps one more."""
     s1, s2 = _sheet_metal(tmp_path, units)
-    assert blank in s2 and holes in s1 and holes in s2, s2
+    assert blank in s2 and holes in s2 and '⌀' not in s1, s2        # the holes are sized on the flat pattern only (rule 81)
     assert all(t in s2.split('\n') for t in table) and f'ALL BENDS 90°, {table[0]} INSIDE' in s1.replace('\n', ' ')
     more = [x for x in s2.split('\n') if re.fullmatch(r'R?\d*\.\d{%d,}' % fine, x) and x != '.40']      # .40: the K
     assert set(more) == set(table), more
@@ -137,10 +137,9 @@ def test_sheet_metal_prints_like_the_other_drawings(tmp_path, units, blank, hole
 
 
 def test_tight_holes_of_a_sheet_metal_part(tmp_path):
-    """one more place on their size and locations, on the formed views and the flat pattern alike."""
+    """one more place on their size and locations, on the flat pattern, the one sheet that sizes them (rule 81)."""
     s1, s2 = _sheet_metal(tmp_path, 'in', tight_holes=[.375 * 25.4])
-    for t in (s1, s2):
-        assert '⌀.375 THRU' in t and '⌀.27 THRU' in t
+    assert '⌀.375 THRU' in s2 and '⌀.27 THRU' in s2 and '⌀' not in s1
     rows = s2.split('\n')
     assert '3.388' in rows and '3.488' in rows and '3.39' not in rows and '.50' in rows
 

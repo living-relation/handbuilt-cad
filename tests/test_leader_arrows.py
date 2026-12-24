@@ -208,7 +208,7 @@ def test_part_callouts_notes_and_flags_all_end_in_arrowheads(tmp_path, capture):
     sh = capture[0]
     assert leader_problems(sh) == []
     texts = [str(it[3]) for it in sh.items if it[0] == 'tx']
-    assert '4X ⌀8.0 THRU' in texts and 'R8.0 (4X)' in texts                # the hole and radius callouts are there
+    assert '4X ⌀8.0 THRU' in texts and '4X R8.0' in texts                # the hole and radius callouts are there
     assert len(sh.leaders) >= 4                                     # hole callout, radius callout, the note, the flag
 
 
@@ -226,7 +226,7 @@ def test_weldment_balloons_and_weld_arrows_all_end_in_arrowheads(tmp_path, captu
 # Arrowheads and filled triangles that are NOT annotation leaders: dimension and angle arrows, section view arrows,
 # hole table origin arrows, the grain arrow, the weld field flag. Anything else must draw its leader with Sheet.leader.
 NOT_LEADERS = {('dwg.py', 'Sheet.arrow', 'tri'): 1, ('dwg.py', 'Sheet.leader', 'arrow'): 1, ('dwg.py', 'dim_lin', 'arrow'): 4,
-               ('part.py', '_part_sheet', 'arrow'): 1, ('partdims.py', 'ang', 'arrow'): 1, ('slant.py', '_arrow', 'arrow'): 1,
+               ('part.py', '_part_sheet', 'arrow'): 1, ('partdims.py', 'ang', 'arrow'): 1, ('auxview.py', '_arrow', 'arrow'): 1,
                ('partdims.py', 'htable', 'arrow'): 1, ('sheetmetal.py', 'grain_arrow', 'arrow'): 2,
                ('sheetmetal.py', 'weld_symbol', 'tri'): 1}
 
