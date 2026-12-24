@@ -7,7 +7,7 @@
 - A hole size on the flat pattern no longer sits across the blank's edge, and its leader no longer crosses another one.
 
 ## 2026-12-24: Holes are sized the way a machinist reads them
-- A hole in an angled face now gets a proper auxiliary view: a view square to that face, lined up with it, showing just the face, its hole sizes and where the holes sit. The angle of the face is given in the view that shows it edge-on.
+- A hole in an angled face now gets a proper auxiliary view: a view square to that face, lined up with it, showing just the face, its hole sizes and where the holes sit. The angle of the face, and where it starts, are given in the view that shows it edge-on.
 - Nothing is sized on a trimetric or on a hole that shows as an oval any more. When a sheet has no room, the view goes on another sheet. When no view can show the hole, a section does.
 - A hole gets one leader, in a view where you can see it. A hole on the far face used to be called out from the near side with "(FROM -X SIDE)", sometimes as a second leader on the same circle. Now the left, bottom or back view is added for it. Two equal holes facing each other get one callout that ends in BOTH SIDES.
 - Two equal counterbores on both faces of a plate used to print one wrong depth. Fixed.

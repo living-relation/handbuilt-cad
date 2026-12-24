@@ -328,3 +328,20 @@ def test_a_weldment_takes_no_size_or_weld_symbol_on_its_trimetric(tmp_path):
     for kw in (dict(dims=[('h', 'iso', (0, 0, 0), (10, 0, 0), 10)]), dict(welds=[dict(view='iso', at=(0, 0, 0), ref=(10, 10), kind='fillet', size=('z', 3))])):
         with pytest.raises(dwg.AngledView):
             sheetmetal.make_weldment(dict(base, **kw), str(tmp_path / 'w.pdf'))
+
+
+def test_the_place_where_an_angled_face_starts_is_given_once(tmp_path):
+    """its angle alone does not place it: one ordinate to the end that sits on the part's outer edge."""
+    sk = Polyline((0, 0), (110, 0), (110, 25), (75, 60), (0, 60), (0, 0)); p = extrude(Plane.XZ * make_face(sk), -50)
+    p = p.cut(Pos(92.5, 25, 42.5) * Rot(0, 45, 0) * Cylinder(4, 40)).solids()[0]
+    rows = draw(tmp_path, p)[1].split('\n')
+    assert rows.count('75.0') == 1 and '35.0' not in rows
+    c = lambda x, z: (x - 55, 0, z)                      # the engine centres the part in X and Y
+    typed = draw(tmp_path, p, dims=[('lin', 'front', c(110, 0), c(110, 25), 'v', 'right')])[1].split('\n')
+    assert '25.0' in typed and '75.0' not in typed       # the other end already gives it
+
+
+def test_a_ring_groove_is_called_out_where_it_is_cut(tmp_path):
+    p = (Cylinder(20, 20) - Pos(0, 0, 6) * (Cylinder(10, 8) - Cylinder(6, 8))).solids()[0]
+    ck, words = draw(tmp_path, p)
+    assert '⌀20.0 ↧8.0' in words and not [q for q in ck['drafting_warnings'] if 'hole' in q['problem']]

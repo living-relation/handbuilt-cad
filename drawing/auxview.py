@@ -581,6 +581,34 @@ def hole_at(solid, p, reach=1.6):
     return None
 
 
+def face_ends(solid, V, skip=(), dims=()):
+    """[(view, (u, v))]: for each angled face with holes, one end of the edge it shows as in the front, top or right view. With
+    the angle of the face that point places it: the end on the part's outer edge, so one new ordinate does it. skip: holes the
+    flat pattern has; dims: the spec's typed ones, a face whose end they already give is left out."""
+    out = []
+    for f, hs in holes(solid):
+        for h in hs:
+            p = None if h['id'] in skip else _face(f, h)
+            vn = next((k for k in ('front', 'top', 'right') if k in V and abs(f.c @ np.cross(V[k].r, V[k].u)) < 1e-6), None)
+            if p is None or vn is None:
+                continue
+            v = V[vn]; uv = np.array([v.uv(f.back(np.array([*q, h['hi']]))) for q in p.exterior.coords])
+            t = np.array([-(f.c @ v.u), f.c @ v.r]); k = uv @ t; ends = [uv[k.argmin()], uv[k.argmax()]]
+            typed = [v.uv(q) for d in dims if len(d) > 2 and d[1] == vn for q in _points(d)]
+            if any(np.linalg.norm(q - e) < .05 for q in typed for e in ends) or any(k == vn and min(np.linalg.norm(q - e) for e in ends) < .05 for k, q in out):
+                continue
+            edge = lambda e: (min(abs(e[1] - v.vmax), abs(e[1] - v.vmin)) < .01, min(abs(e[0] - v.umax), abs(e[0] - v.umin)) < .01)
+            out.append((vn, max(ends, key=lambda e: (*edge(e), -e[0]))))
+    return out
+
+
+def _points(d):
+    """the model points a typed dimension names."""
+    if d[0] == 'lin':
+        return d[2:4]
+    return [q[0] for q in d[5]] if d[0] == 'ord' and len(d) > 5 else []
+
+
 def angled(solid):
     """ids of the holes in angled faces."""
     return {h['id'] for _, hs in holes(solid) for h in hs}

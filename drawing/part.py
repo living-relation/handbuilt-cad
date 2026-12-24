@@ -861,6 +861,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     recs=[]; ovals=[]; pending=[]; sh.aux_noted=set(); angled=auxview.angled(solid)
     told=(spec.get('sheet_metal') or {}).get('_told') or set()      # holes the flat pattern sheet sizes and places
     vn_ok=lambda d:d[1] in V and d[1]!=secslot
+    if ord_on and spec.get('hole_callouts',True) and spec.get('aux_views') is not False and not spec.get('_aux_only') and not spec.get('_far_only'):      # where an angled face starts: its angle alone does not place it
+        for vn,q in auxview.face_ends(solid,{k:q for k,q in V.items() if k!=secslot},told,spec.get('dims',[])): ord_uv[vn].append(q)
     for d in spec.get('dims',[]):
         kind=d[0]
         if kind=='lin' and ord_on and vn_ok(d):
