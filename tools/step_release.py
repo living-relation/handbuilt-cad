@@ -22,12 +22,16 @@ subassembly that holds them (CAD-RULES 21-22).
 """
 from __future__ import annotations
 
+import math
 import re
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 from OCP.BRep import BRep_Builder
+from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepGProp import BRepGProp
+from OCP.Bnd import Bnd_Box
 from OCP.GProp import GProp_GProps
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.Interface import Interface_Static
@@ -39,14 +43,14 @@ from OCP.TCollection import TCollection_ExtendedString, TCollection_HAsciiString
 from OCP.TDF import TDF_Label
 from OCP.TDataStd import TDataStd_Name
 from OCP.TDocStd import TDocStd_Document
-from OCP.TopAbs import TopAbs_SOLID
+from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS_Compound
 from OCP.XCAFApp import XCAFApp_Application
 from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_Editor, XCAFDoc_ShapeTool
 from OCP.collections import Sequence_TDF_Label
-from OCP.gp import gp_Trsf
+from OCP.gp import gp_Pnt, gp_Trsf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "drawing"))
 from fasteners import sr_body_name  # noqa: E402
@@ -107,10 +111,10 @@ def write_assembly(root: Path, parts: list[tuple[str, object]]) -> list[Path]:
     labels = []
     for stem, shape in parts:
         lab = tool.AddShape(_wrapped(shape), False)
-        TDataStd_Name.Set_s(lab, TCollection_ExtendedString(stem))
+        TDataStd_Name.Set_s(lab, TCollection_ExtendedString(stem, True))
         labels.append(lab)
     assembly = tool.NewShape()
-    TDataStd_Name.Set_s(assembly, TCollection_ExtendedString(root.stem))
+    TDataStd_Name.Set_s(assembly, TCollection_ExtendedString(root.stem, True))
     for lab in labels:
         # Identity location: each part keeps the placement its shape already has.
         tool.AddComponent(assembly, lab, TopLoc_Location(gp_Trsf()))
@@ -143,7 +147,7 @@ def _name(label) -> str:
 
 
 def _named(label, name: str):
-    TDataStd_Name.Set_s(label, TCollection_ExtendedString(name))
+    TDataStd_Name.Set_s(label, TCollection_ExtendedString(name, True))
     return label
 
 
@@ -183,29 +187,108 @@ def _read_tree(path: Path):
     return doc, free.Value(1), {_text(p.Name()) or _text(p.Id()): _text(p.Description()) for p in products}
 
 
-def _solids(shape) -> list[tuple[float, ...]]:
-    """(volume, center x, y, z) of every solid where it sits."""
-    out = []
-    walk = TopExp_Explorer(shape, TopAbs_SOLID)
+class Body(NamedTuple):
+    """One solid of an assembly: its part's name, its measures, and four corners of its size box where it sits (mm).
+
+    Four corners fix the place, the turn and the size at once.
+    """
+    name: str
+    volume: float
+    area: float
+    faces: int
+    corners: tuple[tuple[float, float, float], ...]
+
+    def at(self) -> str:
+        """The middle of the size box, for messages (the first corner is opposite the middle of the other three)."""
+        near, *others = self.corners
+        return "({:.2f}, {:.2f}, {:.2f})".format(*((sum(c) - n) / 2 for n, *c in zip(near, *others)))
+
+
+# How far a body may differ after it is written and read back. A maker's file can promise no more than 0.01 mm, and its trim
+# edges are laid again within that when it is read: face count and size box stay, the volume and area move a little. The
+# volume limit is a skin shift (volume change / area), because a small knurled insert has much skin around little volume:
+# ruthex's own inserts moved by up to 0.06 % of the volume, a skin shift of 0.0002 mm; 0.0003 mm in a Fusion export.
+PLACE_MM = 0.01
+SKIN_MM = 0.001
+AREA_SHARE = 0.005
+
+
+def _measure(solid):
+    """(volume, area, face count, four size box corners) of a solid in its part's own frame."""
+    volume, area, box = GProp_GProps(), GProp_GProps(), Bnd_Box()
+    BRepGProp.VolumeProperties_s(solid, volume)
+    BRepGProp.SurfaceProperties_s(solid, area)
+    BRepBndLib.AddOptimal_s(solid, box, False, False)   # the exact box: the quick one follows the file's tolerances
+    faces, walk = 0, TopExp_Explorer(solid, TopAbs_FACE)
     while walk.More():
-        props = GProp_GProps()
-        BRepGProp.VolumeProperties_s(walk.Current(), props)
-        at = props.CentreOfMass()
-        out.append((props.Mass(), at.X(), at.Y(), at.Z()))
+        faces += 1
         walk.Next()
+    lo, hi = box.CornerMin(), box.CornerMax()
+    corners = [gp_Pnt(*c) for c in ((lo.X(), lo.Y(), lo.Z()), (hi.X(), lo.Y(), lo.Z()),
+                                    (lo.X(), hi.Y(), lo.Z()), (lo.X(), lo.Y(), hi.Z()))]
+    return volume.Mass(), area.Mass(), faces, corners
+
+
+def _bodies(top) -> list[Body]:
+    """Every solid under an assembly label, where it sits. A part used many times is measured once."""
+    out, measured = [], {}
+
+    def visit(label, place) -> None:
+        if XCAFDoc_ShapeTool.IsAssembly_s(label):
+            for part, location in _components(label):
+                visit(part, place.Multiplied(location))
+            return
+        if label.Tag() not in measured:   # every part label sits side by side under the document's shapes
+            measured[label.Tag()] = []
+            walk = TopExp_Explorer(XCAFDoc_ShapeTool.GetShape_s(label), TopAbs_SOLID)
+            while walk.More():
+                measured[label.Tag()].append(_measure(walk.Current()))
+                walk.Next()
+        for volume, area, faces, corners in measured[label.Tag()]:
+            moved = [c.Transformed(place.Transformation()) for c in corners]
+            out.append(Body(_name(label), volume, area, faces, tuple((c.X(), c.Y(), c.Z()) for c in moved)))
+
+    visit(top, TopLoc_Location())
     return out
 
 
-def _same_solids(a, b) -> bool:
-    """Every solid of a has its own match in b (within 0.01 mm, and 0.01% of the volume)."""
-    left = list(b)
-    for vol, *at in a:
-        hit = next((s for s in left if abs(s[0] - vol) <= max(1e-3, 1e-4 * abs(vol))
-                    and all(abs(p - q) <= 0.01 for p, q in zip(s[1:], at))), None)
+def _changes(old: Body, new: Body) -> list[str]:
+    """What differs between a body in the export and the same body read back, in words; empty when it is the same."""
+    out = []
+    shift = max(math.dist(a, b) for a, b in zip(old.corners, new.corners))
+    if shift > PLACE_MM:
+        out.append(f"moved, turned or resized by {shift:.3f} mm")
+    if old.faces != new.faces:
+        out.append(f"faces {old.faces} -> {new.faces}")
+    if abs(new.volume - old.volume) > SKIN_MM * old.area:
+        out.append(f"volume {old.volume:.3f} -> {new.volume:.3f} mm3")
+    if abs(new.area - old.area) > AREA_SHARE * old.area:
+        out.append(f"area {old.area:.3f} -> {new.area:.3f} mm2")
+    return out
+
+
+def _differences(before: list[Body], after: list[Body]) -> list[str]:
+    """One line for every body that is changed, missing or extra in `after`; empty when both hold the same bodies."""
+    left: dict[str, list[Body]] = {}
+    for body in after:
+        left.setdefault(body.name, []).append(body)
+    unmatched = []
+    for body in before:   # good matches first, so a changed body never takes the match of a good one
+        same = left.get(body.name, [])
+        hit = next((i for i, other in enumerate(same) if not _changes(body, other)), None)
         if hit is None:
-            return False
-        left.remove(hit)
-    return not left
+            unmatched.append(body)
+        else:
+            same.pop(hit)
+    out = []
+    for body in unmatched:
+        same = left.get(body.name, [])
+        if not same:
+            out.append(f"'{body.name}' at {body.at()}: missing")
+            continue
+        near = min(range(len(same)), key=lambda i: math.dist(body.corners[0], same[i].corners[0]))
+        out.append(f"'{body.name}' at {body.at()}: {', '.join(_changes(body, same.pop(near)))}")
+    return out + [f"'{body.name}' at {body.at()}: not in the export" for same in left.values() for body in same]
 
 
 def _write_label(label, path: Path, descriptions: dict[str, str], external: dict[str, str]) -> None:
@@ -240,7 +323,7 @@ def split_export(export: Path, root: Path) -> list[Path]:
 
     Tree, placements, repeats, names, descriptions and colors come from the export. SR Fasteners bodies stay inside the
     file of the assembly that holds them; every other part and every subassembly is its own file. Nothing is overwritten.
-    The written release is read back and must hold the same solids in the same places as the export.
+    The written release is read back and must hold the same bodies in the same places as the export.
     """
     export, root = Path(export), Path(root)
     _doc, top, descriptions = _read_tree(export)
@@ -312,11 +395,13 @@ def split_export(export: Path, root: Path) -> list[Path]:
                 _write_label(part, parts_dir / file, descriptions, {})
         write_tree(top, root, root.stem, "Parts/")
         back, back_top, _ = _read_tree(root)   # keep `back`: the labels die with their document
-        before = _solids(XCAFDoc_ShapeTool.GetShape_s(top))
-        after = _solids(XCAFDoc_ShapeTool.GetShape_s(back_top))
-        if not _same_solids(before, after):
-            raise StepReleaseError(f"the release does not match {export.name} when read back ({len(after)} solids, "
-                                   f"{len(before)} in the export); nothing was filed")
+        before, after = _bodies(top), _bodies(back_top)
+        wrong = _differences(before, after)
+        if wrong:
+            more = f"; and {len(wrong) - 10} more" if len(wrong) > 10 else ""
+            raise StepReleaseError(f"the release does not match {export.name} when read back ({len(after)} bodies, "
+                                   f"{len(before)} in the export); nothing was filed. {len(wrong)} differ: "
+                                   f"{'; '.join(wrong[:10])}{more}")
     except StepReleaseError:
         for p in targets:   # none of them was there before this run
             p.unlink(missing_ok=True)
