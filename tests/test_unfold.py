@@ -207,7 +207,7 @@ def test_drawing_with_no_flat_supplied(tmp_path):
     ck = json.load(open(tmp_path / 't.checks.json')); sm = ck['sheet_metal']
     assert ck['sheets'] == 2 and ck['layout_overlaps'] == [] and sm['bends'] == ['B1', 'B2', 'B3'] and sm['unfold']['source'] == 'model'
     p1, p2 = (p.get_text() for p in fitz.open(str(tmp_path / 't.pdf')))
-    assert 'X 45°' not in p1 and 'BEND TABLE' in p2 and '3X ⌀.236 THRU' in p2 and '60°' in p2
+    assert 'X 45°' not in p1 and 'BEND TABLE' in p2 and '3X ⌀.24 THRU' in p2 and '60°' in p2
     assert ck['chamfers'] == []
 
 
@@ -248,10 +248,11 @@ def _other_face(r, q=0):
 
 def test_flat_pattern_sheet_of_a_slanted_flange(tmp_path):
     """rules 50a, 81, 83: 0,0 off the metal is said, with a corner to zero on; bend ordinates carry the bend's tag, a slanted
-    one LEFT and RIGHT in both directions; its angle is a reference; every metric size prints 2 places."""
+    one LEFT and RIGHT in both directions; its angle is a reference; every metric size prints 1 place, the bend
+    table 2."""
     (t,), ck = _texts(tmp_path, tray(), units='mm', model_units='mm')
-    for want in ('0,0 (OFF PART)', 'ZERO ON METAL USE THE CORNER AT X 22.08, Y 0.00', '20.04 B1', '27.04 B2', '113.05 B3 LEFT',
-                 '143.05 B3 RIGHT', '110.05 B3 LEFT', '80.05 B3 RIGHT', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3X ⌀6.00 THRU', 'R2.00',
+    for want in ('0,0 (OFF PART)', 'ZERO ON METAL USE THE CORNER AT X 22.1, Y 0.0', '20.0 B1', '27.0 B2', '113.0 B3 LEFT',
+                 '143.1 B3 RIGHT', '110.0 B3 LEFT', '80.0 B3 RIGHT', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3X ⌀6.0 THRU', 'R2.00',
                  'FORMED DIMENSIONS ON SHEET 1 GOVERN', 'SAME SIDE AS TOP VIEW, SHEET 1'):
         assert want in t, want
     assert ck['origin_on_part'] is False and ck['side'] == 'same' and ck['formed_sheets'] == [1]

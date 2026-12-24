@@ -81,13 +81,17 @@ def _hole_steps(h):
         else: sinks.append((hi,2*big,ang))
     return bores,sinks,probs
 
+def tight_hole(th,d):
+    """True when spec 'tight_holes' (True, or a list of diameters in mm) marks a hole of diameter d as a tight fit (rule 50a)."""
+    return th is True or any(abs(d-k)<0.08 for k in (th or []) if not isinstance(th,bool))
+
 def hole_callouts(solid,process,spec):
     holes,radii,_=feat.analyze(solid)
     unread=[]     # cones and bores no callout gives: (axis, words, why), one per hole
     tmap=spec.get('threads',{})
     groups=defaultdict(list); flags=[]
     th=spec.get('tight_holes')   # holes the user marked as tight fits (mil connectors, press fits): size and location to one more place
-    tight=lambda d:th is True or any(abs(d-k)<0.08 for k in (th or []) if not isinstance(th,bool))
+    tight=lambda d:tight_hole(th,d)
     for h in holes:
         ks=sorted(h['segs']); r0=ks[0]; d0=2*r0; fit=tight(d0)
         t0,t1=h['segs'][r0]
@@ -378,10 +382,9 @@ def edge_notes(spec):
 
 def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     """Part drawing, sizes to 2 places in inches (.XX) and 1 in mm (X.X), one more for tight-fit holes (DRAWING-RULES 50a);
-    sheet metal prints 3 in inches and 2 in mm, the same tolerance row. See _make_part."""
+    sheet metal the same (its bend table one more). See _make_part."""
     import dwg as _dwg
-    n=(3,2) if spec.get('sheet_metal') else (int(spec.get('inch_places',2)),int(spec.get('mm_places',1)))
-    with _dwg.places(*n): return _make_part(spec,out_pdf,out_dxf,png_prefix)
+    with _dwg.places(int(spec.get('inch_places',2)),int(spec.get('mm_places',1))): return _make_part(spec,out_pdf,out_dxf,png_prefix)
 
 def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     """Part drawing: sheet 1 (the display sheet), then one sheet per spec['extra_sheets'] entry (overrides of the spec:
@@ -444,7 +447,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         fsh=Sheet(); no=1+len(extra)+1
         res=_SM.flat_pattern_sheet(fsh,flat,bends,g,sm['_r'],dict(info,scale=scale_str(s1),revlog=None,_s1=s1),no,n,sm,info['units'],
                                    formed=[i for i,s_ in enumerate(sheets,1) if s_.leaders or any(it[0]=='pl' and it[2]=='dim' for it in s_.items)],
-                                   top_sheet=(shown.get('top') or [1])[0])
+                                   top_sheet=(shown.get('top') or [1])[0],tight=lambda d:tight_hole(spec.get('tight_holes'),d))
         sheets.append(fsh); res.pop('view',None)
         bb=flat.bounding_box()
         sm_ck=dict(res,gauge=g['name'],material=g['material'],nonstandard=bool(g.get('nonstandard')),cut=sm['cut'],
