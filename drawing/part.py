@@ -519,7 +519,9 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     if spec.get('notes_edit') or spec.get('notes_add'):   # the user's typing on the generated notes (DRAWING-RULES 100)
         spec['notes']=edit_notes(list(spec.get('notes') or []),spec.pop('notes_edit',None),spec.pop('notes_add',None))
     spec['notes'],notes_refused,notes_trimmed=edge_notes(spec)
+    spec['notes']=made_from_note(spec)
     st_new,r_,t_=trim_step_notes(spec); spec.update(st_new); notes_refused+=r_; notes_trimmed+=t_
+    check_tol_sets(spec.get('tol_sets'))
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
     src=source_name(spec.get('source') or spec['file'])   # SOURCE box: model file name and extension only
     pkind=process_kind(spec.get('process'))   # 'printed' / 'cut' from the process note's words (MJF, PA12, plasma ...), DRAWING-RULES 58
@@ -538,9 +540,9 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     info['tol']=spec.get('tol')
     if not info['tol'] and pkind=='cut' and not sm:   # flat part, only cut: its cut process, by thickness (rule 58)
         bb=_load_solid(dict(spec)).bounding_box(); t_mm=min(bb.size.X,bb.size.Y,bb.size.Z)
-        info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'),t_mm=t_mm)
+        info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'),t_mm=t_mm,sets=spec.get('tol_sets'))
     elif not info['tol']:
-        info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'))   # by process and material (DRAWING-RULES 58)
+        info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'),sets=spec.get('tol_sets'))   # by process and material (DRAWING-RULES 58)
     if sm:      # hole sizes and places go on the flat pattern, where the holes are made; the formed views don't repeat them (DRAWING-RULES 81)
         sm_calls=_SM.formed_callouts(spec,proc,sm,_SM.typed_sizes([spec]+extra)); sm['_told']=_SM.flat_tells(sm_calls,sm)
     sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
@@ -906,8 +908,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         if kind=='lin' and ord_on and vn_ok(d):
             v=V[d[1]]; ord_uv[d[1]]+=[v.uv(d[2]),v.uv(d[3])]   # an ordinate drawing: the two ends become ordinate lines
             o=(d[6] if len(d)>6 else None) or {}; sh.converted_dims.append(dict(view=d[1],dim=o.get('name','lin')))
-            if o.get('text') or o.get('suffix'):      # a typed tolerance between two features says nothing about 0,0
-                sh.converted_dims[-1]['not_printed']=str(o.get('text') or o['suffix'])
+            if o.get('text') or o.get('suffix') or o.get('mach'):      # a typed tolerance between two features says nothing about 0,0
+                sh.converted_dims[-1]['not_printed']=str(o.get('text') or o.get('suffix') or MACH_MARK)
                 print(f"WARNING: {spec.get('pn')}: {sh.converted_dims[-1]['not_printed']!r} is not printed: this drawing uses ordinates. Put it on "
                       "an 'ord' line's name, or turn ordinates off (DRAWING-RULES 50, 58)")
             continue
@@ -918,7 +920,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             if o.get('text') and (w:=typed_differs(t,[size])): sh.typed_differs.append(dict(view=vn,text=t,typed=w,model=dlen(size)))
             if proc!='machined' and not o.get('text'): t=f"({t})"
             n1=len(sh.items)
-            at=side_pos(v,side,o.get('tier')); dim_lin(sh,a,b,orient,at,t+o.get('suffix',''))
+            at=side_pos(v,side,o.get('tier')); dim_lin(sh,a,b,orient,at,t+o.get('suffix','')+mach_suffix(o))
             cover(v,0 if orient=='h' else 1,[v.uv(p1),v.uv(p2)])
             recs.append(dict(kind='lin',view=vn,name=o.get('name') or t,value=t,points=[p1,p2],items=sh.items[n1:],orient=orient,side=side,at=at,opts=o))
         elif kind=='note':
