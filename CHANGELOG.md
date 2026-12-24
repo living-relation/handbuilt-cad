@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24: Slots and cut-outs in bent sheet metal are sized on the flat pattern
+- The flat pattern sheet now gives the size and place of every slot, window and odd-shaped cut-out, like it already did for round holes. Before, they were drawn with no size, so a shop could not cut them from the drawing.
+- A slot reads `2X SLOT 6.0 X 20.0 OVERALL THRU` and a window `CUTOUT 12.0 WIDE X 30.0 HIGH THRU`, both placed by their center. Other shapes get their corners, arc centers and radii.
+- The sheets of the bent part no longer repeat the corner radii of those openings, and what you type on one moves to the flat pattern.
+- A side that is neither straight nor an arc can't be sized. The drawing says so and the check file lists it.
+- Callouts on the flat pattern keep off the bend table, the title and the openings.
+- A wide flat pattern (about 200 mm across and 100 mm or more high on the sheet) no longer stops the drawing with an error.
+- Nothing to do on a PC.
+
 ## 2026-12-24: Drawings show the size you modeled, and add no tolerance of their own
 
 - A dimension now shows the model's own number. A hole made at 2.15 mm prints 2.15; it used to print 2.2, or 2.15 only when someone marked it as a tight fit. The same goes for places, depths, radii, hole tables, the flat pattern, assemblies and weldments.
