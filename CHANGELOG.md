@@ -1,10 +1,13 @@
 # Changelog
 
-## 2026-12-24: A refused update switch gives you the line to paste
+## 2026-12-24: One yes or no question when something is out of date
 
-- Turning automatic CAD updates on for a PC changes Claude's own permission settings, so Claude can be refused that step even after your yes. It happened on a real PC the same day.
-- Claude still does it for you when you ask. Only when it is refused, it says what refused it and gives you one ready line, with that PC's real paths, to paste into PowerShell. The question now says so too.
-- Nothing to do on a PC. A PC that is already on stays on.
+- The on/off switch for automatic CAD updates is gone. When the CAD setup on your PC is out of date, Claude asks "Update it now?" and you tap Yes or No. On Yes, Claude does all of it. On No, it asks again only when the next version is out.
+- Only one session per PC asks, however many projects you have open. A repo that keeps its own copy of the drawing template gets the same question about that copy.
+- In a claude.ai project thread, no answer in 10 minutes counts as Yes, and the card says so. In the Claude Code app or terminal the question waits for you.
+- Setup still never runs while a CAD job does.
+- If you had answered the old switch, that answer no longer counts and the next setup clears it. Nothing is added to Claude's settings any more.
+- The setup itself changed, so each PC shows as out of date once.
 
 ## 2026-12-24: Test windows are closed by one plugin, not two
 

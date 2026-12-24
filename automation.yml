@@ -194,7 +194,7 @@ automations:
     owner: maintainer
   - id: drawing-copy-check
     script: hooks/drawing_copy_check.py
-    helpers: [hooks/hooks.json, hooks/cursor-hooks.json, drawing/TEMPLATE-LOG.md, drawing/template-copies.json, scripts/markers.py, hooks/auto_update.py, tests/test_drawing_copy_check.py, tests/test_drawing_template_log.py]
+    helpers: [hooks/hooks.json, hooks/cursor-hooks.json, drawing/TEMPLATE-LOG.md, drawing/template-copies.json, scripts/markers.py, hooks/update_ask.py, tests/test_drawing_copy_check.py, tests/test_drawing_template_log.py]
     trigger: agent-hook:SessionStart and UserPromptSubmit (hooks/hooks.json); agent-hook:sessionStart (Cursor hooks/cursor-hooks.json)
     reads: ["drawing/TEMPLATE-LOG.md and drawing/template-copies.json in the running plugin copy", "the working repo: hb-drawing-template.json stamps (git ls-files) and its origin URL"]
     writes: ["<Claude config>/plugin-update-seen/<session id>.hb-drawing-copy.json (removes its own files older than 14 days)", "a notice through additionalContext when the repo's copy of the drawing template is behind HB"]
@@ -203,23 +203,23 @@ automations:
     enabled: true
     run_cmd: python -m pytest -q tests/test_drawing_copy_check.py tests/test_drawing_template_log.py
     owner: maintainer
-  - id: auto-update-switch
-    script: hooks/auto_update.py
-    helpers: [hooks/setup_check.py, hooks/drawing_copy_check.py, scripts/doctor.py, scripts/uninstall.ps1, scripts/uninstall.sh, skills/cad-doctor/SKILL.md, skills/cad-setup/SKILL.md, tests/test_auto_update.py]
-    trigger: manual, the agent on the user's own answer (cad-doctor and cad-setup skills); uninstall runs remove; setup-check and drawing-copy-check read the choices
-    reads: ["the working repo: .handbuilt-cad.json (checkout, else origin's trunk) and its origin URL", "the setup stamp of this PC", "the user's Claude settings.json (autoMode.allow)"]
-    writes: ["a repo choice: .handbuilt-cad.json in the working repo", "LOCALAPPDATA handbuilt-cad (or ~/.config/handbuilt-cad) auto-update.json", "on --pc: one sentence under autoMode.allow in each Claude Code profile's settings.json, only where setup has run; off --pc and remove take only that out"]
+  - id: update-ask
+    script: hooks/update_ask.py
+    helpers: [hooks/setup_check.py, hooks/drawing_copy_check.py, scripts/uninstall.ps1, scripts/uninstall.sh, skills/cad-doctor/SKILL.md, skills/cad-setup/SKILL.md, tests/test_update_ask.py]
+    trigger: setup-check and drawing-copy-check ask it which session asks; manual, the agent on the user's own no (not-now); uninstall runs remove
+    reads: ["the working repo: .handbuilt-cad.json (checkout, else origin's trunk) and its origin URL", "remove only: the user's Claude settings.json (autoMode.allow)"]
+    writes: ["update-asked-*.json next to the setup stamp (LOCALAPPDATA handbuilt-cad or ~/.config/handbuilt-cad): which session asks, or the user's no", "not-now --repo: not_now in the working repo's .handbuilt-cad.json", "remove only: takes the sentence of the old on/off switch out of the user's Claude settings.json; nothing ever adds one"]
     committed: no
     auto_commit: false
     enabled: true
-    run_cmd: python -m pytest -q tests/test_auto_update.py
+    run_cmd: python -m pytest -q tests/test_update_ask.py
     owner: maintainer
   - id: setup-check
     script: hooks/setup_check.py
-    helpers: [hooks/hooks.json, hooks/cursor-hooks.json, hooks/auto_update.py, hooks/cad_rules_pointer.py, hooks/drawing_copy_check.py, SETUP-ID, SETUP-ID-HISTORY, scripts/cad-jobs.ps1, scripts/cad-jobs.sh, scripts/markers.py, scripts/doctor.py, tests/test_setup_markers.py, tests/test_cad_jobs.py]
+    helpers: [hooks/hooks.json, hooks/cursor-hooks.json, hooks/update_ask.py, hooks/cad_rules_pointer.py, SETUP-ID, SETUP-ID-HISTORY, scripts/cad-jobs.ps1, scripts/cad-jobs.sh, scripts/markers.py, scripts/doctor.py, tests/test_setup_markers.py, tests/test_cad_jobs.py]
     trigger: agent-hook:SessionStart (hooks/hooks.json); agent-hook:sessionStart (Cursor hooks/cursor-hooks.json)
     reads: [SETUP-ID, SETUP-ID-HISTORY, the setup stamp setup wrote on this PC (LOCALAPPDATA handbuilt-cad or ~/.config/handbuilt-cad, setup-id.json)]
-    writes: ["auto-update-asked.txt next to the setup stamp: which session asks the once-per-PC question"]
+    writes: ["through update_ask.py: which session asks the once-per-PC question"]
     committed: no
     auto_commit: false
     enabled: true
