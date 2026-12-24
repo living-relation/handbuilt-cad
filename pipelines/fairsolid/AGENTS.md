@@ -41,10 +41,13 @@ Fairsolid is Grok Bot's private helper tool (see README). It is not meant for ma
   script. The starter script, `fits/fits.csv` and `55_features.json` go into the working project
   repo; STEP and scans stay out of git.
   For reference scans, use `40_ref_surfaces.step` and `40_ref_datums.step`.
-- Pick the route per part (the owner, 2026-12-09). Mostly flats, holes and rounds: also run `fit` then
-  `assemble` (stage 60, closed solid, true faces). Mostly curved / freeform (most real castings today):
-  stage 60 refuses them until curved patches are added, so skip it and use the stage-50 result or the
-  faceted fallback. `60_assemble.json` `surfaces_skipped` shows how much was left out.
+- Always run `fit`, then `assemble` (stage 60, closed solid) beside the stage-50 result; the better
+  passing one becomes `"primary"` (the owner, 2026-12-09). Stage 60 picks its own way: cells for flats
+  and rounds, filled patches for a part with curved areas (`method` in `60_assemble.json`). A curved
+  casting takes 10 to 30 minutes. Report the numbers from `60_assemble.json`: how many patches, the
+  largest gap and crease at a smooth joint, and `patches_off_scan`. If it is refused, the reason is in
+  `FAILED.md`; use the faceted fallback and say so. Ask the user before a result with freeform patches
+  goes any further than a check (scan-to-parametric skill).
 - Pictures for the user: shaded result next to a plain grey scan render from the same angles.
   Always report the numbers (median, p95, % within tolerance).
 - Deviation heatmaps (scan coloured by distance from the model) go only in check reports for parts made

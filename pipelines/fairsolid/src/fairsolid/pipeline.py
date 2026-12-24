@@ -66,6 +66,8 @@ class Run:
     @property
     def assemble_report(self) -> Path: return self.root / "60_assemble.json"
     @property
+    def borders(self) -> Path: return self.root / "60_borders.json"
+    @property
     def labels(self) -> Path: return self.root / "30_labels.npy"
     @property
     def mesh_only(self) -> Path: return self.root / "80_mesh_only_NOT_A_SOLID.stl"
@@ -284,7 +286,7 @@ def finish(
     run = Run(run_dir)
     if not run.clean.exists():
         raise FileNotFoundError(f"run {run_dir} not prepared yet")
-    for stale in (run.step_param, run.step_assembled, run.assemble_report,
+    for stale in (run.step_param, run.step_assembled, run.assemble_report, run.borders,
                   run.fit_report, run.labels, run.failure_note, run.mesh_only,
                   run.rejected_attempt, run.rejected_assembled, run.faceted_fallback,
                   run.step_sketch, run.rejected_sketch,
@@ -367,7 +369,7 @@ def assemble(run_dir: Path, *, tol: float | None = None, margin: float | None = 
     st = run.state()
     if tol is None:
         tol = float((st.get("deviation") or {}).get("tolerance_mm", 0.15))
-    for stale in (run.step_assembled, run.assemble_report, run.rejected_assembled):
+    for stale in (run.step_assembled, run.assemble_report, run.borders, run.rejected_assembled):
         stale.unlink(missing_ok=True)
     run.drop("assemble", "assemble_error", "assemble_deviation", "rejected_assembled")
     args = [str(run.clean), str(run.frame), str(run.fit_report), str(run.labels),

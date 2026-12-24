@@ -24,6 +24,7 @@ from ..subproc import emit
 # detail; 10 roughly matches typical structured-light density without the
 # runaway memory of 11+.
 POISSON_DEPTH = 10
+POISSON_THREADS = 2
 
 # Below this the mesh is already light enough that decimation only costs
 # accuracy.
@@ -74,6 +75,9 @@ def sanitize(
             depth=poisson_depth,
             preclean=True,      # drop degenerate faces before solving
             samplespernode=1.5,
+            # Its threads wait by spinning. One per core, the default, stalls as
+            # soon as anything else runs: 5 s became over 90 s.
+            threads=POISSON_THREADS,
         )
         steps.append(
             f"generate_surface_reconstruction_screened_poisson(depth={poisson_depth})"

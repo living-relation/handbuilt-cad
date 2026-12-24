@@ -1,23 +1,28 @@
 """Stage 60 - assemble the stage-30 fits into one closed solid.
 
-The automatic step from "fitted surfaces" to "a solid CAD can open":
+The automatic step from "fitted surfaces" to "a solid CAD can open". Two routes:
 
-  1. Read the fits (30_fit.json) and which scan face belongs to which area
-     (30_labels.npy), in the stage-20 frame.
-  2. Grow each flat and round a margin past its own scan points (fillets
-     widen the margin of the flats they join) and turn it into an OCC face.
-     A "freeform" area whose points all lie within tolerance of one plane is
-     used as that plane (stage 30 sometimes files small flats as freeform).
-  3. Let OCC cut space into closed cells along those faces.
-  4. Vote each cell part or air against the cleaned scan; fuse the part cells
+A part made of flats and rounds only goes through CELLS:
+  1. Grow each flat and round a margin past its own scan points (fillets widen
+     the margin of the flats they join) and turn it into an OCC face. A
+     "freeform" area whose points all lie within tolerance of one plane is used
+     as that plane (stage 30 sometimes files small flats as freeform).
+  2. Let OCC cut space into closed cells along those faces.
+  3. Vote each cell part or air against the cleaned scan; fuse the part cells
      and merge faces that lie on one fitted surface.
-  5. Add the measured fillets last; any that fail are listed.
-  6. Refuse anything that is not one valid, closed solid. Only then write
-     60_part.step (AP242) and 60_assemble.json.
+
+A part with curved areas goes through PATCHES (patch_route.py): flats and rounds
+keep their fitted surface, each curved area is filled between its neighbours'
+edges, square to them where the scan is smooth, and all faces share their edges.
+When patches fail, cells are tried as well; both reasons are reported.
+
+Either way the measured fillets go on last (any that fail are listed), and
+anything that is not one valid, closed solid of the scan's size is refused. Only
+then are 60_part.step (AP242) and 60_assemble.json written; the patch route also
+writes 60_borders.json, every joint with its measured gap and angle.
 
 No faceted stand-in is ever written: a stage that cannot make a proper solid
-fails and leaves no STEP behind. Level blends and freeform areas are listed,
-not filled, until real B-spline patches exist for them.
+fails and leaves no STEP behind.
 
 Run standalone:
     python -m fairsolid.stages.s60_assemble MESH FRAME FIT LABELS OUT.step
@@ -38,6 +43,7 @@ from ..fillet_apply import apply_fillets
 from ..geom import Frame
 from ..occ_surfaces import (BUILT_KINDS, UnsupportedArea, area_margins, face_for_area,
                             flat_stand_in)
+from ..patch_route import assemble_patches
 from ..solid_tidy import AssemblyError, fuse_cells
 from ..subproc import emit
 
@@ -103,6 +109,70 @@ def _write_step(shape, out_step: Path) -> None:
         raise AssemblyError(f"could not write {out_step}")
 
 
+def _curved_areas(scan, labels, areas, tol: float) -> list[int]:
+    """Areas that need a curved patch: neither flat, round, fillet nor nearly flat."""
+    return [a["id"] for a in areas
+            if a.get("kind") != "fillet" and a.get("kind") not in BUILT_KINDS
+            and flat_stand_in(a, _support_points(scan, labels, a["id"]), tol) is None]
+
+
+def _from_cells(scan, labels, areas, tol: float, base: float):
+    margins = area_margins(areas, base)
+    faces, skipped, promoted = {}, [], []
+    for a in areas:
+        if a.get("kind") == "fillet":
+            continue
+        pts = _support_points(scan, labels, a["id"])
+        if a.get("kind") not in BUILT_KINDS:
+            stand_in = flat_stand_in(a, pts, tol)
+            if stand_in is None:
+                skipped.append({"area": a.get("id"), "kind": a.get("kind"),
+                                "reason": "curved: the cell route only knows flats and rounds"})
+                continue
+            promoted.append({"area": a.get("id"), "from": a.get("kind"),
+                             "p95_mm": stand_in["p95_mm"]})
+            a = stand_in
+        try:
+            faces[a["id"]] = face_for_area(a, pts, margin=margins[a["id"]])
+        except UnsupportedArea as exc:
+            skipped.append({"area": a.get("id"), "kind": a.get("kind"), "reason": str(exc)})
+
+    cells = make_cells(list(faces.values()))
+    picks = pick_cells(cells, scan.contains)
+    kept = [c for c, p in zip(cells, picks) if p["keep"]]
+    sharp = fuse_cells(kept, sources=faces)
+    done = apply_fillets(sharp.shape, [a for a in areas if a.get("kind") == "fillet"], faces)
+    return done, {
+        "margin_mm": round(base, 4),
+        "n_surfaces": len(faces),
+        "n_cells": len(cells),
+        "n_kept": len(kept),
+        "unsure_cells": [p for p in picks if p["unsure"]],
+        "surfaces_skipped": skipped,
+        "promoted_to_plane": promoted,
+    }
+
+
+def _refuse_bad(done, scan_vol: float | None, scan, missing: str) -> None:
+    """Raise unless the result is one valid closed solid of the scan's size."""
+    rep = done.report
+    if rep["n_solids"] != 1 or not rep["valid"] or not rep["closed"]:
+        raise AssemblyError(
+            f"not one valid closed solid (solids {rep['n_solids']}, valid {rep['valid']}, "
+            f"closed {rep['closed']}); nothing written")
+    if scan_vol:
+        err = abs(rep["volume_mm3"] / scan_vol - 1.0)
+        if err > MAX_VOLUME_ERROR:
+            raise AssemblyError(
+                f"solid volume {rep['volume_mm3']:.0f} mm^3 is {err * 100:.0f}% off the scan's "
+                f"{scan_vol:.0f} mm^3; a surface is probably missing - nothing written")
+    share = extent_share(done.shape, scan.vertices)
+    if share < MIN_EXTENT_SHARE:
+        raise AssemblyError(
+            f"solid spans only {share * 100:.0f}% of the scan's size; surfaces are missing"
+            f"{missing} - nothing written")
+
+
 def assemble(mesh_path: Path, frame_path: Path, fit_path: Path, labels_path: Path,
              out_step: Path, *, margin: float | None = None) -> dict:
     frame = Frame.load(frame_path)
@@ -117,76 +187,51 @@ def assemble(mesh_path: Path, frame_path: Path, fit_path: Path, labels_path: Pat
     labels = np.load(labels_path, allow_pickle=False)
     tol = float(fit.get("tolerance", {}).get("value_mm", 0.1))
     base = float(margin) if margin is not None else max(MARGIN_MIN_MM, MARGIN_TOL_FACTOR * tol)
+    noise = float(fit.get("noise_floor_mm") or tol / 2.0)
+    out_step = Path(out_step)
 
     graph = build_area_graph(scan, labels, expected=[a["id"] for a in areas])
-    margins = area_margins(areas, base)
-
-    faces, skipped, promoted = {}, [], []
-    for a in areas:
-        if a.get("kind") == "fillet":
-            continue
-        pts = _support_points(scan, labels, a["id"])
-        if a.get("kind") not in BUILT_KINDS:
-            stand_in = flat_stand_in(a, pts, tol)
-            if stand_in is None:
-                skipped.append({"area": a.get("id"), "kind": a.get("kind"),
-                                "reason": "not filled yet (needs a B-spline patch)"})
-                continue
-            promoted.append({"area": a.get("id"), "from": a.get("kind"),
-                             "p95_mm": stand_in["p95_mm"]})
-            a = stand_in
+    scan_vol = float(scan.volume) if scan.is_watertight else None
+    done = None
+    refused = {}
+    if _curved_areas(scan, labels, areas, tol):
         try:
-            faces[a["id"]] = face_for_area(a, pts, margin=margins[a["id"]])
-        except UnsupportedArea as exc:
-            skipped.append({"area": a.get("id"), "kind": a.get("kind"), "reason": str(exc)})
-
-    cells = make_cells(list(faces.values()))
-    picks = pick_cells(cells, scan.contains)
-    kept = [c for c, p in zip(cells, picks) if p["keep"]]
-    sharp = fuse_cells(kept, sources=faces)
-    fillets = [a for a in areas if a.get("kind") == "fillet"]
-    done = apply_fillets(sharp.shape, fillets, faces)
+            done, detail = assemble_patches(scan, labels, areas, tol=tol, noise_mm=noise)
+            _refuse_bad(done, detail["scan_volume_mm3"], scan, "")
+            detail["method"] = "patches"
+        except Exception as exc:                # any reason at all: try cells, and say why
+            done, refused = None, {"patches": f"{type(exc).__name__}: {exc}"}
+    if done is None:
+        try:
+            done, detail = _from_cells(scan, labels, areas, tol, base)
+            n = len(detail["surfaces_skipped"])
+            _refuse_bad(done, scan_vol, scan, f" ({n} areas not filled)" if n else "")
+        except Exception as exc:
+            if refused:
+                raise AssemblyError(f"curved patches: {refused['patches']}. Cells: {exc}") from exc
+            raise
+        detail["method"] = "cells"
+    borders = detail.pop("borders", None)
     rep = done.report
 
-    if rep["n_solids"] != 1 or not rep["valid"] or not rep["closed"]:
-        raise AssemblyError(
-            f"not one valid closed solid (solids {rep['n_solids']}, valid {rep['valid']}, "
-            f"closed {rep['closed']}); nothing written")
-    scan_vol = float(scan.volume) if scan.is_watertight else None
-    if scan_vol:
-        err = abs(rep["volume_mm3"] / scan_vol - 1.0)
-        if err > MAX_VOLUME_ERROR:
-            raise AssemblyError(
-                f"solid volume {rep['volume_mm3']:.0f} mm^3 is {err * 100:.0f}% off the scan's "
-                f"{scan_vol:.0f} mm^3; a surface is probably missing - nothing written")
-
-    share = extent_share(done.shape, scan.vertices)
-    if share < MIN_EXTENT_SHARE:
-        raise AssemblyError(
-            f"solid spans only {share * 100:.0f}% of the scan's size; surfaces are missing "
-            f"({len(skipped)} areas not filled) - nothing written")
-
-    _write_step(done.shape, Path(out_step))
+    _write_step(done.shape, out_step)
     report = {
         "step": str(out_step),
-        "margin_mm": round(base, 4),
         "tolerance_mm": tol,
         "scan_watertight": bool(scan.is_watertight),
         "scan_volume_mm3": scan_vol,
-        "extent_share": round(share, 4),
-        "n_surfaces": len(faces),
-        "n_cells": len(cells),
-        "n_kept": len(kept),
-        "unsure_cells": [p for p in picks if p["unsure"]],
-        "surfaces_skipped": skipped,
-        "promoted_to_plane": promoted,
+        "extent_share": round(extent_share(done.shape, scan.vertices), 4),
+        **detail,
+        "refused_routes": refused,
         "fillets_applied": rep["applied"],
         "fillets_skipped": rep["skipped"],
         "solid": {k: rep[k] for k in ("n_solids", "valid", "closed", "n_faces", "volume_mm3",
                                       "areas_used", "areas_unused", "faces_without_area")},
         "graph": graph.to_json(),
     }
-    Path(out_step).with_name("60_assemble.json").write_text(json.dumps(report, indent=2))
+    out_step.with_name("60_assemble.json").write_text(json.dumps(report, indent=2))
+    if borders is not None:
+        out_step.with_name("60_borders.json").write_text(json.dumps(borders, indent=1))
     return report
 
 

@@ -106,10 +106,29 @@ Built, phase A (2026-12-08): every freeform patch is a real B-spline surface.
   patch, so the solid step can cut it against its neighbours.
 - The B-spline builder, trimming and outline tools are shared with reference scan mode
   (`fairsolid.surfaces`), so both modes make surfaces the same way.
-- Not yet: a patch is still a height over one plane, so it cannot fold; joints are not
-  trimmed to neighbours or checked for gap and tangency. Phase B builds each patch from its
-  neighbours' edges (boundary fill, G1 to them) once the closed-solid work supplies those
-  edges. The scan-to-parametric skill still asks the user before any freeform surface is used.
+- These patches are still a height over one plane, so they cannot fold, and they are not
+  trimmed to their neighbours. Phase B does both, inside stage 60.
+
+Built, phase B (2026-12-23): each patch is filled between its neighbours' edges.
+- **Every scan face has one owner.** Each face belongs to a fitted flat or round or to one
+  patch. Where two owners meet is one border, drawn once and used by both, so there is
+  nothing to knit and no gap to close.
+- **Where the borders go.** Two fitted surfaces meet in their exact crossing. A patch meets a
+  fitted surface on that surface. Two patches that blend into each other share a line and a
+  slope read from the scan itself, averaged over both sides. A real edge stays an edge.
+- **The fill.** The patch is unrolled flat first, so it can bend back over itself. It is then a
+  stiff cubic B-spline through the scan points, followed by the smallest local change that puts
+  it on its border, with its neighbour's slope where the joint is smooth. Texture up to about
+  3 mm wide is left out; a 6 mm radius is followed to 0.03 mm.
+- **A patch that misses the scan is cut in two, never made softer.** Patches still off after the
+  last round are listed with their distance (`patches_off_scan`).
+- **Tight corners.** Where a patch would fold over at a corner, its borders there go back to where
+  the scan has them and the slope is not forced. A crumple under 0.25 mm2 that is still left is
+  listed in `tight_corners`; a bigger fold, a bulge over scan-free ground or a gap over 0.02 mm is
+  refused and the patch is cut.
+- **Checked:** `60_assemble.json` gives the largest gap and the largest crease over all smooth
+  joints, and `60_borders.json` gives both for every border.
+- The scan-to-parametric skill still asks the user before any freeform surface is used.
 
 ## 5. Slices (decided 2026-10-08)
 Approach: the scan is cut into thin cross sections. Each one is smoothed into a clean 2D
@@ -145,15 +164,19 @@ replaces the open-body and rough-fill bullets above:
   plus face adjacency, across thin unlabelled bands) is reported with the result so gaps show.
 - **Fillets last.** The sharp solid is built from flats and rounds first. Fitted fillets are
   then added on the edge between their two flats; a fillet that fails is skipped and listed.
-  Level blends and freeform areas are listed, not filled, until real B-spline patches land.
+  On this route level blends and freeform areas are listed, not filled.
 - **A failed part.** If no route passes the deviation check there is no primary result and no
   open body. The failed solids are kept, renamed `*_rejected_attempt_NOT_A_PART.step`, for a retry
   (M1 a, 2026-12-09), beside `FAILED.md` and the labelled faceted fallback (owner, 2026-12-09).
   Gaps the scan never saw are never guessed: they show up as a failed or flagged run.
 - **First real-scan check (2026-12-09).** Five archived castings (pedal adapter, bezel, fuel pump,
   knuckle, dash housing) were all refused: about 60% of their areas are freeform, so the flats and
-  rounds alone enclose only scraps. Next: feed the stage-30 B-spline patches (`30_freeform.step`)
-  in as cell walls. Until then the agent uses stage 60 only for mostly flat-and-round parts.
+  rounds alone enclose only scraps. That is why
+  curved areas are now filled between shared edges (part 4, phase B).
+- **Second real-scan check (2026-12-23).** The archived fuel pump (338 patches) and pedal
+  adapter (456 patches) each close as one valid solid. Fuel pump: 94.9% within 0.2 mm, median
+  0.03 mm, worst spot 2.2 mm. Pedal adapter: 92.6% within 0.18 mm where the scan has data, worst
+  spot 1.7 mm; 86.6% counting one flat opening the scan never saw. Both grade MARGINAL.
 
 ## 7. Output (decided 2026-10-08)
 - A STEP file of the solid, always.

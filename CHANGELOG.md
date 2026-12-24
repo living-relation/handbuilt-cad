@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-23: Scans with curved areas become one closed solid
+
+- Turning a scan into a solid used to stop at parts that are mostly curved. Now each curved area is filled between its neighbours' edges, smooth where the part is smooth, so the result is one closed solid you can open and machine. It holds true surfaces, never triangles.
+- Tried on two of your archived castings: the fuel pump closed as one solid with 94.9% of it within 0.2 mm of the scan, and the pedal adapter with 92.6% within 0.18 mm where the scan has data. Both were refused before.
+- A part that can't be closed this way is still refused, with the reason. Every curved patch that sits off the scan, and every tight corner that is not quite smooth, is listed in the report.
+- The accuracy grade was too harsh on big curved faces, because it measured them on a coarse mesh. It now measures the real surface.
+- A curved casting takes about 10 to 30 minutes. Nothing to do on a PC.
+
 ## 2026-12-23: CAD PC setup waits for running CAD jobs
 
 - Setup no longer runs while a CAD job is running, because both use the same Python. It names the job, changes nothing and stops.
