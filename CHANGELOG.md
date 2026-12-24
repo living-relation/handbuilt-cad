@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: The title block date is the approval date
+
+- The DATE box now shows the day the drawing was approved. It used to show the day the drawing was made.
+- APPROVED BY and DATE are filled together, from the engineer's approval: their initials and that day. Until then both are blank, and the check file and the build say the drawing is for review, not finished.
+- An approval with no date anywhere stops the drawing. Today's date is never filled in, and an agent never fills in an approval nobody gave.
+- The rev log row for that revision carries the same date; the check file lists a row that differs.
+- There is no drawn date.
 ## 2026-12-24: Slots and cut-outs in bent sheet metal are sized on the flat pattern
 - The flat pattern sheet now gives the size and place of every slot, window and odd-shaped cut-out, like it already did for round holes. Before, they were drawn with no size, so a shop could not cut them from the drawing.
 - A slot reads `2X SLOT 6.0 X 20.0 OVERALL THRU` and a window `CUTOUT 12.0 WIDE X 30.0 HIGH THRU`, both placed by their center. Other shapes get their corners, arc centers and radii.

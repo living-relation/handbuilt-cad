@@ -600,7 +600,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     info['tol']=tol_block(info['units'],'assembly')   # the generic block, always (DRAWING-RULES 58)
     # ---- sheet 1
     revrows,rev,revsrc=resolve_revlog(spec,spec.get('file'))
-    info.update(rev=rev or '-',revlog=revrows,drawn=spec['_drawn'])
+    info.update(rev=rev or '-',revlog=revrows,drawn=spec['_drawn'],date=spec['_approval']['date'])
     sh=Sheet(); occ=Occ(); occ.rects=sh.rects
     rlr=revlog_rect(revrows)      # rev log top right; BOM starts below it
     # BOM: as many rows as fit above the title block on sheet 1; the rest on BOM sheets right after sheet 1, header row

@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- 665476c4dd7a 2026-12-24: Title block: DATE is the approval date, filled together with APPROVED BY from the engineer's approval; both blank until approved; no drawn date; the rev log row of the revision carries the same date (DRAWING-RULES 43, 57) (PR 239)
 - 83d175b193d2 2026-12-24: Slots and cut-outs in bent sheet metal are sized and placed on the flat pattern sheet (DRAWING-RULES 81a) (PR 238)
 - 1551a9297ff2 2026-12-24: A part made by more than one process: machining tighter than the first steps gets a MACHINED (MACH) column in the tolerance block, only for dimensions marked MACH; shared rows on request; two drawings only for a third set (DRAWING-RULES 58b) (PR 237)
 - 55c2c91c0e5e 2026-12-24: The header says a copy is updated once the user says yes to one question (no copy change) (PR 231)
