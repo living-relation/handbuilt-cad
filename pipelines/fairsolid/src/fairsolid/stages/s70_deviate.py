@@ -23,6 +23,10 @@ from ..subproc import emit
 # Samples used for the deviation statistic. 50k is enough for stable
 # percentiles on a part with a few hundred square centimetres of surface.
 DEVIATION_SAMPLES = 50_000
+# The search lists every scan triangle that could be nearest. For a solid that
+# is far off the scan (a wrong axis) that is thousands a point: all points at
+# once took over 10 GB and could bring the whole machine down.
+QUERY_POINTS = 2_000
 
 
 def compare(
@@ -35,6 +39,7 @@ def compare(
 ) -> dict:
     """Sample the solid's surface and measure distance to the aligned scan."""
     import cadquery as cq
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
 
     frame = Frame.load(frame_path)
     scan = trimesh.load(scan_path, force="mesh", process=False)
@@ -42,7 +47,10 @@ def compare(
 
     solid = cq.importers.importStep(str(step_path)).val()
     # Tessellate finely: the mesh here is only a sampling surface for the
-    # distance query, so its own faceting must stay well under `tol`.
+    # distance query, so its own faceting must stay well under `tol`. CadQuery
+    # reads the tolerance as a share of each edge's length, which on a wide
+    # curved face is far too coarse, so the mesh is made here in plain mm.
+    BRepMesh_IncrementalMesh(solid.wrapped, tol * 0.2, False, 0.1, True)
     verts, faces = solid.tessellate(tolerance=tol * 0.2)
     recon = trimesh.Trimesh(
         vertices=np.array([[v.x, v.y, v.z] for v in verts]),
@@ -50,8 +58,9 @@ def compare(
     )
 
     pts, _ = trimesh.sample.sample_surface(recon, samples, seed=0)
-    _, dist, _ = trimesh.proximity.ProximityQuery(scan).on_surface(pts)
-    dist = np.abs(np.asarray(dist, dtype=float))
+    query = trimesh.proximity.ProximityQuery(scan)
+    dist = np.abs(np.concatenate([query.on_surface(pts[i:i + QUERY_POINTS])[1]
+                                  for i in range(0, len(pts), QUERY_POINTS)]).astype(float))
 
     within = float(np.count_nonzero(dist <= tol)) / len(dist)
     p95 = float(np.percentile(dist, 95))

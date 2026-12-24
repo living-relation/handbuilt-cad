@@ -171,15 +171,27 @@ def assemble_cmd(
     if "assemble" in state:
         a = state["assemble"]
         s = a["solid"]
-        console.print(f"{a['n_surfaces']} surfaces -> {a['n_cells']} cells, {a['n_kept']} kept; "
-                      f"{s['n_faces']} faces, volume {s['volume_mm3']:.1f} mm^3")
+        size = f"{s['n_faces']} faces, volume {s['volume_mm3']:.1f} mm^3"
+        if a["method"] == "patches":
+            j = a["joints"]
+            console.print(f"curved part: {a['n_patches']} smooth patches; {size}")
+            console.print(f"{j['count']} joints, {j['smooth']} smooth; largest gap "
+                          f"{j['max_gap_mm']:.4f} mm, largest crease at a smooth joint "
+                          f"{j['max_smooth_angle_deg']:.1f} deg")
+            console.print(f"patches off the scan {len(a['patches_off_scan'])}; "
+                          f"fitted surfaces turned into patches {len(a['surfaces_given_up'])}")
+        else:
+            console.print(f"{a['n_surfaces']} surfaces -> {a['n_cells']} cells, "
+                          f"{a['n_kept']} kept; {size}")
+            console.print(f"surfaces not filled {len(a['surfaces_skipped'])}; "
+                          f"unsure cells {len(a['unsure_cells'])}")
+        for route, why in a["refused_routes"].items():
+            console.print(f"[yellow]  {route} route refused:[/] {why[:300]}")
         console.print(f"fillets applied {len(a['fillets_applied'])}, "
-                      f"skipped {len(a['fillets_skipped'])}; "
-                      f"surfaces not filled {len(a['surfaces_skipped'])}; "
-                      f"unsure cells {len(a['unsure_cells'])}")
+                      f"skipped {len(a['fillets_skipped'])}")
         for f in a["fillets_skipped"]:
             console.print(f"  fillet {f['area']} skipped: {f['reason']}")
-        for f in a["surfaces_skipped"]:
+        for f in a.get("surfaces_skipped", []):
             console.print(f"  area {f['area']} ({f['kind']}) not filled: {f['reason']}")
     else:
         err = [ln for ln in state.get("assemble_error", "").splitlines() if ln.strip()]
