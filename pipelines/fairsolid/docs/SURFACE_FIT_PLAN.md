@@ -195,6 +195,14 @@ replaces the open-body and rough-fill bullets above:
   adapter (456 patches) each close as one valid solid. Fuel pump: 94.9% within 0.2 mm, median
   0.03 mm, worst spot 2.2 mm. Pedal adapter: 92.6% within 0.18 mm where the scan has data, worst
   spot 1.7 mm; 86.6% counting one flat opening the scan never saw. Both grade MARGINAL.
+- **Third real-scan check (2026-12-24).** The knuckle closes for the first time: one valid
+  solid, 461 patches, 91.3% within 0.2 mm, median 0.05 mm, volume within 0.01% of the scan. Fuel
+  pump: 226 patches (was 338), 93.6%. Pedal adapter: 256 patches (was 456), 83.6%, of which 1.4%
+  were faces that could not be sampled. The PR 203 build of the fuel pump was repeated on the owner's
+  PC (12.5 min) and its STEP opened and cut in FreeCAD as one valid solid.
+- **Dents are not curves.** A part with under 15% curved ground, most of which not even its own smooth
+  surface fits, tries cells first: those spots are where the scan saw nothing, and patches would copy
+  them (the simulated plate came out 6.4% too small that way, 0.03% off with cells).
 
 ## 7. Output (decided 2026-10-08)
 - A STEP file of the solid, always.

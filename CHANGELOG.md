@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-24: More curved castings close, with fewer patches
+
+- The steering knuckle scan now becomes one closed solid, with 91.3% of it within 0.2 mm of the scan. It was never finished before.
+- The fuel pump needs 226 curved patches instead of 338 and grades 93.6% (94.9% before). The pedal adapter needs 256 instead of 456 and grades 83.6% (86.6% before).
+- Bad spots in a scan (false pinholes, tiny burrs, crumpled ground) are smoothed over, only where they are. The report lists every spot, its size and how far it moved. The grade is still taken against the scan as it came.
+- A few faces could go missing in a print or STL export even though CAD called them valid. The cause is fixed, and the grade now counts any face it can't measure as a miss instead of skipping it.
+- A mostly flat part keeps its true flats: dents where the scanner saw nothing are no longer copied into the solid.
+- A rounded edge that keeps the CAD engine busy without end is stopped after 30 seconds and listed as left out.
+- The bezel and the pump hanger are still refused, with the open places named.
+- A curved casting takes about 10 to 60 minutes. Nothing to do on a PC.
+
 ## 2026-12-23: One plugin update line per reply
 
 - When several updates arrive before the next reply, the reply shows one `HB updated:` line: the newest change plus how many more there were. It used to show one line for each update.
