@@ -23,7 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 8cb7eb68bfe5 2026-12-24: Holes in angled faces get an auxiliary view; sizes never on a trimetric or an oval; one leader per hole, only on a hole the view shows (added left, bottom or back view, BOTH SIDES); look up drawing practice online first (DRAWING-RULES 21b, 21c, 21d, 49, 109, 110) (PR 233)
+- 8cb7eb68bfe5 2026-12-24: Holes in angled faces get an auxiliary view; sizes never on a trimetric or an oval; one leader per hole, only on a hole the view shows (added left, bottom or back view, BOTH SIDES); look up drawing practice online first (DRAWING-RULES 21b, 21c, 21d, 49, 109, 110) (PR 234)
 - 9ab77a31891e 2026-12-24: Metal under 0.001 mm across a hole is a slip in the model: the hole still says THRU (DRAWING-RULES 21a) (PR 228)
 - 7cfe00f7a162 2026-12-24: THRU only when the hole goes through: two blind holes facing each other on one line are two holes, and a floor of any thickness makes a hole blind (DRAWING-RULES 21a) (PR 227)
 - 95987cfcd7f7 2026-12-24: The viewing arrow of a slanted hole's view goes near whichever hole has room, one that is seen on the near side; a tip more than 3 mm from its hole gets a thin centre line to it (DRAWING-RULES 21c) (PR 226)
