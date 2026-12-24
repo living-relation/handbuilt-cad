@@ -437,17 +437,22 @@ def source_name(src):
 
 INCH_PLACES=3   # inch decimals for this drawing: part drawings set 2 (.XX ±.01), 3 only for tight fits (DRAWING-RULES 50a)
 
+MM_PLACES=None  # fixed metric decimals for this drawing: sheet metal sets 2, so every size takes the X.XX row (DRAWING-RULES 50a)
+
 def dlen(x_mm,dec=2,u=None,ip=None):
     """a printed length from a value in mm, in the drawing's units.
     Inches: INCH_PLACES decimals (ip overrides: 3 for a tight-fit hole), no leading zero (ASME Y14.5), e.g. .25, 1.00;
     3 places .250, 1.000.
     mm: up to `dec` decimals with trailing zeros dropped, but never fewer than one, so every value falls in a
-    tolerance row (there is no whole-number row): 50 -> 50.0, 12.50 -> 12.5."""
+    tolerance row: 50 -> 50.0, 12.50 -> 12.5. With MM_PLACES set, always that many: 50 -> 50.00."""
     if (units_key(u) or UNITS)=='in':
         n=INCH_PLACES if ip is None else ip
         s=f"{x_mm/MM_PER_IN:.{n}f}"
         if s.startswith('0.'): s=s[1:]
         elif s.startswith('-0.'): s='-'+s[2:]
+        return s[1:] if s.startswith('-') and not s.strip('-.0') else s
+    if MM_PLACES is not None:
+        s=f"{x_mm:.{MM_PLACES}f}"
         return s[1:] if s.startswith('-') and not s.strip('-.0') else s
     s=fmt(x_mm,max(1,dec))
     return s if '.' in s else s+'.0'

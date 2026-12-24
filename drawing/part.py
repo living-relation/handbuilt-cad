@@ -357,13 +357,14 @@ def edge_notes(spec):
     return keep,refused,trimmed
 
 def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
-    """Part drawing, inch values to 2 places (.XX) except tight-fit holes (DRAWING-RULES 50a); sheet metal keeps 3
-    (its block is per feature, rule 77). See _make_part."""
+    """Part drawing, inch values to 2 places (.XX) except tight-fit holes (DRAWING-RULES 50a); sheet metal prints 3 in
+    inches and always 2 in mm, the same tolerance row. See _make_part."""
     import dwg as _dwg
-    old=_dwg.INCH_PLACES
+    old=_dwg.INCH_PLACES,_dwg.MM_PLACES
     _dwg.INCH_PLACES=3 if spec.get('sheet_metal') else int(spec.get('inch_places',2))
+    _dwg.MM_PLACES=2 if spec.get('sheet_metal') else None
     try: return _make_part(spec,out_pdf,out_dxf,png_prefix)
-    finally: _dwg.INCH_PLACES=old
+    finally: _dwg.INCH_PLACES,_dwg.MM_PLACES=old
 
 def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     """Part drawing: sheet 1 (the display sheet), then one sheet per spec['extra_sheets'] entry (overrides of the spec:
@@ -424,7 +425,9 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     if sm:   # the FLAT PATTERN sheet right after the part sheets (DRAWING-RULES 80-86)
         g=sm['_g']; flat=_SM.load_flat(sm); bends=list(sm.get('bends') or [])
         fsh=Sheet(); no=1+len(extra)+1
-        res=_SM.flat_pattern_sheet(fsh,flat,bends,g,sm['_r'],dict(info,scale=scale_str(s1),revlog=None,_s1=s1),no,n,sm,info['units'])
+        res=_SM.flat_pattern_sheet(fsh,flat,bends,g,sm['_r'],dict(info,scale=scale_str(s1),revlog=None,_s1=s1),no,n,sm,info['units'],
+                                   formed=[i for i,s_ in enumerate(sheets,1) if s_.leaders or any(it[0]=='pl' and it[2]=='dim' for it in s_.items)],
+                                   top_sheet=(shown.get('top') or [1])[0])
         sheets.append(fsh); res.pop('view',None)
         bb=flat.bounding_box()
         sm_ck=dict(res,gauge=g['name'],material=g['material'],nonstandard=bool(g.get('nonstandard')),cut=sm['cut'],

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24: The flat pattern sheet says where 0,0 is and which bend is which
+
+- On a part with a slanted flange the 0,0 corner can fall where there is no metal. A shop that zeroed there would cut the part off position. The sheet now says 0,0 is off the part, draws the corner, and gives a corner on the metal to zero on.
+- Every bend line location now carries its bend's name, and a slanted bend line shows its angle.
+- Metric sheet metal drawings always print two decimals (17.00, not 17), so both sides of one slot get the same tolerance.
+- The note about formed sizes names the sheets those sizes are really on.
+- When a flat pattern you supply shows the other face of the part, the title says OPPOSITE SIDE TO TOP VIEW.
+- Nothing to do on a PC.
+
 ## 2026-12-24: A metric sheet no longer prints as the wrong gauge
 
 - A 1.5 mm aluminum part used to print as `.063` sheet, 1.60 ±0.09 mm, a range that leaves out the part's own 1.5 mm. The shop could have cut it from the wrong sheet. Now a size is used only when its printed tolerance really holds the part; otherwise you are asked: redo the model at a standard size, or confirm the odd thickness.
