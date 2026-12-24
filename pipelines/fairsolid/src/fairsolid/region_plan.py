@@ -187,24 +187,59 @@ def half_shells(net: Net) -> dict[tuple[int, int], Exact]:
     return cuts
 
 
+def _across_hole(F) -> tuple[int, int] | None:
+    """Two faces on opposite sides of the smallest hole in a region, if it has one."""
+    half = np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    n = int(F.max()) + 1
+    out = half[~np.isin(half @ [n, 1], half @ [1, n])]
+    if len(np.unique(out[:, 0])) < len(out):
+        return None                         # rims that touch: there is no telling them apart
+    nxt = dict(out.tolist())
+    rims = []
+    while nxt:
+        a, b = nxt.popitem()
+        rim = [a]
+        while b != rim[0]:
+            rim.append(b)
+            b = nxt.pop(b)
+        rims.append(rim)
+    if len(rims) < 2:
+        return None
+    rim = min(rims, key=len)
+    at = [int(np.flatnonzero((F == v).any(1))[0]) for v in (rim[0], rim[len(rim) // 2])]
+    return (at[0], at[1]) if at[0] != at[1] else None
+
+
 def split_region(net: Net, rid: int) -> list[int]:
-    """Cut a freeform region across its longest direction."""
+    """Cut a freeform region in two across its longest way, measured along the scan.
+
+    Every face goes to the nearer of two faces, so both halves hang together; a
+    straight cut through rough ground leaves loose crumbs. The two are the ones
+    furthest apart, or, in a region with a hole, two on opposite sides of its
+    smallest hole: the cut then runs through the hole and opens it."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
     k = np.flatnonzero(net.lab == rid)
+    pos = np.full(len(net.lab), -1)
+    pos[k] = np.arange(len(k))
+    adj = pos[np.asarray(net.mesh.face_adjacency)]
+    a, b = adj[(adj >= 0).all(1)].T
     C = np.asarray(net.mesh.triangles_center)[k]
-    X = C - C.mean(0)
-    x = X @ np.linalg.svd(X, full_matrices=False)[2][0]
-    other = net.new_id()
-    net.surf[other], net.areas[other] = None, list(net.areas[rid])
-    net.lab[k[x > np.median(x)]] = other
-    out = [rid, other]
-    adj = np.asarray(net.mesh.face_adjacency)
-    for r in list(out):
-        comp = components(net.lab == r, adj)
-        for c in range(1, comp.max() + 1):
-            new = net.new_id()
-            net.surf[new], net.areas[new] = None, list(net.areas[rid])
-            net.lab[comp == c] = new
-            out.append(new)
+    d = np.maximum(np.linalg.norm(C[a] - C[b], axis=1), 1e-9)
+    G = coo_matrix((np.r_[d, d], (np.r_[a, b], np.r_[b, a])), shape=(len(k), len(k))).tocsr()
+    far = dijkstra(G, indices=0)
+    out = [rid]
+    if np.isinf(far).any():                 # already in pieces: those are the cut
+        part = np.isinf(far)
+    else:
+        ends = _across_hole(np.asarray(net.mesh.faces)[k])
+        one = dijkstra(G, indices=int(np.argmax(far)) if ends is None else ends[0])
+        two = dijkstra(G, indices=int(np.argmax(one)) if ends is None else ends[1])
+        part = two < one
+    new = net.new_id()
+    net.surf[new], net.areas[new] = None, list(net.areas[rid])
+    net.lab[k[part]] = new
+    out.append(new)
     return out
 
 
@@ -248,16 +283,18 @@ def pull_back(net: Net, smooth_pairs: set[tuple[int, int]], scan) -> set[int]:
     return grown
 
 
-def recut(net: Net, size: float) -> int:
+def recut(net: Net, size: float, min_area: float = 0.0) -> int:
     """Cut all curved ground afresh into compact patches about `size` mm across.
 
     Stage 30's charts grow face by face until they no longer fit, so they come
     out ragged, with necks and hooks no single surface can be tied to. Here every
     face goes to the nearest of a set of evenly spread seeds, measured along the
     scan, and crossing a sharp turn counts as a long way, so real edges still end
-    up between patches. Returns the number of patches."""
+    up between patches. On a coarse or noisy scan a sharp turn can also ring a
+    face or two; a patch under `min_area` gives its faces to the ones round it.
+    Returns the number of patches."""
     from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import dijkstra
+    from scipy.sparse.csgraph import connected_components, dijkstra
     free = np.isin(net.lab, [r for r, s in net.surf.items() if s is None])
     k = np.flatnonzero(free)
     if len(k) == 0:
@@ -280,11 +317,30 @@ def recut(net: Net, size: float) -> int:
         seeds.append(new)
         d = dijkstra(G, indices=new, limit=SEED_REACH * size * 1.01)
         far = np.minimum(far, d)
-    for _ in range(RECUT_ROUNDS):
+    area = np.asarray(net.mesh.area_faces)[k]
+    piece = connected_components(G, directed=False)[1]
+
+    def share_out(seeds):
+        seeds = np.sort(seeds)
         _, _, src = dijkstra(G, indices=seeds, min_only=True, return_predecessors=True)
-        own = np.searchsorted(np.sort(seeds), src)
+        return seeds, np.searchsorted(seeds, src)
+
+    while True:
+        at, own = share_out(seeds)
+        per = np.bincount(own, area, len(at))
+        # The biggest patch of each separate piece stays, whatever its size.
+        order = np.lexsort((-per, piece[at]))
+        keep = per >= min_area
+        keep[order[np.r_[True, piece[at][order][1:] != piece[at][order][:-1]]]] = True
+        if keep.all():
+            break
+        # Smallest first, a half at a time: crumbs side by side may join up.
+        small = np.flatnonzero(~keep)
+        keep[small[np.argsort(per[small])[(len(small) + 1) // 2:]]] = True
+        seeds = at[keep].tolist()
+    for _ in range(RECUT_ROUNDS):
+        seeds, own = share_out(seeds)
         n = len(seeds)
-        area = np.asarray(net.mesh.area_faces)[k]
         per = np.maximum(np.bincount(own, area, n), 1e-12)
         mid = np.column_stack([np.bincount(own, area * C[:, c], n) for c in range(3)]) / per[:, None]
         off = np.linalg.norm(C - mid[own], axis=1)

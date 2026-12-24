@@ -19,6 +19,8 @@ from functools import cached_property
 import numpy as np
 import trimesh
 
+from .scan_tunnels import close_tunnels
+
 # A face may join an exact region only this close to its surface (x tolerance)
 # and this well lined up with it.
 JOIN_TOL = 2.0
@@ -175,7 +177,7 @@ def split_long_edges(mesh: trimesh.Trimesh, labels, limit: float):
 def closed_scan(mesh: trimesh.Trimesh, labels, areas: list[dict], tol: float):
     """One closed body and its labels: (mesh, labels, areas, log).
 
-    Loose specks are dropped. A pinhole is capped, and a flat opening gets a flat
+    Loose specks are dropped and false tunnels closed (scan_tunnels.py). A pinhole is capped, and a flat opening gets a flat
     of its own (the rule stage 55 uses). Any other opening is missing data and is
     refused, never guessed."""
     from .axis_survey import SurveyError, close_small_holes
@@ -222,6 +224,8 @@ def closed_scan(mesh: trimesh.Trimesh, labels, areas: list[dict], tol: float):
             lab[k] = aid
     if mesh.volume < 0:
         mesh.invert()
+    mesh, lab, necks = close_tunnels(mesh, lab, [a["id"] for a in areas if a.get("kind") in ("hole", "boss")])
+    log["tunnels_closed"] = {"count": len(necks), "longest_neck_mm": round(max(necks, default=0.0), 2)}
     mesh, lab = split_long_edges(mesh, lab, LONG_EDGE_FACES * float(np.median(mesh.edges_unique_length)))
     return mesh, lab, areas, log
 

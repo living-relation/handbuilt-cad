@@ -17,7 +17,9 @@ from fairsolid.label_net import NetError, closed_scan, split_long_edges
 from fairsolid.net_edges import _farthest, smooth_curve
 from fairsolid.net_solid import _between, _crossing, _folded_area, _outline_ok, _worst
 from fairsolid.patch_fill import FillError, fill, unroll
+from fairsolid.region_plan import is_disc, recut, split_region
 from fairsolid.scan_local import ScanSurface
+from fairsolid.scan_tunnels import close_tunnels
 from fairsolid.stages import s60_assemble
 from fairsolid.stages.s60_assemble import assemble
 from fairsolid.stages.s70_deviate import compare
@@ -233,3 +235,71 @@ def test_fold_is_measured_where_the_surface_faces_back():
     box = mid + np.array([[-2, -2], [2, -2], [2, 2], [-2, 2.0]])
     assert _folded_area(good, good, box, mid) == 0
     assert _folded_area(back, good, box, mid) == pytest.approx(16.0, rel=0.1)
+
+
+# == thin, rough scans =======================================================
+
+def _pierced_plate(holes):
+    """A thin plate scanned at 1 mm, with square tunnels: (mesh, labels)."""
+    n, t = 24, 1.0
+    g = np.zeros((n, n), bool)
+    for x, y, w in holes:
+        g[x:x + w, y:y + w] = True
+    top, low, wall = [], [], []
+    i = np.arange((n + 1) ** 2).reshape(n + 1, n + 1)
+    lift = (n + 1) ** 2
+    for x in range(n):
+        for y in range(n):
+            if g[x, y]:
+                continue
+            a, b, c, d = i[x, y], i[x + 1, y], i[x + 1, y + 1], i[x, y + 1]
+            top += [(a, b, c), (a, c, d)]
+            low += [(a + lift, c + lift, b + lift), (a + lift, d + lift, c + lift)]
+            for (p, q), (u, v) in (((a, b), (x, y - 1)), ((b, c), (x + 1, y)),
+                                   ((c, d), (x, y + 1)), ((d, a), (x - 1, y))):
+                if not (0 <= u < n and 0 <= v < n) or g[u, v]:
+                    wall += [(q, p, p + lift), (q, p + lift, q + lift)]
+    X, Y = np.meshgrid(np.arange(n + 1.0), np.arange(n + 1.0), indexing="ij")
+    V = np.vstack([np.column_stack([X.ravel(), Y.ravel(), np.full(lift, z)]) for z in (t, 0.0)])
+    mesh = trimesh.Trimesh(V, np.array(top + low + wall), process=False)
+    mesh.remove_unreferenced_vertices()
+    return mesh, np.r_[np.zeros(len(top), int), np.ones(len(low), int), np.full(len(wall), 2)]
+
+
+def test_pinholes_through_a_thin_wall_are_closed_and_real_holes_stay():
+    mesh, lab = _pierced_plate([(4, 4, 1), (15, 6, 1), (10, 14, 6)])
+    assert mesh.is_watertight and mesh.euler_number == 2 - 2 * 3
+    got, lab2, closed = close_tunnels(mesh, lab)
+    assert len(closed) == 2
+    assert got.is_watertight and got.is_winding_consistent and len(lab2) == len(got.faces)
+    assert got.euler_number == 0                      # the 6 mm hole is still there
+    assert got.volume == pytest.approx(mesh.volume + 2, abs=0.5)
+
+
+def test_a_fitted_hole_is_never_closed():
+    mesh, lab = _pierced_plate([(4, 4, 1)])
+    assert close_tunnels(mesh, lab, keep=[2])[2] == []
+
+
+def test_a_ring_is_cut_through_its_hole():
+    mesh, lab = _pierced_plate([(3, 3, 2)])
+    net = SimpleNamespace(lab=lab.copy(), mesh=mesh, surf={0: None, 1: None, 2: None},
+                          areas={0: [], 1: [], 2: []}, new_id=lambda: 9)
+    assert not is_disc(np.asarray(mesh.faces)[net.lab == 0])
+    for r in split_region(net, 0):
+        assert is_disc(np.asarray(mesh.faces)[net.lab == r])
+
+
+def test_curved_ground_on_a_coarse_scan_is_not_cut_into_crumbs():
+    """Sharp turns between faces used to leave single faces as patches of their own."""
+    mesh, lab = _pierced_plate([])
+    rng = np.random.default_rng(1)
+    mesh.vertices = np.asarray(mesh.vertices) + rng.normal(0, 0.18, mesh.vertices.shape)
+
+    def cut(least):
+        net = SimpleNamespace(lab=np.zeros(len(lab), int), mesh=mesh, surf={0: None}, areas={0: []},
+                              normals=np.asarray(mesh.face_normals), new_id=lambda: 1)
+        recut(net, 8.0, least)
+        return [mesh.area_faces[net.lab == r].sum() for r in net.surf]
+    assert np.median(cut(0.0)) < 5.0
+    assert np.median(cut(10.0)) > 10.0

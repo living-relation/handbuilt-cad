@@ -37,6 +37,7 @@ PULL_BACK_DEG = 40.0
 # Curved ground is first cut into patches about this far across, mm; ones that do
 # not fit are cut again, ones that fit together are joined.
 PATCH_MM = 14.0
+PATCH_EDGES = 23.0
 # A patch that misses the scan once it is tied to its borders is cut again, this
 # many times at most and only while it is this many times the smallest patch.
 REFINE_ROUNDS = 2
@@ -595,7 +596,7 @@ def build(net: Net, areas: list[dict], *, cap: float, min_area: float):
     scan = ScanSurface(net)
     cuts = half_shells(net)
     en = settle(net, cuts, slack)
-    recut(net, PATCH_MM)
+    recut(net, max(PATCH_MM, PATCH_EDGES * net.edge_mm), min_area)
     tidy(net, min_area, smooth=True)
     trials = join_patches(net, split_until_filled(net, cap, min_area), cap, min_area)
     en = settle(net, cuts, slack)

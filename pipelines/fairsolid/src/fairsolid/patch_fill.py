@@ -43,6 +43,7 @@ BORDER_GOAL_MM = 4e-3
 # A region whose normals all stay this close to their mean is unrolled by plain
 # projection; anything that folds further is unrolled with a conformal map.
 PROJECT_MIN_COS = 0.45
+SMOOTHED_LAYOUTS = (0, 5, 25)     # smoothing sweeps tried, in this order
 
 # How far a border's demands reach into the patch, mm (they fade within about
 # three times this).
@@ -169,8 +170,36 @@ class Unrolled:
 
 
 def unroll(V, F) -> Unrolled:
-    """Lay a disc-shaped piece of mesh flat, outward side up, without overlaps."""
+    """Lay a disc-shaped piece of mesh flat, outward side up, without overlaps.
+
+    Ragged ground can fold in its small teeth where its shape does not, so a
+    piece that will not lie flat is laid out by a smoothed copy of itself. Only
+    the layout sees the copy; the surface is still fitted to the scan's points."""
     V, F = np.asarray(V, float), np.asarray(F, int)
+    for k, sweeps in enumerate(SMOOTHED_LAYOUTS):
+        try:
+            return _lay_flat(V, F, _smoothed(V, F, sweeps))
+        except FillError:
+            if k + 1 == len(SMOOTHED_LAYOUTS):
+                raise
+
+
+def _smoothed(V, F, sweeps: int) -> np.ndarray:
+    """Every point moved to the average of itself and its neighbours, `sweeps` times."""
+    if not sweeps:
+        return V
+    from scipy.sparse import coo_matrix, diags
+    e = np.unique(np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=1), axis=0)
+    i = np.arange(len(V))
+    A = coo_matrix((np.ones(2 * len(e) + len(V)), (np.r_[e[:, 0], e[:, 1], i], np.r_[e[:, 1], e[:, 0], i])),
+                   shape=(len(V), len(V))).tocsr()
+    A = diags(1 / np.asarray(A.sum(1)).ravel()) @ A
+    for _ in range(sweeps):
+        V = A @ V
+    return V
+
+
+def _lay_flat(scan, F, V) -> Unrolled:
     n, area = _face_normals(V, F)
     ok = area > 1e-12
     total = float(area.sum())
@@ -190,7 +219,7 @@ def unroll(V, F) -> Unrolled:
             u = u - (u @ mean) * mean
             u /= np.linalg.norm(u)
             v = np.cross(mean, u)
-            return Unrolled(V, F, np.column_stack([X @ u, X @ v]), False, (o, u, v))
+            return Unrolled(scan, F, np.column_stack([(scan - o) @ u, (scan - o) @ v]), False, (o, u, v))
     uv = _conformal(V, F)
     if float(_uv_area(uv, F).sum()) < 0:
         uv[:, 1] *= -1
@@ -205,7 +234,7 @@ def unroll(V, F) -> Unrolled:
     axes = np.linalg.svd(uv - uv.mean(0), full_matrices=False)[2]
     if np.linalg.det(axes) < 0:
         axes[1] *= -1
-    return Unrolled(V, F, uv @ axes.T, True)
+    return Unrolled(scan, F, uv @ axes.T, True)
 
 
 # == the surface ==============================================================
@@ -336,6 +365,13 @@ def fair_length(area: float) -> float:
     return max(FAIR_MIN_MM, FAIR_SIZE_SHARE * float(np.sqrt(max(area, 0.0))))
 
 
+def _factor(A):
+    """Factors of a symmetric system that needs no pivoting: positive definite, or
+    that with a negative block (quasi-definite). About six times faster than
+    SuperLU's defaults, which reckon with an unsymmetric one."""
+    return splu(A.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+
+
 def _solve(tu, tv, uv, P, w, fair, border):
     """The stiff surface through the scan, then the least local change that ties it
     to its border.
@@ -352,7 +388,7 @@ def _solve(tu, tv, uv, P, w, fair, border):
     shape = (len(tu) - 4, len(tv) - 4, 3)
     b = B.T @ (w[:, None] * P)
     if border is None:
-        return splu(H).solve(b).reshape(shape)
+        return _factor(H).solve(b).reshape(shape)
     buv, bP, bn, corners = border
     k = np.flatnonzero(np.isfinite(bn).all(1))
     ramp = _corner_ramp(bP[k], corners)
@@ -369,7 +405,7 @@ def _solve(tu, tv, uv, P, w, fair, border):
         for D in slopes:
             T = sp.hstack([sp.diags(pull * bn[k, c]) @ D for c in range(3)]).tocsr()
             H1 = H1 + T.T @ T
-    own = splu(H1.tocsc()).solve(b1.T.ravel()).reshape(3, -1).T
+    own = _factor(H1).solve(b1.T.ravel()).reshape(3, -1).T
     # Then exactly on the border.
     C, d = sp.block_diag([C0] * 3).tocsr(), (bP - C0 @ own).T.ravel()
     near = sp.kron(G[0][0], G[1][0]) + TIE_MM ** 4 * second
@@ -385,7 +421,7 @@ def _solve(tu, tv, uv, P, w, fair, border):
     # Saddle-point system; the small negative block copes with border rows that
     # say the same thing twice, and the outer steps take its effect back out.
     m = len(d)
-    lu = splu(sp.bmat([[H3, C.T], [C, -HOLD_SOFTNESS * sp.eye(m)]]).tocsc())
+    lu = _factor(sp.bmat([[H3, C.T], [C, -HOLD_SOFTNESS * sp.eye(m)]]))
     y = np.zeros(m)
     for _ in range(HOLD_STEPS):
         sol = lu.solve(np.r_[g, d - HOLD_SOFTNESS * y])
