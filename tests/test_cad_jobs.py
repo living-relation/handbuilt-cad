@@ -179,3 +179,67 @@ def test_shortcut_does_not_pull_under_a_running_job(clone_pc, job):
     r = ps(ROOT / "pc-setup.ps1", env)
     assert r.returncode == 7 and "nothing changed" in r.stdout, r.stdout + r.stderr
     assert "ran old" in (clone / "setup.ps1").read_text()
+
+
+# One setup at a time (DECISIONS 2026-12-24): two sessions can both find this PC's setup behind.
+
+@pytest.fixture
+def other_setup(tmp_path):
+    """Another process that holds setup.ps1's lock, like a setup that is still running."""
+    code = ("$m = New-Object System.Threading.Mutex($false, 'Global\\handbuilt-cad-setup'); [void]$m.WaitOne(0); "
+            "[Console]::Out.WriteLine('up'); [void][Console]::In.ReadLine(); $m.ReleaseMutex()")
+    p = subprocess.Popen([PWSH, "-NoProfile", "-Command", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                         env=clean_env(tmp_path))  # the same HOME: PowerShell on Linux keeps named locks there
+    assert p.stdout.readline().strip() == "up"
+    yield p
+    p.kill()
+    p.wait()
+
+
+@linux
+@needs_ps
+def test_a_second_setup_is_skipped_and_changes_nothing(tmp_path, other_setup, clone_pc):
+    clone, env = clone_pc
+    before = (Path(env["LOCALAPPDATA"]) / "handbuilt-cad" / "setup-id.json").read_bytes()
+    for script, args in (("setup.ps1", ("-Pieces", "nope", "-NoRelocate")), ("scripts/cad-jobs.ps1", ()), ("pc-setup.ps1", ())):
+        r = ps(ROOT / script, env, *args)
+        assert r.returncode == 9 and "running on this PC" in r.stdout, script + r.stdout + r.stderr
+    assert "ran old" in (clone / "setup.ps1").read_text(), "no pull under a running setup"
+    assert [(x.name, x.read_bytes()) for x in (Path(env["LOCALAPPDATA"]) / "handbuilt-cad").iterdir()] == [("setup-id.json", before)]
+
+
+@linux
+@needs_ps
+def test_the_lock_ends_with_the_run_and_a_late_second_run_has_nothing_to_do(tmp_path):
+    current, history = (ROOT / "SETUP-ID").read_text().strip(), (ROOT / "SETUP-ID-HISTORY").read_text().split()
+    local = local_with_stamp(tmp_path, tmp_path / "gone")
+    stamp = local / "handbuilt-cad" / "setup-id.json"
+    env = clean_env(tmp_path, LOCALAPPDATA=local)
+    for have in (current, "ffffffffffff"):  # just updated by another session; set up by a newer version than this copy
+        stamp.write_text(json.dumps({"setup_id": have}))
+        r = ps(ROOT / "setup.ps1", env, "-Pieces", "venv", "-NoPopup", "-IfBehind")
+        assert r.returncode == 0 and "already up to date" in r.stdout, r.stdout + r.stderr
+        assert [x.name for x in stamp.parent.iterdir()] == ["setup-id.json"]
+    # behind: it goes on (here to the parts check, which stops it before anything changes); twice in one PowerShell window
+    stamp.write_text(json.dumps({"setup_id": history[0]}))
+    both = "foreach ($i in 1, 2) { & '%s' -Pieces nope -NoPopup -IfBehind -NoRelocate; \"code $LASTEXITCODE\" }" % (ROOT / "setup.ps1")
+    r = subprocess.run([PWSH, "-NoProfile", "-Command", both], capture_output=True, text=True, env=env, timeout=120, stdin=subprocess.DEVNULL)
+    assert r.stdout.count("code 2") == 2, r.stdout + r.stderr
+
+
+@linux
+@pytest.mark.skipif(not shutil.which("flock"), reason="needs flock")
+def test_setup_sh_runs_one_at_a_time(tmp_path, job):
+    job(tmp_path / ".venvs" / "handbuilt-cad")  # the run that gets the lock stops here, before it changes anything
+    lock = tmp_path / ".config" / "handbuilt-cad" / "setup.lock"
+    lock.parent.mkdir(parents=True)
+    run = lambda: subprocess.run(["bash", str(ROOT / "setup.sh")], capture_output=True, text=True, env=clean_env(tmp_path), timeout=60)
+    p = subprocess.Popen(["flock", "-o", str(lock), "bash", "-c", "echo up; read x"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        assert p.stdout.readline().strip() == "up"
+        r = run()
+        assert r.returncode == 9 and "SKIPPED" in r.stderr, r.stdout + r.stderr
+    finally:
+        p.communicate("\n", timeout=10)
+    r = run()
+    assert r.returncode == 7 and "WAIT" in r.stderr, "the lock went away with the other run"

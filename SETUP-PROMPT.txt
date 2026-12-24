@@ -12,6 +12,6 @@ Set up handbuilt-cad on this PC, then stop for the plugin steps. Skills come onl
 
 6. Updates: re-run the same setup command for the toolkit. That is a full reinstall of the toolkit pieces setup manages, and it still must not copy skills onto this machine. On claude.ai, Turn Sync automatically on. Updates arrive automatically after merges to main. Check for updates in the catalog forces it sooner. The Cursor local copy still updates by re-running the install-plugins script, which replaces the old copy. Leave Cursor Auto Refresh off.
 
-7. Ask me whether the CAD tools may update themselves in the repo I am working in: off (the default) or on, and say I can switch it any time ("turn automatic CAD updates on" or "off"). Then run hooks/auto_update.py on or off for that repo, as the cad-doctor skill says. On also adds one sentence to Claude's settings on this PC. Not in a repo: say you will ask in the first CAD repo I open.
+7. Ask me whether the CAD setup on this PC may update itself: off (the default) or on. Say that all my projects on this PC share it, so you ask once for the whole PC, and that I can switch it any time ("turn automatic CAD updates on for this PC" or "off"). Then run hooks/auto_update.py on --pc or off --pc, as the cad-doctor skill says. On also adds one sentence to Claude's settings on this PC.
 
 8. Finish with a short report: what you ran, the exit code, which plugin clicks are still mine, and anything you could not run.

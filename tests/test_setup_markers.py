@@ -34,11 +34,13 @@ def hook(home, local=None, payload=None, **extra):
 
 
 def on(tmp_path):
-    """A repo with automatic updates on, on a PC where the user allowed them."""
+    """A repo on a PC whose own switch is on, allowed in this Claude profile."""
     repo = tmp_path / 'repo'
     repo.mkdir()
     subprocess.run(['git', 'init', '-q', str(repo)], check=True)
-    (repo / '.handbuilt-cad.json').write_text('{"auto_update": "on"}')
+    for d in (tmp_path / 'local' / 'handbuilt-cad', tmp_path / '.config' / 'handbuilt-cad'):
+        if d.is_dir():
+            (d / 'auto-update.json').write_text('{"pc": "on"}')
     (tmp_path / '.claude').mkdir()
     (tmp_path / '.claude' / 'settings.json').write_text(json.dumps({'autoMode': {'allow': ['$defaults', auto_update.ALLOW]}}))
     return {'cwd': str(repo)}
@@ -100,6 +102,7 @@ def test_behind_stamp_speaks_on_windows_side(tmp_path):
     stamp(local / 'handbuilt-cad' / 'setup-id.json', OLD, 'C:\\hb')
     text = hook(tmp_path, local, on(tmp_path))['systemMessage']
     assert 'setup.ps1' in text and 'C:\\hb' in text and '-Pieces' in text and '-WhatIf' not in text
+    assert '-NoPopup -IfBehind' in text and 'another session is already running the setup. Skip it' in text
 
 
 def test_notice_waits_for_cad_jobs_and_takes_a_refusal_as_the_answer(tmp_path):

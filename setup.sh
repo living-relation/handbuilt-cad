@@ -4,6 +4,7 @@
 # the sim tools (apt-sim.txt via sudo apt-get, the sim venv), uv in ~/.local/bin, and an env file loaded by login
 # shells; then scripts/verify-install.sh checks everything and fails loudly if anything is missing.
 #   bash setup.sh [--no-models] [--with-fairsolid] [--no-sim] [--no-profile] [--no-hooks]
+#   One setup at a time: exit 9 and nothing changed when another one runs.
 #   Chat, Cowork, and Claude Code get skills when handbuilt-cad is on for the claude.ai account.
 #   This script does not add that plugin and does not copy skills onto this machine.
 set -euo pipefail
@@ -24,6 +25,15 @@ UV_SHA=1468ebd5a5541121837c5a2817b9972ba6090fa6caa3d142620850a47fb75154  # uv-x8
 NO_MODELS=0; WITH_FS=0; SIM=1; PROFILE=1; NO_HOOKS=0
 # --sim is the default now; still accepted so old commands keep working.
 for a in "$@"; do case $a in --no-models) NO_MODELS=1;; --with-fairsolid) WITH_FS=1;; --sim) SIM=1;; --no-sim) SIM=0;; --no-profile) PROFILE=0;; --no-hooks) NO_HOOKS=1;; *) echo "unknown option $a"; exit 2;; esac; done
+
+# 0a. One setup at a time (DECISIONS 2026-12-24): run again under a lock (-o: programs setup starts don't keep it).
+if [ -z "${HBCAD_SETUP_LOCKED:-}" ] && command -v flock >/dev/null 2>&1; then
+  mkdir -p "$HOME/.config/handbuilt-cad"; rc=0
+  HBCAD_SETUP_LOCKED=1 flock -n -o -E 9 "$HOME/.config/handbuilt-cad/setup.lock" bash "$ROOT/setup.sh" "$@" || rc=$?
+  [ "$rc" != 9 ] || echo "SKIPPED: another CAD setup is already running here. Nothing changed." >&2
+  exit "$rc"
+fi
+unset HBCAD_SETUP_LOCKED
 
 # 0. Never under a running CAD job (DECISIONS 2026-12-23): builds use the same Python environment. Read-only look.
 if ! bash scripts/cad-jobs.sh "$VENV"; then

@@ -3,7 +3,7 @@
 # clone. Run from anything that is not a git checkout, it copies the package into %LOCALAPPDATA%\handbuilt-cad\package
 # (the package home: one fixed folder, so the WSL link and CAD_HOME never point at a folder that changes) and runs
 # from there. A clone stays the toolkit folder (the way to change this repo).
-#   powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 [-WhatIf] [-Pieces a,b] [-Skip a,b] [-NoModels] [-NoVenv] [-NoSim] [-NoWsl] [-WslDistro Ubuntu] [-WslLink <wsl path>] [-FreeCADDir <dir>] [-InstallFusion] [-OtherCad 'SolidWorks,...'|none]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 [-WhatIf] [-Pieces a,b] [-Skip a,b] [-NoModels] [-NoVenv] [-NoSim] [-NoWsl] [-WslDistro Ubuntu] [-WslLink <wsl path>] [-FreeCADDir <dir>] [-InstallFusion] [-OtherCad 'SolidWorks,...'|none] [-IfBehind]
 #   Every part is optional: venv, models, freecad, wsl, sim, cursor, cleanup (-Pieces/-Skip, or a menu on double-click;
 #   default: the last choice saved in the setup stamp plus any part added since, else all). -NoModels/-NoVenv/-NoSim/-NoWsl
 #   still work (they skip that part). -WhatIf prints the plan and changes nothing. The Desktop shortcut "handbuilt-cad
@@ -16,13 +16,15 @@
 #   Refuses a first setup on a PC with too little free disk space (-MinFreeGB, default 20), and any run on a PC with a do-not-install marker file
 #   (%LOCALAPPDATA%\handbuilt-cad-no-install), so a small PC never gets the CAD toolkit by accident.
 #   Waits for running CAD jobs: exit 7 and nothing changed when one uses the same Python (scripts/cad-jobs.ps1 lists them).
+#   One setup at a time per PC: exit 9 and nothing changed when another one is running. -IfBehind (the automatic re-run):
+#   exit 0 and nothing changed when this PC is already at this version or a newer one, so a second session has nothing to redo.
 #   Also links this clone into WSL (~/projects/handbuilt-cad) and runs the WSL half (setup.sh) there, so this one command
 #   does the whole toolkit install. -NoWsl skips it. Chat, Cowork, and Claude Code get skills when the handbuilt-cad
 #   plugin is on for the claude.ai account. This script does not add that plugin and does not copy skills onto this machine.
 #   -Quiet is accepted and ignored.
 param([switch]$NoModels, [switch]$NoVenv, [switch]$NoSim, [switch]$NoWsl, [switch]$NoPopup, [switch]$Quiet, [string]$WslDistro = 'Ubuntu', [string]$WslLink = '', [string]$FreeCADDir = '',
       [string[]]$Pieces, [string[]]$Skip, [switch]$WhatIf, [int]$MinFreeGB = 20, [switch]$NoRelocate, [switch]$UsePackageHome,
-      [switch]$InstallFusion, [string[]]$OtherCad)
+      [switch]$InstallFusion, [string[]]$OtherCad, [switch]$IfBehind)
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
 $Local = $env:LOCALAPPDATA; if (-not $Local) { $Local = Join-Path $env:USERPROFILE 'AppData\Local' }
@@ -41,6 +43,27 @@ if (-not $oldStamp) { try {
   $free = [math]::Floor((New-Object IO.DriveInfo $drive).AvailableFreeSpace / 1GB)
   if ($free -lt $MinFreeGB) { Write-Host "STOP: only $free GB free on $drive; handbuilt-cad setup needs at least $MinFreeGB GB (Python, the CAD libraries, WSL packages and sim tools). Nothing changed." -ForegroundColor Red; exit 4 }
 } catch { Write-Host "free space on the system drive could not be read; continuing" } }
+
+# 0a1. One setup at a time on this PC (DECISIONS 2026-12-24): two sessions can both find it behind. The lock ends with this
+#      run (the finally at the end of this file), also when it stops early; a named lock this PC refuses is no reason to stop.
+$lock = $null
+if (-not $WhatIf) {
+  try { $lock = New-Object System.Threading.Mutex($false, 'Global\handbuilt-cad-setup') } catch { }
+  if ($lock) {
+    try { $mine = $lock.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mine = $true }
+    if (-not $mine) { Write-Host 'SKIPPED: another CAD setup is already running on this PC. Nothing changed; there is nothing to do here.'; exit 9 }
+  }
+}
+try {
+if ($IfBehind) {
+  # Read the stamp again: the setup that held the lock a moment ago may have just written it.
+  $have = ''; try { $have = [string]([IO.File]::ReadAllText($StampFile) | ConvertFrom-Json).setup_id } catch { }
+  $own = ''; try { $own = [IO.File]::ReadAllText((Join-Path $Root 'SETUP-ID')).Trim() } catch { }
+  $known = @(Get-Content -LiteralPath (Join-Path $Root 'SETUP-ID-HISTORY') -ErrorAction SilentlyContinue | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+  if ($have -and ($have -eq $own -or ($known.Count -and $known -notcontains $have))) {
+    Write-Host "The CAD setup on this PC is already up to date ($have). Nothing to do."; exit 0
+  }
+}
 
 # 0a2. Never under a running CAD job (DECISIONS 2026-12-23): builds use the same Python environments, and a clone or package
 #      that changes under them breaks them. Read-only look, before anything changes; it never stops the job.
@@ -561,6 +584,7 @@ else {
   # it before it runs; stdin is then pointed at /dev/null so nothing in setup.sh can read the rest of the pipe.
   $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("exec </dev/null; $cmd"))
   & wsl.exe -d $WslDistro -- bash -lc "echo $b64 | base64 -d | bash"
+  if ($LASTEXITCODE -eq 9) { Write-Host 'WAIT: another setup is running in WSL, so the WSL half was not touched. Run setup again when it has finished.' -ForegroundColor Yellow; exit 9 }
   if ($LASTEXITCODE -eq 7) { Write-Host 'WAIT: a CAD job started in WSL while setup ran, so the WSL half was not touched. Run setup again when it has finished.' -ForegroundColor Yellow; exit 7 }
   if ($LASTEXITCODE -ne 0) { throw "WSL setup: failed in $WslDistro (exit $LASTEXITCODE). Fix the error above and re-run, or use -NoWsl." }
   # Part cfd (opt-in, X1 a, 2026-12-22): OpenFOAM from the openfoam.org apt repo and Elmer built from its pinned source,
@@ -598,3 +622,4 @@ if (Test-Path -LiteralPath $idFile) {
 }
 $null = $Quiet
 Write-Host "Optional: setx MODELS_DIR `"$models`"  (setup does not change user env vars)"
+} finally { if ($lock) { $lock.ReleaseMutex(); $lock.Dispose() } }
