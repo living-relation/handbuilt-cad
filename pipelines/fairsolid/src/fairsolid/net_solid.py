@@ -26,7 +26,8 @@ from .net_joints import (_arc_mm, _ease, _eval, classify, crease_points, outward
                          set_joints, spline_through)
 from .patch_fill import FillError, Filled, fill
 from .region_plan import (Trial, RIM_FACES, cut_neck, half_shells, inner_weights, iron, join_patches, judge,
-                          pull_back, recut, refit, smooth_ground, split_region, split_until_filled, try_fill, vertex_weights)
+                          pull_back, recut, refit, smooth_ground, split_region, split_until_filled, try_fill,
+                          vertex_weights)
 from .scan_local import ScanSurface
 from .solid_tidy import AssemblyError
 
@@ -960,8 +961,8 @@ def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min
             for r in smooth_ground(net, rough.values(), wider):
                 trials.pop(r, None)
             was = np.r_[was, net.lab[len(was):]]            # closed tunnels add faces
-            trials = _cut(net, trials, [r for r in failed if r not in spots and r not in rough and net.surf[r] is None] + again,
-                          cap, min_area, was)
+            torn = [r for r in failed if r not in spots and r not in rough and net.surf[r] is None]
+            trials = _cut(net, trials, torn + again, cap, min_area, was)
             continue
         # More cuts do not always help; the closest round is the one to keep.
         bad: set[int] = set()

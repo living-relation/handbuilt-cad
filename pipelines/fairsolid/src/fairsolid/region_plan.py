@@ -58,14 +58,14 @@ class Trial:
 LEAN_OK_DEG = 2.5
 HEIGHT_OK_TOL = 0.4
 PULL_BACK_MM = 5.0
-# Crumpled ground is smoothed this many scan edges round a spot, in this many sweeps.
 # How far to either side of a narrow neck its two ends are looked for, in scan edges.
 NECK_REACH_EDGES = (1.0, 1.5, 2.0, 3.0, 4.5)
 NECK_NEXT_EDGES = 2.5
 NECK_TRIES = 60
-GROUND_EDGES = 4.0
 # A region whose normals add up to less than this share of its area is folded double.
 FOLDED_DOUBLE = 0.5
+# Crumpled ground is smoothed this many scan edges round a spot, in this many sweeps.
+GROUND_EDGES = 4.0
 GROUND_SWEEPS = 10
 
 

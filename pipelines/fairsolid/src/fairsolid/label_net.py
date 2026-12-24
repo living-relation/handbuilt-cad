@@ -207,9 +207,9 @@ def split_long_edges(mesh: trimesh.Trimesh, labels, limit: float):
 def closed_scan(mesh: trimesh.Trimesh, labels, areas: list[dict], tol: float):
     """One closed body and its labels: (mesh, labels, areas, log).
 
-    Loose specks are dropped and false tunnels closed (scan_tunnels.py). A pinhole is capped, and a flat opening gets a flat
-    of its own (the rule stage 55 uses). Any other opening is missing data and is
-    refused, never guessed."""
+    Loose specks are dropped and false tunnels closed (scan_tunnels.py). A pinhole is
+    capped, and a flat opening gets a flat of its own (the rule stage 55 uses). Any
+    other opening is missing data and is refused, never guessed."""
     from .axis_survey import SurveyError, close_small_holes
     lab = np.asarray(labels)
     if lab.shape != (len(mesh.faces),):

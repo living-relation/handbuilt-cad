@@ -96,7 +96,8 @@ def assemble_patches(scan: trimesh.Trimesh, labels: np.ndarray, areas: list[dict
                           for r, p in sorted(patches.items()) if p.fold_mm2 > 0],
         "surfaces_given_up": net.log.get("given_up", []),
         # Bad scan that was smoothed over. The grade still uses the scan as it came.
-        "scan_repairs": {k: net.log[k] for k in ("burrs_flattened", "ground_smoothed", "tunnels_closed") if k in net.log},
+        "scan_repairs": {k: net.log[k] for k in ("burrs_flattened", "ground_smoothed", "tunnels_closed")
+                         if k in net.log},
         "joints": {
             "count": len(J), "smooth": len(smooth),
             "max_gap_mm": max((j["gap_mm"] for j in J), default=0.0),

@@ -277,6 +277,14 @@ def test_pinholes_through_a_thin_wall_are_closed_and_real_holes_stay():
     assert got.volume == pytest.approx(mesh.volume + 2, abs=0.5)
 
 
+def test_a_narrow_slit_is_closed_and_a_thin_rib_is_not_cut():
+    slit, lab = _pierced_plate([(4, y, 1) for y in range(4, 8)])
+    got, _, closed = close_tunnels(slit, lab)
+    assert len(closed) == 1 and got.is_watertight and got.euler_number == 2
+    rib, lab = _pierced_plate([(3, 3, 8), (14, 3, 7)])           # 3 mm wide, 1 mm thick
+    assert close_tunnels(rib, lab)[2] == []
+
+
 def test_a_fitted_hole_is_never_closed():
     mesh, lab = _pierced_plate([(4, 4, 1)])
     assert close_tunnels(mesh, lab, keep=[2])[2] == []
