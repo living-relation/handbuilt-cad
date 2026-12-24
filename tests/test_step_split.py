@@ -44,14 +44,14 @@ class Tree:
             for s in shapes:
                 BRep_Builder().Add(shape, s)
         label = self.tool.AddShape(shape, False)
-        TDataStd_Name.Set_s(label, TCollection_ExtendedString(name))
+        TDataStd_Name.Set_s(label, TCollection_ExtendedString(name, True))
         if color:
             self.colors.SetColor(label, Quantity_Color(*color, Quantity_TOC_RGB), XCAFDoc_ColorSurf)
         return label
 
     def assembly(self, name, *placed):
         label = self.tool.NewShape()
-        TDataStd_Name.Set_s(label, TCollection_ExtendedString(name))
+        TDataStd_Name.Set_s(label, TCollection_ExtendedString(name, True))
         for part, (x, y, z), turn in placed:
             move = gp_Trsf()
             move.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), turn)
@@ -123,17 +123,89 @@ def test_split_never_overwrites(tmp_path):
 
 def test_split_that_reads_back_wrong_leaves_no_files(tmp_path, monkeypatch):
     export = _export(tmp_path / "fusion.step")
-    monkeypatch.setattr(sr, "_same_solids", lambda a, b: False)
-    with pytest.raises(sr.StepReleaseError, match="does not match"):
+    real, calls = sr._bodies, []
+
+    def lose_one(top):   # the read-back (second call) is short of one body
+        calls.append(top)
+        bodies = real(top)
+        return bodies if len(calls) == 1 else [b for b in bodies if b.name != "plate"]
+    monkeypatch.setattr(sr, "_bodies", lose_one)
+    with pytest.raises(sr.StepReleaseError, match=r"1 differ: 'plate' at \(50.00, 25.00, 42.50\): missing"):
         sr.split_export(export, tmp_path / "revA" / "rack.step")
     assert [p for p in (tmp_path / "revA").rglob("*") if p.is_file()] == []
 
 
-def test_same_solids_sees_a_moved_or_missing_part():
-    a = [(10.0, 0.0, 0.0, 0.0), (10.0, 5.0, 0.0, 0.0)]
-    assert sr._same_solids(a, a[::-1])
-    assert not sr._same_solids(a, a[:1])
-    assert not sr._same_solids(a, [a[0], a[0]])
+def _body(volume, area, faces, x=0.0, name="part"):
+    return sr.Body(name, volume, area, faces, ((x, 0.0, 0.0), (x + 6.0, 0.0, 0.0), (x, 6.0, 0.0), (x, 0.0, 8.0)))
+
+
+@pytest.mark.parametrize("before, after, area, faces", [
+    (109.890, 110.002, 369.479, 288),    # heat-set insert RX-M4x8.1 in a real Fusion export (PDU project, 2026-12-24)
+    (795.353, 795.254, 2390.571, 1418),  # input-board connector 43045-1200 in the same export
+    (39.709, 39.731, 187.501, 313),      # the maker's RX-M3x5.7, 0.056 % on one plain write and read
+])
+def test_volume_noise_of_a_good_body_passes(before, after, area, faces):
+    assert sr._differences([_body(before, area, faces)], [_body(after, area * 1.0003, faces)]) == []
+
+
+def test_damaged_insert_fails_and_is_named():
+    """The same insert after a surface conversion that really broke it."""
+    wrong = sr._differences([_body(109.985, 369.479, 288, name="RX-M4x8.1")], [_body(100.563, 388.613, 290, name="RX-M4x8.1")])
+    assert wrong == ["'RX-M4x8.1' at (3.00, 3.00, 4.00): faces 288 -> 290, volume 109.985 -> 100.563 mm3, "
+                     "area 369.479 -> 388.613 mm2"]
+
+
+def _plate(*holes):
+    """A 60 x 60 x 5 plate with (x, diameter) holes."""
+    from build123d import Box, Cylinder, Pos
+    body = Pos(30, 30, 2.5) * Box(60, 60, 5)
+    for x, d in holes:
+        body -= Pos(x, 30, 2.5) * Cylinder(d / 2, 5)
+    return body.solids()[0].wrapped
+
+
+def _placed(tmp_path, *parts, name="x.step"):
+    """The bodies of an assembly of (name, shape, place, turn), written and read back."""
+    t = Tree()
+    doc, top, _ = sr._read_tree(t.write(t.assembly("top", *((t.part(n, s), at, turn) for n, s, at, turn in parts)), tmp_path / name))
+    return sr._bodies(top)
+
+
+@pytest.mark.parametrize("shape, at, turn, says", [
+    (_plate((10, 4.0), (40, 4.0)), (100, 0, 0), 0.0, None),
+    (_plate((10, 4.0), (40, 4.0)), (100.05, 0, 0), 0.0, "moved, turned or resized by 0.050 mm"),
+    (_plate((10, 4.0), (40, 4.0)), (160, 0, 0), 1.5707963267948966, "moved, turned"),   # same middle, a quarter turn
+    (_plate((10, 4.0)), (100, 0, 0), 0.0, "faces 8 -> 7"),
+    (_plate((10, 4.0), (40, 6.0)), (100, 0, 0), 0.0, "volume"),
+], ids=["same", "moved", "turned", "hole missing", "hole bigger"])
+def test_changed_and_moved_bodies_are_seen(tmp_path, shape, at, turn, says):
+    other = ("other", _box(5, 5, 5), (0, 0, 50), 0.0)
+    before = _placed(tmp_path, ("plate", _plate((10, 4.0), (40, 4.0)), (100, 0, 0), 0.0), other)
+    wrong = sr._differences(before, _placed(tmp_path, ("plate", shape, at, turn), other, name="y.step"))
+    assert wrong == [] if says is None else len(wrong) == 1 and wrong[0].startswith("'plate' at (130.00") and says in wrong[0]
+
+
+def test_missing_extra_and_swapped_bodies_are_named():
+    a, b, c = (_body(10.0, 30.0, 6, x, "leg") for x in (0.0, 20.0, 40.0))
+    assert sr._differences([a, b, c], [c, a, b]) == []
+    assert sr._differences([a, b, c], [a, c]) == ["'leg' at (23.00, 3.00, 4.00): missing"]
+    assert sr._differences([a, b], [a, b, c]) == ["'leg' at (43.00, 3.00, 4.00): not in the export"]
+    assert sr._differences([a, b], [a, a]) == ["'leg' at (23.00, 3.00, 4.00): moved, turned or resized by 20.000 mm"]
+    one, two = a, _body(10.0, 30.0, 6, 20.0, "arm")
+    assert len(sr._differences([one, two], [one._replace(name="arm"), two._replace(name="leg")])) == 2
+
+
+@pytest.mark.parametrize("escaped", [False, True], ids=["plain letter", "STEP escape"])
+def test_split_keeps_letters_outside_ascii(tmp_path, escaped):
+    t = Tree()
+    export = t.write(t.assembly("top", (t.part("\u00d86 spacer", _box(1, 2, 3)), (7, 0, 0), 0)), tmp_path / "e.step")
+    if escaped:
+        text = export.read_text(encoding="utf-8")
+        assert "\u00d86" in text
+        export.write_text(text.replace("\u00d8", "\\X2\\00D8\\X0\\"), encoding="utf-8")
+    written = sr.split_export(export, tmp_path / "revA" / "top.step")
+    assert [p.name for p in written] == ["\u00d86 spacer.stp"]
+    assert _where(tmp_path / "revA" / "top.step") == _where(export)
 
 
 def test_split_stops_on_two_parts_with_one_name_and_on_a_single_part(tmp_path):

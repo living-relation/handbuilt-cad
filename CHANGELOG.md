@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: Good Fusion exports are no longer refused
+
+- Splitting a Fusion export into one file per part could stop with "does not match" although every part was fine. Small threaded and knurled inserts set it off: their volume reads a hair different each time the file is opened, while the part stays the same.
+- The check now looks at each part's name, place, turn, size, number of faces, area and volume. A part that is really changed, missing, moved or turned still stops it, and the message now names each one and where it sits.
+- A part name with a letter such as Ø no longer stops the split either.
+- Nothing to do on a PC.
+
 ## 2026-12-24: A large, ragged casting gets the rounds it needs
 
 - From the raw scan the bezel was refused at the limit of 30 repair rounds with 1 of its 679 faces open. Two rounds more close it. The limit is now 60 rounds and 5 hours.
