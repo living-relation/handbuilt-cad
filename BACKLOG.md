@@ -21,4 +21,4 @@ Migrated 2026-11-23 from the old root `STATE.md` "Open" section (Dan's 2026-11-2
 - [BKLG] 2026-12-24 (countersink PR) A blind hole drilled from the back face (+Y) prints in the front view with no word about its side, while one from the front face says `(FROM -Y SIDE)`. Blind holes from the bottom or -X are right. Make the note follow the view, as rule 21b does for through holes.
 
 ## Open questions
-- **G3 Decimals on sheet metal drawings:** the owner asked why the slanted-flange sample uses such tight tolerances (2026-12-24). Sheet metal prints three decimals in inches and two in metric, so its sizes take the tightest row of the block (laser and press brake: `.XXX ±.020`, `X.XX ±0.50`), while his other drawings print two and one (rule 50a). a) ⭐ Yes, the same rule: two decimals in inches, one in metric, one more only on tight-fit holes; the bend table stays as it is. b) Keep three and two, as today. c) Other (type your answer). Asked in the project chat; no change until he answers. Checked: DRAWING-RULES 50a and 77, DECISIONS.md - no answer. (2026-12-24)
+None open.

@@ -1,5 +1,6 @@
-"""Decimals per drawing (DRAWING-RULES 50a; the owner, 2026-12-24, G1 a and G2 a): metric prints one place on every size, two only
-for tight holes, so two sides of one slot never take different tolerances because one is a round number; inch weldments two."""
+"""Decimals per drawing (DRAWING-RULES 50a; the owner, 2026-12-24, G1 a, G2 a and G3 a): metric prints one place on every size, two
+only for tight holes, so two sides of one slot never take different tolerances because one is a round number; inch weldments and
+sheet metal two."""
 import os
 import re
 import sys
@@ -109,3 +110,48 @@ def test_inch_places_changes_a_weldment(tmp_path, monkeypatch):
 def test_metric_weldment_stays_at_one_place(tmp_path, monkeypatch):
     t = _weldment(tmp_path, monkeypatch, 'mm')
     assert '152.4' in t and 'z3.2' in t and '1.6' in t
+
+
+def _sheet_metal(tmp_path, units, **kw):
+    """the printed words of the sample bracket's two sheets, with the engine's own hole callouts and ordinates on sheet 1."""
+    sys.path.insert(0, os.path.join(HERE, '..', 'examples', 'sheetmetal'))
+    import fitz
+    import make_sample
+    s = make_sample.sm101_spec(str(tmp_path)); s.update(model_units=units, hole_callouts=True, ordinates=True, **kw)
+    s['sheet_metal'].pop('details')
+    part.make_part(s, str(tmp_path / 's.pdf'))
+    return [p.get_text() for p in fitz.open(str(tmp_path / 's.pdf'))]
+
+
+@pytest.mark.parametrize('units, blank, holes, table, fine', [
+    ('in', 'BLANK 6.77 x 3.89', '4X ⌀.20 THRU', ('R.071', '.149', '.113'), 3), ('mm', 'BLANK 172.1 x 98.7', '4X ⌀5.1 THRU', ('R1.80', '3.79', '2.86'), 2)])
+def test_sheet_metal_prints_like_the_other_drawings(tmp_path, units, blank, holes, table, fine):
+    """rule 50a (the owner, 2026-12-24, G3 a): 2 places in inches and 1 in mm on both sheets; only the bend table keeps one more."""
+    s1, s2 = _sheet_metal(tmp_path, units)
+    assert blank in s2 and holes in s1 and holes in s2, s2
+    assert all(t in s2.split('\n') for t in table) and f'ALL BENDS 90°, {table[0]} INSIDE' in s1.replace('\n', ' ')
+    more = [x for x in s2.split('\n') if re.fullmatch(r'R?\d*\.\d{%d,}' % fine, x) and x != '.40']      # .40: the K
+    assert set(more) == set(table), more
+    sizes = [x for x in s1.split('\n') if re.fullmatch(r'\d*\.\d+', x)]
+    assert sizes and all(len(x.split('.')[1]) == fine - 1 for x in sizes), sizes
+
+
+def test_tight_holes_of_a_sheet_metal_part(tmp_path):
+    """one more place on their size and locations, on the formed views and the flat pattern alike."""
+    s1, s2 = _sheet_metal(tmp_path, 'in', tight_holes=[.375 * 25.4])
+    for t in (s1, s2):
+        assert '⌀.375 THRU' in t and '⌀.27 THRU' in t
+    rows = s2.split('\n')
+    assert '3.387' in rows and '3.487' in rows and '3.39' not in rows and '.50' in rows
+
+
+def test_inch_places_puts_three_back_on_sheet_metal(tmp_path):
+    assert 'BLANK 6.775 x 3.887' in _sheet_metal(tmp_path, 'in', inch_places=3)[1]
+
+
+def test_two_flat_pattern_locations_that_print_alike_are_one_line():
+    import sheetmetal as SM
+    dwg.set_units('in')
+    with dwg.places(2, 1):
+        assert SM._printed([0.0, 25.4, 25.5, 50.8], []) == ([0.0, 25.4, 50.8], ['.00', '1.00', '2.00'])
+        assert SM._printed([0.0, 25.4, 25.5], [25.5])[1] == ['.00', '1.00', '1.004']        # a tight hole keeps its own

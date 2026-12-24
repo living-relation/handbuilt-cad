@@ -23,7 +23,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 0e64b638d7d1 2026-12-24: The header says when a copy updates: by itself only where automatic CAD updates are on (no copy change)
+- b17b7d072009 2026-12-24: The header says when a copy updates: by itself only where automatic CAD updates are on (no copy change)
+- e43f2790d8b6 2026-12-24: Sheet metal drawings print 2 places in inches and 1 in mm on the formed views and the flat pattern, one more only on tight-fit holes (size and location); the bend table's radius, allowance and deduction and the bend radius note keep 3 and 2; clinch hardware holes keep the maker's size; two flat pattern locations that print alike are one line (DRAWING-RULES 50a, 81) (PR 218)
 - 9fea71cd5519 2026-12-24: Counterbores and countersinks print from the face the callout's view looks at, the other face's end in FAR SIDE, for countersinks too, a line for each face; countersinks are 60 to 120 degrees; whatever is found in a hole and not printed (taper, edge break, undercut) is a warning (DRAWING-RULES 21b, 109) (PR 217)
 - 3b0a8a47d6aa 2026-12-24: Inch weldment drawings print 2 places on every size and cut length (.XX ±.08); weld leg sizes and root gaps keep 3 (DRAWING-RULES 50a, 88) (PR 216)
 - e94285de6306 2026-12-24: Metric drawings that are not sheet metal (parts, assemblies, weldments) print 1 place on every size, 2 only for tight-fit holes, end zeros kept; a tight hole keeps its extra place in named ordinates and hole tables too, inch and mm (DRAWING-RULES 50a) (PR 215)

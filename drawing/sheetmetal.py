@@ -587,14 +587,20 @@ def direction_lines(bends, side_known=True, top_sheet=1):
     return out
 
 
+def bend_len(v):
+    """a bend's inside radius, allowance or deduction: one place more than the sheet's sizes, .071 or 1.80. A shop works the
+    blank out from these; they are not sizes to inspect, so no tolerance row goes with them (rules 50a, 83)."""
+    return dlen(v, tight=True)
+
+
 def bend_table(sh, x0, ytop, bends, g, r_mm, order=None, side_known=True, top_sheet=1):
     """BEND | DIRECTION | ANGLE | INSIDE R | K | BEND ALLOW. | BEND DEDUCT. (rule 83), then the UP / order line. A direction
     nobody can back up prints '-'."""
     rows = []
     for b in bends:
         a = float(b['angle']); r = b.get('r', r_mm)          # the model's angle; never assumed (rule 78)
-        rows.append([b['id'], b.get('dir') or '-' if side_known else '-', f"{a:g}°", 'R' + dlen(r), f"{g['k']:.2f}".lstrip('0'),
-                     dlen(bend_allowance(a, r, g['t_mm'], g['k'])), dlen(bend_deduction(a, r, g['t_mm'], g['k'])) if a < 180 else '-'])     # a hem has no mold line corner
+        rows.append([b['id'], b.get('dir') or '-' if side_known else '-', f"{a:g}°", 'R' + bend_len(r), f"{g['k']:.2f}".lstrip('0'),
+                     bend_len(bend_allowance(a, r, g['t_mm'], g['k'])), bend_len(bend_deduction(a, r, g['t_mm'], g['k'])) if a < 180 else '-'])     # a hem has no mold line corner
     y = table(sh, x0, ytop, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
               rows, title='BEND TABLE')
     lines = direction_lines(bends, side_known, top_sheet)
@@ -669,10 +675,11 @@ def origin_on_part(face, bb):
                 corner=min(corners, key=lambda p: (round(math.hypot(*p), 2), p)) if corners else None)
 
 
-def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, units=None, formed=(1,), top_sheet=1):
+def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, units=None, formed=(1,), top_sheet=1,
+                       tight=lambda d: False):
     """the FLAT PATTERN sheet (rules 80-85): blank view with ordinates from its bottom-left 0,0, bend lines tagged
     B1..., hole callouts by size, bend table, grain arrow, notes; sm = the spec's sheet_metal dict. formed: the sheets that
-    carry the formed part's sizes; top_sheet: the sheet with the top view.
+    carry the formed part's sizes; top_sheet: the sheet with the top view; tight(dia): is it a tight-fit hole (rule 50a).
     Returns a dict for the check report."""
     frame(sh, info, sheet_no, n_sheets)
     bb = flat.bounding_box()
@@ -721,8 +728,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         pts = sorted(pts, key=lambda p: (p[1], p[0]))
         tip = pts[0]; r = dia * s / 2
         n = len(pts); txt = (f"{n}X " if n > 1 else '') + (f"{hole_size(hws[tag], units)} THRU, {tag}" if tag and not any(math.dist(P(*h['c']), pts[0]) < .05 for h in hws[tag]['off'])
-                                                else f"⌀{dlen(dia)} THRU" + (f", {tag}" if tag else ''))
-        co = sm.get('callout_off', {}); off = co.get(tag or dlen(dia), co.get(dwg.fmt(dia, 2)))
+                                                else f"⌀{dlen(dia, tight=tight(dia))} THRU" + (f", {tag}" if tag else ''))
+        co = sm.get('callout_off', {}); off = next((co[k] for k in (tag, dlen(dia), dlen(dia, tight=True), dwg.fmt(dia, 2)) if k and k in co), None)
         if off is None:
             tip, off = _callout_spot(pts, r, txt, (12 + 6 * i, 10 + 5 * i), (x0, y0, x1, y1),
                                      [(P(*b['p0']), P(*b['p1'])) for b in bends], [(pc, rp) for pc, rp, kd in marks if kd == 'hole'],
@@ -736,9 +743,10 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
                 {round(float((p[0] - org[0]) / s), 2) for pts in groups.values() for p in pts})
     vy = sorted({round(v.Y - bb.min.Y, 2) for v in face.outer_wire().vertices()} |
                 {round(float((p[1] - org[1]) / s), 2) for pts in groups.values() for p in pts})
-    vx = _dedupe(vx); vy = _dedupe(vy)
-    ordinate(sh, [org + [v * s, 0] for v in vx], 'x', org, y0 - 12, vx, h=2.4)
-    ordinate(sh, [org + [0, v * s] for v in vy], 'y', org, x0 - 12, vy, h=2.4)
+    fit = [[float((p[k] - org[k]) / s) for (dia, _), pts in groups.items() if tight(dia) for p in pts] for k in (0, 1)]
+    vx, tx_ = _printed(_dedupe(vx), fit[0]); vy, ty_ = _printed(_dedupe(vy), fit[1])
+    ordinate(sh, [org + [v * s, 0] for v in vx], 'x', org, y0 - 12, tx_, h=2.4)
+    ordinate(sh, [org + [0, v * s] for v in vy], 'y', org, x0 - 12, ty_, h=2.4)
     if bx:
         ordinate(sh, [np.array([org[0] + v * s, y1]) for v, _ in bx], 'x', org, y1 + 10, [t for _, t in bx], h=2.4)
     if by:
@@ -829,6 +837,14 @@ def _dedupe(vals, tol=0.05):
         if not out or abs(v - out[-1]) > tol:
             out.append(v)
     return out
+
+
+def _printed(vals, fit):
+    """(values, their printed texts): one more place where a tight-fit hole sits (rule 50a). Two that print alike are one line,
+    because a number printed twice only makes the shop look for the difference."""
+    out = [(v, dlen(v, tight=any(abs(v - q) < .02 for q in fit))) for v in vals]
+    out = [q for i, q in enumerate(out) if not i or q[1] != out[i - 1][1]]
+    return [v for v, _ in out], [t for _, t in out]
 
 
 def part_setup(spec):
@@ -1026,7 +1042,7 @@ def unfold_report(sm, g, units=None):
     size = lambda s: sorted((s.bounding_box().size.X, s.bounding_box().size.Y), reverse=True)
     a, b = size(flat), size(r.flat)
     if max(abs(x - y) for x, y in zip(a, b)) > .1:
-        diff.append(f"blank {dlen(a[0])} x {dlen(a[1])}, the model unfolds to {dlen(b[0])} x {dlen(b[1])}")
+        diff.append(f"blank {bend_len(a[0])} x {bend_len(a[1])}, the model unfolds to {bend_len(b[0])} x {bend_len(b[1])}")
     top = lambda s: max(s.faces(), key=lambda f: f.center().Z)
     fa, fb = top(flat), top(r.flat)
     if len(fa.inner_wires()) != len(fb.inner_wires()):
@@ -1184,9 +1200,9 @@ def bend_note(r_mm, bends=None):
     'ALL BENDS 90°, R.071 INSIDE UNLESS NOTED.'; mixed angles: 'BEND ANGLES PER BEND TABLE. ALL BENDS R.071 INSIDE ...'."""
     angs = sorted({round(float(b['angle']), 1) for b in (bends or [])})
     if len(angs) == 1:
-        return f"ALL BENDS {angs[0]:g}°, R{dlen(r_mm)} INSIDE UNLESS NOTED."
+        return f"ALL BENDS {angs[0]:g}°, R{bend_len(r_mm)} INSIDE UNLESS NOTED."
     head = 'BEND ANGLES PER BEND TABLE. ' if angs else ''
-    return f"{head}ALL BENDS R{dlen(r_mm)} INSIDE UNLESS NOTED."
+    return f"{head}ALL BENDS R{bend_len(r_mm)} INSIDE UNLESS NOTED."
 
 
 def default_part_notes(g, r_mm, units=None, bends=None, override=False, hardware=()):

@@ -307,6 +307,9 @@ def main(argv=None) -> int:
     ap.add_argument("cmd", choices=["status", "on", "off", "remove"])
     ap.add_argument("--repo", default=".")
     a = ap.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):  # a folder name a Windows console can't print must not stop the switch
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     if a.cmd == "remove":
         return remove()
     root = repo_root(Path(a.repo))
