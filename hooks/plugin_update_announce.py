@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""plugin_update_announce: SessionStart (startup, resume) and UserPromptSubmit. Says in the chat when this plugin
-changed under a running session (DECISIONS.md 2026-12-19: plugin updates are announced in the chat). Claude Code
-runs it through hooks/run-py.sh (python, py -3 or python3, Store placeholders skipped); Cursor runs it on sessionStart.
+"""plugin_update_announce: SessionStart (startup, resume), UserPromptSubmit, and PostToolUse on a message sent to the
+owner from a claude.ai project thread. Says in the chat when this plugin changed under a running session (DECISIONS.md
+2026-12-19: plugin updates are announced in the chat). Claude Code runs it through hooks/run-py.sh (python, py -3 or
+python3, Store placeholders skipped); Cursor runs it on sessionStart.
 
     python hooks/plugin_update_announce.py          < hook payload (JSON with session_id)
 
@@ -17,10 +18,14 @@ of the copy it runs from and compares it with the last version this session saw:
     and records the new version. The line never shows a version, an ID or a commit.
 Version label (kept in the record only, to notice a change), first found: the claude.ai synced copy's counter
 (manifest.json beside the copy, e.g. 0106), the Cursor copy's .source-commit, the command-line copy's install commit
-(installed_plugins.json), a clone's git HEAD, else the SETUP-ID (the Claude desktop app's own copy). A change is any change of that label or of plugin.json, SETUP-ID, DECISIONS.md or CHANGELOG.md. The line
-is one plain item, cut to 70 characters, plus "(+N more)": the newest changelog title when the update has changelog entries (written for the owner,
-no file or tool names), else the newest decision title; a title that repeats another is dropped. A change seen at session
-start and again at the first prompt is one line, from the oldest version to the newest (the owner's handoff, 2026-12-22).
+(installed_plugins.json), a clone's git HEAD, else the SETUP-ID (the Claude desktop app's own copy). A change is any
+change of that label or of plugin.json, SETUP-ID, DECISIONS.md or CHANGELOG.md. The line is one plain item, cut to 70
+characters, plus "(+N more)": the newest changelog title when the update has changelog entries (written for the owner, no
+file or tool names), else the newest decision title; a title that repeats another is dropped.
+One line per plugin in a reply (DECISIONS.md 2026-12-23): updates pile up until the next reply, so a line stays "pending"
+until the owner has seen it, and a newer line covers everything since and replaces it. Seen means: an assistant message in
+the transcript carries it, or, in a claude.ai project thread (no transcript on disk), a message sent to the owner carried an
+"HB updated:" line (the PostToolUse part).
 
 Storage: one small file per session under the Claude config folder (CLAUDE_CONFIG_DIR, else ~/.claude):
 plugin-update-seen/<session id>.handbuilt-cad.json. Never in a repo. Files older than 14 days are removed.
@@ -225,6 +230,30 @@ def summary(old_keys: list[str], now: list[tuple[str, str]]) -> str:
     return text
 
 
+def announced(transcript: str, line: str) -> bool:
+    """True when an assistant message in the transcript tail already carries line. No transcript to read (a claude.ai
+    project thread): False, because shown() clears a line there as soon as a message carries it."""
+    if not transcript:
+        return False
+    needle = json.dumps(line, ensure_ascii=False)[1:-1]
+    try:
+        with open(transcript, "rb") as handle:
+            size = handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, size - 4 * 1024 * 1024))
+            raw = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return False
+    for row in raw.splitlines():
+        try:
+            entry = json.loads(row)
+        except ValueError:
+            continue
+        if isinstance(entry, dict) and (entry.get("type") == "assistant" or entry.get("role") == "assistant"):
+            if needle in json.dumps(entry.get("message") or entry.get("content") or "", ensure_ascii=False):
+                return True
+    return False
+
+
 def store_dir() -> Path:
     env = os.environ.get("CLAUDE_CONFIG_DIR")
     return (Path(env) if env else Path.home() / ".claude") / "plugin-update-seen"
@@ -248,6 +277,19 @@ def is_cursor(payload: dict) -> bool:
     return bool(os.environ.get("CURSOR_VERSION") or "cursor_version" in payload or "conversation_id" in payload)
 
 
+def shown(payload: dict) -> None:
+    """A message to the owner was sent: when it carries this plugin's line, nothing is pending any more."""
+    if f"{SHORT} updated:" not in json.dumps(payload.get("tool_input") or "", ensure_ascii=False):
+        return
+    path = store_dir() / f"{_safe(str(payload.get('session_id') or ''))}.{NAME}.json"
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if record.pop("pending", None):
+        path.write_text(json.dumps(record), encoding="utf-8")
+
+
 def check(payload: dict, root: Path) -> str | None:
     """The line to inject, or None. Records the version either way."""
     cursor = is_cursor(payload)
@@ -263,33 +305,40 @@ def check(payload: dict, root: Path) -> str | None:
         old = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         old = None
-    event = str(payload.get("hook_event_name") or "")
-    # Records made before 2026-12-23 have no "prompted": those sessions were already in use.
+    # Records made before 2026-12-23 (short update line) have no "prompted": those sessions were already in use.
     new_session = not cursor and bool(old) and old.get("prompted", True) is False
-    prompted = bool(old and not new_session) or event != "SessionStart"
+    prompted = bool(old and not new_session) or str(payload.get("hook_event_name") or "") != "SessionStart"
     record = {"label": label, "fingerprint": fp, "entries": [k for k, _ in now], "prompted": prompted,
               "updated": int(time.time())}
-    # A line given at session start is answered in the reply to the first prompt, so a change seen again at that prompt
-    # would add a second line to the same reply: keep the start's base as "pending" and merge, oldest to newest.
-    pending = (old or {}).get("pending") if not cursor else None
     if old and old.get("fingerprint") == fp:
-        if (pending or new_session) and event == "UserPromptSubmit":
-            folder.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(record), encoding="utf-8")
+        if new_session and prompted:
+            path.write_text(json.dumps(dict(old, prompted=True)), encoding="utf-8")
         return None
-    base = pending or old
-    if base and not cursor and not new_session and event.startswith("SessionStart"):
-        record["pending"] = {k: base.get(k) for k in ("label", "fingerprint", "entries")}
     folder.mkdir(parents=True, exist_ok=True)
+    if not old or new_session:
+        path.write_text(json.dumps(record), encoding="utf-8")
+        prune(folder)
+        return None
+    base_entries = old.get("entries") or []
+    # Cursor keeps one record for every chat, so a line from an earlier chat is never pending in this one.
+    pending = old.get("pending") if isinstance(old.get("pending"), dict) and not cursor else None
+    merged = False
+    # An earlier line not yet sent to the owner: one line per plugin, covering everything since the oldest unsent
+    # version (DECISIONS.md 2026-12-22). "line_start" is the older record's name for it.
+    if pending:
+        sent = str(pending.get("line") or pending.get("line_start") or "")
+        if not announced(str(payload.get("transcript_path") or ""), sent):
+            base_entries = pending.get("entries") or base_entries
+            merged = True
+    line = f"{SHORT} updated: {summary(base_entries, now)}"
+    record["pending"] = {"entries": base_entries, "line": line}
     path.write_text(json.dumps(record), encoding="utf-8")
     prune(folder)
-    if not old or new_session:
-        return None
-    line = f"{SHORT} updated: {summary(base.get('entries') or [], now)}"
-    again = " This line replaces the earlier HB update line, which is not shown yet." if pending else ""
+    note = (f"\nIt covers and replaces every earlier {SHORT} updated line in this chat that the owner has not seen: leave "
+            f"those out, a reply carries one {SHORT} updated line at most." if merged else "")
     return (f"Plugin update ({NAME}, DECISIONS.md 2026-12-19): this plugin changed since this "
             f"{'Cursor chat last started' if cursor else 'session last checked'}. End your next reply to the owner "
-            f"with this one plain line, once, exactly as written (add no version, ID or commit):{again}\n{line}")
+            f"with this one plain line, once, exactly as written (add no version, ID or commit):\n{line}{note}")
 
 
 def main() -> int:
@@ -297,6 +346,9 @@ def main() -> int:
         raw = sys.stdin.read() if not sys.stdin.isatty() else ""
         payload = json.loads(raw) if raw.strip() else {}
         if not isinstance(payload, dict):
+            return 0
+        if payload.get("hook_event_name") == "PostToolUse":
+            shown(payload)
             return 0
         root = Path(os.environ.get("PLUGIN_UPDATE_ROOT") or Path(__file__).resolve().parents[1])
         text = check(payload, root)

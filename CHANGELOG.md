@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23: One plugin update line per reply
+
+- When several updates arrive before the next reply, the reply shows one `HB updated:` line: the newest change plus how many more there were. It used to show one line for each update.
+- Nothing to do on a PC.
+
 ## 2026-12-23: Finished work is no longer called unfinished on Windows
 
 - The check that a pull request is fully wrapped up could say a file was missing when Windows had only failed to read GitHub's answer. It now reads the answer right, and says "not checked" when it can't.

@@ -78,6 +78,16 @@
             "timeout": 20
           }
         ]
+      },
+      {
+        "matcher": "^mcp__hearthbot__(post_message|reply)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/plugin_update_announce.py\" 2>/dev/null || true",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUseFailure": [
