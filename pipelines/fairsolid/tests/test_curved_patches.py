@@ -461,6 +461,18 @@ def test_a_cluster_of_specks_is_not_given_to_a_flat_far_below_it():
     assert len(top) == 1 and net.surf[top.pop()] is None
 
 
+def test_tidying_does_not_join_a_small_patch_that_fits():
+    """Joined up again it no longer lies flat, and is cut again, for ever."""
+    mesh, flat, C = _ridge()
+    lab = np.where(C[:, 2] > 1e-9, 2 + (C[:, 1] // 5).astype(int), 1)
+    ids = np.unique(lab).tolist()
+    net = Net(mesh, lab.copy(), {r: flat if r == 1 else None for r in ids}, {r: [] for r in ids},
+              mesh.face_normals, TOL, 0.5)
+    tidy(net, 60.0, smooth=False, only={3})
+    assert not (net.lab == 3).any()                          # too small, and it did not fit
+    assert (net.lab[lab == 5] == 5).all()
+
+
 def test_a_flat_whose_edge_crosses_itself_is_straightened_not_given_up():
     """Two borders of a flat that swap sides near a corner go back to the scan's."""
     flat = Exact("plane", 9, n=np.array([0.0, 0.0, 1.0]), d=0.0)

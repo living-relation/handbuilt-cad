@@ -62,7 +62,7 @@ EASE_APART_MM = 0.5
 # too thin to fill; the corner moves back to the crossing.
 PULL_EDGES = 4.0
 TAIL_WIDTH_EDGES = 0.25
-IRON_ROUNDS = 4
+IRON_ROUNDS = 8
 # How much wider the smoothed ground gets each time the same spot fails again.
 GROUND_WIDER = (1.0, 1.5, 2.25)
 TIED_KNOT_MM = 2.0

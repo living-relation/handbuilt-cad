@@ -33,6 +33,8 @@ BAND_WIDTH_FACES = 4.0
 STRAY_EDGES = 1.0
 # A strip of them narrower than this many scan edges can't hold a patch.
 STRIP_WIDTH_FACES = 2.0
+# A piece below this share of the smallest patch is a crumb.
+CRUMB_SHARE = 0.125
 
 # Border smoothing: what one face width of extra border costs, against one
 # tolerance of extra distance to the owner's surface.
@@ -371,18 +373,23 @@ def _smooth_borders(lab, adj, seg, cost, edge_mm) -> None:
         lab[faces[r[first]]] = new
 
 
-def _absorb_small(lab, adj, seg, surf, farea, cost, min_area, reach: float, narrow: float) -> int:
+def _absorb_small(lab, adj, seg, surf, farea, cost, min_area, reach: float, narrow: float, only=None) -> int:
     """Pieces under `min_area` go to their neighbours. Returns how many went.
 
     A cluster of them that lies further than `reach` mm off the flats and rounds
     beside it becomes one freeform region instead, if together they are big enough and wider
-    than `narrow`."""
+    than `narrow`. With `only`, a piece of any other region stays unless it is a
+    crumb: joining it up again would undo the cut that made it fit."""
     gone = 0
     for _ in range(6):
         comp = components(np.ones(len(lab), bool), adj, lab)
         n = comp.max() + 1
         area = np.bincount(comp, farea, n)
         small = area < min_area
+        if only is not None:
+            whose = np.zeros(n, np.int64)
+            whose[comp] = lab
+            small &= np.isin(whose, list(only)) | (area < CRUMB_SHARE * min_area)
         if small.all() or not small.any():
             break
         kill, was = small[comp], lab.copy()
@@ -503,7 +510,8 @@ def tidy(net: Net, min_area: float, *, smooth: bool = True, only=None) -> None:
     """Smooth the borders, drop specks and split every region into connected pieces.
 
     Trimming tongues never quite comes to rest: each pass finds a few more at the
-    borders it has just moved. With `only`, just these regions are trimmed."""
+    borders it has just moved. With `only`, just these regions are trimmed,
+    and a small one that is not among them is left alone."""
     m = net.mesh
     adj = np.asarray(m.face_adjacency)
     ev = np.asarray(m.vertices)[np.asarray(m.face_adjacency_edges)]
@@ -515,7 +523,7 @@ def tidy(net: Net, min_area: float, *, smooth: bool = True, only=None) -> None:
     net.log["tongue_faces"] = net.log.get("tongue_faces", 0) + _trim_tongues(net, net.lab, adj, cost, only)
     net.log["specks_absorbed"] = net.log.get("specks_absorbed", 0) + \
         _absorb_small(net.lab, adj, seg, net.surf, farea, cost, min_area, STRAY_EDGES * net.edge_mm,
-                      STRIP_WIDTH_FACES * net.edge_mm)
+                      STRIP_WIDTH_FACES * net.edge_mm, only)
     fix_pinches(m, net.lab, cost)
     comp = components(np.ones(len(net.lab), bool), adj, net.lab)
     seen: set[int] = set()
