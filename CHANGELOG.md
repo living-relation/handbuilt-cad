@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: The length of an angled flange is always on the formed drawing
+
+- On some bent parts with a flange or web that is not at 90°, the formed drawing left a length open: it gave the flange end's height but not how far across it sits, or nothing at all for an angled web between two bends. Those sizes now print by themselves.
+- Nothing is sized twice: a plain bracket whose overall sizes and bend angle already fix the flange looks as before.
+- The missing-size check warns about the same cases when a size can't be placed.
+- A hat-shaped part with angled sides could stop with "the blank would overlap itself" when it came from a STEP file. It now unfolds.
+
 ## 2026-12-24: Part folders with a hyphen in the name get their folder note
 
 - A part folder such as `press-jig_1130` was skipped: it got no note saying what is in it, and a warning said the name needed a date ending that it already had. Hyphens now count.

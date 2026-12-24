@@ -22,6 +22,7 @@ Put `company` (or a `logo` picture) in the spec, or in `local.toml` `[drawing]`,
 
 Assembly spec keys for the balloon, exploded-view and label rules (DRAWING-RULES 24-30): item `primary`, `no_balloon`; spec `iso_balloons`, `exploded`, `label_views` (`labels`, `wires`, `text_h`), `tol`; part specs `stage_sheets`, `stage_items`, `stage_notes` (DRAWING-RULES 31). Every run writes `<pdf>.checks.json` beside the PDF. Tests: `tests/test_drawing_rules.py`.
 - `revmarks.py` - revision triangles (DRAWING-RULES 33): `apply()` draws them on sheet 1 before render and reports into `<pdf>.checks.json`. Tests: `tests/test_revmarks.py`.
+- `angled.py` - which sizes fix a flange or web that is not square to the view, and which are missing (DRAWING-RULES 80). Tests: `tests/test_angled_flanges.py`.
 - `cutouts.py` - slots and cut-outs on the flat pattern sheet (DRAWING-RULES 81a): what shape each one is, its callout, the places that locate it. Tests: `tests/test_flat_cutouts.py`.
 - `auxview.py` - holes in angled faces (DRAWING-RULES 21c): an auxiliary view square to each face (`VIEW A` and its arrow, hole places, the face's angle), an added sheet or a section when it doesn't fit, warnings for whatever is left. Tests: `tests/test_auxiliary_views.py`.
 - `draftcheck.py` - drafting-practice check on part drawings (DRAWING-RULES 109): lists dimensions, leaders and slots that break rules 13a, 47-50, 53, 62-64, 72 or 107 under `drafting_warnings` in `<pdf>.checks.json`; warnings only. Tests: `tests/test_drafting_checks.py`.

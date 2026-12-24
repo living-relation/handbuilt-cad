@@ -210,7 +210,8 @@ def _side(g, a, b, a3):
         p = a + s * (b - a); w = g._out(p); c = p - g.r * w
         for sg in (1, -1):
             vote += sg * bool(g.f.is_inside(Vector(*(c + g.r * (math.cos(h) * w + sg * math.sin(h) * a3))), 1e-4))
-    return vote
+    # the CAD kernel can miss points next to a cylinder's own seam (a bend from a STEP file); the middle of the face tells then
+    return vote or float(np.sign(g._out(_v(g.f.position_at(.5, .5))) @ a3))
 
 
 # ---------------------------------------------------------------- laying a face flat
