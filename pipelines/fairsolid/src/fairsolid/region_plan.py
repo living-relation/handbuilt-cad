@@ -58,6 +58,9 @@ class Trial:
 LEAN_OK_DEG = 2.5
 HEIGHT_OK_TOL = 0.4
 PULL_BACK_MM = 5.0
+# Crumpled ground is smoothed this many scan edges round a spot, in this many sweeps.
+GROUND_EDGES = 4.0
+GROUND_SWEEPS = 10
 
 
 def piece(mesh, face_mask) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -86,12 +89,19 @@ def inner_weights(w, off_border, edge_mm: float) -> np.ndarray:
     return w * np.clip((off_border / (RIM_FACES * edge_mm)) ** 2, RIM_WEIGHT, 1.0)
 
 
+def on_rim(F, n: int) -> np.ndarray:
+    """Which of a piece's n points lie on its border."""
+    e = np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=1)
+    uq, k = np.unique(e, axis=0, return_counts=True)
+    out = np.zeros(n, bool)
+    out[uq[k == 1]] = True
+    return out
+
+
 def rim_distance(V, F) -> np.ndarray:
     """Distance of each vertex from the piece's own rim."""
     from scipy.spatial import cKDTree
-    e = np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=1)
-    uq, n = np.unique(e, axis=0, return_counts=True)
-    return cKDTree(V[np.unique(uq[n == 1])]).query(V)[0]
+    return cKDTree(V[on_rim(F, len(V))]).query(V)[0]
 
 
 def refit(net: Net, trial: Trial, crease_points) -> Trial:
@@ -241,6 +251,89 @@ def split_region(net: Net, rid: int) -> list[int]:
     net.lab[k[part]] = new
     out.append(new)
     return out
+
+
+def iron(net: Net, rids) -> int:
+    """Flatten the burrs and bubbles in these small freeform regions: (how many).
+
+    A scan of a casting has crumpled bits a few triangles wide, hanging on by a
+    short rim. No smooth patch can cover one, and cutting it only makes smaller
+    crumbs. Its points are drawn tight across their rim like a soap film; the
+    grade is still taken against the scan as it came."""
+    from scipy.sparse import coo_matrix, diags
+    from scipy.sparse.linalg import splu
+    V = np.asarray(net.mesh.vertices, float).copy()
+    done, area, move = 0, 0.0, 0.0
+    for rid in rids:
+        mask = net.lab == rid
+        vid, P, F = piece(net.mesh, mask)
+        if not is_disc(F):
+            continue
+        rim = on_rim(F, len(vid))
+        if rim.all():
+            continue
+        e = np.unique(np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=1), axis=0)
+        i, j = np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]]
+        A = coo_matrix((np.ones(len(i)), (i, j)), shape=(len(vid),) * 2).tocsr()
+        L = (diags(np.asarray(A.sum(1)).ravel()) - A).tocsr()
+        Q = P.copy()
+        Q[~rim] = splu(L[~rim][:, ~rim].tocsc()).solve(-(L[~rim][:, rim] @ P[rim]))
+        V[vid] = Q
+        done += 1
+        area += float(np.asarray(net.mesh.area_faces)[mask].sum())
+        move = max(move, float(np.linalg.norm(Q - P, axis=1).max()))
+    if done:
+        net.reshape(V)
+        was = net.log.get("burrs_flattened", {"count": 0, "area_mm2": 0.0, "farthest_mm": 0.0})
+        net.log["burrs_flattened"] = {"count": was["count"] + done, "area_mm2": round(was["area_mm2"] + area, 1),
+                                      "farthest_mm": round(max(was["farthest_mm"], move), 2)}
+    return done
+
+
+def smooth_ground(net: Net, spots) -> set[int]:
+    """Smooth the scan within a few triangles of each spot, and give that ground to
+    one patch, so no corner is left on it. Fitted flats and rounds are not touched.
+    Returns the freeform regions whose ground moved."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    spots = list(spots)
+    if not spots:
+        return set()
+    m = net.mesh
+    F, E = np.asarray(m.faces), np.asarray(m.edges_unique)
+    V0 = np.asarray(m.vertices, float)
+    V = V0.copy()
+    i, j = np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]]
+    d = np.tile(np.asarray(m.edges_unique_length), 2)
+    G = coo_matrix((d, (i, j)), shape=(len(V),) * 2).tocsr()
+    A = coo_matrix((np.ones(len(i)), (i, j)), shape=G.shape).tocsr()
+    many = np.maximum(np.asarray(A.sum(1)).ravel(), 1)
+    free = np.isin(net.lab, [r for r, s in net.surf.items() if s is None])
+    held = np.zeros(len(V), bool)
+    held[F[~free]] = True
+    room = GROUND_EDGES * net.edge_mm
+    moved: set[int] = set()
+    ground = np.zeros(len(F), bool)
+    for x in spots:
+        away = dijkstra(G, indices=int(np.linalg.norm(V0 - x, axis=1).argmin()), limit=room)
+        pull = np.where(held, 0.0, np.clip(1.5 * (1 - away / room), 0, 1))
+        k = np.flatnonzero(pull > 0)
+        for _ in range(GROUND_SWEEPS):
+            V[k] += pull[k, None] * ((A[k] @ V) / many[k, None] - V[k])
+        moved |= set(net.lab[(pull[F] > 0).any(1)].tolist())
+        inside = free & (away[F] < 0.6 * room).all(1)
+        if inside.any():
+            ids, n = np.unique(net.lab[inside], return_counts=True)
+            net.lab[inside] = ids[n.argmax()]
+            ground |= inside
+    far = float(np.linalg.norm(V - V0, axis=1).max())
+    old = net.log.get("ground_smoothed", {"count": 0, "area_mm2": 0.0, "farthest_mm": 0.0})
+    net.log["ground_smoothed"] = {
+        "count": old["count"] + len(spots),
+        "area_mm2": round(old["area_mm2"] + float(np.asarray(m.area_faces)[ground].sum()), 1),
+        "farthest_mm": round(max(old["farthest_mm"], far), 2)}
+    net.reshape(V)
+    return {r for r in moved if net.surf.get(r, 0) is None}
 
 
 def pull_back(net: Net, smooth_pairs: set[tuple[int, int]], scan) -> set[int]:

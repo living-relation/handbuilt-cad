@@ -20,6 +20,7 @@ Only numpy and scipy here; no OpenCascade.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 import scipy.sparse as sp
@@ -33,6 +34,9 @@ FAIR_SIZE_SHARE = 0.08
 
 GRID_CELLS_START = 8
 GRID_CELLS_MAX = 64
+# Round a spot that would not come down onto its border, the grid is this much finer.
+FINER = 3
+FINE_REACH_MM = 1.2
 GRID_MIN_CELL_MM = 0.25
 UV_PAD_SHARE = 0.06
 
@@ -141,16 +145,21 @@ class Unrolled:
     folds: bool
     basis: tuple | None = None
 
+    @cached_property
+    def _middles(self):
+        """Search tree over the triangles' middles."""
+        from scipy.spatial import cKDTree
+        return cKDTree(self.V[self.F].mean(1))
+
     def locate(self, P) -> np.ndarray:
         """(u, v) of points on or near the piece; just past an edge is fine."""
         P = np.asarray(P, float)
         if self.basis is not None:
             o, u, v = self.basis
             return np.column_stack([(P - o) @ u, (P - o) @ v])
-        from scipy.spatial import cKDTree
         T = self.V[self.F]
         k = min(12, len(T))
-        _, near = cKDTree(T.mean(1)).query(P, k=k)
+        _, near = self._middles.query(P, k=k)
         near = near.reshape(len(P), -1)
         best_d = np.full(len(P), np.inf)
         out = np.zeros((len(P), 2))
@@ -297,8 +306,14 @@ def _lay_flat(scan, F, V) -> Unrolled:
 
 # == the surface ==============================================================
 
-def _knots(lo, hi, cells):
+def _knots(lo, hi, cells, fine=()):
+    """Evenly spaced knots, FINER times as close within FINE_REACH_MM of `fine`."""
     x = np.linspace(lo, hi, cells + 1)
+    if len(fine):
+        mid = (x[1:] + x[:-1]) / 2
+        near = np.abs(mid[:, None] - np.asarray(fine)).min(1) < FINE_REACH_MM
+        extra = [x[:-1][near] + np.diff(x)[near] * k / FINER for k in range(1, FINER)]
+        x = np.sort(np.concatenate([x, *extra]))
     return np.r_[[lo] * DEGREE, x, [hi] * DEGREE]
 
 
@@ -499,10 +514,11 @@ class Filled:
     turn_at: np.ndarray | None = None
 
 
-def fill(flat: Unrolled, points, weights, *, area: float, border=None) -> Filled:
+def fill(flat: Unrolled, points, weights, *, area: float, border=None, fine=()) -> Filled:
     """Fit the surface. `border` is (uv, points, normals, corner points); a row of
     NaN normals asks for touch only (a real edge), a finite one for a smooth
-    joint as well."""
+    joint as well. The grid is finer round the layout points `fine`."""
+    fine = np.asarray(fine, float).reshape(-1, 2)
     P, w = np.asarray(points, float), np.asarray(weights, float)
     uv = flat.uv if len(flat.uv) == len(P) else flat.locate(P)
     if len(P) < 9 or not np.isfinite(P).all() or not np.isfinite(uv).all():
@@ -524,7 +540,7 @@ def fill(flat: Unrolled, points, weights, *, area: float, border=None) -> Filled
     best = None
     while True:
         cells = np.clip(np.ceil(span / cell).astype(int), 3, GRID_CELLS_MAX)
-        tu, tv = _knots(lo[0], hi[0], cells[0]), _knots(lo[1], hi[1], cells[1])
+        tu, tv = _knots(lo[0], hi[0], cells[0], fine[:, 0]), _knots(lo[1], hi[1], cells[1], fine[:, 1])
         try:
             s = Surface(tu, tv, _solve(tu, tv, uv, P, w, fair, border))
         except RuntimeError as exc:

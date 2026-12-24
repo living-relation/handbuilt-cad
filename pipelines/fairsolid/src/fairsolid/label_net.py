@@ -120,6 +120,12 @@ class Net:
         from scipy.spatial import cKDTree
         return cKDTree(np.asarray(self.mesh.vertices))
 
+    def reshape(self, vertices) -> None:
+        """Move scan points. Faces, labels and earlier copies of this net stay."""
+        self.mesh = trimesh.Trimesh(vertices, np.asarray(self.mesh.faces), process=False)
+        self.normals = smooth_normals(self.mesh)
+        self.__dict__.pop("scan_tree", None)
+
     def region_ids(self) -> list[int]:
         return [int(x) for x in np.unique(self.lab)]
 
@@ -376,7 +382,7 @@ def _absorb_small(lab, adj, seg, farea, cost, min_area) -> int:
     return gone
 
 
-def _trim_tongues(net: Net, lab, adj, cost) -> int:
+def _trim_tongues(net: Net, lab, adj, cost, only=None) -> int:
     """Hand tongues and necks thinner than about TONGUE_FACES scan faces to the
     neighbour they fit. No smooth edge can be drawn round them. A region that is
     thin all over stays as it is. Returns how many faces changed hands."""
@@ -398,6 +404,8 @@ def _trim_tongues(net: Net, lab, adj, cost) -> int:
     thin = dijkstra(G, indices=np.flatnonzero(core), min_only=True, limit=3 * w) > 1.7 * w
     has_core = np.isin(lab, np.unique(lab[core]))
     thin &= has_core
+    if only is not None:
+        thin &= np.isin(lab, list(only))
     was = lab.copy()
     lab[thin] = -1
     _grow(lab, adj, cost, ban=was)
@@ -471,8 +479,11 @@ def _fans(v, fs, faces, lab):
     return runs
 
 
-def tidy(net: Net, min_area: float, *, smooth: bool = True) -> None:
-    """Smooth the borders, drop specks and split every region into connected pieces."""
+def tidy(net: Net, min_area: float, *, smooth: bool = True, only=None) -> None:
+    """Smooth the borders, drop specks and split every region into connected pieces.
+
+    Trimming tongues never quite comes to rest: each pass finds a few more at the
+    borders it has just moved. With `only`, just these regions are trimmed."""
     m = net.mesh
     adj = np.asarray(m.face_adjacency)
     ev = np.asarray(m.vertices)[np.asarray(m.face_adjacency_edges)]
@@ -481,7 +492,7 @@ def tidy(net: Net, min_area: float, *, smooth: bool = True) -> None:
     cost = _cost(net.surf, C, net.normals, net.tol)
     if smooth:
         _smooth_borders(net.lab, adj, seg, cost, net.edge_mm)
-    net.log["tongue_faces"] = net.log.get("tongue_faces", 0) + _trim_tongues(net, net.lab, adj, cost)
+    net.log["tongue_faces"] = net.log.get("tongue_faces", 0) + _trim_tongues(net, net.lab, adj, cost, only)
     net.log["specks_absorbed"] = net.log.get("specks_absorbed", 0) + \
         _absorb_small(net.lab, adj, seg, farea, cost, min_area)
     fix_pinches(m, net.lab, cost)

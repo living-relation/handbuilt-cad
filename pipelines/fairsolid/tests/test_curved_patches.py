@@ -13,12 +13,12 @@ import trimesh
 
 from curved_parts import CURVED_PARTS
 from fairsolid.geom import Frame
-from fairsolid.label_net import NetError, closed_scan, split_long_edges
+from fairsolid.label_net import Net, NetError, closed_scan, split_long_edges
 from fairsolid import net_solid
 from fairsolid.net_edges import Corner, Edge, EdgeNet, _farthest, smooth_curve
 from fairsolid.net_solid import _between, _crossing, _folded_area, _outline_ok, _worst
 from fairsolid.patch_fill import FillError, Unrolled, fill, unroll
-from fairsolid.region_plan import is_disc, recut, split_region
+from fairsolid.region_plan import is_disc, iron, recut, smooth_ground, split_region
 from fairsolid.scan_local import ScanSurface
 from fairsolid.scan_tunnels import close_tunnels
 from fairsolid.stages import s60_assemble
@@ -331,7 +331,8 @@ def test_border_of_a_wall_that_doubles_back_stays_on_its_own_side():
 
 def test_patch_is_fitted_again_when_tidying_moves_its_border(monkeypatch):
     """A fit made for the old border describes ground the patch no longer has."""
-    net = SimpleNamespace(lab=np.array([1, 1, 2, 2, 3]), surf={1: None, 2: None, 3: None})
+    net = SimpleNamespace(lab=np.array([1, 1, 2, 2, 3]), surf={1: None, 2: None, 3: None},
+                          mesh=SimpleNamespace(area_faces=np.ones(5)))
     monkeypatch.setattr(net_solid, "tidy", lambda net, *a, **k: net.lab.__setitem__(1, 2))
     monkeypatch.setattr(net_solid, "split_until_filled", lambda net, cap, min_area, only: dict.fromkeys(only, "new"))
     assert net_solid._refit_changed(net, dict.fromkeys((1, 2, 3), "old"), 1.0, 1.0) == {1: "new", 2: "new", 3: "old"}
@@ -352,9 +353,55 @@ def test_corner_moves_back_to_where_its_borders_cross():
     def outline():
         return [e.points[:, :2] for e in en.edges]
     assert not _outline_ok(outline())
-    net_solid._untangle(net, en, {1: trial}, {k: P.copy() for k, P in enumerate(side)})
+    net_solid._untangle(net, en, {1: trial}, {k: P.copy() for k, P in enumerate(side)}, {})
     assert _outline_ok(outline())
-    assert net.log["corners_pulled"] == 1
+    assert np.linalg.norm(en.corners[1].pos - at[1]) < 1e-9
     assert 0.5 < np.linalg.norm(en.corners[0].pos) < 2.5
     for k, e in enumerate(en.edges):
         assert np.allclose(e.points[[0, -1]], [en.corners[e.start].pos, en.corners[e.end].pos])
+
+
+def test_a_burr_on_a_short_stem_is_ironed_flat():
+    """A bubble cannot be laid flat, and cutting it only makes crumbs."""
+    ball = trimesh.creation.icosphere(subdivisions=4, radius=1.5)
+    low = ball.triangles_center[:, 2] > -1.44               # open at the bottom: a short rim
+    lab = np.where(low, 1, 2)
+    net = Net(ball, lab.copy(), {1: None, 2: None}, {1: [], 2: []}, ball.face_normals, TOL, 0.12)
+    rim = np.unique(np.asarray(ball.faces)[lab == 2])
+    before = np.asarray(ball.vertices).copy()
+    with pytest.raises(FillError):
+        unroll(before, np.asarray(ball.faces)[lab == 1])
+    assert iron(net, [1]) == 1
+    V, F = np.asarray(net.mesh.vertices), np.asarray(net.mesh.faces)[lab == 1]
+    assert np.array_equal(V[rim], before[rim])
+    assert np.ptp(V[np.unique(F)][:, 2]) < 0.4
+    unroll(*(lambda v, i: (V[v], i.reshape(-1, 3)))(*np.unique(F, return_inverse=True)))
+    assert net.log["burrs_flattened"]["count"] == 1
+    assert np.array_equal(np.asarray(ball.vertices), before)         # the scan itself is not touched
+
+
+def test_crumpled_ground_is_smoothed_only_where_it_is():
+    """Spots that no border can cross are smoothed, and one patch gets them."""
+    x = np.arange(0, 20.01, 0.5)
+    X, Y = (a.ravel() for a in np.meshgrid(x, x, indexing="ij"))
+    i = np.arange(len(X)).reshape(len(x), len(x))
+    p, q, s, t = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
+    F = np.vstack([np.column_stack([p, q, s]), np.column_stack([p, s, t])])
+    V = np.column_stack([X, Y, np.zeros(len(X))])
+    spot = np.array([10.0, 10.0, 0.0])
+    near = np.linalg.norm(V - spot, axis=1) < 1.0
+    V[near, 2] = np.random.default_rng(0).choice([-0.2, 0.2], near.sum())
+    mesh = trimesh.Trimesh(V, F, process=False)
+    C = mesh.triangles_center
+    lab = np.where(C[:, 0] < 10, 1, 2)
+    lab[C[:, 1] < 9] = 3                                     # a fitted flat close by
+    net = Net(mesh, lab.copy(), {1: None, 2: None, 3: object()}, {1: [], 2: [], 3: []}, mesh.face_normals, TOL, 0.5)
+    assert smooth_ground(net, [spot]) == {1, 2}
+    got = np.asarray(net.mesh.vertices)
+    assert np.abs(got[near, 2]).max() < 0.08
+    assert np.array_equal(got[F[lab == 3].ravel()], V[F[lab == 3].ravel()])
+    far = np.linalg.norm(V - spot, axis=1) > 3.0
+    assert np.array_equal(got[far], V[far])
+    mid = (np.linalg.norm(C - spot, axis=1) < 0.7) & (lab != 3)
+    assert len(set(net.lab[mid].tolist())) == 1
+    assert net.log["ground_smoothed"]["count"] == 1

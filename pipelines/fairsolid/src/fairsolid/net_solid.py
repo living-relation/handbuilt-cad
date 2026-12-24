@@ -21,11 +21,11 @@ import numpy as np
 from .label_net import Exact, Net, tidy
 from .net_edges import (EdgeNet, _newton, build_edges, draw_edges, flat_coords, from_flat, occ_surface, smooth_curve,
                         stiffer)
-from .net_joints import (_arc_mm, _eval, classify, crease_points, outward_sign, refine_corners, refine_curves, set_joints,
+from .net_joints import (_arc_mm, _ease, _eval, classify, crease_points, outward_sign, refine_corners, refine_curves, set_joints,
                          spline_through)
 from .patch_fill import FillError, Filled, fill
-from .region_plan import (Trial, RIM_FACES, half_shells, inner_weights, join_patches, judge,
-                          pull_back, recut, refit, split_region, split_until_filled, try_fill, vertex_weights)
+from .region_plan import (Trial, RIM_FACES, half_shells, inner_weights, iron, join_patches, judge,
+                          pull_back, recut, refit, smooth_ground, split_region, split_until_filled, try_fill, vertex_weights)
 from .scan_local import ScanSurface
 from .solid_tidy import AssemblyError
 
@@ -52,11 +52,19 @@ MAX_FOLD_MM2 = 0.25
 FOLD_LOOK_MM = 3.0
 FOLD_STEP_MM = 0.05
 ABSORB_MIN_AREAS = 3.0
+CORNER_SHIFT_MM = 4.0
+LET_GO_DEG = 45.0
+# How often a patch may let go of the slope it was asked for, and how far apart, mm.
+EASE_TRIES = 3
+EASE_APART_MM = 0.5
 # Two borders that cross within this many scan edges of their corner leave a tail
 # too thin to fill; the corner moves back to the crossing.
 PULL_EDGES = 4.0
+TAIL_WIDTH_EDGES = 0.25
+IRON_ROUNDS = 4
 TIED_KNOT_MM = 2.0
 UNTANGLE_PASSES = 8
+JOINT_PASSES = 3
 REFINE_MIN_AREAS = 2.0
 
 
@@ -116,9 +124,10 @@ def _region_borders(en: EdgeNet, rid: int) -> list[tuple[int, bool]]:
     return [x for loop in en.loops(rid) for x in loop]
 
 
-def _key(mask, en: EdgeNet, border, calm=()) -> str:
+def _key(mask, V, en: EdgeNet, border, calm=()) -> str:
     h = hashlib.sha1(np.packbits(mask).tobytes())
     h.update(np.asarray(calm, float).tobytes())
+    h.update(V.tobytes())
     for i, _ in border:
         e = en.edges[i]
         h.update(np.round(e.points, 7).tobytes())
@@ -144,7 +153,25 @@ def border_uv(net: Net, trial: Trial, e) -> np.ndarray:
     return trial.flat.follow(e.points, path, net.edge_mm)
 
 
-def _between(en: EdgeNet, pcurves):
+def outline_uv(net: Net, en: EdgeNet, trial: Trial, loop, laid=None) -> list[np.ndarray]:
+    """Where each border of a patch runs on its flat layout, corners shared.
+
+    Two borders can put their corner a hair apart; each is shifted onto the middle,
+    and the shift dies out along it, so neither ends in a kink."""
+    uv = [(laid or border_uv)(net, trial, en.edges[i]).copy() for i, _ in loop]
+    at: dict[int, list] = {}
+    for q, (i, _) in zip(uv, loop):
+        at.setdefault(en.edges[i].start, []).append(q[0].copy())
+        at.setdefault(en.edges[i].end, []).append(q[-1].copy())
+    for q, (i, _) in zip(uv, loop):
+        s = _arc_mm(en.edges[i].points)
+        for c, k, d in ((en.edges[i].start, 0, s), (en.edges[i].end, -1, s[-1] - s)):
+            q += _ease(d, s[-1], CORNER_SHIFT_MM)[:, None] * (np.mean(at[c], axis=0) - q[k])
+            q[k] = np.mean(at[c], axis=0)
+    return uv
+
+
+def _between(en: EdgeNet, pcurves, normals=None):
     """A patch's border sampled BORDER_FINER times as closely: (uv, points, normals)."""
     uv, P, N = [], [], []
     for i, (kn, c) in pcurves.items():
@@ -154,7 +181,8 @@ def _between(en: EdgeNet, pcurves):
         P.append(_eval(*e.spline, x))
         n = np.full((len(x), 3), np.nan)
         if e.smooth:
-            n = np.column_stack([np.interp(x, np.linspace(0, 1, len(e.points)), e.normals[:, k]) for k in range(3)])
+            own = e.normals if normals is None else normals[i]
+            n = np.column_stack([np.interp(x, np.linspace(0, 1, len(e.points)), own[:, k]) for k in range(3)])
             n = n / np.linalg.norm(n, axis=1)[:, None]
         N.append(n)
     return np.vstack(uv), np.vstack(P), np.vstack(N)
@@ -200,6 +228,28 @@ def _crossing(uv, P):
     return P[int(np.linalg.norm(uv - np.array(spot.groups(), float), axis=1).argmin())]
 
 
+def _tied(en: EdgeNet, trial: Trial, w, border, pcurves, normals, eased, fine, rim) -> tuple[Filled, float]:
+    """The surface tied to its border, and how much of it is crumpled (mm2).
+    Near the `eased` points the slope is not forced; the grid is finer round `fine`.
+    Raises FillError."""
+    flat = trial.flat
+    got = fill(flat, flat.V, w, area=trial.area, border=(*border, eased), fine=fine)
+    # Held only at its sample points, a fine surface can still swing between them.
+    border = *_between(en, pcurves, normals), eased
+    if _worst(got.surface, border)[0] > MAX_GAP_MM:
+        got = fill(flat, flat.V, w, area=trial.area, border=border, fine=fine)
+        gap, spot = _worst(got.surface, border)
+        got = replace(got, border_gap_mm=gap, gap_at=spot)
+    fold = 0.0
+    if got.border_angle_deg > MAX_TURN_DEG:
+        fold = _folded_area(got.surface, trial.filled.surface, rim, flat.locate(got.turn_at[None])[0])
+        if fold > MAX_FOLD_MM2:
+            raise FillError("the surface turns over at its border", got.turn_at)
+    if got.border_gap_mm > MAX_GAP_MM:
+        raise FillError(f"the surface stays {got.border_gap_mm:.3f} mm off its border", got.gap_at)
+    return got, fold
+
+
 def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=()) -> Patch:
     """Fill one freeform region between its borders. Raises FillError.
 
@@ -208,49 +258,58 @@ def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=
     if len(loops) != 1:
         raise FillError("the patch has more than one outline")
     flat = trial.flat
-    ends: dict[int, np.ndarray] = {}
-    pcurves, uvs, pts, nrm, outline = {}, [], [], [], []
-    for i, fwd in loops[0]:
+    pcurves, normals, uvs, pts, nrm, outline, steep = {}, {}, [], [], [], [], []
+    for (i, fwd), uv in zip(loops[0], outline_uv(net, en, trial, loops[0])):
         e = en.edges[i]
         P = e.points
         L = _arc_mm(P)
         t = (e.params - e.params[0]) / (e.params[-1] - e.params[0])
-        uv = border_uv(net, trial, e)
-        for c, k in ((e.start, 0), (e.end, -1)):
-            uv[k] = ends.setdefault(c, uv[k].copy())
-        kn, c2 = spline_through(t, uv, L[-1], 3.0 if flat.folds else 1.5)
+        kn, c2 = spline_through(t, uv, L[-1])
         pcurves[i] = (kn, c2)
         uv = _eval(kn, c2, t)
         uvs.append(uv)
         pts.append(P)
-        nrm.append(e.normals if e.smooth else np.full(P.shape, np.nan))
+        N = np.full(P.shape, np.nan)
+        if e.smooth:
+            # A joint can be smooth but for a stretch by a corner. Asked for a slope
+            # so far from its own there, the patch would roll over to meet it.
+            lean = np.einsum("ij,ij->i", trial.filled.surface.normals(uv), e.normals)
+            far = lean < math.cos(math.radians(LET_GO_DEG))
+            N = np.where(far[:, None], np.nan, e.normals)
+            steep += list(P[far])
+        normals[i] = N
+        nrm.append(N)
         outline.append(uv if fwd else uv[::-1])
     if not _outline_ok(outline):
         run = [P if fwd else P[::-1] for P, (_, fwd) in zip(pts, loops[0])]
         raise FillError("the patch outline crosses itself", _crossing(np.vstack(outline), np.vstack(run)))
-    corners = np.vstack([en.corners[c].pos for c in ends] + list(calm))
-    border = np.vstack(uvs), np.vstack(pts), np.vstack(nrm), corners
+    border = np.vstack(uvs), np.vstack(pts), np.vstack(nrm)
     from scipy.spatial import cKDTree
     band = RIM_FACES * net.edge_mm
     w = vertex_weights(net.mesh, trial.verts, flat.F)
     sharp = crease_points(net, en, rid)
     d = cKDTree(sharp).query(flat.V)[0] if len(sharp) else np.full(len(flat.V), np.inf)
     w = inner_weights(w, d, net.edge_mm)
-    got = fill(flat, flat.V, w, area=trial.area, border=border)
-    # Held only at its sample points, a fine surface can still swing between them.
-    border = *_between(en, pcurves), corners
-    if _worst(got.surface, border)[0] > MAX_GAP_MM:
-        got = fill(flat, flat.V, w, area=trial.area, border=border)
-        gap, spot = _worst(got.surface, border)
-        got = replace(got, border_gap_mm=gap, gap_at=spot)
-    fold = 0.0
-    if got.border_angle_deg > MAX_TURN_DEG:
-        fold = _folded_area(got.surface, trial.filled.surface, np.vstack([u[:-1] for u in outline]),
-                            flat.locate(got.turn_at[None])[0])
-        if fold > MAX_FOLD_MM2:
-            raise FillError("the surface turns over at its border", got.turn_at)
-    if got.border_gap_mm > MAX_GAP_MM:
-        raise FillError(f"the surface stays {got.border_gap_mm:.3f} mm off its border", got.gap_at)
+    rim = np.vstack([u[:-1] for u in outline])
+    ends = {c for i, _ in loops[0] for c in (en.edges[i].start, en.edges[i].end)}
+    eased = [en.corners[c].pos for c in sorted(ends)] + list(calm) + steep
+    # Where the asked-for slope cannot be had, let go of it just there and look again.
+    # A new border for this patch would mean new borders for all its neighbours.
+    # And where the grid is too coarse to come down onto the border, refine it there.
+    fine: list[np.ndarray] = []
+    for left in range(EASE_TRIES, -1, -1):
+        try:
+            got, fold = _tied(en, trial, w, border, pcurves, normals, np.vstack(eased), fine, rim)
+            break
+        except FillError as exc:
+            x = exc.where
+            uv = None if x is None else border[0][int(np.linalg.norm(border[1] - x, axis=1).argmin())]
+            slack = x is not None and min(np.linalg.norm(x - c) for c in eased) >= EASE_APART_MM
+            coarse = x is not None and not any(np.linalg.norm(uv - c) < EASE_APART_MM for c in fine)
+            if not left or not (slack or coarse):
+                raise
+            eased += [x] if slack else []
+            fine += [uv] if coarse else []
     probe = got.surface.normals(flat.uv)
     n = np.cross(flat.V[flat.F[:, 1]] - flat.V[flat.F[:, 0]], flat.V[flat.F[:, 2]] - flat.V[flat.F[:, 0]])
     lean = np.einsum("ij,ij->i", probe[flat.F[:, 0]], n)
@@ -258,7 +317,7 @@ def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=
         raise FillError("the surface folds over itself")
     # The scan's points say nothing about a stretch that has none.
     room = BULGE_TOL * net.tol + 2 * net.edge_mm
-    P = got.surface.at(_inside(np.vstack([u[:-1] for u in outline]), 2 * net.edge_mm))
+    P = got.surface.at(_inside(rim, 2 * net.edge_mm))
     if len(P):
         away = net.scan_tree.query(P)[0]
         if away.max() > room:
@@ -267,7 +326,7 @@ def fill_region(net: Net, en: EdgeNet, rid: int, trial: Trial, cap: float, calm=
     # belong to the patch next door.
     from shapely import contains_xy
     from shapely.geometry import Polygon
-    mine = contains_xy(Polygon(np.vstack([u[:-1] for u in outline])), *flat.uv.T)
+    mine = contains_xy(Polygon(rim), *flat.uv.T)
     inside = mine & (d > band)
     if inside.sum() < 9:
         inside = mine if mine.sum() >= 9 else np.ones(len(d), bool)
@@ -288,7 +347,7 @@ def fill_all(net: Net, en: EdgeNet, trials, cap: float, cache: dict,
         border = _region_borders(en, rid)
         P = np.vstack([en.edges[i].points for i, _ in border])
         near[rid] = [c for c in calm if np.linalg.norm(P - c, axis=1).min() < CALM_NEW_MM]
-        keys[rid] = _key(net.lab == rid, en, border, near[rid]), border
+        keys[rid] = _key(net.lab == rid, trials[rid].flat.V, en, border, near[rid]), border
 
     def one(rid):
         try:
@@ -529,14 +588,16 @@ def _bad_faces(solid, faces) -> list[int]:
     return [] if check.IsValid() else [r for r, f in faces.items() if not check.IsValid(f)]
 
 
-def _cut(net: Net, trials, rids, cap: float, min_area: float) -> dict[int, Trial]:
+def _cut(net: Net, trials, rids, cap: float, min_area: float, was=None) -> dict[int, Trial]:
     """Cut these patches in two, tidy up, and fit again whatever changed.
 
     One too small to be worth cutting goes to the patch next door instead."""
-    was = net.lab.copy()
+    was = net.lab.copy() if was is None else was
     farea = np.asarray(net.mesh.area_faces)
     for rid in rids:
         mask = net.lab == rid
+        if not mask.any():
+            continue
         small = float(farea[mask].sum()) < ABSORB_MIN_AREAS * min_area
         if small and _absorb(net, rid, cap):
             continue
@@ -547,14 +608,30 @@ def _cut(net: Net, trials, rids, cap: float, min_area: float) -> dict[int, Trial
 
 def _refit_changed(net: Net, trials, cap: float, min_area: float, was=None) -> dict[int, Trial]:
     """Tidy the borders and fit every patch again whose faces are no longer those
-    in `was` (by default the labels as they are on the way in)."""
+    in `was` (by default the labels as they are on the way in).
+
+    Small pieces that still cannot be laid flat are burrs in the scan: they are
+    ironed out and go to the patch next door."""
     was = net.lab.copy() if was is None else was
-    tidy(net, min_area, smooth=False)
-    diff = was != net.lab
-    changed = set(was[diff].tolist()) | set(net.lab[diff].tolist())
-    keep = {r: t for r, t in trials.items() if r not in changed and r in net.surf and net.surf[r] is None}
-    missing = {r for r, s in net.surf.items() if s is None and r not in keep}
-    keep.update(split_until_filled(net, cap, min_area, only=missing))
+    farea = np.asarray(net.mesh.area_faces)
+    keep = trials
+    for _ in range(IRON_ROUNDS):
+        # A patch that was fine keeps its border, or curing one would unsettle the rest.
+        new = {r for r, s in net.surf.items() if s is None and r not in keep}
+        new |= set(net.lab[was != net.lab].tolist())
+        tidy(net, min_area, smooth=False, only=new if keep else None)
+        diff = was != net.lab
+        changed = set(was[diff].tolist()) | set(net.lab[diff].tolist())
+        keep = {r: t for r, t in keep.items() if r not in changed and r in net.surf and net.surf[r] is None}
+        missing = {r for r, s in net.surf.items() if s is None and r not in keep}
+        keep.update(split_until_filled(net, cap, min_area, only=missing))
+        was = net.lab.copy()
+        burrs = [r for r, s in net.surf.items() if s is None and r not in keep
+                 and float(farea[net.lab == r].sum()) < 2 * min_area]
+        if not burrs:
+            break
+        iron(net, burrs)
+        farea = np.asarray(net.mesh.area_faces)
     return keep
 
 
@@ -583,26 +660,49 @@ def _pull_corner(net: Net, en: EdgeNet, corner: int, X, plain: dict[int, np.ndar
     return True
 
 
-def _untangle(net: Net, en: EdgeNet, trials, plain: dict[int, np.ndarray]) -> int:
+def _thin_tails(en: EdgeNet, loop, uv, near: float, width: float):
+    """Corners where two borders of a patch run side by side, closer than `width`,
+    before they meet: (corner, the point where they part)."""
+    from shapely import LineString, points
+    for j in range(len(loop)):
+        (a, fa), (b, fb) = loop[j - 1], loop[j]
+        if a == b:
+            continue
+        qa, Pa = (uv[j - 1], en.edges[a].points) if not fa else (uv[j - 1][::-1], en.edges[a].points[::-1])
+        qb, Pb = (uv[j], en.edges[b].points) if fb else (uv[j][::-1], en.edges[b].points[::-1])
+        s = _arc_mm(Pa)
+        k = s < min(near, s[-1] / 2)
+        line = LineString(qb)
+        close = line.distance(points(qa[k])) < width
+        n = int(np.argmin(close)) if not close.all() else len(close)
+        if n < 2 or s[n - 1] < 4 * width:
+            continue
+        at = np.interp(line.project(points(qa[n - 1])), _arc_mm(qb), np.arange(len(Pb)))
+        far = np.array([np.interp(at, np.arange(len(Pb)), Pb[:, i]) for i in range(3)])
+        yield en.edges[b].start if fb else en.edges[b].end, (Pa[n - 1] + far) / 2
+
+
+def _untangle(net: Net, en: EdgeNet, trials, plain: dict[int, np.ndarray], pulled: dict[int, int]) -> int:
     """Calm the borders of patches whose outline crosses itself.
 
     Where two surfaces meet at a shallow angle their crossing wanders, and near a
     corner two borders can then swap sides. Those borders go back to where the
     scan puts them (`plain`), then to a stiffer curve through the same points. Two
     that run into each other just short of their corner leave a tail with nothing
-    in it: the corner belongs where they meet."""
+    in it: the corner belongs where they meet. `pulled` counts how often each corner
+    has moved. Returns how many borders and corners changed."""
     from shapely import LineString, MultiPoint, Point, get_coordinates
     calm: dict[int, int] = {}
-    pulled: dict[int, int] = {}
+    before = sum(pulled.values())
     near = PULL_EDGES * net.edge_mm
     laid: dict[tuple[int, int], tuple] = {}
 
-    def lay(r, i):
+    def lay(net, trial, e):
         """One border on one patch's layout, worked out again only if it moved."""
-        P = en.edges[i].points
-        if (r, i) not in laid or laid[r, i][0] is not P:
-            laid[r, i] = P, border_uv(net, trials[r], en.edges[i])
-        return laid[r, i][1]
+        key = id(trial), id(e)
+        if key not in laid or laid[key][0] is not e.points:
+            laid[key] = e.points, border_uv(net, trial, e)
+        return laid[key][1]
 
     for _ in range(UNTANGLE_PASSES):
         hit: set[int] = set()
@@ -611,7 +711,10 @@ def _untangle(net: Net, en: EdgeNet, trials, plain: dict[int, np.ndarray]) -> in
             loops = en.loops(r) if net.surf.get(r, 0) is None else []
             if len(loops) != 1:
                 continue
-            uv = [lay(r, i) for i, _ in loops[0]]
+            uv = outline_uv(net, en, trials[r], loops[0], lay)
+            for c, X in _thin_tails(en, loops[0], uv, near, TAIL_WIDTH_EDGES * net.edge_mm):
+                if c not in pulled:
+                    tails[c] = X,
             if _outline_ok([q if fwd else q[::-1] for q, (_, fwd) in zip(uv, loops[0])]):
                 continue
             ids = [i for i, _ in loops[0]]
@@ -656,8 +759,7 @@ def _untangle(net: Net, en: EdgeNet, trials, plain: dict[int, np.ndarray]) -> in
             calm[i] = calm.get(i, 0) + 1
             e = en.edges[i]
             e.points = plain[i] if calm[i] == 1 else stiffer(net, e, plain[i])
-    net.log["corners_pulled"] = len(pulled)
-    return len(calm)
+    return len(calm) + sum(pulled.values()) - before
 
 
 def shape_edges(net: Net, en: EdgeNet, trials, signs, scan: ScanSurface, slack, calm=()) -> dict[int, Trial]:
@@ -671,8 +773,15 @@ def shape_edges(net: Net, en: EdgeNet, trials, signs, scan: ScanSurface, slack, 
     if not en.demote:
         plain = {i: e.points.copy() for i, e in enumerate(en.edges)}
         refine_curves(net, en, trials, signs, scan, reach, calm)
-        net.log["borders_calmed"] = _untangle(net, en, trials, plain)
-        set_joints(net, en, trials, signs, scan)
+        pulled: dict[int, int] = {}
+        for _ in range(JOINT_PASSES):
+            changed = _untangle(net, en, trials, plain, pulled)
+            # Turning the borders into their corners' slopes can tie a new knot.
+            plain = {i: e.points.copy() for i, e in enumerate(en.edges)}
+            if not changed and any(e.spline for e in en.edges):
+                break
+            set_joints(net, en, trials, signs, scan)
+        net.log["corners_pulled"] = len(pulled)
     return trials
 
 
@@ -684,7 +793,7 @@ def build(net: Net, areas: list[dict], *, cap: float, min_area: float):
     en = settle(net, cuts, slack)
     recut(net, max(PATCH_MM, PATCH_EDGES * net.edge_mm), min_area)
     tidy(net, min_area, smooth=True)
-    trials = join_patches(net, split_until_filled(net, cap, min_area), cap, min_area)
+    trials = join_patches(net, _refit_changed(net, {}, cap, min_area), cap, min_area)
     en = settle(net, cuts, slack)
     signs = {r: outward_sign(net, r) for r, s in net.surf.items() if s is not None}
     classify(net, en, trials, signs, scan)
@@ -693,10 +802,16 @@ def build(net: Net, areas: list[dict], *, cap: float, min_area: float):
     was = net.lab.copy()
     pull_back(net, pairs, scan)
     trials = _refit_changed(net, trials, cap, min_area, was)
+    return _rounds(net, trials, scan, cuts, slack, cap=cap, min_area=min_area)
+
+
+def _rounds(net: Net, trials, scan: ScanSurface, cuts, slack, *, cap: float, min_area: float, calm=()):
+    """Fill, cure what failed, and fill again until the patches close."""
     cache: dict[str, object] = {}
     good: list[tuple] = []
     refined, failed = 0, {}
-    calm: list[np.ndarray] = []          # trouble spots: borders there follow the scan
+    calm = list(calm)                    # trouble spots: borders there follow the scan
+    worn: list[np.ndarray] = []          # and where that was not enough
     for _ in range(MAX_ROUNDS):
         en = settle(net, cuts, slack)
         if any(s is None and r not in trials for r, s in net.surf.items()):
@@ -725,7 +840,16 @@ def build(net: Net, areas: list[dict], *, cap: float, min_area: float):
             spots = {r: x.where for r, x in failed.items() if x.where is not None
                      and not any(np.linalg.norm(x.where - c) < CALM_NEW_MM for c in calm)}
             calm += spots.values()
-            trials = _cut(net, trials, [r for r in failed if r not in spots] + again, cap, min_area)
+            # Trouble that comes back in the same place is in the scan, not in the
+            # cut: the ground there is crumpled. It is smoothed once, only there.
+            rough = {r: x.where for r, x in failed.items() if r not in spots and x.where is not None
+                     and not any(np.linalg.norm(x.where - c) < 2 * net.edge_mm for c in worn)}
+            worn += rough.values()
+            was = net.lab.copy()
+            for r in smooth_ground(net, rough.values()):
+                trials.pop(r, None)
+            trials = _cut(net, trials, [r for r in failed if r not in spots and r not in rough] + again,
+                          cap, min_area, was)
             continue
         # More cuts do not always help; the closest round is the one to keep.
         bad: set[int] = set()
