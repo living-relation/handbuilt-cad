@@ -23,7 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 92ec6a7e1a41 2026-12-24: Sizes print the model's own number, a tolerance beside one is only the engineer's, a hole is just a hole: no PEM callouts, no guessed threads (DRAWING-RULES 21a, 43, 50a, 58, 81, 86b, 88, 99)
+- 92ec6a7e1a41 2026-12-24: Sizes print the model's own number, a tolerance beside one is only the engineer's, a hole is just a hole: no PEM callouts, no guessed threads (DRAWING-RULES 21a, 43, 50a, 58, 81, 86b, 88, 99) (PR 236)
 - e80420183fc2 2026-12-24: Holes in angled faces get an auxiliary view; sizes never on a trimetric or an oval; one leader per hole, only on a hole the view shows (left, bottom or back view, BOTH SIDES); holes in bent sheet metal sized on the flat pattern only, every bent size on the formed views; the count first on radii; a bore with a core in it reads as open; look up drawing practice online first (DRAWING-RULES 21a, 21b, 21c, 21d, 45, 49, 54, 80, 81, 86b, 109, 110) (PR 234)
 - 6edc688066f7 2026-12-24: DRAWN BY and APPROVED BY hold initials only; the one date is the DATE box right of APPROVED BY (DRAWING-RULES 43, 57) (PR 235)
 - 9ab77a31891e 2026-12-24: Metal under 0.001 mm across a hole is a slip in the model: the hole still says THRU (DRAWING-RULES 21a) (PR 228)
