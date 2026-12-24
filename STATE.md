@@ -18,6 +18,6 @@ Updated: 2026-12-24 -- Claude (one yes/no question when something is out of date
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-24 One yes/no question, no switch; 2026-12-24 The plugin closes test windows no more; 2026-12-24 Metal thinner than 0.001 mm across a hole is a slip in the model (DECISIONS.md)
+- Latest_ADR: 2026-12-24 One yes/no question, no switch; 2026-12-24 The plugin closes test windows no more (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
