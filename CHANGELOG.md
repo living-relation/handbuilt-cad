@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24: No warning when only two extension lines cross
+
+- The drawing check said an overall size crossed a line when it only crossed the thin extension line of another overall size. That is normal drafting, so it no longer warns.
+- It still warns when an extension line crosses the part, a dimension line or anything else. Sizes still go on the side with the fewest crossings.
+
 ## 2026-12-24: The length of an angled flange is always on the formed drawing
 
 - On some bent parts with a flange or web that is not at 90°, the formed drawing left a length open: it gave the flange end's height but not how far across it sits, or nothing at all for an angled web between two bends. Those sizes now print by themselves.
