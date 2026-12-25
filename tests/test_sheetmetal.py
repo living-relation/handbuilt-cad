@@ -219,6 +219,7 @@ def test_sample_part_and_weldment(tmp_path):
     assert sm['material'] == 'steel_hr' and sm['cut'] == 'laser' and sm['stock_warnings'] == []
     assert sm['bends'] == ['B1', 'B2', 'B3'] and sm['bend_line_style'] == 'phantom'
     assert ck['tol_block'] == dwg.tol_block('in', 'laser, press_brake')
+    assert ck['approval']['approved'] is False and not ck['approval']['revlog_date']      # not approved: no date anywhere (rule 57)
     wk = json.load(open(tmp_path / 'WM-201.checks.json'))
     assert wk['ok'] and wk['weld_system'] == 'ISO 2553:2019 system B' and wk['welds'] == 3
     assert wk['not_ballooned_items'] == [] and wk['layout_overlaps'] == []

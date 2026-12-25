@@ -174,7 +174,6 @@ def _sheet_metal(tmp_path, units, **kw):
     import fitz
     import make_sample
     s = make_sample.sm101_spec(str(tmp_path)); s.update(model_units=units, hole_callouts=True, ordinates=True, **kw)
-    s['sheet_metal'].pop('details')
     part.make_part(s, str(tmp_path / 's.pdf'))
     return [p.get_text() for p in fitz.open(str(tmp_path / 's.pdf'))]
 

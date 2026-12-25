@@ -671,7 +671,7 @@ def _adv(c,bold):
 
 CELL_PAD=1.0   # a title block / strip value keeps 0.5 mm clear of each side of its box (1 mm made everyday values such as
                # AS SHOWN and the date print a hair smaller than their neighbours; the owner 2026-12-23: one size everywhere)
-LABEL_ROOM=3.9 # a box's label (1.8 mm capitals, drawn from 1.4 to 3.6 mm under the box's top line) and 0.3 mm clear under it
+LABEL_ROOM=4.4 # a box's label (1.8 mm capitals, drawn from 1.4 to 3.6 mm under the box's top line) and 0.8 mm clear under it (0.3 read as touching)
 
 def _th(t,h):
     """height (mm) of text t as drawn at height h: capitals h high, lines 1.74 x h apart (linespacing 1.25 at h / 0.72
@@ -704,7 +704,7 @@ def _place(label,rect,val,vh,bold=False,dy=-1.2):
     vh=min(vh,(d-b-1.2)/_th(val,1.0))                # nor its height (a value of several lines)
     cy=max((b+d)/2+dy,b+0.6+_th(val,vh)/2)
     if _on_label(label,rect,val,vh,bold,cy):         # a long top line would print over the label: the value moves
-        lo,hi=b+0.6,d-LABEL_ROOM                     # into the room under the label and shrinks to it
+        lo,hi=b+0.5,d-LABEL_ROOM                     # into the room under the label and shrinks to it
         cy=(lo+hi)/2; vh=min(vh,(hi-lo)/_th(val,1.0))
     return vh,cy
 
@@ -723,7 +723,7 @@ def cell_text(label,rect,val,vh,bold=False,dy=-1.2):
         if not x or not y: continue
         t=x+'\n'+y; w=_tw(t,1.0,bold)
         if str(label).strip():   # two lines go in the room under the label, never beside it
-            lo,hi=rect[1]+0.6,rect[3]-LABEL_ROOM; h,cy=min(vh,_cell_fit(t,rect[2]-rect[0],vh,bold),(hi-lo)/_th(t,1.0)),(lo+hi)/2
+            lo,hi=rect[1]+0.5,rect[3]-LABEL_ROOM; h,cy=min(vh,_cell_fit(t,rect[2]-rect[0],vh,bold),(hi-lo)/_th(t,1.0)),(lo+hi)/2
         else: h,cy=_place(label,rect,t,vh,bold,dy)
         if h>best[1]+1e-9 or (bw is not None and abs(h-best[1])<=1e-9 and (_brk(t),-w)>(_brk(best[0]),-bw)): best=(t,h,cy); bw=w
     return best
@@ -1429,12 +1429,12 @@ def overall_dim(sh,view,orient,text,sides,at_of,report=None):
     if n and report is not None: report.append(dict(view=view.name or view.view,dim=str(text),side=side,crossings=n))
     return side
 
-def leader(sh,tip,txtpos,text,h=TH,dot=False,arrow=True):
+def leader(sh,tip,txtpos,text,h=TH,dot=False,arrow=True,side=None):
     """a note or callout (hole, thread, radius, diameter, chamfer, fillet, any note) with its leader: from the tip on the
     feature to a short level shoulder into the text. The tip always gets the one leader arrowhead (Sheet.leader,
-    DRAWING-RULES 108); `dot` and `arrow` no longer change that and stay only so older scripts still run."""
+    DRAWING-RULES 108). side: 1 puts the words right of txtpos, -1 left of it (None: away from the tip). `dot` and `arrow` no longer change that and stay only so older scripts still run."""
     tip=np.asarray(tip,float); tp=np.asarray(txtpos,float)
-    right = tp[0]>=tip[0]
+    right = tp[0]>=tip[0] if side is None else side>0
     knee=tp-np.array([4 if right else -4,0])
     sh.leader([tip,knee,tp])
     sh.txt(tp[0]+(1 if right else -1),tp[1],text,h=h,ha='left' if right else 'right',va='center')
