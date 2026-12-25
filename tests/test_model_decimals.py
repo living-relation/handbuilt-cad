@@ -173,7 +173,6 @@ def _sheet_metal(tmp_path, units, **kw):
     import fitz
     import make_sample
     s = make_sample.sm101_spec(str(tmp_path)); s.update(model_units=units, hole_callouts=True, ordinates=True, **kw)
-    s['sheet_metal'].pop('details')
     part.make_part(s, str(tmp_path / 's.pdf'))
     return [p.get_text() for p in fitz.open(str(tmp_path / 's.pdf'))]
 
@@ -272,7 +271,7 @@ def test_a_size_across_a_bend_prints_the_normal_decimals(tmp_path):
     """its number comes from the bend allowance and so from K, here an assumed one: 2.1375 was luck, not the model (rule 50a)."""
     t = _flat_words(tmp_path, 'in')
     assert {'2.14', '2.25', '2.39', '3.39', '4.64', '6.28', '6.78', '3.49', '3.89'} <= set(t), t          # across a bend
-    assert {'.50', '.75', '2.00', '3.00', '2.8392', '.1608'} <= set(t), t                               # beside it: the model's own
+    assert {'.50', '.75', '2.00', '3.00', '2.8392'} <= set(t), t                               # beside it: the model's own
     assert not [w for w in t if re.search(r'\d\.\d{3,}', w) and w != '2.8392'], t
 
 

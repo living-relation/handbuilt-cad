@@ -971,10 +971,10 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     carry the formed part's sizes; top_sheet: the sheet with the top view;
     callouts: formed_callouts(), so a hole reads the same on both sheets (rule 81), and callout_sheet the sheet they are on.
     Returns a dict for the check report."""
-    frame(sh, info, sheet_no, n_sheets)
     bb = flat.bounding_box()
     W, H = bb.size.X, bb.size.Y
     s = sm.get('flat_scale') or pick_scale(min(200 / max(W, 1), 120 / max(H, 1)))
+    frame(sh, dict(info, scale=scale_str(s)), sheet_no, n_sheets)      # its SCALE box is for this sheet's own view (rule 98)
     V = View(flat, 'top', s); across = sm['_model'].across if flat is sm.get('_unfolded') and sm.get('_model') else None
     import cutouts
     import part as _P
@@ -994,8 +994,6 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     sub = 'BLANK ' + ' x '.join(dwg.size_at('flat pattern', 'XY'[k], v, 'blank', exact=not plan[k][-1 - len(bend_ordinates(bends)[k])]['bent']) for k, v in ((0, W), (1, H)))
     if seen:
         sub += f"  ({'OPPOSITE SIDE TO' if seen == 'opposite' else 'SAME SIDE AS'} TOP VIEW, SHEET {top_sheet})"
-    if s != info.get('_s1', s):
-        sub += f"  SCALE {scale_str(s)}"
     sh.txt((x0 + x1) / 2, ty, sub, h=2.4); title_y = ty
     sty = bend_style(units)
     for b in bends:
@@ -1055,9 +1053,10 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         if off is None:
             find = lambda t, **kw: _callout_spot(pts, r, t, usual, (x0, y0, x1, y1), lines_, dots, ords=ords, taken=taken, leads=leads, outline=cut, openings=openings, **kw)
             two = re.sub(r'^(\S.*?\d( WIDE)?) (X \d|X \.\d)', r'\1\n\3', txt, count=1)      # a cut-out's size on two lines, where one line finds no room
-            got, txt = next(((g, t) for kw in (dict(soft=runs), dict(soft=runs, least=True)) for t in dict.fromkeys((txt, two)) if (g := find(t, clear_only=True, **kw))), (None, txt))      # off the ordinates' lines where there is room
+            three = txt.replace(' OVERALL THRU', '\nOVERALL THRU', 1)
+            got, txt = next(((g, t) for kw in (dict(soft=runs), dict(soft=runs, back=True), dict(soft=runs, least=True)) for t in dict.fromkeys((txt, two, three)) if (g := find(t, clear_only=True, **kw))), (None, txt))      # off the ordinates' lines wherever there is room (rule 62a)
             tip, off = got or find(txt)
-        leader(sh, _callout_tip(tip, off, r), tip + np.asarray(off, float), txt, h=2.5)
+        leader(sh, _callout_tip(tip, off, r), tip + np.asarray(off[:2], float), txt, h=2.5, side=_side(off))
         taken.append(_callout_box(tip, off, txt, 2.5)); leads.append(list(_callout_lead(tip, off, r).coords))
     for i, ((dia, t), pts) in enumerate(sorted(groups.items())):
         pts = sorted(pts, key=lambda p: (p[1], p[0]))
@@ -1086,9 +1085,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         if d[0 if horiz else 1] < 0:         # a supplied bend line can run either way
             p, d = q, -d
         lab = p - d * (6 if horiz else 7); i, room = (1, 2.2) if horiz else (0, .5 + _tw(b['id'], 2.6) / 2)
-        near = min((r['pt'][i] for r in near_[1 if horiz else 0]), key=lambda z: abs(z - lab[i]))
-        if abs(near - lab[i]) < room:
-            lab[i] = near + room * (1 if lab[i] >= near else -1)
+        lab[i] = _clear_place(lab[i], [r['pt'][i] for r in near_[1 if horiz else 0]], room)
         sh.txt(lab[0], lab[1], b['id'], h=2.6, bold=True, ha='right' if horiz else 'center')
     edges = V.drawn_lines()
     for k, axis, at in ((0, 'x', (y0 - 12, y1 + 10)), (1, 'y', (x0 - 12, x1 + 12))):
@@ -1141,12 +1138,24 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
                 cutout_callouts=cut_said, cutouts_not_sized=[f"at X {dlen(q[0])}, Y {dlen(q[1])}" for c in cuts if c.odd for q in [np.array(c.poly.centroid.coords[0]) - low]])
 
 
+def _clear_place(at, lines, room):
+    """the nearest place to `at` that is `room` off every line; midway between two lines a little closer than that counts too."""
+    zs = sorted(lines); gap = lambda z: min((abs(z - q) for q in zs), default=99)
+    mids = [(a + b) / 2 for a, b in zip(zs, zs[1:]) if 2 * room > b - a >= 1.8 * room]
+    return next((z for z in sorted([at, *(q + k * room for q in zs for k in (1, -1)), *mids], key=lambda z: abs(z - at)) if gap(z) >= room - 1e-6 or z in mids), at)
+
+
+def _side(off):
+    """which side of its place a callout's words go: 1 right, -1 left; off = (across, up) leads away from the hole, a third number says it."""
+    return off[2] if len(off) > 2 else 1 if off[0] >= 0 else -1
+
+
 def _callout_box(tip, off, txt, h):
     """the room a callout's text takes (every line of it), written `off` from the hole."""
     from shapely.geometry import box as sbox
-    x, y = np.asarray(tip, float) + np.asarray(off, float); ls = txt.split('\n')
+    x, y = np.asarray(tip, float) + np.asarray(off[:2], float); ls = txt.split('\n')
     w = max(_tw(q, h) for q in ls) + 1; up = h / 2 + .5 + .8 * h * (len(ls) - 1)
-    return sbox(*((x, y - up, x + w, y + up) if off[0] >= 0 else (x - w, y - up, x, y + up)))
+    return sbox(*((x, y - up, x + w, y + up) if _side(off) > 0 else (x - w, y - up, x, y + up)))
 
 
 def _spt(p):
@@ -1177,15 +1186,16 @@ def _callout_tip(tip, off, r):
 def _callout_lead(tip, off, r):
     """the callout's leader, from the hole's edge out to its text."""
     from shapely.geometry import LineString as SLine
-    start = _callout_tip(tip, off, r); tip = np.asarray(tip, float); off = np.asarray(off, float); side = 1 if off[0] >= 0 else -1
+    start = _callout_tip(tip, off, r); tip = np.asarray(tip, float); side = _side(off); off = np.asarray(off[:2], float)
     return SLine([tuple(start), tuple(tip + off - [4 * side, 0]), tuple(tip + off)])
 
 
-def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(), leads=(), outline=(), openings=(), clear_only=False, soft=(), least=False):
+def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(), leads=(), outline=(), openings=(), clear_only=False, soft=(), least=False, back=False):
     """(hole, text offset) for a flat pattern hole callout: the first hole with the usual offset, unless its text would sit
     on a hole, a bend line (or that line's ordinate), an edge of the blank (outline) or a callout already there (taken), or cross
     that one's leader (leads), or its text sit on an ordinate's line (soft) or on a cut-out (openings) or its leader cross one. Then the nearest clear spot above the blank, else right of it, else on it, from any of the equal
     holes. When nothing is clear, the one that crosses the least (clear_only: None).
+    back: only places where the words lie over the hole's own side and the leader bends back to it (off's third number).
     least: of the clear places, the one whose text breaks the fewest of the ordinates' lines."""
     from shapely.geometry import LineString as SLine, Point as SPoint, box as sbox
     x0, y0, x1, y1 = box
@@ -1227,6 +1237,9 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(),
         ok = lambda tip, o: clear(tip, o) and (blank.contains(text(tip, o)) or not blank.intersects(text(tip, o)) and text(tip, o).bounds[1] > y0)
         got = [(sum(q.intersects(text(tip, o)) for q in soft_), math.hypot(*o), i, tip, o) for i, (tip, o) in enumerate((tip, o) for o in grid for tip in high) if ok(tip, o)]
         return min(got)[3:] if got else None
+    if back:
+        room_ = lambda tip, o: _callout_lead(tip, o, r).distance(SPoint(tuple(tip + o[:2]))) < 1e-6 and not text(tip, o).buffer(-.6).buffer(.5).intersects(SLine(list(_callout_lead(tip, o, r).coords)[:2]))      # its leader keeps off its own words
+        return near([(dx, dy, w) for dx, dy in sorted(((dx, dy) for dx in range(-16, 17, 2) for dy in (*range(-30, -7, 2), *range(8, 31, 2))), key=lambda o: math.hypot(*o)) for w in (1, -1) if room_(high[0], (dx, dy, w))])
     if not r and (got := near([o for o in grid if math.hypot(*o) < 26])):      # a cut-out: its own size close by
         return got
     for up in (6, 11, 16):

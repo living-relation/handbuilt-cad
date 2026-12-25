@@ -5,6 +5,7 @@ import sys
 
 import numpy as np
 import pytest
+from shapely.geometry import LineString, box as box_
 from build123d import (Box, Circle, Cylinder, Polyline, Pos, Rectangle, RectangleRounded, SlotOverall, extrude, export_step, make_face)
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'drawing'))
@@ -82,6 +83,22 @@ def test_a_line_stops_at_words_in_its_way():
     sh = Sheet(); ordinate(sh, [(10, 50)], 'x', None, 0, ['10.0'], centers={0}); sh.txt(10, 25, 'SLOT', h=2.5); sh.line((0, 25), (20, 25), 'vis'); break_at_text(sh)
     mine = [it[1] for it in sh.items if it[0] == 'pl' and it[2] == 'dim']; assert len(mine) == 2 and min(p[:, 1].min() for p in mine) == .5 and not any(p[:, 1].min() < 25 < p[:, 1].max() for p in mine)
     assert sh.items[3][2] == 'vis' and len(sh.items) == 5                          # the others keep their place in the list (the frame is found by it)
+
+
+def test_a_callout_moves_before_a_line_is_broken():
+    """the words fit beside the lines on three lines, over the slot's own side, with the leader bent back to it."""
+    runs = [((x, 100), (x, 0)) for x in (90, 139, 152, 175)] + [((60, 36), (60, 0)), ((74, 24), (74, 0)), ((0, 24), (74, 24)), ((0, 14), (60, 14)), ((0, 10), (140, 10)), ((120, 30), (200, 30)), ((120, 30), (120, 0))]; box = (0, 0, 200, 100); slot = [np.array([117.6, 32.4])]
+    one = 'SLOT 7.0 X 28.0 OVERALL THRU\n45° TO HORIZONTAL'; three = one.replace(' OVERALL', '\nOVERALL')
+    edge = [((0, 0), (200, 0)), ((200, 0), (200, 100)), ((200, 100), (0, 100)), ((0, 100), (0, 0))]; walls = [box_(54, 48, 90, 88)]
+    find = lambda t, **kw: SM._callout_spot(slot, 0, t, (14, 12), box, [], [], soft=runs, outline=edge, openings=walls, taken=[box_(-60, -60, 300, 160).difference(box_(*box)), box_(0, 0, 103, 46)], clear_only=True, **kw)      # no room off the part, nor below the square cutout
+    assert find(one) is None and find(three) is None and find(one, back=True) is None
+    tip, off = find(three, back=True); words = SM._callout_box(tip, off, three, 2.5); lead = SM._callout_lead(tip, off, 0)
+    assert len(off) == 3 and not any(LineString(q).intersects(words) for q in runs) and words.within(box_(90, 45, 139, 100)) and not lead.intersects(walls[0])
+    assert SM._side((3, 4)) == 1 and SM._side((-3, 4)) == -1 and SM._side((-3, 4, 1)) == 1
+
+
+def test_a_bends_tag_sits_between_two_lines_not_on_one():
+    assert SM._clear_place(5, [0, 10], 2) == 5 and SM._clear_place(9.5, [0, 10], 2) == 8 and SM._clear_place(1, [0, 3.8, 20], 2) == pytest.approx(1.9) and SM._clear_place(1, [0, 3, 20], 2) == -2
 
 
 def test_a_machined_plate_shows_both_holes_on_a_line(tmp_path, monkeypatch):
