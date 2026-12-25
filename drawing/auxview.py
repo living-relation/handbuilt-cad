@@ -238,13 +238,15 @@ class _Aux:
         rim = np.array([lay(q) for g in getattr(self.area, 'geoms', [self.area]) for q in g.exterior.coords]); lo = rim.min(0)
         loc = Sheet(); C = np.array([lay(i['c']) for i in self.seen])
         for k, axis in ((0, 'x'), (1, 'y')):
-            pts, vals = [], []
+            pts, vals, mid = [], [], set()
             for v in [lo[k]] + near_same(C[:, k]):
                 on = rim[np.abs(rim[:, k] - v) < .01] if v == lo[k] else C[np.abs(C[:, k] - v) < .01]
-                p = np.zeros(2); p[k] = v; p[1 - k] = on[:, 1 - k].min(); t = dlen(v - lo[k], kind='distance')
+                p = np.zeros(2); p[k] = v; p[1 - k] = on[:, 1 - k].min() if v == lo[k] else on[:, 1 - k].max(); t = dlen(v - lo[k], kind='distance')
                 if t not in vals:
+                    if v != lo[k]:
+                        mid.add(len(pts))      # from the farthest hole's centre, through the others it places (rule 62a)
                     pts.append(p * sc); vals.append(t)
-            ordinate(loc, pts, axis, None, lo[1 - k] * sc - ORD_AT, vals)
+            ordinate(loc, pts, axis, None, lo[1 - k] * sc - ORD_AT, vals, centers=mid)
         for it in loc.items:
             if it[0] == 'tx':
                 b = dwg._text_box(it); c = R @ [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; rot = it[7] + self.phi

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-24: Every location line runs to its feature, and cutouts show all four sides
+
+- On flat patterns the location sizes stopped at the part's outer edge, so nobody could tell what they were for. Each line now runs to the center of the hole or slot, or to the edge, it places. When several share a place, one line runs through all of them, on machined parts and angled-face views too.
+- A rectangular cutout now has a size to each of its four sides and one radius for its corners, instead of a note and a center.
+- On flat patterns a size goes above or to the right when its line is shorter or clearer there. Words move out of the way of these lines, on up to three lines; a line stops either side of words only when there is no clear place.
+- The flat pattern sheet's title strip gives the scale of the view on that sheet. It gave sheet 1's scale.
+- A two-line MATERIAL text no longer touches the word MATERIAL.
+- The sample bracket sizes its corner notch once, and its revision row has no date because the sample is not approved.
+- A wide flat pattern with a cut-off bottom-left corner could stop the drawing because its `0,0 (OFF PART)` ran over the border. It now fits.
+
 ## 2026-12-24: No warning when only two extension lines cross
 
 - The drawing check said an overall size crossed a line when it only crossed the thin extension line of another overall size. That is normal drafting, so it no longer warns.

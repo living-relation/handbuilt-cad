@@ -22,13 +22,14 @@ IN = 25.4
 
 
 def _revs():
-    """Rev A by the person running the sample (rev, description, date, by); none when no initials are set."""
+    """Rev A by the person running the sample (rev, description, date, by); none when no initials are set. The sample is
+    not approved, so APPROVED BY and DATE are blank and its rev log row has no date either (DRAWING-RULES 57)."""
     import settings
     try:
         who = settings.requester_initials()
     except settings.InitialsMissing:
         return None
-    return [('A', 'Initial', '2026-12-21', who)]
+    return [('A', 'Initial', '', who)]
 
 
 def sm101_spec(out):
@@ -39,13 +40,7 @@ def sm101_spec(out):
                 hole_callouts=False, ordinates=False, radii=False, auto_align=False,
                 dims=[('lin', 'front', (G.W / 2 - G.TR, 0, 0), (G.TX1 - G.W / 2, 0, G.HT), 'v', 'right')],      # the back tab's height; the part is centred in X and Y
                 sheet_metal=dict(material='steel_hr', gauge='16 GA', cut='laser', order='B3, B1, B2',
-                                 bend_table_at=(262, 106),
-                                 details=[dict(label='A', center=(G.fx(G.TX1) + G.RW / 2, G.D - 2, G.T), radius=7, scale=4,
-                                               at=(318, 205),
-                                               dims=[('lin', (G.fx(G.TX1), G.D - G.TR - G.REX, G.T),
-                                                      (G.fx(G.TX1) + G.RW, G.D - G.TR - G.REX, G.T), 'h', -6, f'2X {(G.RW / IN):.2f} RELIEF'.replace('0.', '.')),
-                                                     ('lin', (G.fx(G.TX1) + G.RW, G.D - G.TR - G.REX, G.T),
-                                                      (G.fx(G.TX1) + G.RW, G.D, G.T), 'v', 8, f'{((G.TR + G.REX) / IN):.2f}'.replace('0.', '.'))])]))
+                                 bend_table_at=(262, 106)))
 
 
 def cb102_spec(out):

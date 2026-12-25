@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- de57dc1c2150 2026-12-24: Every location line runs to its feature; a cutout is its four sides and one radius; words move before a line is broken; a notch is sized once; each sheet's SCALE box is for its own views (DRAWING-RULES 62a, 81, 81a, 84, 98) (PR 244)
 - 3c03243dd410 2026-12-24: No warning when only two extension lines cross (DRAWING-RULES 62) (PR 243)
 - 6b5f17554d2a 2026-12-24: Flanges and webs that are not at 90° are fully sized on the formed sheet, with no size twice (DRAWING-RULES 80) (PR 242)
 - cb5494ebbcdf 2026-12-24: Sheet metal and weldments print only what the model or engineer says: MATERIAL in the model's own words, a standard only for a named grade, no stock tolerance for plain steel; bend radius from the model or NOT READ; an assumed K says so; weld process and quality only when given; grain arrow only when set; notes on bend deduction, cut sheet, rolling direction, piece drawings and bolted-on parts gone (DRAWING-RULES 74, 75, 76, 78, 79, 83, 85, 89, 91, 94, 96, 103) (PR 240)
