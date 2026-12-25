@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 3db7fea
+Last_Verified_SHA: 27b1419
 Updated: 2026-12-24 -- Claude (the engineer can add zeros to any one dimension)
 
 ## Current Goal
