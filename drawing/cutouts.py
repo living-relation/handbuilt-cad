@@ -98,28 +98,30 @@ def _at_angle(a):
 
 class Cut:
     """kind: 'slot' (round ends), 'rect', 'shape', or 'round' (a hole whose circle is in pieces).
-    text: its callout with no count. at: the points ordinates locate it by (nan: that place is not needed). mark: its centre when that is where it is located.
-    radii: [(radius, a point on the arc)] of the arcs called out on their own. sharp: a rounded corner of slanted sides is located as if sharp. odd: it has a side no size can give."""
+    text: its callout with no count ('' when sizes alone say it all). name: tells one kind from another. at: the points ordinates locate it by (nan: that place is not needed). mark: its centre when that is where it is located.
+    radii: [(radius, a point on the arc)] of the arcs called out on their own. sharp: a rounded corner of slanted sides is located as if sharp; meet: the lines that carry its two sides on to that corner. odd: it has a side no size can give."""
     def __init__(self, wire):
         from shapely.geometry import Polygon
-        S = self.segs = _segs(wire); self.poly = Polygon([tuple(p) for s in S for p in s.points()]).buffer(0); self.mark = None; self.radii = []; self.at = []; self.centers = []; self.d = None; self.odd = self.sharp = False; self.sizes = []; self.corner = None
+        S = self.segs = _segs(wire); self.poly = Polygon([tuple(p) for s in S for p in s.points()]).buffer(0); self.mark = None; self.radii = []; self.at = []; self.centers = []; self.d = None; self.odd = self.sharp = False; self.meet = []; self.sizes = []; self.corner = None
         arcs = [s for s in S if s.kind == 'arc']; lines = [s for s in S if s.kind == 'line']
         if len(S) == 1 and arcs:
-            self.kind = 'round'; self.d = 2 * S[0].r; self.mark = S[0].c; self.at = [self.mark]; self.text = f"⌀{dlen(self.d, kind='diameter')} THRU"
+            self.kind = 'round'; self.d = 2 * S[0].r; self.mark = S[0].c; self.at = [self.mark]; self.text = self.name = f"⌀{dlen(self.d, kind='diameter')} THRU"
             return
         if (len(S) == 4 and len(arcs) == len(lines) == 2 and S[0].kind != S[1].kind and abs(arcs[0].r - arcs[1].r) < TOL
                 and all(abs(abs(s.sweep) - math.pi) < 1e-3 for s in arcs) and arcs[0].sweep * arcs[1].sweep > 0):
             r = arcs[0].r; g = arcs[1].c - arcs[0].c; self.kind = 'slot'
             self.mark = (arcs[0].c + arcs[1].c) / 2; self.at = [self.mark]
             self.sizes = [2 * r, np.linalg.norm(g) + 2 * r, np.linalg.norm(g)]      # overall, or between the centres
-            self.text = f"SLOT {dlen(2 * r)} X {dlen(np.linalg.norm(g) + 2 * r)} OVERALL THRU" + _at_angle(_lean(g))
+            self.text = self.name = f"SLOT {dlen(2 * r)} X {dlen(np.linalg.norm(g) + 2 * r, exact=not any(dwg.across(arcs[0].c, arcs[1].c)))} OVERALL THRU" + _at_angle(_lean(g))
             return
         corners, fillets = [], []                             # (point, radius: 0 = sharp)
         smooth = lambda a, b: a.way(1) @ b.way(0) > 1 - 1e-5
         for i, s in enumerate(S):
             a, b = S[i - 1], S[(i + 1) % len(S)]
             if s.kind == 'arc' and a.kind == b.kind == 'line' and smooth(a, s) and smooth(s, b) and abs(s.sweep) < math.radians(179) and (x := _cross_at(a, b)) is not None:
-                corners.append((x, s.r)); fillets.append(s); self.sharp |= any(min(abs(q.way(1))) > 1e-6 for q in (a, b))
+                corners.append((x, s.r)); fillets.append(s)
+                if any(min(abs(q.way(1))) > 1e-6 for q in (a, b)):
+                    self.sharp = True; self.meet += [(a.q, x), (b.p, x)]
         round_ = [s for s in arcs if s not in fillets]
         for a, b in zip(S, S[1:] + S[:1]):
             if a not in fillets and b not in fillets and not (smooth(a, b) and 'curve' not in (a.kind, b.kind)):
@@ -127,27 +129,33 @@ class Cut:
                 if (a in round_) != (b in round_) and (L := b if a in round_ else a).kind == 'line' and (free := next((i for i in (0, 1) if abs(L.way(1)[1 - i]) < 1e-6), None)) is not None:
                     p[free] = np.nan      # the arc and that side's own place say where it ends
                 corners.append((p, 0.0))
-        if len(lines) == 4 and len(corners) == 4 and not round_ and len(lines) + len(fillets) == len(S) and len({round(r, 3) for _, r in corners}) == 1:
-            L = lines; sq = all(abs(L[i].way(1) @ L[(i + 1) % 4].way(0)) < 1e-4 for i in range(4))
-            if sq:
-                size = lambda s: (r := corners[0][1]) * 2 + np.linalg.norm(s.q - s.p)
-                (w, h) = (size(L[0]), size(L[1])); d, e = L[0].way(1), L[1].way(1); self.kind = 'rect'
-                self.mark = np.mean([p for p, _ in corners], axis=0); self.at = [self.mark]
-                if min(_lean(d), 90 - _lean(d)) < .005:
-                    w, h = (w, h) if abs(d[0]) > .5 else (h, w); say = f"{dlen(w)} WIDE X {dlen(h)} HIGH THRU"
-                else:                                         # the long side says how it leans
-                    (w, d), (h, _) = sorted([(w, d), (h, e)], key=lambda q: -q[0]); say = f"{dlen(w)} X {dlen(h)} THRU\nLONG SIDE {dwg.dang(_lean(d))} TO HORIZONTAL"
-                    if abs(w - h) < TOL:
-                        say = f"{dlen(w)} SQUARE THRU\nSIDE {dwg.dang(_lean(d))} TO HORIZONTAL"
-                self.sizes = [w, h]; self.corner = corners[0][1] or None
-                self.text = f"CUTOUT {say}" + (f"\nR{dlen(corners[0][1], kind='radius')} CORNERS" if corners[0][1] else '')
-                return
-        self.kind = 'shape'; self.odd = any(s.kind == 'curve' for s in S)
+        self.kind = 'shape'; self.odd = any(s.kind == 'curve' for s in S); self.name = f"SHAPE {self.poly.area:.1f} {self.poly.length:.1f}"
+        if len(lines) == 4 and not round_ and all(min(abs(s.way(1))) < 1e-6 for s in lines):      # a square-cut one: what a typed size of it may be
+            x0, y0, x1, y1 = self.poly.bounds; self.sizes = [x1 - x0, y1 - y0]
+        self.corner = fillets[0].r if len({round(s.r, 3) for s in fillets}) == 1 and not round_ else None
         self.text = 'CUTOUT THRU, CURVED SIDE PER 3D MODEL' if self.odd else ''      # the ordinates and radii say the rest
         self.at = [p for p, _ in corners] + [s.c for s in round_]; self.radii = [(s.r, s.mid) for s in fillets + round_]
         self.centers = [(s.c, s.r) for s in round_]
         if self.odd:                                          # at least how far it reaches
             x0, y0, x1, y1 = self.poly.bounds; self.at += [np.array([x0, y0]), np.array([x1, y1])]
+
+    def anchors(self, k):
+        """[(place across (k 0) or up (k 1), where on the other axis, is it a centre mark), ...]: the points its extension lines run
+        to. A level or upright side gives both its ends, so the line meets the side itself, not the sharp corner it was cut from."""
+        out = []; marks = [self.mark] if self.mark is not None else [c for c, _ in self.centers]; edge = [p for s in self.segs for p in (*s.points(), s.q)]
+        for p in self.at:
+            if p[k] != p[k]:
+                continue
+            side = [q for s in self.segs if s.kind == 'line' and abs(s.p[k] - s.q[k]) < TOL and abs(s.p[k] - p[k]) < TOL for q in (s.p, s.q)]
+            if any(np.allclose(p, c) for c in marks):
+                out.append((float(p[k]), float(p[1 - k]), True))
+            elif side:
+                out += [(float(p[k]), float(q[1 - k]), False) for q in side]
+            elif self.odd or p[1 - k] != p[1 - k]:             # how far a curve reaches: the point of it that is there
+                out.append((float(p[k]), float(min(edge, key=lambda q: abs(q[k] - p[k]))[1 - k]), False))
+            else:
+                out.append((float(p[k]), float(p[1 - k]), False))
+        return out
 
     def tips(self):
         """the points on its edge where a callout's leader can end: up right of its middle, up left, down right, down left."""
@@ -204,8 +212,8 @@ def told(sm, flat):
         return None
     bb = r.flat.bounding_box(); face = top(r.flat); mine = of(face.translate((-bb.min.X, -bb.min.Y, 0)))
     if flat is not sm.get('_unfolded'):                       # a supplied blank: only the kinds it has too
-        have = [c.text for c in of(top(flat))]
-        mine = [c for c in mine if c.text in have]
+        have = [c.name for c in of(top(flat))]
+        mine = [c for c in mine if c.name in have]
     return Told(r._places, mine, r.t_mm)
 
 
@@ -227,7 +235,7 @@ def typed(cuts, notes, own=True):
         c = cuts.find(q['at']) if cuts and SIZED.search(q['text']) else None
         if c is None:
             continue
-        m = re.match(r'(\d+)X\s+(?=\D|[\d.]+\s*X)', q['text']); n = int(m.group(1)) if m else 1; alike = [k for k in cuts.cuts if k.text == c.text]
+        m = re.match(r'(\d+)X\s+(?=\D|[\d.]+\s*X)', q['text']); n = int(m.group(1)) if m else 1; alike = [k for k in cuts.cuts if k.name == c.name]
         if n not in (1, len(alike)) or (not own and n != len(alike)):
             left.append(q); continue
         _check(c, q['text'])

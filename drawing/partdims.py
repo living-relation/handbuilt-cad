@@ -63,7 +63,7 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
     rows = []
     for j, (p, name) in enumerate(pts):
         with dwg.placed(axis='XY'[k], name=name):
-            rows.append((P(p), dwg.dlen(abs(float(UV(p)[k] - UV(origin)[k])), kind='distance'), name, p, j == 0))
+            rows.append((P(p), dwg.dlen(abs(float(UV(p)[k] - UV(origin)[k])), kind='distance', exact=not dwg.across(p, origin)[k]), name, p, j == 0))
     rows.sort(key=lambda r: r[0][k])
     h = o.get('h', ORD_H)
     if axis == 'u' and side == 'below':            # how far the rotated text reaches: captions go under it

@@ -1,11 +1,21 @@
 # Changelog
 
+<<<<<<< HEAD
 ## 2026-12-24: The engineer can add zeros to any one dimension
 
 - More decimals means a tighter row of the tolerance block. An engineer can now ask for more zeros on any single size on a drawing, such as 20.00 for 20.0: ordinates, hole and slot sizes, hole tables, radii, chamfers, angles, bends, cut lists, weldments and assemblies. Before, zeros went on every equal size at once, and angles and some others took none.
 - Only zeros can be added. A size that would change the model's (2.2 for 2.15), or that the drawing doesn't have, stops the drawing and the message says what the model's size is. Before, it was a warning at most, and a rounded size went through unnoticed.
 - The engineer's own tolerances and notes print as before.
+- Flat pattern sizes that cross a bend now print two decimals in inches and one in mm. They come from the bend math and an assumed K factor, so 2.1375 claimed an accuracy the blank does not have, and no row of the tolerance block covered it. Sizes beside a bend, and a blank the engineer supplied, keep their own numbers.
 - The sample bracket had such a rounded size in its detail view (.16 for .1608). It now prints the model's.
+=======
+## 2026-12-24: Every location line runs to its feature, and cutouts show all four sides
+
+- On flat patterns the location sizes stopped at the part's outer edge, so nobody could tell what they were for. Each line now runs to the center of the hole or slot, or to the edge, it places. When several share a place, one line runs through all of them, on machined parts and angled-face views too.
+- A rectangular cutout now has a size to each of its four sides and one radius for its corners, instead of a note and a center.
+- On flat patterns a size goes above or to the right when its line is shorter or clearer there. Lines stop either side of words in their way.
+- A wide flat pattern with a cut-off bottom-left corner could stop the drawing because its `0,0 (OFF PART)` ran over the border. It now fits.
+>>>>>>> origin/living-relation/project-thread-qyyz6b
 
 ## 2026-12-24: No warning when only two extension lines cross
 

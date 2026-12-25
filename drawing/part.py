@@ -1069,27 +1069,23 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                 if abs(abs(vec[k])-1)<1e-6: sh.size_cover['XYZ'[k]]+=[float(q*vec[k]) for q in vals_]
             ax_side=spec.get('ord_x_side',{}).get(vn,'below'); ay_side=spec.get('ord_y_side',{}).get(vn,'left')
             atx=side_pos(v,ax_side); aty=side_pos(v,ay_side)
-            P=[];vals=[]
-            for x in [datum[0]]+ux:
-                ys=[q for q in uvs if abs(q[0]-x)<0.01]
-                yref=(max(q[1] for q in ys) if ax_side=='above' else min(q[1] for q in ys)) if ys else (v.vmax if ax_side=='above' else v.vmin)
-                P.append(v.uv2pg([x,yref])); vals.append(x-datum[0])
-            seen=[];PP=[];VV=[]
-            for p,val in zip(P,vals):
-                if any(abs(val-q)<0.005 for q in seen): continue
-                seen.append(val); PP.append(p); VV.append(size_at(vn,'X',val))
-            ordinate(sh,PP,'x',None,atx,VV)
+            HC=np.array([v.uv(p) for p in ordpts.get(vn,[])]).reshape(-1,2); lines=v.drawn_lines()
+            for i,at,side,vals_ in ((0,atx,ax_side,[datum[0]]+ux),(1,aty,ay_side,[datum[1]]+uy)):
+                j=1-i; up=side in ('above','right'); near=max if up else min; far=min if up else max
+                seen=[];PP=[];VV=[];mid=set()
+                for c in vals_:      # each line starts at its feature: at the farthest hole centre it places, and through the others (DRAWING-RULES 62a)
+                    val=c-datum[i]
+                    if any(abs(val-q)<0.005 for q in seen): continue
+                    hs=[q[j] for q in HC if abs(q[i]-c)<0.01]; es=[q[j] for q in uvs if abs(q[i]-c)<0.01]
+                    if hs: q=far(hs); mid.add(len(PP))
+                    elif es: q=near(es)
+                    else: q=None      # the 0 line: the part's own edge, never the corner of the view's box
+                    p=np.zeros(2); p[i]=c
+                    if q is None and abs(c-(v.umin,v.vmin)[i])<1e-6: pg=v.edge_point('hv'[i],'min',side)
+                    else: p[j]=q if q is not None else (v.vmax if up else v.vmin) if i==0 else (v.umax if up else v.umin); pg=v.uv2pg(p)
+                    seen.append(val); PP.append(pg); VV.append(size_at(vn,'XY'[i],val))
+                ordinate(sh,PP,'xy'[i],None,at,VV,lines=lines,centers=mid)
             occ.add((x0_,min(y1_,atx-4),x1_,atx+16) if ax_side=='above' else (x0_,atx-16,x1_,max(y0_,atx+4)))
-            P=[];vals=[]
-            for y in [datum[1]]+uy:
-                xs=[q for q in uvs if abs(q[1]-y)<0.01]
-                xref=(min(q[0] for q in xs) if ay_side=='left' else max(q[0] for q in xs)) if xs else (v.umin if ay_side=='left' else v.umax)
-                P.append(v.uv2pg([xref,y])); vals.append(y-datum[1])
-            seen=[];PP=[];VV=[]
-            for p,val in zip(P,vals):
-                if any(abs(val-q)<0.005 for q in seen): continue
-                seen.append(val); PP.append(p); VV.append(size_at(vn,'Y',val))
-            ordinate(sh,PP,'y',None,aty,VV)
             occ.add((aty-14,y0_,min(x0_,aty+3),y1_) if ay_side=='left' else (max(x1_,aty-3),y0_,aty+14,y1_))
     # radii
     sh.radii_not_shown=[]
@@ -1180,6 +1176,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             if r_.get('legs'):
                 a_,b_=(V[r_['view']].uv(q)-V[r_['view']].uv(r_['points'][0]) for q in r_['legs']); given[r_['view']].append(dimview._angle(a_,b_))
         auxview.draw(sh,V,solid,spec,proc,keepouts(sheet_no,revrows),secslot,given)
+    break_at_text(sh)
     import draftcheck      # drafting practice (DRAWING-RULES 109); a warning, never a fail
     try: sh.drafting_warnings=draftcheck.sheet(sh,V,recs,spec,solid,secslot)
     except Exception as e:      # never lose a drawing over the check itself
@@ -1230,7 +1227,7 @@ def _detail_body(sh,pv,dt,px,py):
     low=py-Rd
     for d in dt.get('dims',[]):
         _,p1,p2,orient,off=d[:5]; text=d[5] if len(d)>5 else ''
-        L=abs((pv.uv(p2)-pv.uv(p1))[0 if orient=='h' else 1]); own=size_at(lab,'X' if orient=='h' else 'Y',L)
+        L=abs((pv.uv(p2)-pv.uv(p1))[0 if orient=='h' else 1]); own=size_at(lab,'X' if orient=='h' else 'Y',L,exact=not across(p1,p2)[0 if orient=='h' else 1])
         if text and (w:=typed_differs(text,[L])): note_wrong(text,w,own)
         text=text or own
         a=np.array(T(pv.uv(p1))); b=np.array(T(pv.uv(p2)))

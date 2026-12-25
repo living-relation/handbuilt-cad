@@ -51,19 +51,24 @@ def _mm():
     (SlotOverall(20, 6), 90, 'SLOT 6.0 X 20.0 OVERALL THRU'),
     (SlotOverall(20, 6), 30, 'SLOT 6.0 X 20.0 OVERALL THRU\n30° TO HORIZONTAL'),
     (SlotOverall(20, 6), 150, 'SLOT 6.0 X 20.0 OVERALL THRU\n30° TO HORIZONTAL'),
-    (SlotOverall(20.25, 6.15), 0, 'SLOT 6.15 X 20.25 OVERALL THRU'),                        # the model's own size (rule 50a)
-    (Rectangle(12, 30), 0, 'CUTOUT 12.0 WIDE X 30.0 HIGH THRU'),
-    (Rectangle(12, 30), 90, 'CUTOUT 30.0 WIDE X 12.0 HIGH THRU'),
-    (RectangleRounded(12, 30, 2), 0, 'CUTOUT 12.0 WIDE X 30.0 HIGH THRU\nR2.0 CORNERS'),
-    (Rectangle(12, 30), 20, 'CUTOUT 30.0 X 12.0 THRU\nLONG SIDE 70° TO HORIZONTAL'),
-    (Rectangle(10, 10), 45, 'CUTOUT 10.0 SQUARE THRU\nSIDE 45° TO HORIZONTAL')])
-def test_a_slot_or_rectangle_is_one_callout_and_its_centre(sketch, a, text):
+    (SlotOverall(20.25, 6.15), 0, 'SLOT 6.15 X 20.25 OVERALL THRU'),      # the model's own size (rule 50a)
+])
+def test_a_slot_is_one_callout_and_its_centre(sketch, a, text):
     c = one(sketch, a, (31, 17))
     assert c.text == text and [tuple(np.round(p, 6)) for p in c.at] == [(31, 17)] and not c.radii and not c.odd
 
 
 def places(c):
     return [{round(float(p[i]), 2) for p in c.at if p[i] == p[i]} for i in (0, 1)]
+
+
+def test_a_rectangle_is_its_four_sides_and_one_radius():
+    """the owner, 2026-12-24: "it should show dimension lines for all four sides and one radius dimension for the corners"."""
+    c = one(RectangleRounded(12, 30, 2), at=(31, 17)); assert places(c) == [{25, 37}, {2, 32}] and [round(r, 3) for r, _ in c.radii] == [2] * 4
+    assert not c.text and c.mark is None and not c.meet
+    assert {(p, q) for p, q, _ in (tuple(np.round(a, 6)) for a in c.anchors(0))} == {(25, 4), (25, 30), (37, 4), (37, 30)}      # its lines run to the sides, not to the sharp corners
+    sharp = one(Rectangle(12, 30)); assert places(sharp) == [{-6, 6}, {-15, 15}] and not sharp.radii and not sharp.text
+    turned = one(RectangleRounded(12, 30, 2), 20); assert [len(k) for k in places(turned)] == [4, 4] and turned.sharp and len(turned.meet) == 8 and len(turned.radii) == 4
 
 
 def test_an_odd_shape_is_its_corners_arcs_and_radii():
@@ -91,13 +96,13 @@ def test_unequal_corners_are_not_one_callout():
 
 def test_slots_and_cutouts_are_sized_and_placed_on_the_flat_pattern_only(tmp_path):
     got, ck, formed, flat = draw(tmp_path, cut(21, 18, SlotOverall(20, 6)), cut(21, 53, SlotOverall(20, 6)), cut(57, 36, RectangleRounded(12, 30, 2.5)), hole(8, 8, 5))
-    assert got == {'SLOT 6.0 X 20.0 OVERALL THRU': 2, 'CUTOUT 12.0 WIDE X 30.0 HIGH THRU\nR2.5 CORNERS': 1} and ck['cutouts_not_sized'] == []
+    assert got == {'SLOT 6.0 X 20.0 OVERALL THRU': 2, 'R2.5': 4} and ck['cutouts_not_sized'] == []
     assert '2X SLOT 6.0 X 20.0 OVERALL THRU' in flat
-    for place in ('21.0', '18.0', '53.0', '57.0', '36.0'):
+    for place in ('21.0', '18.0', '53.0', '51.0', '63.0'):
         assert place in flat and place not in formed
     assert 'SLOT' not in formed and 'R3.0' not in formed and 'R2.5' not in formed
     assert 'HOLE AND CUTOUT SIZES AND LOCATIONS, FLAT PATTERN AND BEND TABLE' in formed
-    assert 'HOLES AND CUTOUTS ARE SIZED AND PLACED HERE, BEFORE BENDING.' in flat and 'LOCATED BY THEIR CENTERS.' in flat
+    assert 'HOLES AND CUTOUTS ARE SIZED AND PLACED HERE, BEFORE BENDING.' in flat and ' SLOTS ARE LOCATED BY THEIR CENTERS.' in flat and '4X R2.5' in flat and 'WIDE' not in flat and '36.0' not in flat
     assert not json.load(open(tmp_path / 'p.checks.json'))['drafting_warnings']
 
 
@@ -113,8 +118,8 @@ def test_only_slots_no_holes(tmp_path):
 
 def test_a_slot_in_the_flange_and_a_window_across_the_bend(tmp_path):
     solid_tools = (in_flange(SlotOverall(14, 5)), Pos(82, 60, 4) * Box(20, 8, 12))
-    got, _, formed, _ = draw(tmp_path, *solid_tools); assert got['SLOT 5.0 X 14.0 OVERALL THRU'] == 1 and len(got) == 2
-    assert [k for k in got if re.fullmatch(r'CUTOUT [\d.]+ WIDE X 8\.0 HIGH THRU', k)] and 'R2.5' not in formed
+    got, _, formed, flat = draw(tmp_path, *solid_tools); assert got['SLOT 5.0 X 14.0 OVERALL THRU'] == 1 and len(got) == 1
+    assert '56.0' in flat and '64.0' in flat and 'R2.5' not in formed
 
 
 def test_an_opening_whose_side_is_no_arc_is_a_warning(tmp_path, capsys):
@@ -157,7 +162,7 @@ def test_another_note_on_a_slot_stays_on_the_formed_view(tmp_path):
 def test_a_supplied_blank_is_sized_too(tmp_path):
     solid = angle(cut(20, 18, SlotOverall(20, 6)), cut(57, 36, RectangleRounded(12, 30, 2.5))); r = U.unfold(solid, .42)
     _, ck, _ = H.draw(tmp_path, solid, sm=dict(flat=r.flat, bends=r.bends))
-    assert {c['text'] for c in ck['cutout_callouts']} == {'SLOT 6.0 X 20.0 OVERALL THRU', 'CUTOUT 12.0 WIDE X 30.0 HIGH THRU\nR2.5 CORNERS'} and 'R2.5' not in sheets(tmp_path)[0]
+    assert {c['text'] for c in ck['cutout_callouts']} == {'SLOT 6.0 X 20.0 OVERALL THRU', 'R2.5'} and 'R2.5' not in sheets(tmp_path)[0]
 
 
 # --- where the words go -------------------------------------------------------------------------------------------------

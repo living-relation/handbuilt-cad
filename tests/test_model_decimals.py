@@ -179,10 +179,10 @@ def _sheet_metal(tmp_path, units, **kw):
 
 
 @pytest.mark.parametrize('units, blank, holes, table', [
-    ('in', 'BLANK 6.775 x 3.8875', ('4X ⌀.201 THRU', '4X ⌀.266 THRU', '⌀.375 THRU'), ('R.071', '.149', '.113')),
-    ('mm', 'BLANK 172.085 x 98.7', ('⌀9.525 THRU',), ('R1.80', '3.79', '2.86'))])
+    ('in', 'BLANK 6.78 x 3.89', ('4X ⌀.201 THRU', '4X ⌀.266 THRU', '⌀.375 THRU'), ('R.071', '.149', '.113')),
+    ('mm', 'BLANK 172.1 x 98.7', ('⌀9.525 THRU',), ('R1.80', '3.79', '2.86'))])
 def test_sheet_metal_prints_like_the_other_drawings(tmp_path, units, blank, holes, table):
-    """the supplied blank's own numbers; the bend allowance and deduction are worked out here: 3 places in inches, 2 in mm."""
+    """a blank unfolded here prints the normal decimals across a bend; the bend allowance and deduction are worked out here: 3 places in inches, 2 in mm."""
     s1, s2 = _sheet_metal(tmp_path, units)
     assert blank in s2 and all(h in s2 for h in holes) and '⌀' not in s1, s2        # the holes are sized on the flat pattern only (rule 81)
     assert all(t in s2.split('\n') for t in table) and f'ALL BENDS 90°, {table[0]} INSIDE' in s1.replace('\n', ' ')
@@ -201,7 +201,11 @@ def test_press_in_hardware_is_not_drawn_on_a_part(tmp_path, capsys):
 def test_two_flat_pattern_locations_that_print_alike_are_one_line():
     import sheetmetal as SM
     dwg.set_units('in')
-    assert SM._printed([0.0, 25.4, 25.4 + 1e-6, 50.8]) == ([0.0, 25.4, 50.8], ['.00', '1.00', '2.00'])
+    import cutouts
+    from build123d import Box, Cylinder, Pos
+    f = (Pos(38.1, 25.4, 0) * Box(76.2, 50.8, 1) - Pos(25.4, 10, 0) * Cylinder(2, 5) - Pos(25.4 + 1e-6, 40, 0) * Cylinder(2, 5)).solids()[0]
+    across, _ = SM.flat_ordinates(cutouts.top(f), f.bounding_box(), [], dwg.View(f, 'top', 1.0), 1.0)
+    assert [r['text'] for r in across] == ['.00', '1.00', '3.00']
 
 
 # ---------------------------------------------------------------- rounded once, from the model's own value (Spark Robotic report, 2026-12-24)
@@ -252,3 +256,34 @@ def test_a_machined_plate_just_under_a_half(tmp_path, monkeypatch, units):
     t = [str(it[3]) for it in sheets[0].items if it[0] == 'tx']
     want = dict(mm=('20.0', '30.0', '⌀6.0 THRU', 'R5.0'), **{'in': ('.73', '1.23', '⌀.23 THRU', 'R.23')})[units]
     assert all(any(q == x or x.startswith(q + ' ') for x in t) for q in want), (want, t)
+
+
+# ---------------------------------------------------------------- a blank's sizes across a bend are worked out, not modeled
+def _flat_words(tmp_path, units, **sm):
+    """the words of the sample bracket's flat pattern."""
+    import fitz
+    import make_sample
+    s = make_sample.sm101_spec(str(tmp_path)); s.update(model_units=units, add_zeros=sm.pop('add_zeros', [])); s['sheet_metal'].update(sm)
+    part.make_part(s, str(tmp_path / 's.pdf'))
+    return fitz.open(str(tmp_path / 's.pdf'))[1].get_text().split('\n')
+
+
+def test_a_size_across_a_bend_prints_the_normal_decimals(tmp_path):
+    """its number comes from the bend allowance and so from K, here an assumed one: 2.1375 was luck, not the model (rule 50a)."""
+    t = _flat_words(tmp_path, 'in')
+    assert {'2.14', '2.25', '2.39', '3.39', '4.64', '6.28', '6.78', '3.49', '3.89'} <= set(t), t          # across a bend
+    assert {'.50', '.75', '2.00', '3.00', '2.8392', '.1608'} <= set(t), t                               # beside it: the model's own
+    assert not [w for w in t if re.search(r'\d\.\d{3,}', w) and w != '2.8392'], t
+
+
+def test_a_supplied_blank_keeps_its_own_numbers(tmp_path):
+    import geom
+    import unfold
+    r = unfold.unfold(geom.bracket(), .4)
+    t = _flat_words(tmp_path, 'in', flat=r.flat, bends=r.bends)
+    assert {'2.1375', '3.8875', '6.775'} <= set(t) and any('BLANK 6.775 x 3.8875' in w for w in t), t
+
+
+def test_decimals_added_across_a_bend_are_the_blanks_own(tmp_path):
+    t = _flat_words(tmp_path, 'in', add_zeros=[{'size': '2.138', 'axis': 'X'}])
+    assert '2.138' in t and '4.64' in t

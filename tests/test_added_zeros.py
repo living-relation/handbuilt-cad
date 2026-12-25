@@ -74,8 +74,8 @@ def test_without_words_every_equal_size_of_that_kind_gets_them(tmp_path, monkeyp
 
 
 @pytest.mark.parametrize('row, text', [
-    ('⌀.2010', '⌀.2010 THRU'), ('R.0710', 'R.0710'), ({'size': '6.7750', 'name': 'blank'}, 'BLANK 6.7750 x 3.8875'),
-    ({'size': '6.7750', 'axis': 'X', 'view': 'flat pattern'}, 'BLANK 6.7750 x 3.8875'), ({'size': '90.0°', 'view': 'bend table'}, 'ALL BENDS 90.0°')])
+    ('⌀.2010', '⌀.2010 THRU'), ('R.0710', 'R.0710'), ({'size': '3.888', 'name': 'blank'}, 'BLANK 6.78 x 3.888'),
+    ({'size': '3.000', 'axis': 'Y', 'view': 'flat pattern'}, ' 3.000 '), ({'size': '90.0°', 'view': 'bend table'}, 'ALL BENDS 90.0°')])
 def test_a_flat_pattern(tmp_path, row, text):
     t = ' '.join(M._sheet_metal(tmp_path, 'in', add_zeros=[row])).replace('\n', ' ')
     assert text in t, t

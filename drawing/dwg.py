@@ -572,13 +572,14 @@ def size_places(x_mm,u=None,kind=None):
             n=max(n,t['decimals'] if t['unit']==k else min(t['decimals']+shift,ROW_PLACES[k]))
     return max(n,NORMAL_PLACES[k])
 
-def dlen(x_mm,u=None,kind=None,least=0,worked_out=False):
+def dlen(x_mm,u=None,kind=None,least=0,worked_out=False,exact=True):
     """a printed length from a value in mm, in the drawing's units: the model's own number (size_places), 2.15 -> 2.15,
     50 -> 50.0; inches without a leading zero (ASME Y14.5), .1875, 1.00. Give it the model's own value, never one already
     rounded. least: the fewest places for a size with no exact number (a bend radius, a weld leg). worked_out: a number the
-    drawing works out itself (a bend allowance), never read as exact."""
+    drawing works out itself (a bend allowance), never read as exact. exact False: a place on a blank that depends on one: the
+    normal places too, but it is a dimension, so the engineer can add decimals to it (DRAWING-RULES 50c)."""
     k=units_key(u) or UNITS or 'mm'
-    n=NORMAL_PLACES[k] if worked_out else size_places(x_mm,k,kind)
+    n=NORMAL_PLACES[k] if worked_out or not exact else size_places(x_mm,k,kind)
     if worked_out or exact_places(x_mm,k) is None: n=max(least,n)
     if not worked_out: n=added_places(round(float(x_mm),5)/MM_PER_IN if k=='in' else x_mm,n,kind,7 if k=='in' else 5)
     s=places_text(round(float(x_mm),5)/MM_PER_IN,n,7) if k=='in' else places_text(x_mm,n)
@@ -634,9 +635,13 @@ def typed_differs(text,sizes_mm,sign=''):
         if float(places_text(v,own,clean))==q or (n>=own and float(places_text(v,n,clean))==q): return None
     return x
 
-def size_at(view,axis,v,name=None):
+def across(p,q=(0,0)):
+    """(across, up): is the size between two points of a blank worked out from a bend (Unfolded.across, set by placed)?"""
+    f=PLACE.get('across'); return f(p,q) if f else (False,False)
+
+def size_at(view,axis,v,name=None,exact=True):
     """the printed length v (mm) of the dimension at this place, for added zeros (placed)."""
-    with placed(view=view,axis=axis,name=name): return dlen(v,kind='distance')
+    with placed(view=view,axis=axis,name=name): return dlen(v,kind='distance',exact=exact)
 
 def note_wrong(text,typed,model):
     """a hand-typed size that is not the model's: kept until the sheets are done, so one message names them all."""
@@ -680,7 +685,7 @@ def size_checks(sheets,tol=None):
 ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
 
 class Sheet:
-    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.leaders=[]; s.exts=[]; s.anch=dict(balloon={},bom={},note={},view={})
+    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.anch=dict(balloon={},bom={},note={},view={})
     # anch: where things are, for revmarks; tables: outer rects of tables (BOM, cut list, bend / weld tables) - solid
     # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33); leaders: (tip, from) of every
     # annotation leader drawn with Sheet.leader, for the checks (DRAWING-RULES 108)
@@ -1524,24 +1529,71 @@ def centermark(sh,c,r,arc=False):
     if L<=0: return
     sh.line(c-[L,0],c+[L,0],'thin'); sh.line(c-[0,L],c+[0,L],'thin')
 
-def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8):
+def beside(lines,k,c,near,least=1.0):
+    """[(from, to), ...] along a straight line at x = c (k 0) or y = c (k 1): where a drawn edge runs along it, no farther off than
+    near, for least mm or more."""
+    got=[]; j=1-k
+    for p in lines:
+        if p[:,k].min()>c+near or p[:,k].max()<c-near: continue
+        for a,b in zip(p[:-1],p[1:]):
+            d=b[k]-a[k]; t0,t1=0.0,1.0
+            if abs(d)<1e-9:
+                if abs(a[k]-c)>near: continue
+            else:
+                t0,t1=sorted(((c-near-a[k])/d,(c+near-a[k])/d)); t0,t1=max(t0,0.0),min(t1,1.0)
+                if t0>=t1: continue
+            got.append(sorted((a[j]+t0*(b[j]-a[j]),a[j]+t1*(b[j]-a[j]))))
+    out=[]
+    for lo,hi in sorted(got):
+        if out and lo<=out[-1][1]+0.05: out[-1][1]=max(out[-1][1],hi)
+        else: out.append([lo,hi])
+    return [(float(lo),float(hi)) for lo,hi in out if hi-lo>=least]
+
+def ext_runs(lines,k,c,a,e,gap=EXT_GAP):
+    """the pieces of the extension line at x = c (k 0) or y = c (k 1) from a to e: never drawn along an edge of the part, and
+    EXT_GAP clear of that edge's ends."""
+    w=1 if e>a else -1; at=a; out=[]
+    for lo,hi in sorted(beside(lines,k,c,0.3),reverse=w<0):
+        n,f=(lo-gap,hi+gap) if w>0 else (hi+gap,lo-gap)      # its near and far end on the way
+        if w*(f-at)<=0 or w*(e-n)<=0: continue
+        if w*(n-at)>0.2: out.append((at,n))
+        at=f
+    return out+[(at,e)] if w*(e-at)>0 or not out else out
+
+def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8,lines=(),centers=()):
     """ordinate dims: pts page points, axis 'x' (vertical ext lines to y=at) or 'y'; a value may be given already
-    printed (a string)"""
+    printed (a string). Each line runs from its point, on the feature, out to its value (DRAWING-RULES 62a): from the centre
+    mark itself for a point listed in centers (its index), EXT_GAP off an edge. lines: the view's drawn lines, so an extension
+    line breaks where an edge runs along it."""
     # base_pg: page coordinate of datum, vals: values
-    order=np.argsort([p[0] if axis=='x' else p[1] for p in pts])
+    k=0 if axis=='x' else 1; j=1-k
+    order=np.argsort([p[k] for p in pts])
     last=-1e9
     for i in order:
-        p=pts[i]; v=vals[i]
-        if axis=='x':
-            x=p[0]; pos=max(x,last+h*1.25); last=pos
-            sgn=1 if at>p[1] else -1
-            sh.pl([(x,p[1]+sgn*EXT_GAP),(x,at-sgn*3),(pos,at-sgn*0.5)],'dim')
-            sh.txt(pos,at,v if isinstance(v,str) else dlen(v),h=h,rot=90,ha='center',va='bottom' if sgn>0 else 'top')
-        else:
-            y=p[1]; pos=max(y,last+h*1.25); last=pos
-            sgn=1 if at>p[0] else -1
-            sh.pl([(p[0]+sgn*EXT_GAP,y),(at-sgn*3,y),(at-sgn*0.5,pos)],'dim')
-            sh.txt(at,pos,v if isinstance(v,str) else dlen(v),h=h,ha='left' if sgn>0 else 'right')
+        p=pts[i]; v=vals[i]; c=p[k]
+        pos=max(c,last+h*1.25); last=pos
+        sgn=1 if at>p[j] else -1
+        runs=ext_runs(lines,k,c,p[j]+(0 if i in centers else sgn*EXT_GAP),at-sgn*3)
+        for n,(a,e) in enumerate(runs):
+            q=[(c,a),(c,e)]+([(pos,at-sgn*0.5)] if n==len(runs)-1 else [])
+            sh.pl([z if k==0 else z[::-1] for z in q],'dim'); sh.ord_runs.append(sh.items[-1])
+        t=v if isinstance(v,str) else dlen(v)
+        if k==0: sh.txt(pos,at,t,h=h,rot=90,ha='center',va='bottom' if sgn>0 else 'top')
+        else: sh.txt(at,pos,t,h=h,ha='left' if sgn>0 else 'right')
+        sh.ord_runs.append(sh.items[-1])
+
+def break_at_text(sh,clear=0.8):
+    """an ordinate's extension line stops either side of any words it would run through (DRAWING-RULES 62a). Called when the
+    view's callouts are placed."""
+    from shapely.geometry import LineString
+    mine={id(it) for it in sh.ord_runs}; words=[text_shape(it,.35*it[4]).buffer(clear) for it in sh.items if it[0]=='tx' and id(it) not in mine and str(it[3]).strip()]
+    for i,it in enumerate(list(sh.items)):
+        g=LineString(it[1]) if it[0]=='pl' and id(it) in mine else None
+        hit=[w for w in words if w.intersects(g)] if g is not None else []
+        if not hit: continue
+        for w in hit: g=g.difference(w)
+        left=[np.array(q.coords) for q in getattr(g,'geoms',[g]) if q.length>0.5] or [it[1][-1:].repeat(2,0)]
+        new=[('pl',q,*it[2:]) for q in left]; sh.items[i]=new[0]; sh.items+=new[1:]; sh.ord_runs+=new      # the other items keep their numbers (sh.frame_span)
 
 # ---------------- frame ----------------
 FRAME_M=10.0               # border inset from the sheet edge
