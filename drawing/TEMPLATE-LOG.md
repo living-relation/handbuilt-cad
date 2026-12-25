@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- 75761c6f6eae 2026-12-25: Install steps add up: a part that vanishes between steps is refused; assembly reports carry the four drafting entries (DRAWING-RULES 31a, 109) (PR 248)
 - 6aad7df4e44c 2026-12-25: Where one face can't be read, only the lines over it stay unchecked for lying behind a nearer face, and the checks report lists them (DRAWING-RULES 16) (PR 247)
 - 5cf09db34bc2 2026-12-24: The engineer may add zeros to any one dimension, and only zeros; a size that is not the model's stops the drawing; flat pattern places across a bend print the normal decimals (DRAWING-RULES 50a, 50c) (PR 246)
 - e1df248dab78 2026-12-24: A dated rev log row on a drawing nobody approved is listed as a warning, never a stop (DRAWING-RULES 57) (PR 245)
