@@ -45,6 +45,7 @@ A finished, checked STEP, using the handbuilt-cad drawing engine (`$CAD_HOME/dra
 Hole and thread callouts go on the part drawing, and in capped assembly sections/details where they matter at assembly (`$CAD_HOME/drawing/part.py` `hole_callouts`, DRAWING-RULES 21a, `$CAD_HOME/docs/CNC-MACHINING-RULES.md` CNC-THREAD-DEPTH):
 - Through holes (plain or tapped) are `THRU` with no depth. Depth is only for blind holes.
 - A thread is called out only where the engineer gives it (spec `threads`), as they wrote it, never from a hole's size. Never say what goes in a hole or add a tolerance or decimals: a size prints the model's own number, a tolerance only as the engineer typed it (DRAWING-RULES 50a, 58, 86b).
+- The engineer wants one size tighter by the tolerance block: add zeros with spec `add_zeros` (`'⌀6.00'`, or `{'size': '20.00', 'view': 'top', 'axis': 'X'}`), only on their word. Only zeros: a size that is not the model's stops the drawing (`SizeNotTheModels`); tell them the model's size, never type around it (DRAWING-RULES 50c).
 - Blind taps use the actual `spec['thread_depth']` (or a modeled thread). When the hole is deeper than the thread, both are called out, e.g. `M4x0.7 ↧6` and `⌀3.3 ↧8`.
 - If thread depth is unknown, flag it; never invent one from 1.5×D. Only under-1.5×D engagement is a model-check flag, and it must not change the drawing text. Deeper than 2×D is never flagged.
 

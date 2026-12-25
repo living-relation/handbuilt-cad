@@ -30,10 +30,11 @@ class UnfoldError(ValueError):
 
 class Unfolded:
     """flat: the blank; bends: [{'id', 'p0', 'p1', 'dir', 'angle', 'r'}] (mm, blank XY); radius_mm: the inside radius
-    most bends have; warnings: what the user should know about the blank; at(p, n): where a formed point lands on it."""
-    def __init__(self, flat, bends, t_mm, radius_mm, warnings, places=()):
+    most bends have; warnings: what the user should know about the blank; at(p, n): where a formed point lands on it;
+    across(p, q): is the size between them worked out from a bend."""
+    def __init__(self, flat, bends, t_mm, radius_mm, warnings, places=(), moves=()):
         self.flat = flat; self.bends = bends; self.t_mm = t_mm; self.radius_mm = radius_mm; self.warnings = warnings
-        self._places = places
+        self._places = places; self._moves = moves
 
     def at(self, p, n):
         """the blank XY of a point p on a flat face of the side the blank shows, square to n; None when p is not on that side."""
@@ -44,6 +45,16 @@ class Unfolded:
                 if area.contains(Point(q)):
                     return tuple(map(float, q - lo))
         return None
+
+
+    def across(self, p, q=(0, 0)):
+        """(across, up): does the place of blank point p from q (0,0: the bottom-left corner) depend on a bend's allowance, so on
+        the K factor? Then it is worked out here, and no size of the model (DRAWING-RULES 50a)."""
+        from shapely.geometry import Point
+        def move(p):
+            at = Point(float(p[0]), float(p[1])); return min(self._moves, key=lambda m: (round(m[0].distance(at), 2), m[2]))[1]
+        d = move(p) - (move(q) if any(q) else 0)      # nan: inside a bend
+        return tuple(bool(not abs(x) < 1e-6) for x in d)
 
 
 def _v(p):
@@ -326,7 +337,19 @@ def unfold(solid, k):
     main = rs.most_common(1)[0][0] if rs else None              # the radius most bends have, as the model has it
     from shapely.geometry import Polygon
     places = [(faces[i], pl, Polygon(laid[0][i][1].exterior), lo) for i, pl in sides[0][0].items() if isinstance(pl, _Flat)]
-    return Unfolded(flat, bends, t, next((b['r'] for b in bends if round(b['r'], 3) == main), None), warn, places)
+    return Unfolded(flat, bends, t, next((b['r'] for b in bends if round(b['r'], 3) == main), None), warn, places,
+                    _moves(sides[0][0], laid[0], _walk(base, _Flat(o, o[:2], M), faces, near, t, k + .1)[0], faces, lo))
+
+
+def _moves(got, laid, other, faces, lo):
+    """[(area on the blank, how far it moves from 0,0 when K changes, is it a bend)]: nan along what a bend itself stretches."""
+    from shapely.affinity import translate
+    box = {i: (np.array(laid[i][1].bounds), np.array(_lay(faces[i], other[i])[1].bounds)) for i in got}
+    lo2 = np.min([b[:2] for _, b in box.values()], axis=0); lo1 = np.min([a[:2] for a, _ in box.values()], axis=0); out = []
+    for i, (a, b) in box.items():
+        d = (b - a).reshape(2, 2) - (lo2 - lo1); d = np.where(abs(d[0] - d[1]) < 1e-6, d[0], np.nan)
+        out.append((translate(laid[i][1], *-lo), d, isinstance(got[i], _Bend)))
+    return out
 
 
 def _under(faces, base, t):

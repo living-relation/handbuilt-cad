@@ -45,7 +45,7 @@ def sm101_spec(out):
                                                dims=[('lin', (G.fx(G.TX1), G.D - G.TR - G.REX, G.T),
                                                       (G.fx(G.TX1) + G.RW, G.D - G.TR - G.REX, G.T), 'h', -6, f'2X {(G.RW / IN):.2f} RELIEF'.replace('0.', '.')),
                                                      ('lin', (G.fx(G.TX1) + G.RW, G.D - G.TR - G.REX, G.T),
-                                                      (G.fx(G.TX1) + G.RW, G.D, G.T), 'v', 8, f'{((G.TR + G.REX) / IN):.2f}'.replace('0.', '.'))])]))
+                                                      (G.fx(G.TX1) + G.RW, G.D, G.T), 'v', 8)])]))
 
 
 def cb102_spec(out):

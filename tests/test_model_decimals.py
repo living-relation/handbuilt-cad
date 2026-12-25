@@ -48,7 +48,7 @@ def test_every_size_prints_the_models_own_number(tmp_path, monkeypatch):
     assert '2X ⌀6.02 THRU' in t and '⌀9.98 THRU' in t
     assert any(x in ('A 20.04', '20.04 A') for x in t) and any(x in ('B 62.46', '62.46 B') for x in t)
     ck = _checks(tmp_path)
-    assert ck['no_tolerance_row'] == ck['added_tolerances'] == ck['typed_sizes_differ'] == []
+    assert ck['no_tolerance_row'] == ck['added_tolerances'] == []
     assert dwg.TYPED == [] and not dwg.FINE                                       # put back after the drawing
 
 
@@ -119,13 +119,12 @@ def test_a_size_finer_than_the_block_gets_no_tolerance_and_is_listed(tmp_path, m
 
 
 def test_an_engineers_own_tolerance_prints_on_any_dimension(tmp_path, monkeypatch):
-    """rule 58: tighter or looser, as typed; the checks list it, and a typed size the model does not have."""
+    """rule 58: tighter or looser, as typed; the checks list it."""
     lin = ('lin', 'top', P(17, 60), P(31.39, 60), 'h', 'above', dict(suffix=' ±.5'))
-    t = _draw(tmp_path, monkeypatch, dims=[lin], ordinates=False, hole_text={('Z', 6.0): '⌀6.02 +.05/-.00 THRU', ('Z', 10.0): '⌀9.5 THRU'})
+    t = _draw(tmp_path, monkeypatch, dims=[lin], ordinates=False, hole_text={('Z', 6.0): '⌀6.02 +.05/-.00 THRU'})
     assert '14.39 ±.5' in t and '2X ⌀6.02 +.05/-.00 THRU' in t
     ck = _checks(tmp_path)
     assert {x['text'] for x in ck['added_tolerances']} == {'14.39 ±.5', '2X ⌀6.02 +.05/-.00 THRU'}
-    assert [(x['typed'], x['model']) for x in ck['typed_sizes_differ']] == [('⌀9.5', '⌀9.98')]
     ck = (_draw(tmp_path, monkeypatch, dims=[lin]), _checks(tmp_path))[1]          # on ordinates it has no place: said, never lost
     assert ck['dims_made_ordinate'][0]['not_printed'] == ' ±.5'
 

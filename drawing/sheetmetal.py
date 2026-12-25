@@ -829,7 +829,9 @@ def bend_table(sh, x0, ytop, bends, g, r_mm, order=None, side_known=True, top_sh
     rows = []
     for b in bends:
         a = float(b['angle']); r = b.get('r', r_mm)          # the model's angle; never assumed (rule 78)
-        rows.append([b['id'], b.get('dir') or '-' if side_known else '-', dwg.dang(a), NOT_READ if r is None else bend_radius(r), f"{g['k']:.2f}".lstrip('0'),
+        with dwg.placed(view='bend table', name=b['id']):
+            ang, rad = dwg.dang(a), NOT_READ if r is None else bend_radius(r)
+        rows.append([b['id'], b.get('dir') or '-' if side_known else '-', ang, rad, f"{g['k']:.2f}".lstrip('0'),
                      '-' if r is None else bend_len(bend_allowance(a, r, g['t_mm'], g['k'])),
                      '-' if r is None or a >= 180 else bend_len(bend_deduction(a, r, g['t_mm'], g['k']))])     # a hem has no mold line corner
     y = table(sh, x0, ytop, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
@@ -922,12 +924,14 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     s = sm.get('flat_scale') or pick_scale(min(200 / max(W, 1), 120 / max(H, 1)))
     V = View(flat, 'top', s)
     bx, by = bend_ordinates(bends, bb.min.X, bb.min.Y)
-    bx = [(v, f"{dlen(v)} {n}") for v, n in bx]; by = [(v, f"{dlen(v)} {n}") for v, n in by]
+    size = lambda axis, v, name=None: dwg.size_at('flat pattern', axis, v, name)
+    bx, by = ([(v, f"{size(ax, v, n)} {n}") for v, n in o] for ax, o in (('X', bx), ('Y', by)))
     top_h, right_w = (max([_tw(t, 2.4) for _, t in o] or [0]) for o in (bx, by))      # how far the bend ordinates' text reaches
     head = max(28, 10 + top_h + 4)                        # the title goes over the bend ordinates, and stays inside the frame
     import cutouts
+    import part as _P
     face = cutouts.top(flat); ups = [v.Y for v in face.outer_wire().vertices()] + [h['c'][1] for h in _flat_holes(face)] + [p[1] for c in cutouts.of(face) for p in c.at if p[1] == p[1]]
-    left_w = max(_tw(dlen(y - bb.min.Y, kind='distance'), 2.4) for y in ups)      # the left ordinates stay inside the frame
+    left_w = max(_tw(size('Y', y - bb.min.Y), 2.4) for y in ups)      # the left ordinates stay inside the frame
     cx, cy = sm.get('flat_at', (max(30 + 100, dwg.FRAME_M + left_w + 16 + W * s / 2), min(160, PH - dwg.FRAME_M - 8 - head - H * s / 2)))
     V.place(cx, cy); V.draw(sh)
     x0, y0, x1, y1 = V.bbox()
@@ -936,7 +940,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     ty = y1 + head
     sh.txt((x0 + x1) / 2, ty + 5, 'FLAT PATTERN', h=3.8, bold=True)
     seen = sm.get('_flat_side')                           # None: nobody can tell, so nothing on the sheet says it (rule 80)
-    sub = f"BLANK {dlen(W)} x {dlen(H)}"
+    sub = f"BLANK {size('X', W, 'blank')} x {size('Y', H, 'blank')}"
     if seen:
         sub += f"  ({'OPPOSITE SIDE TO' if seen == 'opposite' else 'SAME SIDE AS'} TOP VIEW, SHEET {top_sheet})"
     if s != info.get('_s1', s):
@@ -961,13 +965,14 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
 
     def say(pc, d):
         """the callout of one hole: its size, and all the formed part's sheets say about it (rule 81)."""
-        first = f"⌀{dlen(d, kind='diameter')} THRU"
         alike = [c for c in callouts if abs(c['d'] - d) < .02]
         c = next((c for c in alike if own_blank and c['xy'] and math.dist(P(bb.min.X + c['xy'][0], bb.min.Y + c['xy'][1]), pc) < .05), None)
         if c is None and alike:                           # a supplied blank, or a hole in a bend: told by size alone
             c = alike[0]
             if len({q['text'] for q in alike}) > 1 or (c['steps'] and (not seen or not c['xy'])):
                 c = dict(c, see=True)
+        with dwg.placed(view='flat pattern', at=_P.on_axis(c['hole'], c['back']) if c else lambda p: False):
+            first = f"⌀{dlen(d, kind='diameter')} THRU"
         if c is None:
             return first
         if c['see']:
@@ -1012,7 +1017,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     for c in cuts:
         kinds.setdefault(words.get(id(c), c.text), []).append(c)
         for r, q in c.radii:
-            arcs.setdefault(dlen(r, kind='radius'), []).append(on(q))
+            with dwg.placed(view='flat pattern', name='cutout'):
+                arcs.setdefault(dlen(r, kind='radius'), []).append(on(q))
     for t, cc in ((t, cc) for t, cc in kinds.items() if t):
         n = len(cc); cut_said.append(dict(text=t, qty=n))
         put_callout([on(q) for c in sorted(cc, key=lambda c: c.poly.centroid.coords[0][::-1]) for q in c.tips()], 0, (f"{n}X " if n > 1 else '') + t, sm.get('callout_off', {}).get(t), (14, 12))
@@ -1024,7 +1030,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
                 {float((p[0] - org[0]) / s) for pts in groups.values() for p in pts})
     vy = sorted({float(v.Y - bb.min.Y) for v in face.outer_wire().vertices()} | {float(p[1]) for p in located if p[1] == p[1]} |
                 {float((p[1] - org[1]) / s) for pts in groups.values() for p in pts})
-    vx, tx_ = _printed(_dedupe(vx)); vy, ty_ = _printed(_dedupe(vy))
+    vx, tx_ = _printed(_dedupe(vx), 'X'); vy, ty_ = _printed(_dedupe(vy), 'Y')
     for b in bends:                          # its tag at the line's left end (level) or bottom end, off the ordinate lines there
         p, q = P(*b['p0']), P(*b['p1']); d = (q - p) / max(np.linalg.norm(q - p), 1e-9); horiz = abs(d[0]) > abs(d[1])
         if d[0 if horiz else 1] < 0:         # a supplied bend line can run either way
@@ -1049,9 +1055,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
                 sh.line(org, org + np.eye(2)[k] * far, 'dim')
     if sm.get('grain'):                                    # only a direction the engineer set (rule 85)
         grain_arrow(sh, x0 + 10, y0 - 36, sm['grain'])
-    import part as _P
     for dt in sm.get('details', []):
-        _P.draw_detail(sh, V, dt)
+        _P.draw_detail(sh, V, _P.snapped_detail(flat, dt))
     notes = sm.get('flat_notes') or [
         f"FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON {sheets_text(formed)} GOVERN." + (f" {_openings(any(k == 'hole' for *_, k in marks), cuts, 'S')} ARE SIZED AND PLACED HERE, BEFORE BENDING." if cuts or marks else ''),
         f"BEND LINES ARE BEND CENTER LINES ({'THIN PHANTOM' if sty == 'phantom' else 'THIN CONTINUOUS, ISO 128'})."]
@@ -1209,10 +1214,10 @@ def _dedupe(vals, tol=0.05):
     return out
 
 
-def _printed(vals):
+def _printed(vals, axis=None):
     """(values, their printed texts). Two that print alike are one line, because a number printed twice only makes the shop
     look for the difference."""
-    out = [(v, dlen(v, kind='distance')) for v in vals]
+    out = [(v, dwg.size_at('flat pattern', axis, v)) for v in vals]
     out = [q for i, q in enumerate(out) if not i or q[1] != out[i - 1][1]]
     return [v for v, _ in out], [t for _, t in out]
 
@@ -1554,6 +1559,7 @@ def problem_flags(sh, P, problems, s):
         sh.circle(tuple(c), rr, 'thin'); sh.txt(c[0], c[1], str(i), h=2.6, bold=True)
 
 
+@dwg.placed(view='bend table')
 def bend_note(r_mm, bends=None):
     """the bend note (rule 78): angles come from the model, never assumed. One angle on every bend:
     'ALL BENDS 90°, R.071 INSIDE UNLESS NOTED.'; mixed angles: 'BEND ANGLES PER BEND TABLE. ALL BENDS R.071 INSIDE ...'."""
@@ -1603,9 +1609,9 @@ class WeldSymbolError(ValueError):
     """a weld symbol that breaks rules 87-90 (size letter, system)."""
 
 
-def _weld_len(val, units=None):
+def _weld_len(val, units=None, kind=None):
     """a weld leg or root gap, as given (z.125, not z.13); one worked out from mm keeps 3 places in inches (rule 88)."""
-    return dlen(val, u=units, least=3 if units_key(units or dwg.UNITS) == 'in' else 1)
+    return dlen(val, u=units, kind=kind, least=3 if units_key(units or dwg.UNITS) == 'in' else 1)
 
 
 def weld_size(size, units=None):
@@ -1675,8 +1681,8 @@ def weld_symbol(sh, tip, start, kind='fillet', side='arrow', size=None, length='
 def weld_key(sh, x, y, units=None):
     """the small weld symbol key (rule 94): arrow side, other side, intermittent. It explains the symbols and names no process."""
     mm = units_key(units or dwg.UNITS) == 'mm'
-    z = 'z' + _weld_len(3.0 if mm else .125 * IN, units)
-    il = '3 x ' + dlen(25.0 if mm else IN, u=units) + ' (' + dlen(50.0 if mm else 2 * IN, u=units) + ')'
+    z = 'z' + _weld_len(3.0 if mm else .125 * IN, units, 'sample')
+    il = '3 x ' + dlen(25.0 if mm else IN, u=units, kind='sample') + ' (' + dlen(50.0 if mm else 2 * IN, u=units, kind='sample') + ')'
     sh.txt(x, y + 9, 'WELD SYMBOL KEY (ISO 2553 SYSTEM B)', h=2.3, ha='left', bold=True)
     kx = x + 25
     weld_symbol(sh, (kx - 8, y - 6), (kx, y), 'fillet', 'arrow', z, ref_len=26, units=units)
@@ -1696,8 +1702,9 @@ def cut_rows(items, units=None):
     for it in items:
         L = it.get('length')
         a = it.get('angles')
-        rows.append([str(it['item']), str(it.get('qty', 1)), it.get('desc', ''), it.get('stock', ''),
-                     dlen(L, u=units) if L else '-', f"{a[0]:g}°" if a else '-', f"{a[1]:g}°" if a else '-'])
+        with dwg.placed(view='cut list', name=str(it['item'])):
+            cut = dlen(L, u=units) if L else '-'
+        rows.append([str(it['item']), str(it.get('qty', 1)), it.get('desc', ''), it.get('stock', ''), cut, f"{a[0]:g}°" if a else '-', f"{a[1]:g}°" if a else '-'])
     return rows
 
 
@@ -1774,7 +1781,7 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     """Weldment drawing; every size prints the model's own number (DRAWING-RULES 50a). See _make_weldment."""
     import typed
     dwg.old_keys(spec)
-    with dwg.printed_sizes(typed.load(spec)):
+    with dwg.printed_sizes(typed.load(spec), typed.added(spec)):
         return _make_weldment(spec, out_pdf, png_prefix)
 
 
@@ -1841,13 +1848,18 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
         v.draw(sh)
     if isc != s:
         x0, y0, x1, y1 = V['iso'].bbox(); sh.txt((x0 + x1) / 2, y0 - 4, f"SCALE {scale_str(isc)}", h=2.6, va='top')
+    from part import model_points
+    at_model = model_points(asm) if spec.get('dims') else None      # a hand-typed point goes to the model's own (rule 50a)
     for d in spec.get('dims', []):
-        orient, vn, p1, p2, off = d[:5]
+        orient, vn, p1, p2, off = d[:5]; p1, p2 = at_model(p1), at_model(p2)
         a, b = V[vn].P(p1), V[vn].P(p2)
         at = (min(a[1], b[1]) + off if off < 0 else max(a[1], b[1]) + off) if orient == 'h' else \
              (min(a[0], b[0]) + off if off < 0 else max(a[0], b[0]) + off)
         L = abs((V[vn].uv(p2) - V[vn].uv(p1))[0 if orient == 'h' else 1])      # from the model, not the page
-        dim_lin(sh, a, b, orient, at, d[5] if len(d) > 5 else dlen(L, kind='distance'))
+        own = dwg.size_at(vn, 'X' if orient == 'h' else 'Y', L); t = d[5] if len(d) > 5 else own
+        if w := dwg.typed_differs(t, [L]):
+            dwg.note_wrong(t, w, own)
+        dim_lin(sh, a, b, orient, at, t)
     boxes = []
     for i, w in enumerate(welds):
         tip = V[w.get('view', 'front')].P(w['at']); st = tip + np.asarray(w['ref'], float)
@@ -1871,6 +1883,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     notes_block(sh, 14, 98, notes, h=2.3, width=128)
     weld_key(sh, 15, 45, units)
     lay = layout_problems(sh, 1)
+    dwg.check_typed(spec['pn'], [sh])
     render([sh], out_pdf, None, png_prefix)
     extra = dict(sheets=1, projection=proj, weld_system='ISO 2553:2019 system B', welds=len(welds),
                  weld_table=wrows if wt else None, weld_numbers=wnums if wt else None,

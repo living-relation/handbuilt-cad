@@ -8,9 +8,18 @@ that way, and a list of typed sizes brings them back:
 From spec `typed_sizes` (a build script's own numbers), else from `<step name>.bom.json` beside the STEP, when that file has
 `typed_sizes` and its `step_sha256` is the STEP's own: an older file is not used. `kind` (may be left out): diameter, radius,
 distance or depth. Formulas and fractions are left out of the list: they have no typed decimals.
+
+Zeros the engineer adds on the drawing itself, for a tighter row of the tolerance block (DRAWING-RULES 50c), are spec `add_zeros`:
+
+    add_zeros: ['⌀2.150', {'size': '20.040', 'view': 'top', 'axis': 'X'}]
+
+A size is written as it should print: ⌀ diameter, R radius, ↧ depth, 90.0° angle, nothing in front of any other length. The words pick
+one dimension among equal ones: `view`, `axis` (X across the view, Y up it), `name` (an ordinate's, a hole table tag, a bend) and `at`
+(a point on a hole's axis).
 """
 import hashlib
 import json
+import re
 from pathlib import Path
 
 SAME = 1e-4        # mm: the same size
@@ -29,6 +38,21 @@ def load(spec):
         if rows and str(doc.get('step_sha256') or '').lower() != hashlib.sha256(step.read_bytes()).hexdigest():
             print(f"WARNING: {spec.get('pn')}: {side.name} was not written with this {step.name}, so its typed sizes are not used"); rows = None
     return [r for r in rows or [] if r.get('size_mm') is not None and r.get('decimals') is not None and r.get('unit') in ('mm', 'in')]
+
+
+def added(spec):
+    """spec `add_zeros` as rows dwg.added_places reads: {'asked', 'text' (the number), 'sign', 'value', 'places', and where}."""
+    rows = spec.get('add_zeros') or []; out = []
+    for q in [rows] if isinstance(rows, (str, dict)) else rows:
+        r = dict(q) if isinstance(q, dict) else dict(size=q); size = r.pop('size', None)
+        m = re.fullmatch(r'\s*([⌀R↧]?)\s*(\d+\.?\d*|\.\d+)\s*(°?)\s*', size) if isinstance(size, str) else None
+        if not m or (m[1] and m[3]) or set(r) - {'view', 'axis', 'name', 'at'}:
+            raise ValueError(f"{spec.get('pn')}: add_zeros {q!r}: write the size in quotes as it should print ('2.150', '⌀2.150', 'R2.00', "
+                             "'↧5.00', '90.0°'), and pick one of equal sizes with view, axis, name or at (DRAWING-RULES 50c)")
+        if r.get('axis'):
+            r['axis'] = str(r['axis']).upper()
+        out.append(dict(r, asked=size, text=m[2], sign=m[1] or m[3], value=float(m[2]), places=len(m[2].partition('.')[2])))
+    return out
 
 
 def places(rows, x_mm, kind=None):

@@ -215,7 +215,8 @@ class _Aux:
         for i in self.seen:
             centermark(tmp, at(i['c']), i['r'] * sc)
         if ords and self.flat:
-            self._ordinates(tmp, sc)
+            with dwg.placed(view=label):
+                self._ordinates(tmp, sc)
         (a, b), (c, d) = self.M * sc; e = -self.M @ self.mid * sc
         body = affine_transform(self.area, [a, b, c, d, *e])
         rows = []
@@ -241,7 +242,9 @@ class _Aux:
             pts, vals = [], []
             for v in [lo[k]] + near_same(C[:, k]):
                 on = rim[np.abs(rim[:, k] - v) < .01] if v == lo[k] else C[np.abs(C[:, k] - v) < .01]
-                p = np.zeros(2); p[k] = v; p[1 - k] = on[:, 1 - k].min(); t = dlen(v - lo[k], kind='distance')
+                p = np.zeros(2); p[k] = v; p[1 - k] = on[:, 1 - k].min()
+                with dwg.placed(axis=axis.upper()):
+                    t = dlen(v - lo[k], kind='distance')
                 if t not in vals:
                     pts.append(p * sc); vals.append(t)
             ordinate(loc, pts, axis, None, lo[1 - k] * sc - ORD_AT, vals)
@@ -524,7 +527,10 @@ def _place(sh, V, std, aux, spec, proc, letters, keep, angs):
     letters.pop(0); _paste(sh, tmp, at)
     ids = {i['hole']['id'] for i in aux.seen}
     if aux.flat and ords and aux.edge_on:
-        if _face_angle(sh, aux.parent, aux, angs.get(next(k for k, v in std.items() if v is aux.parent), ())):
+        on = next(k for k, v in std.items() if v is aux.parent)
+        with dwg.placed(view=on):
+            fits = _face_angle(sh, aux.parent, aux, angs.get(on, ()))
+        if fits:
             sh.aux_placed |= ids
     if aux.parent is not None:
         if aux.flat:                                     # along the edge the face shows as, else at a hole
@@ -572,12 +578,18 @@ SIZED = re.compile(r'⌀|↧|⌴|⌵|\bM\d|#\d')
 
 
 def hole_at(solid, p, reach=1.6):
-    """the id of the hole this model point is on or in, or None. reach: how far from its axis, in hole radii."""
+    """the id of the hole this model point is on or in, or None."""
+    h = hole_found(solid, p, reach)
+    return h and h['id']
+
+
+def hole_found(solid, p, reach=1.6):
+    """the hole this model point is on or in, or None. reach: how far from its axis, in hole radii."""
     p = np.asarray(p, float)
     for h, q in [(h, np.array([p @ a for a in (f.r, f.u, f.c)])) for f, hs in holes(solid) for h in hs] + [(h, p) for h in feat.analyze(solid)[0] if h['axis']]:
         t = q @ h['d']; off = q - h['base'] - t * h['d']
         if np.linalg.norm(off) <= reach * max(h['segs']) + .01 and h['lo'] - .2 <= t <= h['hi'] + .2:
-            return h['id']
+            return h
     return None
 
 

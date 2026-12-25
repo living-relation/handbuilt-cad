@@ -102,7 +102,7 @@ class Cut:
     radii: [(radius, a point on the arc)] of the arcs called out on their own. sharp: a rounded corner of slanted sides is located as if sharp. odd: it has a side no size can give."""
     def __init__(self, wire):
         from shapely.geometry import Polygon
-        S = self.segs = _segs(wire); self.poly = Polygon([tuple(p) for s in S for p in s.points()]).buffer(0); self.mark = None; self.radii = []; self.at = []; self.centers = []; self.d = None; self.odd = self.sharp = False
+        S = self.segs = _segs(wire); self.poly = Polygon([tuple(p) for s in S for p in s.points()]).buffer(0); self.mark = None; self.radii = []; self.at = []; self.centers = []; self.d = None; self.odd = self.sharp = False; self.sizes = []; self.corner = None
         arcs = [s for s in S if s.kind == 'arc']; lines = [s for s in S if s.kind == 'line']
         if len(S) == 1 and arcs:
             self.kind = 'round'; self.d = 2 * S[0].r; self.mark = S[0].c; self.at = [self.mark]; self.text = f"⌀{dlen(self.d, kind='diameter')} THRU"
@@ -111,6 +111,7 @@ class Cut:
                 and all(abs(abs(s.sweep) - math.pi) < 1e-3 for s in arcs) and arcs[0].sweep * arcs[1].sweep > 0):
             r = arcs[0].r; g = arcs[1].c - arcs[0].c; self.kind = 'slot'
             self.mark = (arcs[0].c + arcs[1].c) / 2; self.at = [self.mark]
+            self.sizes = [2 * r, np.linalg.norm(g) + 2 * r, np.linalg.norm(g)]      # overall, or between the centres
             self.text = f"SLOT {dlen(2 * r)} X {dlen(np.linalg.norm(g) + 2 * r)} OVERALL THRU" + _at_angle(_lean(g))
             return
         corners, fillets = [], []                             # (point, radius: 0 = sharp)
@@ -138,6 +139,7 @@ class Cut:
                     (w, d), (h, _) = sorted([(w, d), (h, e)], key=lambda q: -q[0]); say = f"{dlen(w)} X {dlen(h)} THRU\nLONG SIDE {dwg.dang(_lean(d))} TO HORIZONTAL"
                     if abs(w - h) < TOL:
                         say = f"{dlen(w)} SQUARE THRU\nSIDE {dwg.dang(_lean(d))} TO HORIZONTAL"
+                self.sizes = [w, h]; self.corner = corners[0][1] or None
                 self.text = f"CUTOUT {say}" + (f"\nR{dlen(corners[0][1], kind='radius')} CORNERS" if corners[0][1] else '')
                 return
         self.kind = 'shape'; self.odd = any(s.kind == 'curve' for s in S)
@@ -165,7 +167,8 @@ class Cut:
 
 def of(face):
     """the slots and cut-outs in a blank's face: every opening that is not one full circle."""
-    return [Cut(w) for w in face.inner_wires() if not (len(w.edges()) == 1 and w.edges()[0].geom_type.name == 'CIRCLE')]
+    with dwg.placed(view='flat pattern', name='cutout'):
+        return [Cut(w) for w in face.inner_wires() if not (len(w.edges()) == 1 and w.edges()[0].geom_type.name == 'CIRCLE')]
 
 
 def top(flat):
@@ -206,6 +209,16 @@ def told(sm, flat):
     return Told(r._places, mine, r.t_mm)
 
 
+def _check(c, text):
+    """the sizes typed for this cut-out must be the model's own: zeros may be added, nothing else (DRAWING-RULES 50c)."""
+    size = re.split(r'\s+(?:WIDE\s+)?X\s+', re.sub(r'^.*?(SLOT|CUT-?\s?OUT)\s*', '', text.split('\n')[0], flags=re.I), flags=re.I)
+    bad = [w for q in size if len(size) == 2 and c.sizes and (w := dwg.typed_differs(q, c.sizes))]
+    for w in bad:
+        dwg.note_wrong(text, w, ' or '.join(dlen(v) for v in c.sizes))
+    if c.corner and (w := dwg.typed_differs(text, [c.corner], 'R')):
+        dwg.note_wrong(text, 'R' + w, 'R' + dlen(c.corner, kind='radius'))
+
+
 def typed(cuts, notes, own=True):
     """the words the user typed on a cut-out of the formed part, moved to the flat pattern: {id(cut): text}, and the notes that
     could not be moved: their count fits neither one nor all of its kind, or (not own: a supplied blank) nobody can tell which one it is."""
@@ -217,6 +230,7 @@ def typed(cuts, notes, own=True):
         m = re.match(r'(\d+)X\s+(?=\D|[\d.]+\s*X)', q['text']); n = int(m.group(1)) if m else 1; alike = [k for k in cuts.cuts if k.text == c.text]
         if n not in (1, len(alike)) or (not own and n != len(alike)):
             left.append(q); continue
+        _check(c, q['text'])
         for k in alike if n > 1 else [c]:
             out[id(k)] = q['text'][m.end():] if m else q['text']
     return out, left

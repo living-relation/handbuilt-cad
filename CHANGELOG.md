@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: The engineer can add zeros to any one dimension
+
+- More decimals means a tighter row of the tolerance block. An engineer can now ask for more zeros on any single size on a drawing, such as 20.00 for 20.0: ordinates, hole and slot sizes, hole tables, radii, chamfers, angles, bends, cut lists, weldments and assemblies. Before, zeros went on every equal size at once, and angles and some others took none.
+- Only zeros can be added. A size that would change the model's (2.2 for 2.15), or that the drawing doesn't have, stops the drawing and the message says what the model's size is. Before, it was a warning at most, and a rounded size went through unnoticed.
+- The engineer's own tolerances and notes print as before.
+- The sample bracket had such a rounded size in its detail view (.16 for .1608). It now prints the model's.
+
 ## 2026-12-24: No warning when only two extension lines cross
 
 - The drawing check said an overall size crossed a line when it only crossed the thin extension line of another overall size. That is normal drafting, so it no longer warns.
