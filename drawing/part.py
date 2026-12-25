@@ -129,6 +129,11 @@ def _hole_steps(h):
         else: sinks.append((hi,2*big,ang))
     return bores,sinks,probs
 
+def on_axis(h,world=lambda p:p):
+    """point -> is it on this hole's axis (a point on it picks one hole of several)."""
+    b=np.asarray(world(h['base']),float); a=np.asarray(world(h['base']+h['d']),float)-b
+    return lambda p: bool(np.linalg.norm((q:=np.asarray(p,float)-b)-(q@a)*a)<0.1)
+
 def given_thread(threads,h,world=lambda p:p):
     """(thread, depth or None, 'size' or 'place') the engineer gave this hole in spec 'threads', else None. A thread never
     follows from a hole's size (DRAWING-RULES 21a). threads: {bore mm: 'M4x0.7'} for every hole of that size, or
@@ -140,83 +145,96 @@ def given_thread(threads,h,world=lambda p:p):
     if isinstance(v,(tuple,list)): v=v[0]
     if not v or v=='plain': return None
     if not isinstance(v,str): raise ValueError(f"spec 'threads' {k}: write the thread out ('M4x0.7'); a hole's size does not say it (DRAWING-RULES 21a)")
-    if at:
-        b=np.asarray(world(h['base']),float); a=np.asarray(world(h['base']+h['d']),float)-b
-        if not any(np.linalg.norm((q:=np.asarray(p,float)-b)-(q@a)*a)<0.1 for p in at): return None
+    if at and not any(map(on_axis(h,world),at)): return None
     return v,dep,'place' if at else 'size'
 
-def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p):
+def hole_words(text,h,steps=None):
+    """check a callout typed by hand for this hole: a ⌀ that starts a line, and the ⌀ after a counterbore or countersink sign, with
+    the depth beside it, must be the hole's own (DRAWING-RULES 50c). steps: (depth, bores, sinks), else read here. Every other
+    number (a thread, a tolerance, a bolt circle) is the engineer's word."""
+    dias=[2*k for k in h['segs']]
+    if steps is None: b,k,_=_hole_steps(h); steps=(h['hi']-h['lo'] if h['through'] else None,b,k)
+    depth,bores,sinks=steps
+    for m in _re.finditer(r'(?:^\s*(?:\d+X\s+)?(?:(?:DRILL|REAM|BORE)\s+)?|([⌴⌵])\s*)(⌀[^⌀⌴⌵\n]*)',str(text),_re.M|_re.I):
+        own=[q[1] for q in sinks] if m[1]=='⌵' else [q[1] for q in bores] if m[1] else dias+[q[1] for q in sinks]
+        if own and (w:=typed_differs(m[2],own,'⌀')): note_wrong(text,'⌀'+w,' or '.join('⌀'+dlen(d) for d in sorted(set(own))))
+        deep=[q[2] for q in bores] if m[1]=='⌴' else [] if m[1] or depth is None or h['through'] else [depth]
+        if deep and (w:=typed_differs(m[2],deep,'↧')): note_wrong(text,'↧'+w,' or '.join('↧'+dlen(d) for d in sorted(set(deep))))
+
+def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=None):
     """the callouts of the holes along X, Y and Z. only: hole ids, for holes in angled faces (auxview.py turns the part so
     they run along Z, seen from +Z): just those, and what differs round a mouth that is not square to the hole is not printed
     but listed (DRAWING-RULES 21c). near: {hole id: is the high end of its axis the near side}, for a callout on another view
-    (the flat pattern, DRAWING-RULES 81; the view that shows the hole, 21d). world: a point of this solid -> the part's own."""
+    (the flat pattern, DRAWING-RULES 81; the view that shows the hole, 21d). world: a point of this solid -> the part's own.
+    seen: {hole id: the view its callout is on}."""
     holes,radii,_=feat.analyze(solid,broken=only is not None)
     if only is not None: holes=[h for h in holes if h['axis']=='Z' and h['id'] in only]; radii=[]
     unread=[]     # cones and bores no callout gives: (axis, words, why), one per hole
-    groups=defaultdict(list); flags=[]; by_size=Counter(); differ={}
+    groups=defaultdict(list); flags=[]; by_size=Counter()
     for h in holes:
-        ks=sorted(h['segs']); r0=ks[0]; d0=2*r0
-        t0,t1=h['segs'][r0]
-        ax=h['axis']
-        # entry side: a through hole is read from the side its callout's view looks at
-        look=(near or {}).get(h['id'],_near_hi(ax,spec)); entry_hi=look if h['through'] else h['open_hi']
-        key=None; lines=[]
-        dk=round(d0,1)
-        thr=given_thread(spec.get('threads'),h,world)
-        entry=h['hi'] if entry_hi else h['lo']
-        # depth of smallest bore from entry
-        far = t0 if entry_hi else t1
-        depth=abs(entry-far)
-        bores,sinks,probs=_hole_steps(h); level=True
-        if only is not None:
-            sq={e:feat.mouth(h,e)[1] for e in (True,False)}; why='its mouth is not square to the hole or runs off an edge, so it differs round the rim'
-            probs+=[(f"⌀{dlen(d)} counterbore",why) for hi,d,_ in bores if not sq[hi]]+[(f"⌀{dlen(d)} X {dang(a_)} countersink",why) for hi,d,a_ in sinks if not sq[hi]]
-            probs+=[(f"⌀{dlen(2*r)} "+('counterbore' if r>r0 else 'bore'),why) for r in h['broken']]
-            bores=[q for q in bores if sq[q[0]]]; sinks=[q for q in sinks if sq[q[0]]]
-            level=h['through'] or sq[entry_hi]
-            if not level: probs.append(('depth',why))
-        size=lambda v:'⌀'+dlen(v,kind='diameter')
-        deep=lambda v:f" ↧{dlen(v,kind='depth')}" if level else ''
-        if thr:
-            tn,tdep,how=thr
-            if how=='size': by_size[tn,dlen(d0)]+=1
-            if tdep is None: tdep=_lookup_thread_depth(spec, dk, d0)
-            if h['through']:
-                # Through holes: THRU only, no depth (plain or tapped).
-                lines.append(f"{tn} THRU")
-            else:
-                # Blind: always the actual thread depth. Never invent or cap at 1.5D/2D.
-                D=_thread_major_mm(tn, d0)
-                if tdep is None:
-                    flags.append(dict(kind='missing_thread_depth',thread=tn,dia=d0,hole_depth=depth,axis=ax))
-                    lines.append(tn)
-                    lines.append(size(d0)+deep(depth))
-                else:
-                    lines.append(f"{tn} ↧{dlen(tdep,kind='depth')}")
-                    # When hole depth differs from thread depth, call out both.
-                    if dlen(depth)!=dlen(tdep):
-                        lines.append(size(d0)+deep(depth))
-                    if tdep+1e-9 < 1.5*D:
-                        flags.append(dict(kind='thread_under_1_5D',thread=tn,thread_depth=tdep,major=D,min=1.5*D,axis=ax))
-        else:
-            lines.append(size(d0) + (" THRU" if h['through'] else deep(depth)))
-        for side in (entry_hi,not entry_hi):     # the near side's steps, then the far side's, each named (DRAWING-RULES 21b)
-            fs='' if side==entry_hi else ' FAR SIDE'
-            for t in [f"⌴ {size(d)} ↧{dlen(dp,kind='depth')}" for hi,d,dp in bores if hi==side]+[f"⌵ {size(d)} X {dang(a_)}" for hi,d,a_ in sinks if hi==side]:
-                if fs and t in lines: lines[lines.index(t)]=t+' BOTH SIDES'      # the same step on both faces is said once
-                else: lines.append(t+fs)
-        bn=spec.get('boss_note',{}).get(dk)
-        if bn and not h['through'] and depth<7: lines.append(bn)
-        txt='\n'.join(lines)
-        ovt=spec.get('hole_text',{}).get((ax,dk))
-        if ovt=='skip': continue
-        if h['id'] in ((spec.get('sheet_metal') or {}).get('_after') or ()): txt+='\nAFTER BENDING'; ovt=ovt and ovt+'\nAFTER BENDING'
-        if ovt:
-            txt=ovt
-            if w:=typed_differs(ovt,[2*k for k in h['segs']],'⌀'): differ[ovt,w]=dlen(d0)
-        else: unread+=[(ax,f"{w} in the ⌀{dlen(d0)} hole",why) for w,why in probs]
-        center=h['base']+entry*h['d']
-        groups[(ax,txt)].append(dict(c=center,r=r0,rmax=max([r0]+[q[1]/2 for q in bores+sinks if q[0]==entry_hi]),entry_hi=entry_hi,hole=h,own=bool(ovt),thread=bool(thr),steps=bool(bores or sinks)))
+      with placed(at=on_axis(h,world),view=(seen or {}).get(h['id'])):      # zeros added to one hole of several
+          ks=sorted(h['segs']); r0=ks[0]; d0=2*r0
+          t0,t1=h['segs'][r0]
+          ax=h['axis']
+          # entry side: a through hole is read from the side its callout's view looks at
+          look=(near or {}).get(h['id'],_near_hi(ax,spec)); entry_hi=look if h['through'] else h['open_hi']
+          key=None; lines=[]
+          dk=round(d0,1)
+          thr=given_thread(spec.get('threads'),h,world)
+          entry=h['hi'] if entry_hi else h['lo']
+          # depth of smallest bore from entry
+          far = t0 if entry_hi else t1
+          depth=abs(entry-far)
+          bores,sinks,probs=_hole_steps(h); level=True
+          if only is not None:
+              sq={e:feat.mouth(h,e)[1] for e in (True,False)}; why='its mouth is not square to the hole or runs off an edge, so it differs round the rim'
+              probs+=[(f"⌀{dlen(d)} counterbore",why) for hi,d,_ in bores if not sq[hi]]+[(f"⌀{dlen(d)} X {dang(a_)} countersink",why) for hi,d,a_ in sinks if not sq[hi]]
+              probs+=[(f"⌀{dlen(2*r)} "+('counterbore' if r>r0 else 'bore'),why) for r in h['broken']]
+              bores=[q for q in bores if sq[q[0]]]; sinks=[q for q in sinks if sq[q[0]]]
+              level=h['through'] or sq[entry_hi]
+              if not level: probs.append(('depth',why))
+          size=lambda v:'⌀'+dlen(v,kind='diameter')
+          deep=lambda v:f" ↧{dlen(v,kind='depth')}" if level else ''
+          if thr:
+              tn,tdep,how=thr
+              if how=='size': by_size[tn,dlen(d0)]+=1
+              if tdep is None: tdep=_lookup_thread_depth(spec, dk, d0)
+              if h['through']:
+                  # Through holes: THRU only, no depth (plain or tapped).
+                  lines.append(f"{tn} THRU")
+              else:
+                  # Blind: always the actual thread depth. Never invent or cap at 1.5D/2D.
+                  D=_thread_major_mm(tn, d0)
+                  if tdep is None:
+                      flags.append(dict(kind='missing_thread_depth',thread=tn,dia=d0,hole_depth=depth,axis=ax))
+                      lines.append(tn)
+                      lines.append(size(d0)+deep(depth))
+                  else:
+                      lines.append(f"{tn} ↧{dlen(tdep,kind='depth')}")
+                      # When hole depth differs from thread depth, call out both.
+                      if dlen(depth)!=dlen(tdep):
+                          lines.append(size(d0)+deep(depth))
+                      if tdep+1e-9 < 1.5*D:
+                          flags.append(dict(kind='thread_under_1_5D',thread=tn,thread_depth=tdep,major=D,min=1.5*D,axis=ax))
+          else:
+              lines.append(size(d0) + (" THRU" if h['through'] else deep(depth)))
+          for side in (entry_hi,not entry_hi):     # the near side's steps, then the far side's, each named (DRAWING-RULES 21b)
+              fs='' if side==entry_hi else ' FAR SIDE'
+              for t in [f"⌴ {size(d)} ↧{dlen(dp,kind='depth')}" for hi,d,dp in bores if hi==side]+[f"⌵ {size(d)} X {dang(a_)}" for hi,d,a_ in sinks if hi==side]:
+                  if fs and t in lines: lines[lines.index(t)]=t+' BOTH SIDES'      # the same step on both faces is said once
+                  else: lines.append(t+fs)
+          bn=spec.get('boss_note',{}).get(dk)
+          if bn and not h['through'] and depth<7: lines.append(bn)
+          txt='\n'.join(lines)
+          ovt=spec.get('hole_text',{}).get((ax,dk))
+          if ovt=='skip': continue
+          if h['id'] in ((spec.get('sheet_metal') or {}).get('_after') or ()): txt+='\nAFTER BENDING'; ovt=ovt and ovt+'\nAFTER BENDING'
+          if ovt:
+              txt=ovt
+              hole_words(ovt,h,(depth if level else None,bores,sinks))
+          else: unread+=[(ax,f"{w} in the ⌀{dlen(d0)} hole",why) for w,why in probs]
+          center=h['base']+entry*h['d']
+          groups[(ax,txt)].append(dict(c=center,r=r0,rmax=max([r0]+[q[1]/2 for q in bores+sinks if q[0]==entry_hi]),entry_hi=entry_hi,hole=h,own=bool(ovt),thread=bool(thr),steps=bool(bores or sinks)))
     rgroups=defaultdict(list)
     for r in radii:
         rr=min(r['segs']); 
@@ -225,7 +243,7 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p):
         rgroups[(r['axis'],round(rr,2))].append(dict(base=r['base'],t=b,face=r))
     for (tn,d),n in by_size.items():     # one entry threads every hole of its size: the checks say so (DRAWING-RULES 21a)
         if n>1: flags.append(dict(kind='thread_by_size',thread=tn,dia=d,holes=n))
-    spec['_hole_flags']=flags; spec['_typed_differs']=[dict(text=t,typed='⌀'+w,model='⌀'+m) for (t,w),m in differ.items()]
+    spec['_hole_flags']=flags
     if only is None: unread+=[(c['axis'],f"⌀{dlen(2*max(c['r0'],c['r1']))} X {dang(2*c['half'])} cone",'it has no straight bore') for c in feat.lone_cones(solid)]
     if spec.get('break_edges'): unread=[u for u in unread if u[2]!='broken edge']     # the user's own note covers those
     spec['_hole_unread']=[(ax,w,why,n) for (ax,w,why),n in Counter(unread).items()]
@@ -325,10 +343,8 @@ NO_REPEAT=dict(overall=False,max_hole_groups=0,hole_callouts=False,center_marks=
 # the front view, a front section in line with the top view; the cutting line is drawn on that view (DRAWING-RULES 46)
 SECTION_PARENT={'right':'front','top':'front','front':'top'}
 
-def snapped(solid,dims,near=0.03):
-    """the spec's lin, ord and htable dims with each hand-typed point moved to the model's own corner or centre when it is that
-    close (mm, each axis by itself): a point typed as 23.02 for 23.0185 must not print as an exact 23.02 (DRAWING-RULES 50a)."""
-    if not any(d and d[0] in ('lin','ord','htable') for d in dims or ()): return list(dims or ())
+def model_points(solid,near=0.03):
+    """p -> the point with each coordinate moved to the model's own corner or centre when it is within `near` mm (snapped)."""
     pts=[tuple(v.center()) for v in solid.vertices()]
     for e in solid.edges():
         if e.geom_type==GeomType.CIRCLE:
@@ -340,14 +356,29 @@ def snapped(solid,dims,near=0.03):
             m=float(ax[k][np.abs(ax[k]-q[k]).argmin()])
             if abs(m-q[k])<=near: q[k]=m
         return tuple(q)
+    return at
+
+def snapped(solid,dims):
+    """the spec's lin, ord, htable and ang dims with each hand-typed point moved to the model's own corner or centre when it is that
+    close (mm, each axis by itself): a point typed as 23.02 for 23.0185 must not print as an exact 23.02 (DRAWING-RULES 50a)."""
+    if not any(d and d[0] in ('lin','ord','htable','ang') for d in dims or ()): return list(dims or ())
+    at=model_points(solid)
     out=[]
     for d in dims:
         d=tuple(d)
         if d[0]=='lin': d=(*d[:2],at(d[2]),at(d[3]),*d[4:])
         elif d[0]=='ord': d=(*d[:4],at(d[4]),[(at(it[0]),*it[1:]) for it in d[5]],*d[6:])
         elif d[0]=='htable': d=(*d[:2],at(d[2]),[(it[0],at(it[1]),*it[2:]) for it in d[3]],*d[4:])
+        elif d[0]=='ang': d=(*d[:2],*(at(q) for q in d[2:5]),*d[5:])
         out.append(d)
     return out
+
+def snapped_detail(solid,dt):
+    """a detail with its own dims' hand-typed points moved to the model's, as snapped does for the views."""
+    if not any(dt.get(k) for k in ('ords','dims','angs')): return dt
+    at=model_points(solid)
+    return dict(dt,ords=[(*g[:2],at(g[2]),[(at(it[0]),*it[1:]) for it in g[3]],*g[4:]) for g in dt.get('ords') or []],
+                dims=[(d[0],at(d[1]),at(d[2]),*d[3:]) for d in dt.get('dims') or []],angs=[(*(at(q) for q in a[:3]),*a[3:]) for a in dt.get('angs') or []])
 
 def _sheet_spec(spec,ov,no):
     sp={k:v for k,v in spec.items() if k!='extra_sheets' and not k.startswith('_')}
@@ -488,7 +519,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     """Part drawing; every size prints the model's own number (DRAWING-RULES 50a). See _make_part."""
     import typed
     old_keys(spec)
-    with printed_sizes(typed.load(spec)): return _make_part(spec,out_pdf,out_dxf,png_prefix)
+    with printed_sizes(typed.load(spec),typed.added(spec)): return _make_part(spec,out_pdf,out_dxf,png_prefix)
 
 def aux_todo(sheets):
     """the holes in angled faces no view on these sheets sizes yet (auxview.draw's records)."""
@@ -669,12 +700,13 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     szm=_SM.bent_missing(spec,_load_solid(dict(spec)),sheets) if sm else sizes_missing(spec,_load_solid(dict(spec)),sheets) if getattr(sheets[0],'size_ord',False) else []
     edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),faceted_edges=per('faceted_edges'),aux_views=per('aux_views'),
                  dims_made_ordinate=per('converted_dims'),sizes_missing=szm,
-                 typed_sizes_differ=per('typed_differs'),**size_checks(sheets,info.get('tol')))
+                 **size_checks(sheets,info.get('tol')))
     import draftcheck
     try: dfw=draftcheck.drawing(spec,_load_solid(dict(spec)),sheets[:1+len(extra)],szm+edge_ck['radii_not_shown'])
     except Exception as e: print(f"WARNING: {spec['pn']}: drafting check failed: {e!r}"); dfw=[draftcheck.failed(e)]
     npart=1+len(extra)+(1 if sm else 0)   # part sheets and the flat pattern; install-step sheets name other parts on purpose
     nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
+    check_typed(spec['pn'],sheets)      # a typed size that is not the model's: no drawing (DRAWING-RULES 50c)
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra_ck=dict(process_kind=pkind,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,
                   htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,drafting_warnings=dfw,**edge_ck,**rm,**nf)
@@ -887,19 +919,19 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     # overall dims
     if not ord_on and spec.get('overall',True) and 'front' in V:
         # from the real edges, on the side whose extension lines cross the fewest lines (DRAWING-RULES 62)
-        fv=V['front']
-        overall_dim(sh,fv,'h',paren(dlen(W)),('below','above'),lambda sd,pr:side_pos(fv,sd,probe=pr),dim_x)
-        overall_dim(sh,fv,'v',paren(dlen(H)),('left','right'),lambda sd,pr:side_pos(fv,sd,probe=pr),dim_x)
+        fv=V['front']; size=lambda vn,ax,x:paren(size_at(vn,ax,x))
+        overall_dim(sh,fv,'h',size('front','X',W),('below','above'),lambda sd,pr:side_pos(fv,sd,probe=pr),dim_x)
+        overall_dim(sh,fv,'v',size('front','Y',H),('left','right'),lambda sd,pr:side_pos(fv,sd,probe=pr),dim_x)
         rv=V.get('right')
         if rv is not None:
-            overall_dim(sh,rv,'h',paren(dlen(D)),('below','above'),lambda sd,pr:side_pos(rv,sd,probe=pr),dim_x)
+            overall_dim(sh,rv,'h',size('right','X',D),('below','above'),lambda sd,pr:side_pos(rv,sd,probe=pr),dim_x)
         for k in 'XZY'[:3 if rv is not None else 2]: sh.size_cover[k]+=[getattr(bb.min,k),getattr(bb.max,k)]
     # manual dims; each is recorded for the clear-view check (DRAWING-RULES 49: dimension only where the feature is seen)
     def cover(v,i,uvs):
         """these page places across (i 0) or up (i 1) a view are given: the model positions they stand for."""
         w=(v.r,v.u)[i]; k=int(np.argmax(np.abs(w)))
         if abs(abs(w[k])-1)<1e-6: sh.size_cover['XYZ'[k]]+=[float(q[i]*w[k]) for q in uvs]
-    recs=[]; ovals=[]; pending=[]; sh.typed_differs=[]; sh.aux_noted=set(); angled=auxview.angled(solid)
+    recs=[]; ovals=[]; pending=[]; sh.aux_noted=set(); angled=auxview.angled(solid)
     told=(spec.get('sheet_metal') or {}).get('_told') or set()      # holes the flat pattern sheet sizes and places
     cuts=(spec.get('sheet_metal') or {}).get('_cuts'); moved=(spec.get('sheet_metal') or {}).get('_cut_moved') or ()      # slots and cut-outs: the same
     vn_ok=lambda d:d[1] in V and d[1]!=secslot
@@ -914,13 +946,13 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             if o.get('text') or o.get('suffix') or o.get('mach'):      # a typed tolerance between two features says nothing about 0,0
                 sh.converted_dims[-1]['not_printed']=str(o.get('text') or o.get('suffix') or MACH_MARK)
                 print(f"WARNING: {spec.get('pn')}: {sh.converted_dims[-1]['not_printed']!r} is not printed: this drawing uses ordinates. Put it on "
-                      "an 'ord' line's name, or turn ordinates off (DRAWING-RULES 50, 58)")
+                      "an 'ord' line's name, or turn ordinates off; zeros alone go in spec 'add_zeros' (DRAWING-RULES 50, 50c, 58)")
             continue
         if kind=='lin':
             _,vn,p1,p2,orient,side=d[:6]; o=d[6] if len(d)>6 else {}
             v=V[vn]; a=v.P(p1); b=v.P(p2)
-            size=lin_val(v,p1,p2,orient); t=o.get('text') or dlen(size,kind='distance')
-            if o.get('text') and (w:=typed_differs(t,[size])): sh.typed_differs.append(dict(view=vn,text=t,typed=w,model=dlen(size)))
+            size=lin_val(v,p1,p2,orient); own=size_at(vn,'X' if orient=='h' else 'Y',size,o.get('name')); t=o.get('text') or own
+            if o.get('text') and (w:=typed_differs(t,[size])): note_wrong(t,w,own)
             if proc!='machined' and not o.get('text'): t=f"({t})"
             n1=len(sh.items)
             at=side_pos(v,side,o.get('tier')); dim_lin(sh,a,b,orient,at,t+o.get('suffix','')+mach_suffix(o))
@@ -928,6 +960,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             recs.append(dict(kind='lin',view=vn,name=o.get('name') or t,value=t,points=[p1,p2],items=sh.items[n1:],orient=orient,side=side,at=at,opts=o))
         elif kind=='note':
             _,vn,p,text,dx,dy=d[:6]; v=V[vn]; tip=v.P(p)
+            if '⌀' in str(text) and (h:=auxview.hole_found(solid,p)): hole_words(text,h)
             hid=auxview.hole_at(solid,p) if auxview.SIZED.search(str(text)) else None
             if hid is not None and hid in told and vn!=secslot: continue      # its words are on the flat pattern (sheetmetal.typed_sizes)
             if moved and vn!=secslot and (id(cuts.find(p)),str(text)) in moved: continue
@@ -941,13 +974,17 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             _,x,y,text=d[:4]; sh.txt(x,y,text,h=d[4] if len(d)>4 else TH,ha='left',va='top')
     # named ordinates, hole tables, angle dimensions (DRAWING-RULES 51, 52, 65)
     import partdims
+    for d in dl:      # the sizes typed in hole tables
+        if d[0]!='htable': continue
+        sz,_=partdims.size_map(d[4] if len(d)>4 else {})
+        for row in d[3]:
+            if '⌀' in (t:=partdims.row_size(row,sz)) and (h:=auxview.hole_found(solid,row[1])): hole_words(t,h)
     if told or cuts:      # places and hole table rows of holes and cut-outs the flat pattern gives
         on=lambda p: auxview.hole_at(solid,p,.05) in told or bool(cuts and cuts.find(p))
         dl=[(*d[:3],q,*d[4:]) if d[0]=='htable' else (*d[:5],q,*d[6:]) if d[0]=='ord' else d for d in dl
             if (q:=[it for it in d[3] if not on(it[1])] if d[0]=='htable' else [it for it in d[5] if not on(it[0])] if d[0]=='ord' else True)]
     where=hole_views(V,spec,solid,secslot); only=spec.get('_far_only')      # the sheet added for the holes sheet 1 can't show
-    groups,rgroups,hole_flags=hole_callouts(solid,proc,spec,near={k:w['hi'] for k,w in where.items()})
-    if spec.get('hole_callouts',True): sh.typed_differs+=[dict(t,view=None) for t in spec['_typed_differs']]
+    groups,rgroups,hole_flags=hole_callouts(solid,proc,spec,near={k:w['hi'] for k,w in where.items()},seen={k:w['view'] for k,w in where.items()})
     if told: groups={k:q for k,ii in groups.items() if (q:=[i for i in ii if i['hole']['id'] not in told])}
     if only is not None: groups={k:q for k,ii in groups.items() if (q:=[i for i in ii if i['hole']['id'] in only])}
     _with_rec(partdims.ords,sh,V,dl,recs)
@@ -1046,7 +1083,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                     p=np.zeros(2); p[i]=c
                     if q is None and abs(c-(v.umin,v.vmin)[i])<1e-6: pg=v.edge_point('hv'[i],'min',side)
                     else: p[j]=q if q is not None else (v.vmax if up else v.vmin) if i==0 else (v.umax if up else v.umin); pg=v.uv2pg(p)
-                    seen.append(val); PP.append(pg); VV.append(dlen(val,kind='distance'))
+                    seen.append(val); PP.append(pg); VV.append(size_at(vn,'XY'[i],val))
                 ordinate(sh,PP,'xy'[i],None,at,VV,lines=lines,centers=mid)
             occ.add((x0_,min(y1_,atx-4),x1_,atx+16) if ax_side=='above' else (x0_,atx-16,x1_,max(y0_,atx+4)))
             occ.add((aty-14,y0_,min(x0_,aty+3),y1_) if ay_side=='left' else (max(x1_,aty-3),y0_,aty+14,y1_))
@@ -1085,8 +1122,9 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         ovt=spec.get('radius_text',{}).get(rr)
         if ovt=='skip': continue
         rm=min(pick['face']['segs'])
-        if ovt and (w:=typed_differs(ovt,[rm],'R')): sh.typed_differs.append(dict(view=vn,text=ovt,typed='R'+w,model='R'+dlen(rm)))
-        nn=len(inst); t=(f"{nn}X " if nn>1 and not _re.match(r'\d+X ',ovt or '') else '')+(ovt or f"R{dlen(min(pick['face']['segs']),kind='radius')}{io}")      # the count first, as on every callout (rule 54)
+        with placed(view=vn): own='R'+dlen(rm,kind='radius')
+        if ovt and (w:=typed_differs(ovt,[rm],'R')): note_wrong(ovt,'R'+w,own)
+        nn=len(inst); t=(f"{nn}X " if nn>1 and not _re.match(r'\d+X ',ovt or '') else '')+(ovt or own+io)      # the count first, as on every callout (rule 54)
         right=tip[0]>v.cx
         pending.append((v,tip,t,right,None))
     # modeled chamfers: dimensioned in the view that faces them, unless the user said they are a break-all-edges callout
@@ -1102,12 +1140,12 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         for c in chs:
             if t_sm and c['w']>.9*t_sm: continue
             l1,l2=sorted(c['legs'].values())
-            t=f"{dlen(l1)} X 45°" if abs(l1-l2)<0.01 else f"{dlen(l1)} X {dlen(l2)}"
+            with placed(view=VIEW_FOR_AXIS[c['axis']],name='chamfer'): t=f"{dlen(l1)} X {dang(45)}" if abs(l1-l2)<0.01 else f"{dlen(l1)} X {dlen(l2)}"
             cg[(c['axis'],t)].append(c)
         for (ax,t),inst in sorted(cg.items()):
             vn=VIEW_FOR_AXIS[ax]; sh.chamfers.append(dict(view=vn,text=t,count=len(inst)))
             if spec.get('break_edges') or vn not in V: continue
-            if any(float(x)==0 for x in t.replace('45°','').split(' X ') if x.strip()):      # rounds to nothing at the sheet's decimals
+            if any(float(x)==0 for x in t.split(' X ') if '°' not in x):      # rounds to nothing at the sheet's decimals
                 sh.chamfers[-1].update(shown=False,why='too small to print'); continue
             v=V[vn]; cpg=np.array([v.cx,v.cy])
             vis=[(c,v.P(c['c'])) for c in inst]; vis=[(c,q) for c,q in vis if on_visible(v,q)]
@@ -1130,7 +1168,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     notes=list(spec.get('notes',[]))
     if notes: notes_block(sh,14,72,notes,h=2.3,width=128)   # a sheet with no notes has no NOTES block (DRAWING-RULES 56)
     for dt in spec.get('details',[]):
-        draw_detail(sh,V[dt['parent']],dict(dt,ords=[g[2:] for g in snapped(solid,[('ord','',*g) for g in dt['ords']])]) if dt.get('ords') else dt)
+        draw_detail(sh,V[dt['parent']],snapped_detail(solid,dt))
     sv=spec.get('aux_views')
     if spec.get('hole_callouts',True) if sv is None else sv:     # auxiliary views: holes no standard view looks straight at (DRAWING-RULES 21c)
         given=defaultdict(list)      # angles the spec dimensions itself
@@ -1179,16 +1217,19 @@ def _detail_body(sh,pv,dt,px,py):
     Rd=R*sc; box=(px-Rd,py-Rd,px+Rd,py+Rd)
     for g in dt.get('ords') or []:      # (axis, side, origin, [(point, name), ...], {'tier', 'origin_name'})
         axis,side,origin,items=g[:4]
-        partdims.ord_group(sh,P,UV,box,axis,side,origin,items,dict(g[4]) if len(g)>4 else {})
+        with placed(view=lab): partdims.ord_group(sh,P,UV,box,axis,side,origin,items,dict(g[4]) if len(g)>4 else {})
     for t in dt.get('tags') or []:      # (text, point, (dx, dy) page mm)
         text,q=t[:2]; dx,dy=t[2] if len(t)>2 else (0.0,0.0); qq=P(q)
         sh.txt(qq[0]+dx,qq[1]+dy,text,h=2.2,ha='center',va='center')
     for a in dt.get('angs') or []:      # (vertex, p1, p2, {'r', 'text'})
         vx,p1,p2=a[:3]; q=P(vx)
-        partdims.ang(sh,q,[P(p1)-q,P(p2)-q],dict(a[3]) if len(a)>3 else {})
+        with placed(view=lab): partdims.ang(sh,q,[P(p1)-q,P(p2)-q],dict(a[3]) if len(a)>3 else {})
     low=py-Rd
     for d in dt.get('dims',[]):
-        _,p1,p2,orient,off,text=d
+        _,p1,p2,orient,off=d[:5]; text=d[5] if len(d)>5 else ''
+        L=abs((pv.uv(p2)-pv.uv(p1))[0 if orient=='h' else 1]); own=size_at(lab,'X' if orient=='h' else 'Y',L,exact=not across(p1,p2)[0 if orient=='h' else 1])
+        if text and (w:=typed_differs(text,[L])): note_wrong(text,w,own)
+        text=text or own
         a=np.array(T(pv.uv(p1))); b=np.array(T(pv.uv(p2)))
         # off < 0 puts the dim below ('h') or left ('v') of the two points; > 0 above or right
         at=(min(a[1],b[1])-abs(off) if off<0 else max(a[1],b[1])+off) if orient=='h' else (min(a[0],b[0])-abs(off) if off<0 else max(a[0],b[0])+off)

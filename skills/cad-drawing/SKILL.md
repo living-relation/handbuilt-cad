@@ -38,16 +38,16 @@ A finished, checked STEP, using the handbuilt-cad drawing engine (`$CAD_HOME/dra
 ## Gotchas
 - Units follow the model (the owner, 2026-12-21): spec `model_units`, else the STEP file's length unit. build123d always writes mm STEP files, so a part modeled with build123d but designed in inches needs `model_units: 'in'`, or its drawing comes out metric. A spec `units` that disagrees with the model only warns. Unit not readable: the UNITS box stays blank with a warning; never type a guess.
 - A spec `tol` that names other units than the sheet's stops the build (`TolUnitsMismatch`), and a `source` that is not the model's file name stops it too (`BadSource`). Fix the spec; never work around the check.
-- Redlines are for proposals only (the owner, 2026-12-19): a redline of a change already made is "overkill". After a change, send the new PDF alone.
+- Redlines are for proposals only (the owner, 2026-12-19); after a change, send the new PDF alone.
 - The redline tool (`$CAD_HOME/drawing/redline.py`) needs PyMuPDF in the CAD venv. If `import pymupdf` fails, setup on this PC is behind: offer the cad-doctor / cad-setup skills, never `pip install` into the shared venv.
 
 ## Holes and threads
 Hole and thread callouts go on the part drawing, and in capped assembly sections/details where they matter at assembly (`$CAD_HOME/drawing/part.py` `hole_callouts`, DRAWING-RULES 21a, `$CAD_HOME/docs/CNC-MACHINING-RULES.md` CNC-THREAD-DEPTH):
-- Through holes (plain or tapped) are `THRU` with no depth. Depth is only for blind holes.
-- A thread is called out only where the engineer gives it (spec `threads`), as they wrote it, never from a hole's size. Never say what goes in a hole or add a tolerance or decimals: a size prints the model's own number, a tolerance only as the engineer typed it (DRAWING-RULES 50a, 58, 86b).
-- Blind taps use the actual `spec['thread_depth']` (or a modeled thread). When the hole is deeper than the thread, both are called out, e.g. `M4x0.7 ↧6` and `⌀3.3 ↧8`.
+- Through holes (plain or tapped) are `THRU`; depth is only for blind holes.
+- Threads only as the engineer gives them (spec `threads`); never say what goes in a hole. A size prints the model's own number, a tolerance only as the engineer typed it (DRAWING-RULES 50a, 58, 86b).
+- One size tighter by the block, only on the engineer's word: spec `add_zeros` (DRAWING-RULES 50c). Any change but zeros stops the drawing: tell them the model's size.
+- Blind taps use the actual `spec['thread_depth']` (or a modeled thread). A hole deeper than its thread gets both, e.g. `M4x0.7 ↧6` and `⌀3.3 ↧8`.
 - If thread depth is unknown, flag it; never invent one from 1.5×D. Only under-1.5×D engagement is a model-check flag, and it must not change the drawing text. Deeper than 2×D is never flagged.
-
 - One leader per hole, only in a view that shows it (DRAWING-RULES 21d); one in an angled face in an auxiliary view square to it, never on a trimetric or an oval (21c, 49). The engine adds the views and sections. Bent sheet metal: holes and cut-outs are sized on the flat pattern only (81, 81a); a hole made after bending (only if the job says so) goes in `sheet_metal.after_bend`.
 
 ## Steps

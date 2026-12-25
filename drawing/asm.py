@@ -568,7 +568,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     import typed
     from dwg import old_keys, printed_sizes
     old_keys(spec)
-    with printed_sizes(typed.load(spec)): return _make_assembly(spec,out_pdf,png_prefix)
+    with printed_sizes(typed.load(spec),typed.added(spec)): return _make_assembly(spec,out_pdf,png_prefix)
 
 def _make_assembly(spec,out_pdf,png_prefix=None):
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
@@ -696,9 +696,9 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         # from the real edges, on the side whose extension lines cross the fewest lines (DRAWING-RULES 62)
         def at9(v): return lambda sd,pr:{'below':v.bbox()[1]-9,'above':v.bbox()[3]+9,'left':v.bbox()[0]-9,'right':v.bbox()[2]+9}[sd]
         fv=V['front']; rv=V['right']
-        overall_dim(sh,fv,'h',f"({dlen(bb.size.X)})",('below','above'),at9(fv),dim_x)
-        overall_dim(sh,fv,'v',f"({dlen(bb.size.Z)})",('left','right'),at9(fv),dim_x)
-        overall_dim(sh,rv,'h',f"({dlen(bb.size.Y)})",('below','above'),at9(rv),dim_x)
+        overall_dim(sh,fv,'h',f"({size_at('front','X',bb.size.X)})",('below','above'),at9(fv),dim_x)
+        overall_dim(sh,fv,'v',f"({size_at('front','Y',bb.size.Z)})",('left','right'),at9(fv),dim_x)
+        overall_dim(sh,rv,'h',f"({size_at('right','X',bb.size.Y)})",('below','above'),at9(rv),dim_x)
         cap_y=fv.bbox()[1]-17 if projection_key(spec.get('projection'))=='third' else V['top'].bbox()[1]-6   # under the lowest view
         # standard views carry no caption; their scale is printed only where it differs from the sheet's (DRAWING-RULES 44)
         if scale_str(s)!=sheet_scale: sh.txt(fv.cx+ (V['right'].cx-fv.cx)/2,cap_y,f"SCALE {scale_str(s)}",h=3.0,bold=True,va='top')
@@ -803,6 +803,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     # every sheet number printed outside the title block came from an anchor; rev marks placed by anchor, not by number
     srp=ref.drawn_problems(sheets)+[dict(where='rev_marks',text=str(m),problem=m['why']) for m in rm.get('rev_marks_unplaced',[])
                                     if str(m.get('why','')).startswith(('typed sheet','sheet anchor'))]
+    check_typed(spec['pn'],sheets)
     render(sheets,out_pdf,None,png_prefix)
     want=[it['item'] for it in items if it.get('shapes') and not it.get('hide_in_asm') and not it.get('no_balloon')]
     nb=[i for i in want if i not in log.ballooned]

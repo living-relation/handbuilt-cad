@@ -62,7 +62,8 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
     pts = [(origin, o.get('origin_name', ''))] + list(items)
     rows = []
     for j, (p, name) in enumerate(pts):
-        rows.append((P(p), dwg.dlen(abs(float(UV(p)[k] - UV(origin)[k])), kind='distance'), name, p, j == 0))
+        with dwg.placed(axis='XY'[k], name=name):
+            rows.append((P(p), dwg.dlen(abs(float(UV(p)[k] - UV(origin)[k])), kind='distance', exact=not dwg.across(p, origin)[k]), name, p, j == 0))
     rows.sort(key=lambda r: r[0][k])
     h = o.get('h', ORD_H)
     if axis == 'u' and side == 'below':            # how far the rotated text reaches: captions go under it
@@ -105,18 +106,24 @@ def ords(sh, views, dims, rec=None):
         o = d[6] if len(d) > 6 else {}
         v = views[vn]
         r = []
-        ord_group(sh, lambda p: v.P(np.asarray(p, float)), lambda p: v.uv(np.asarray(p, float)), v.bbox(),
-                  axis, side, origin, items, o, rec=r)
+        with dwg.placed(view=vn):
+            ord_group(sh, lambda p: v.P(np.asarray(p, float)), lambda p: v.uv(np.asarray(p, float)), v.bbox(),
+                      axis, side, origin, items, o, rec=r)
         if rec is not None:
             rec += [dict(x, view=vn) for x in r]
 
 
 def ang(sh, c, legs, o):
-    """One angle dimension on the page: vertex c, leg vectors legs (page mm), o = {'r', 'text', 'h'}."""
+    """One angle dimension on the page: vertex c, leg vectors legs (page mm), o = {'r', 'text', 'h'}. No text: the model's angle.
+    Returns the text printed."""
     c = np.asarray(c, float)
     r = float(o.get('r', 12.0))
     a1, a2 = (math.atan2(q[1], q[0]) for q in legs)
     sweep = (a2 - a1 + math.pi) % (2 * math.pi) - math.pi      # the short way round
+    own = dwg.dang(abs(math.degrees(sweep)))
+    text = o.get('text') or own
+    if w := dwg.typed_differs(text, [abs(math.degrees(sweep))], '°'):
+        dwg.note_wrong(text, w + '°', own)
     n = max(8, int(abs(sweep) * r / 1.0))
     arc = [c + r * np.array([math.cos(a1 + sweep * i / n), math.sin(a1 + sweep * i / n)]) for i in range(n + 1)]
     sh.pl(arc, 'dim')
@@ -130,10 +137,11 @@ def ang(sh, c, legs, o):
             sh.line(c + u * (L + 1.0), c + u * (r + 2.0), 'dim')
     am = a1 + sweep / 2
     t = c + (r + 3.0 + float(o.get('h', 2.8))) * np.array([math.cos(am), math.sin(am)])
-    sh.txt(t[0], t[1], o.get('text', ''), h=o.get('h', 2.8), ha='center', va='center')
+    sh.txt(t[0], t[1], text, h=o.get('h', 2.8), ha='center', va='center')
     if not hasattr(sh, 'ang_texts'):
         sh.ang_texts = []
     sh.ang_texts.append(sh.items[-1])          # other text keeps clear of it (DRAWING-RULES 72, draftcheck)
+    return text
 
 
 def angs(sh, views, dims, rec=None):
@@ -145,9 +153,10 @@ def angs(sh, views, dims, rec=None):
         o = d[5] if len(d) > 5 else {}
         v = views[vn]
         c = v.P(np.asarray(vx, float))
-        ang(sh, c, [v.P(np.asarray(p, float)) - c for p in (p1, p2)], o)
+        with dwg.placed(view=vn, name=o.get('name')):
+            text = ang(sh, c, [v.P(np.asarray(p, float)) - c for p in (p1, p2)], o)
         if rec is not None:
-            rec.append(dict(kind='ang', view=vn, name=o.get('text', ''), value=o.get('text', ''), points=[vx], legs=(p1, p2), opts=o))
+            rec.append(dict(kind='ang', view=vn, name=text, value=text, points=[vx], legs=(p1, p2), opts=o))
 
 
 _SIZE_LINE = re.compile(r"^\s*([A-Z]+)\d+(?:\s*-\s*\1?\d+)?\s*:\s*(.+?)\s*$")
@@ -218,7 +227,7 @@ def htable(sh, views, dims, rec=None):
                     sh.htable_problems = []
                 sh.htable_problems.append(dict(tag=str(tag), problem='no size callout'))
                 print(f"WARNING: hole table row {tag} has no size: give it a 4th item or a 'size_of' entry (DRAWING-RULES 52)")
-            cells.append((tag, *(dwg.dlen(abs(float(uv[k])), kind='distance') for k in (0, 1)), size))
+            cells.append((tag, *(dwg.size_at(vn, 'XY'[k], abs(float(uv[k])), str(tag)) for k in (0, 1)), size))
         x0, y1 = o['at']
         h, rh = o.get('h', 2.2), o.get('row_h', 3.6)
         cw = tuple(o.get('col_w', (10.0, 16.0, 16.0)))[:3]

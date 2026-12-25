@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24: The engineer can add zeros to any one dimension
+
+- More decimals means a tighter row of the tolerance block. An engineer can now ask for more zeros on any single size on a drawing, such as 20.00 for 20.0: ordinates, hole and slot sizes, hole tables, radii, chamfers, angles, bends, cut lists, weldments and assemblies. Before, zeros went on every equal size at once, and angles and some others took none.
+- Only zeros can be added. A size that would change the model's (2.2 for 2.15), or that the drawing doesn't have, stops the drawing and the message says what the model's size is. Before, it was a warning at most, and a rounded size went through unnoticed.
+- The engineer's own tolerances and notes print as before.
+- Flat pattern sizes that cross a bend now print two decimals in inches and one in mm. They come from the bend math and an assumed K factor, so 2.1375 claimed an accuracy the blank does not have, and no row of the tolerance block covered it. Sizes beside a bend, and a blank the engineer supplied, keep their own numbers.
+
 ## 2026-12-24: A warning when a revision has a date but nobody approved the drawing
 
 - The date in the revision table is the approval date. A drawing with that date filled in and APPROVED BY blank used to build with no word about it. It still builds, and now it warns.

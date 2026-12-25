@@ -500,16 +500,41 @@ ROW_PLACES={'in':3,'mm':2}       # the finest row of the simple tolerance block 
 TYPED=[]        # the sizes typed by the engineer, for the drawing being made (typed.py); [] when nothing says
 FINE=set()      # printed sizes with more decimals than the finest row (write_checks lists the ones on the sheets)
 TYPED_CLASH=set()   # sizes typed twice with different decimals: the fewer are printed
+ADDED=[]        # the zeros the engineer adds on this drawing (typed.added)
+PLACE={}        # the dimension being printed: view, axis, name, at (placed)
+SEEN={}         # every size printed so far, {(sign, text): (value, clean)}, to say what the model has instead
+WRONG={}        # hand-typed sizes that are not the model's, {(text, typed): the model's}: they stop the drawing (check_typed)
 
 @contextlib.contextmanager
-def printed_sizes(typed=()):
-    """the typed sizes one drawing's numbers are looked up in, and the lists its checks report; put back after it."""
-    old=list(TYPED),set(FINE),set(TYPED_CLASH)
-    TYPED[:]=typed; FINE.clear(); TYPED_CLASH.clear()
+def printed_sizes(typed=(),more=()):
+    """the typed sizes one drawing's numbers are looked up in, the zeros the engineer adds on it (typed.added), and the lists its
+    checks report; put back after it."""
+    old=list(TYPED),set(FINE),set(TYPED_CLASH),list(ADDED),dict(SEEN),dict(WRONG)
+    TYPED[:]=typed; ADDED[:]=more; FINE.clear(); TYPED_CLASH.clear(); SEEN.clear(); WRONG.clear()
     try: yield
     finally:
-        TYPED[:]=old[0]
-        for live,was in ((FINE,old[1]),(TYPED_CLASH,old[2])): live.clear(); live.update(was)
+        TYPED[:]=old[0]; ADDED[:]=old[3]
+        for live,was in ((FINE,old[1]),(TYPED_CLASH,old[2]),(SEEN,old[4]),(WRONG,old[5])): live.clear(); live.update(was)
+
+@contextlib.contextmanager
+def placed(**where):
+    """which dimension the sizes printed inside are for (view, axis, name, at: point -> bool), so added zeros can pick one."""
+    old=dict(PLACE); PLACE.update(where)
+    try: yield
+    finally: PLACE.clear(); PLACE.update(old)
+
+SIGNS={None:'','distance':'','diameter':'⌀','radius':'R','depth':'↧','angle':'°'}
+def added_places(v,n,kind,clean=5):
+    """the decimals of a size v (in the drawing's units) that prints with n, after the zeros the engineer adds to it (DRAWING-RULES
+    50c). Only the model's own number written longer is taken: a request it is not is left over, and check_typed stops the drawing."""
+    sign=SIGNS.get(kind)
+    if sign is None: return n
+    SEEN[sign,places_text(v,n,clean)]=(v,clean)
+    for r in ADDED:
+        if r['sign']==sign and r['places']>=n and float(places_text(v,r['places'],clean))==r['value'] and all(
+                (PLACE['at'](r['at']) if 'at' in PLACE else False) if k=='at' else PLACE.get(k)==r[k] for k in ('view','axis','name','at') if r.get(k) is not None):
+            r['used']=True; n=max(n,r['places'])
+    return n
 
 def places_text(v,n,clean=5):
     """v with n decimals, rounded once; a half goes up (6.775 -> 6.78), as in the tolerance block and the gauge sizes. A CAD
@@ -547,14 +572,16 @@ def size_places(x_mm,u=None,kind=None):
             n=max(n,t['decimals'] if t['unit']==k else min(t['decimals']+shift,ROW_PLACES[k]))
     return max(n,NORMAL_PLACES[k])
 
-def dlen(x_mm,u=None,kind=None,least=0,worked_out=False):
+def dlen(x_mm,u=None,kind=None,least=0,worked_out=False,exact=True):
     """a printed length from a value in mm, in the drawing's units: the model's own number (size_places), 2.15 -> 2.15,
     50 -> 50.0; inches without a leading zero (ASME Y14.5), .1875, 1.00. Give it the model's own value, never one already
     rounded. least: the fewest places for a size with no exact number (a bend radius, a weld leg). worked_out: a number the
-    drawing works out itself (a bend allowance), never read as exact."""
+    drawing works out itself (a bend allowance), never read as exact. exact False: a place on a blank that depends on one: the
+    normal places too, but it is a dimension, so the engineer can add decimals to it (DRAWING-RULES 50c)."""
     k=units_key(u) or UNITS or 'mm'
-    n=NORMAL_PLACES[k] if worked_out else size_places(x_mm,k,kind)
+    n=NORMAL_PLACES[k] if worked_out or not exact else size_places(x_mm,k,kind)
     if worked_out or exact_places(x_mm,k) is None: n=max(least,n)
+    if not worked_out: n=added_places(round(float(x_mm),5)/MM_PER_IN if k=='in' else x_mm,n,kind,7 if k=='in' else 5)
     s=places_text(round(float(x_mm),5)/MM_PER_IN,n,7) if k=='in' else places_text(x_mm,n)
     if k=='in':
         if s.startswith('0.'): s=s[1:]
@@ -566,7 +593,7 @@ def dlen(x_mm,u=None,kind=None,least=0,worked_out=False):
 def dang(deg):
     """a printed angle: the model's own number up to 2 decimals (22.5°, 90°), else the nearest whole degree."""
     n=next((n for n in range(3) if abs(deg-round(deg,n))<(1e-3 if n<2 else 1e-5)),0)
-    return places_text(deg,n)+'°'
+    return places_text(deg,added_places(deg,n,'angle'))+'°'
 
 ADDED_TOL=re.compile(r"±\s*\.?\d|\+/-\s*\.?\d|\+\s*\.?\d[\d.]*\s*[/\n]?\s*-\s*\.?\d")
 def added_tolerance(text):
@@ -585,13 +612,61 @@ def old_keys(spec):
               "goes on the assembly drawing and its parts list (DRAWING-RULES 86b)")
 
 _NUM=r'(\d+\.?\d*|\.\d+)'
+_LIMIT=re.compile(r'\s*(?:/|-|–|TO\b|\n)\s*[⌀R]?\s*'+_NUM+r'(?![\d/])',re.I)      # 9.98/10.02: the engineer's own limits
 def typed_differs(text,sizes_mm,sign=''):
-    """the hand-typed size in `text` when it is none of the model's sizes_mm at the decimals typed, else None (DRAWING-RULES
-    50a). sign: the symbol in front of the size ('⌀', 'R'); '' = the text starts with it, after a count ('2X ')."""
-    m=re.search(re.escape(sign)+r'\s*'+_NUM,str(text)) if sign else re.match(r'\(?\s*(?:\d+X\s+)?'+_NUM,str(text))
+    """the hand-typed size in `text` when it is not the model's own number (one of sizes_mm), else None: zeros may be added to it,
+    nothing else (DRAWING-RULES 50c). sign: the symbol in front of the size ('⌀', 'R', '↧'), or '°' behind it; '' = the text starts
+    with it, after a count ('2X '). A tolerance is the engineer's to type: what follows the size is not looked at, and limits
+    (9.98/10.02, 10.2 MAX) only have to hold the model's size."""
+    t=str(text); end=r'(?![\d.])'
+    m=(re.search(_NUM+r'\s*°',t) if sign=='°' else re.search(re.escape(sign)+r'\s*'+_NUM+end,t) if sign
+       else re.match(r'\(?\s*(?:\d+X\s+)?(?:(?:(\d+)[ -])?(\d+)/(\d+)(?![\d.])|'+_NUM+r'(?![\d.]|X\s))',t))
     if not m: return None
-    per=MM_PER_IN if UNITS=='in' else 1.0; n=len(m[1].partition('.')[2])
-    return None if any(abs(float(m[1])-s/per)<=.5*10**-n+1e-6 for s in sizes_mm) else m[1]
+    inch=UNITS=='in'; per=MM_PER_IN if inch and sign!='°' else 1.0; clean=7 if inch and sign!='°' else 5; vals=[float(s)/per for s in sizes_mm]
+    if not sign and m[2]:      # a fraction, 3/16 or 1 1/2
+        q=int(m[1] or 0)+int(m[2])/max(1,int(m[3])); return None if any(abs(q-v)*per<2e-5 for v in vals) else t[m.start(2 if m[1] is None else 1):m.end(3)]
+    x=m[m.lastindex]; q=float(x); n=len(x.partition('.')[2]); rest=t[m.end():]
+    if (lim:=_LIMIT.match(rest)) and ('.' in x or '.' in lim[1]):
+        lo,hi=sorted((q,float(lim[1])))
+        if any(lo-1e-5<=v<=hi+1e-5 for v in vals): return None
+    if (one:=re.match(r'\s*(MAX|MIN)\b',rest,re.I)) and any((v<=q+1e-5) if one[1].upper()=='MAX' else (v>=q-1e-5) for v in vals): return None
+    for v,s in zip(vals,sizes_mm):
+        own=next((k for k in range(3) if abs(v-round(v,k))<(1e-3 if k<2 else 1e-5)),0) if sign=='°' else size_places(s)
+        if float(places_text(v,own,clean))==q or (n>=own and float(places_text(v,n,clean))==q): return None
+    return x
+
+def across(p,q=(0,0)):
+    """(across, up): is the size between two points of a blank worked out from a bend (Unfolded.across, set by placed)?"""
+    f=PLACE.get('across'); return f(p,q) if f else (False,False)
+
+def size_at(view,axis,v,name=None,exact=True):
+    """the printed length v (mm) of the dimension at this place, for added zeros (placed)."""
+    with placed(view=view,axis=axis,name=name): return dlen(v,kind='distance',exact=exact)
+
+def note_wrong(text,typed,model):
+    """a hand-typed size that is not the model's: kept until the sheets are done, so one message names them all."""
+    WRONG[str(text).replace('\n',' '),typed]=model
+
+class SizeNotTheModels(ValueError):
+    """a size typed for the drawing changes the model's own digits, or zeros were asked for on a size it does not have (DRAWING-RULES 50c)."""
+
+def check_typed(pn,sheets):
+    """stop before anything is written when a typed size is not the model's own, or added zeros found no dimension."""
+    texts=[str(it[3]) for sh in sheets for it in sh.items if it[0]=='tx']; out=[]
+    for (text,typed),model in WRONG.items(): out.append(f"{text!r}: the model's size is {model}, not {typed}")
+    for r in ADDED:
+        if r.get('used') and any(re.search(r'(?<![\d.])'+re.escape(r['text'])+r'(?![\d.])',t) for t in texts): continue
+        own=min(((abs(v-r['value']),v,c,s) for (g,s),(v,c) in SEEN.items() if g==r['sign']),default=None)
+        say=lambda n:(lambda q:q+'°' if r['sign']=='°' else r['sign']+q)(n); why='no dimension on this drawing prints that size'
+        if own and own[0]<=.06*max(1,abs(r['value'])):
+            _,v,c,s=own; why=f"the model's size is {say(s)}"
+            if float(s)==r['value']:
+                full=places_text(v,r['places'],c)
+                why=(f"it already prints {say(s)}, and a zero can't be taken away" if r['places']<len(s.partition('.')[2]) else
+                     f"at {r['places']} decimals the model's size is {say(full)}" if float(full)!=r['value'] else 'no dimension of that size is where the request says')
+        out.append(f"{r['asked']!r}: {why}")
+    if out:
+        raise SizeNotTheModels(f"{pn}: no drawing was made. Only zeros can be added to a size: a digit that changes it has to be changed in the model. "+'; '.join(out)+' (DRAWING-RULES 50c)')
 
 def size_checks(sheets,tol=None):
     """for <pdf>.checks.json: no_tolerance_row: sizes with more decimals than the tolerance block has rows, so the drawing gives
@@ -2123,8 +2198,6 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
               f"{[x['text'] for x in d['mach_marked'][:8]]} (DRAWING-RULES 58b)")
     if d.get('added_tolerances'):
         print(f"NOTE: {pn}: tolerance(s) beside a size, each must be the engineer's own: {[x['text'] for x in d['added_tolerances'][:8]]} (DRAWING-RULES 58)")
-    if d.get('typed_sizes_differ'):
-        print(f"WARNING: {pn}: typed size(s) that are not the model's: {[(x['text'],x['typed']) for x in d['typed_sizes_differ'][:8]]} (DRAWING-RULES 50a)")
     if d.get('layout_overlaps'):
         d['ok']=False
         print(f"WARNING: {pn}: {len(d['layout_overlaps'])} item(s) touch the title block, tolerance block, rev log or border: "
