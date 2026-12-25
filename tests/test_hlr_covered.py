@@ -81,3 +81,72 @@ def test_every_real_edge_of_a_plain_view_stays():
     vis, hid, (c, r, u) = dwg.project(_lid_and_board(), 'top')
     kept, n = dwg.drop_covered(vis, _lid_and_board(), c, r, u)
     assert n == 0 and len(kept) == len(vis)
+
+
+# --- one face the CAD kernel can't read (custom-pdm, 2026-12-25: a maker's USB-C connector, Standard_NullObject) ---
+
+def _with_a_mesh_only_face(z=5.0):
+    """the lid and board, plus a small plate far off to the right whose top is a face with a mesh and no surface: the
+    kernel really gives no answer there."""
+    from OCP.BRep import BRep_Builder, BRep_Tool
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS_Compound, TopoDS_Face
+    top = Box(20, 20, 1).moved(Location((300, 0, z))).faces().sort_by()[-1]
+    BRepMesh_IncrementalMesh(top.wrapped, .1)
+    f = TopoDS_Face(); c = TopoDS_Compound(); b = BRep_Builder()
+    at = TopLoc_Location(); b.MakeFace(f, BRep_Tool.Triangulation_s(top.wrapped, at)); f.Location(at); b.MakeCompound(c)
+    b.Add(c, _lid_and_board().wrapped); b.Add(c, f)
+    return Compound(c)
+
+
+SLOT, BOARD = np.array([(194.0, -42.5), (194.0, -15.5)]), np.array([(194.0, -80.6), (194.0, -14.6)])
+
+
+def test_a_face_that_gives_no_answer_only_leaves_its_own_lines_unchecked():
+    over = np.array([(295.0, 0.0), (305.0, 0.0)]); got = {}
+    kept, n = dwg.drop_covered([SLOT, BOARD, over], _with_a_mesh_only_face(), *_top(), found=got)
+    assert n == 2 and all(lo >= -42.5 - 1e-3 and hi <= -15.5 + 1e-3 for lo, hi in _ys(kept))      # the rest of the view is still checked
+    assert any(np.array_equal(p, over) for p in kept) and got == dict(lines=1, faces=1, why='the CAD kernel gave no answer')
+
+
+def _raising(monkeypatch, z, raise_all=False):
+    """the kernel's own error on every face whose top is at height z, as reported (its message is empty)."""
+    import OCP.IntCurvesFace as I
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.Standard import Standard_NullObject
+    monkeypatch.undo(); real = I.IntCurvesFace_Intersector; calls = []
+
+    class Bad:
+        def __init__(self, f, tol):
+            b = Bnd_Box(); BRepBndLib.Add_s(f, b, True); self.bad = raise_all or abs(b.CornerMax().Z() - z) < .01; self.ix = real(f, tol)
+
+        def Perform(self, *a):
+            if self.bad: calls.append(1); raise Standard_NullObject('')
+            self.ix.Perform(*a)
+
+        def __getattr__(self, k): return getattr(self.ix, k)
+    monkeypatch.setattr(I, 'IntCurvesFace_Intersector', Bad); return calls
+
+
+def test_a_face_that_raises_is_remembered_and_one_behind_changes_nothing(monkeypatch):
+    got = {}; calls = _raising(monkeypatch, 39.28)                                 # the board's top, under the lid
+    kept, n = dwg.drop_covered([SLOT, BOARD], _lid_and_board(), *_top(), found=got)
+    assert n == 2 and got == {} and calls                                         # the lid is in front, so there is nothing to doubt
+    calls = _raising(monkeypatch, 66.0)                                            # now the lid's own top
+    kept, n = dwg.drop_covered([SLOT, BOARD], _lid_and_board(), *_top(), found=got)
+    assert n == 0 and got['faces'] >= 1 and got['lines'] >= 1 and got['why'] == 'Standard_NullObject' and len(calls) == got['faces']
+
+
+def test_the_checks_report_says_which_view_was_not_checked(tmp_path, monkeypatch, capsys):
+    import json
+    import part
+    from build123d import export_step
+    export_step(Box(60, 40, 8), str(tmp_path / 'p.step')); go = lambda: (part.make_part(dict(
+        file=str(tmp_path / 'p.step'), pn='T-1', title='PLATE', process='cnc_mill', process_confirmed=True, model_units='mm', material='6061-T6', drawn='DG'),
+        str(tmp_path / 'p.pdf')), json.load(open(tmp_path / 'p.checks.json')))[1]
+    assert go()['covered_lines_unchecked'] == [] and 'covered-line' not in capsys.readouterr().out
+    _raising(monkeypatch, 0, raise_all=True); monkeypatch.setenv('DRAWING_INITIALS', 'TP'); ck = go(); out = capsys.readouterr().out
+    assert {x['view'] for x in ck['covered_lines_unchecked']} >= {'front', 'top', 'right', 'iso'} and all(x['sheet'] == 1 and x['lines'] and x['why'] == 'Standard_NullObject' for x in ck['covered_lines_unchecked'])
+    assert ck['ok'] and 'can\'t read (Standard_NullObject)' in out and 'not checked for being behind' in out

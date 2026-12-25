@@ -685,7 +685,7 @@ def size_checks(sheets,tol=None):
 ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
 
 class Sheet:
-    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.anch=dict(balloon={},bom={},note={},view={})
+    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.anch=dict(balloon={},bom={},note={},view={})
     # anch: where things are, for revmarks; tables: outer rects of tables (BOM, cut list, bend / weld tables) - solid
     # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33); leaders: (tip, from) of every
     # annotation leader drawn with Sheet.leader, for the checks (DRAWING-RULES 108)
@@ -807,8 +807,11 @@ def _brk(t):
     """True when a wrapped value's second line starts at an opening bracket: the better place to break ('PA 12' stays whole)."""
     return '\n' in t and t.split('\n',1)[1][:1] in '(['
 
+_UNCHECKED={}   # PDF path -> its views with lines the covered-line check could not check (render() -> write_checks())
+
 def render(sheets,pdf_path,dxf_path=None,png_prefix=None):
     from matplotlib.backends.backend_pdf import PdfPages
+    _UNCHECKED[os.path.abspath(pdf_path)]=[dict(sheet=i+1,**x) for i,sh in enumerate(sheets) for x in sh.covered_unchecked]
     with PdfPages(pdf_path) as pdf:
         for i,sh in enumerate(sheets):
             fig=plt.figure(figsize=(17,11)); ax=fig.add_axes([0,0,1,1]); ax.set_xlim(0,PW); ax.set_ylim(0,PH); ax.axis('off')
@@ -1076,7 +1079,9 @@ def _soft_split(lines,tree,buf,kind):
 
 class _NearestFace:
     """the nearest face of `shape` along the view direction through a view-plane point (exact B-rep ray casts). Only the
-    faces whose projected box holds the point are tried (an STRtree of the faces' projected boxes)."""
+    faces whose projected box holds the point are tried (an STRtree of the faces' projected boxes). A face the CAD kernel
+    can't cast a ray at (it raises, Standard_NullObject on a maker's connector model, or gives no answer) is remembered in
+    `bad`; where it could be the nearest one there is no answer (`unsure`), and every other point is answered as usual."""
     def __init__(s,shape,c,r,u):
         from OCP.TopExp import TopExp_Explorer
         from OCP.TopAbs import TopAbs_FACE
@@ -1086,7 +1091,7 @@ class _NearestFace:
         from shapely.geometry import box as _box
         from shapely.strtree import STRtree
         s.c,s.r,s.u=c,r,u
-        s.faces=[]; boxes=[]; hi=-1e18
+        s.faces=[]; s.tops=[]; s.bad={}; s.unsure=False; boxes=[]; hi=-1e18
         ex=TopExp_Explorer(shape.wrapped,TopAbs_FACE)
         add=_ocp(BRepBndLib,'Add_s','Add'); cast=_ocp(TopoDS,'Face_s','Face')
         while ex.More():
@@ -1094,8 +1099,8 @@ class _NearestFace:
             if not bb.IsVoid():
                 m0,m1=bb.CornerMin(),bb.CornerMax(); x0,y0,z0,x1,y1,z1=m0.X(),m0.Y(),m0.Z(),m1.X(),m1.Y(),m1.Z()
                 P=np.array([(x,y,z) for x in (x0,x1) for y in (y0,y1) for z in (z0,z1)])
-                a_,b_=P@r,P@u; hi=max(hi,float((P@c).max()))
-                s.faces.append(f); boxes.append(_box(a_.min()-1e-3,b_.min()-1e-3,a_.max()+1e-3,b_.max()+1e-3))
+                a_,b_=P@r,P@u; top=float((P@c).max()); hi=max(hi,top)
+                s.faces.append(f); s.tops.append(top); boxes.append(_box(a_.min()-1e-3,b_.min()-1e-3,a_.max()+1e-3,b_.max()+1e-3))
             ex.Next()
         s.tree=STRtree(boxes) if boxes else None; s.ix={}; s.top=hi+10.0
     def __call__(s,a,b):
@@ -1105,35 +1110,45 @@ class _NearestFace:
         f,w=s.hit(a,b)
         return None if f is None else s.top-w
     def hit(s,a,b):
-        """(nearest face, ray parameter from s.top) at view-plane point (a, b), or (None, None)."""
+        """(nearest face, ray parameter from s.top) at view-plane point (a, b), or (None, None): nothing there, or `unsure`."""
         from OCP.IntCurvesFace import IntCurvesFace_Intersector
         from OCP.gp import gp_Lin,gp_Pnt,gp_Dir
         from shapely.geometry import Point as _P
+        s.unsure=False
         if s.tree is None: return None,None
         o=a*s.r+b*s.u+s.top*s.c
         L=gp_Lin(gp_Pnt(*map(float,o)),gp_Dir(*map(float,-s.c)))
-        best=None; bw=1e300
+        best=None; bw=1e300; unread=[]
         for k in s.tree.query(_P(a,b)):
             k=int(k); ix=s.ix.get(k)
-            if ix is None: ix=s.ix[k]=IntCurvesFace_Intersector(s.faces[k],1e-6)
-            ix.Perform(L,-1e-9,1e12)
-            if not ix.IsDone(): continue
+            if k in s.bad: unread.append(k); continue
+            try:
+                if ix is None: ix=s.ix[k]=IntCurvesFace_Intersector(s.faces[k],1e-6)
+                ix.Perform(L,-1e-9,1e12); why='' if ix.IsDone() else 'the CAD kernel gave no answer'
+            except Exception as e: why=_why(e)
+            if why: s.bad[k]=why; unread.append(k); continue
             for i in range(1,ix.NbPnt()+1):
                 w=ix.WParameter(i)
                 if w<bw: bw=w; best=s.faces[k]
+        if any(s.top-s.tops[k]<bw+1e-6 for k in unread): s.unsure=True; return None,None      # it may be in front; one wholly behind can't be
         return best,(bw if best is not None else None)
+
+def _why(e):
+    """an exception in words; the CAD kernel's own often have no message."""
+    return f"{type(e).__name__}: {e}".rstrip(': ')
 
 def _same_face(f1,f2):
     return f1 is not None and f2 is not None and f1.IsSame(f2)
 
-def drop_covered(vis,shape,c,r,u,tol=1e-3,eps=0.05,min_len=0.05):
+def drop_covered(vis,shape,c,r,u,tol=1e-3,eps=0.05,min_len=0.05,found=None):
     """(kept lines, n pieces dropped). OCCT HLR can call an edge visible where it lines up exactly, in the view, with a
     visible edge nearer the viewer (custom-pdm CPDM-ENC-100-F1, 2026-12-22: an input-board edge under a lid slot side
     drew a solid line on past the slot, across the lid). Every visible line is checked with exact ray casts along the
     view direction, just either side of it: when both rays hit the same face first, the line runs across the inside of
     a face nearer the viewer, so it is hidden there and is dropped. A line that partly lines up with another visible
     line is checked part by part (only its parts that line up with nothing). Real edges always have a different face
-    (or nothing) on one side, so they stay. Exact B-rep ray casts, never a mesh."""
+    (or nothing) on one side, so they stay. Exact B-rep ray casts, never a mesh. A line over a face no ray can be cast at
+    stays, and `found` (a dict) then gets lines: how many stayed unchecked, faces: how many faces did it, why."""
     from shapely.geometry import LineString as _L
     from shapely.strtree import STRtree
     from shapely.ops import unary_union
@@ -1141,15 +1156,18 @@ def drop_covered(vis,shape,c,r,u,tol=1e-3,eps=0.05,min_len=0.05):
     idx=[i for i,g in enumerate(L) if g is not None and g.length>tol]
     if not idx: return vis,0
     tree=STRtree([L[i] for i in idx]); buf={}
-    out=[]; dropped=0; nf=_NearestFace(shape,c,r,u)
+    out=[]; dropped=0; nf=_NearestFace(shape,c,r,u); unchecked=0
     def hidden(q):
+        nonlocal unchecked
         for t in (0.5,0.25,0.75):
             d=q.length*t; a=np.array(q.interpolate(d).coords[0])
             a0=np.array(q.interpolate(max(0,d-0.01)).coords[0]); a1=np.array(q.interpolate(min(q.length,d+0.01)).coords[0])
             tv=a1-a0; n=np.linalg.norm(tv)
             if n<1e-12: return False
             nv=np.array([-tv[1],tv[0]])/n*eps
-            if not _same_face(nf(*(a+nv)),nf(*(a-nv))): return False
+            f1=nf(*(a+nv)); no=nf.unsure; f2=nf(*(a-nv))
+            if no or nf.unsure: unchecked+=1; return False
+            if not _same_face(f1,f2): return False
         return True
     for i,p in enumerate(vis):
         g=L[i]
@@ -1167,6 +1185,7 @@ def drop_covered(vis,shape,c,r,u,tol=1e-3,eps=0.05,min_len=0.05):
         keep=g.difference(unary_union([q.buffer(tol*0.5) for q in bad]))
         for q in (keep.geoms if hasattr(keep,'geoms') else [keep]):
             if isinstance(q,_L) and q.length>tol: out.append(np.asarray(q.coords))
+    if unchecked and found is not None: found.update(lines=unchecked,faces=len(nf.bad),why='; '.join(sorted(set(nf.bad.values()))))
     return out,dropped
 
 def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,return_tangent=False,mode=None):
@@ -1205,14 +1224,18 @@ def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,return_tang
         hid,htan,d2=_soft_split(hid,tree,buf,kind)
         tan+=htan; dropped=d1+d2
     vis,out_v=lines_in_box(vis,shape,r,u); tan,out_t=lines_in_box(tan,shape,r,u); hid,out_h=lines_in_box(hid,shape,r,u)
-    try: vis,covered=drop_covered(vis,shape,c,r,u)
+    unread={}
+    try: vis,covered=drop_covered(vis,shape,c,r,u,found=unread)
     except Exception as e:      # never lose a view over the check itself
-        print(f"WARNING: covered-line check skipped in view {view}: {e}"); covered=0
+        covered=0; unread=dict(lines=len(vis),faces=None,why=_why(e))
+    if unread:
+        print(f"WARNING: covered-line check: {'skipped' if unread['faces'] is None else str(unread['lines'])+' line(s) not checked'} in view {view}"
+              +(f", over {unread['faces']} face(s) the CAD kernel can't read" if unread['faces'] else '')+f" ({unread['why']}): look there for a line that should be hidden")
     if covered: print(f"NOTE: {covered} visible line piece(s) under a nearer face dropped in view {view} (HLR coincident-edge fix)")
     if out_v+out_t+out_h: print(f"WARNING: {out_v+out_t+out_h} projected line(s) outside the part's own box dropped in view {view} (HLR artifact)")
     LAST_PROJECT_STATS.clear()
     LAST_PROJECT_STATS.update(view=view,mode=mode,visible=len(vis),hidden=len(hid),soft_3d=nsoft,planar_facets=nfacet,dropped=dropped,
-                              tangent=len(tan),outside_box=out_v+out_t+out_h,covered=covered)
+                              tangent=len(tan),outside_box=out_v+out_t+out_h,covered=covered,covered_unchecked=unread)
     if return_tangent: return vis,hid,(c,r,u),tan
     return vis+tan,hid,(c,r,u)
 
@@ -1312,6 +1335,7 @@ class View:
     """A placed view. world->uv via basis; uv->page via center & scale."""
     def __init__(s,shape,view,scale,hidden=False,name='',defl=None,section=None,polys=None,soft_deg=None,mode=None):
         s.view=view; s.scale=scale; s.name=name; s.hatches=[]; s.tan=[]; s.mode=view_mode(mode); s.shade=None
+        s.stats={}
         if polys is not None:  # precomputed
             s.vis,s.hid,(s.c,s.r,s.u)=polys[:3]
             if len(polys)>3: s.tan=list(polys[3])
@@ -1353,6 +1377,7 @@ class View:
             img=shade_raster(s.shade,uv0,uv1,12*s.scale)
             a=s.uv2pg(uv0); b=s.uv2pg(uv1); sh.raster(img,a[0],a[1],b[0],b[1])
         for loops in s.hatches: sh.hatch([[s.uv2pg(q) for q in l] for l in loops])
+        if s.stats.get('covered_unchecked') and s.mode!='shaded': sh.covered_unchecked.append(dict(view=s.name or (s.view if isinstance(s.view,str) else str(s.view)),**s.stats['covered_unchecked']))
         if s.mode!='shaded':
             for p in s.hid: sh.pl([s.uv2pg(q) for q in p],'vis' if s.mode=='wire' else 'hid')
             for p in s.vis: sh.pl([s.uv2pg(q) for q in p],'vis')
@@ -2198,6 +2223,10 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
               f"{[x['text'] for x in d['mach_marked'][:8]]} (DRAWING-RULES 58b)")
     if d.get('added_tolerances'):
         print(f"NOTE: {pn}: tolerance(s) beside a size, each must be the engineer's own: {[x['text'] for x in d['added_tolerances'][:8]]} (DRAWING-RULES 58)")
+    d['covered_lines_unchecked']=_UNCHECKED.pop(os.path.abspath(out_pdf),[])
+    if d['covered_lines_unchecked']:     # a warning only: the lines are drawn, somebody looks at them (DRAWING-RULES 16)
+        print(f"WARNING: {pn}: view(s) with lines not checked for being behind a nearer face: "
+              f"{[(x['sheet'],x['view'],x['lines']) for x in d['covered_lines_unchecked']]} (DRAWING-RULES 16)")
     if d.get('layout_overlaps'):
         d['ok']=False
         print(f"WARNING: {pn}: {len(d['layout_overlaps'])} item(s) touch the title block, tolerance block, rev log or border: "
