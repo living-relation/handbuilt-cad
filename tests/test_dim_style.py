@@ -88,6 +88,36 @@ def test_a_plain_block_keeps_todays_side():
     assert dwg.overall_dim(sh, v, 'v', '20', ('left', 'right'), at) == 'left'
 
 
+def _cross():
+    """arms wider than its foot: the width's extension lines run down past the foot, where the height's start."""
+    from build123d import Box
+    v = dwg.View(Box(114, 30, 60) + Box(60, 30, 200), 'front', .5).place(200, 150); sh = dwg.Sheet(); v.draw(sh); x0, y0, x1, y1 = v.bbox()
+    return v, sh, lambda sd, pr: {'below': y0 - 9, 'above': y1 + 9, 'left': x0 - 9, 'right': x1 + 9}[sd]
+
+
+def test_two_extension_lines_may_cross():
+    """reported by another project: 114.0 against (297.3), a warning about nothing."""
+    v, sh, at = _cross(); rep = []
+    assert dwg.overall_dim(sh, v, 'h', '(114.0)', ('below', 'above'), at, rep) == 'below'
+    p = [v.edge_point('v', e, 'left') for e in ('min', 'max')]
+    n, ext, _ = dwg.ext_lines_score(sh, v, *p, 'v', at('left', True))
+    assert (n, ext) == (0, 1)                                       # they do cross, once
+    assert dwg.overall_dim(sh, v, 'v', '(200.0)', ('left', 'right'), at, rep) == 'left' and rep == []
+
+
+@pytest.mark.parametrize('what', ['dimension line', 'line of the part'])
+def test_an_extension_line_over_anything_else_is_still_a_warning(what):
+    v, sh, at = _cross(); x0, y0, x1, _ = v.bbox(); rep = []
+    if what == 'dimension line':
+        for x in (x0 - 4, x1 + 4):
+            dwg.dim_lin(sh, (200, y0 - 10), (200, y0 + 50), 'v', x, '60.0', ext_gap=30)
+    else:
+        for x in (x0 - 4, x1 + 4):
+            sh.line((x, y0 - 10), (x, y0 + 10), 'vis')
+    dwg.overall_dim(sh, v, 'v', '(200.0)', ('left', 'right'), at, rep)
+    assert [(r['dim'], r['crossings']) for r in rep] == [('(200.0)', 1)]
+
+
 def test_edge_point_is_the_nearest_drawn_point():
     v = dwg.View(_tee(), 'front', 1.0).place(200, 150)
     x0, y0, x1, y1 = v.bbox()

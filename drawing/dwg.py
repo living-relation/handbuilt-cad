@@ -610,12 +610,15 @@ def size_checks(sheets,tol=None):
 ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
 
 class Sheet:
-    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.leaders=[]; s.anch=dict(balloon={},bom={},note={},view={})
+    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.leaders=[]; s.exts=[]; s.anch=dict(balloon={},bom={},note={},view={})
     # anch: where things are, for revmarks; tables: outer rects of tables (BOM, cut list, bend / weld tables) - solid
     # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33); leaders: (tip, from) of every
     # annotation leader drawn with Sheet.leader, for the checks (DRAWING-RULES 108)
     def pl(s,pts,sty='thin',closed=False): s.items.append(('pl',np.asarray(pts,float),sty,closed))
     def line(s,a,b,sty='thin'): s.pl([a,b],sty)
+    def ext(s,a,b):
+        """an extension line; s.exts tells it from a dimension line, which nothing may cross (DRAWING-RULES 62)."""
+        s.line(a,b,'dim'); s.exts.append(s.items[-1])
     def circle(s,c,r,sty='thin',n=72):
         t=np.linspace(0,2*np.pi,n+1); s.pl(np.c_[c[0]+r*np.cos(t),c[1]+r*np.sin(t)],sty)
     def txt(s,x,y,t,h=TH,ha='center',va='center',rot=0,bold=False,bg=False,layer='TEXT'):
@@ -1365,12 +1368,12 @@ def dim_lin(sh,p1,p2,orient,at,text,ext_gap=EXT_GAP,ext_over=EXT_OVER,h=TH):
         a=np.array([p1[0],at]); b=np.array([p2[0],at])
         for p in (p1,p2):
             sgn=1 if at>p[1] else -1
-            sh.line((p[0],p[1]+sgn*ext_gap),(p[0],at+sgn*ext_over),'dim')
+            sh.ext((p[0],p[1]+sgn*ext_gap),(p[0],at+sgn*ext_over))
     else:
         a=np.array([at,p1[1]]); b=np.array([at,p2[1]])
         for p in (p1,p2):
             sgn=1 if at>p[0] else -1
-            sh.line((p[0]+sgn*ext_gap,p[1]),(at+sgn*ext_over,p[1]),'dim')
+            sh.ext((p[0]+sgn*ext_gap,p[1]),(at+sgn*ext_over,p[1]))
     if (b-a)[0 if orient=='h' else 1]<0: a,b=b,a
     L=np.linalg.norm(b-a); m=(a+b)/2; d=(b-a)/max(L,1e-9)
     tw,th=dim_text_box(text,h); along=tw if orient=='h' else th   # the value's size along the dimension line
@@ -1388,8 +1391,8 @@ def dim_lin(sh,p1,p2,orient,at,text,ext_gap=EXT_GAP,ext_over=EXT_OVER,h=TH):
         else: sh.txt(e[0],e[1],text,h=h,va='bottom')
 
 def ext_lines_score(sh,view,p1,p2,orient,at,gap=EXT_GAP,over=EXT_OVER):
-    """(crossings, run) for one placement of a dimension (DRAWING-RULES 62): crossings = drawn lines on the sheet its two
-    extension lines cross; run = mm the extension lines run alongside the view, inside its box, before they leave it."""
+    """(crossings, ext, run) for one placement of a dimension (DRAWING-RULES 62): crossings = drawn lines on the sheet its two
+    extension lines cross, a dimension line included; ext = other dimensions' extension lines they cross, which is allowed; run = mm the extension lines run alongside the view, inside its box, before they leave it."""
     from shapely.geometry import LineString
     from shapely.strtree import STRtree
     segs=[]; run=0.0; x0,y0,x1,y1=view.bbox()
@@ -1400,28 +1403,28 @@ def ext_lines_score(sh,view,p1,p2,orient,at,gap=EXT_GAP,over=EXT_OVER):
         else:
             sgn=1 if at>p[0] else -1; segs.append(LineString([(p[0]+sgn*gap,p[1]),(at+sgn*over,p[1])]))
             run+=max(0.0,(p[0]-x0) if sgn<0 else (x1-p[0]))
-    lines=[LineString(it[1]) for it in sh.items if it[0]=='pl' and len(it[1])>1 and it[2]!='border']
-    n=0
+    mine={id(it) for it in sh.exts}; its=[it for it in sh.items if it[0]=='pl' and len(it[1])>1 and it[2]!='border']
+    lines=[LineString(it[1]) for it in its]; n=[0,0]
     if lines:
         tree=STRtree(lines)
         for s in segs:
             for k in tree.query(s):
                 g=s.intersection(lines[k])
-                if not g.is_empty: n+=len(getattr(g,'geoms',[g]))
-    return n,round(run,1)
+                if not g.is_empty: n[id(its[k]) in mine]+=len(getattr(g,'geoms',[g]))
+    return *n,round(run,1)
 
 def overall_dim(sh,view,orient,text,sides,at_of,report=None):
     """an overall dimension of a view (DRAWING-RULES 62; the owner 2026-12-22): extension lines start EXT_GAP from the
     nearest drawn point of the measured edge (View.edge_point), and the dimension goes on whichever side in `sides`
-    has extension lines crossing the fewest drawn lines, then running the least alongside the view; a tie keeps the
-    first (today's) side. at_of(side, probe) gives the dimension line's position. A placement that still crosses a
-    line is added to `report` (the checks report's dim_crossings). Returns the side used."""
+    has extension lines crossing the fewest drawn lines, then the fewest other extension lines, then running the
+    least alongside the view; a tie keeps the first (today's) side. at_of(side, probe) gives the dimension line's position. A placement that still crosses a
+    line is added to `report` (the checks report's dim_crossings); two extension lines may cross, so that is not. Returns the side used."""
     best=None
     for i,side in enumerate(sides):
         p1=view.edge_point(orient,'min',side); p2=view.edge_point(orient,'max',side)
         sc=ext_lines_score(sh,view,p1,p2,orient,at_of(side,True))
         if best is None or sc<best[0]: best=(sc,side,p1,p2)
-    (n,_),side,p1,p2=best
+    (n,*_),side,p1,p2=best
     dim_lin(sh,p1,p2,orient,at_of(side,False),text)
     if n and report is not None: report.append(dict(view=view.name or view.view,dim=str(text),side=side,crossings=n))
     return side
