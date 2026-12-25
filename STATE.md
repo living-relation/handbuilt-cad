@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 27b1419
+Last_Verified_SHA: 21ae5d6
 Updated: 2026-12-25 -- Claude (install steps that do not add up are refused)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-25 -- Claude (install steps that do not add up are refused)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-25 Install steps must add up; 2026-12-24 The engineer may add zeros to any one dimension; 2026-12-24 Flat pattern places across a bend print normal decimals (DECISIONS.md)
+- Latest_ADR: 2026-12-25 Install steps must add up; 2026-12-25 A face the CAD kernel cannot read leaves only its own lines unchecked; 2026-12-25 Windows Python tools run in CI (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

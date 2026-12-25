@@ -7,6 +7,11 @@
 - The check report lists, for every step, the parts already fitted, the parts it adds and the parts it hides. Part drawings with install steps get the same check.
 - Assembly check reports now carry the four entries the drawing skill reads on part drawings: text that overlaps, overall sizes not given, unclear dimensions and views drawn twice. Before, they were missing, so "empty" could not be told from "not checked".
 - Not checked yet: whether a part can physically travel into place along its path.
+## 2026-12-25: The CNC check and the blend tool run on Windows, and one bad face no longer switches off a whole view's line check
+
+- The CNC part check stopped at the start on Windows, because it asked for a Linux-only part of Python. It also stopped later, when it wrote its report about a tight inside corner. Both are fixed. The memory figure is left out on Windows.
+- The blend tool had the same start problem and now runs on Windows too. GitHub now runs both on a real Windows machine for every change.
+- Drawings: lines behind a nearer face are found by looking through every face. When one face could not be read, the whole view went unchecked and only a log line said so. Now only the lines over that face stay unchecked. A warning says how many, and the drawing's check report lists the sheet and view.
 
 ## 2026-12-24: The engineer can add zeros to any one dimension
 
