@@ -884,6 +884,56 @@ def bend_ordinates(bends, x0=0.0, y0=0.0):
     return tuple(got)
 
 
+def flat_ordinates(face, bb, bends, V, s):
+    """the ordinates of a blank (rules 62a, 81, 81a): ([across], [up]), each a list of {'v': the place from 0,0; 'text'; 'q': where on
+    the other axis its line starts, from 0,0; 'centre': it starts on a centre mark; 'far': its value goes above (across) or
+    right (up) instead of below or left}. A line starts at the feature farthest from its value and runs through every other one
+    that shares it. A place goes below or left, beside the 0,0 corner, unless its line would run farther over the blank or over
+    more openings than on the other side. V: the blank's view at scale s."""
+    from shapely.geometry import LineString as SLine
+    import cutouts
+    low = np.array([bb.min.X, bb.min.Y]); size = np.array([bb.size.X, bb.size.Y]); cuts = cutouts.of(face); holes = _flat_holes(face)
+    V.place(0, 0); shift = V.P((bb.min.X, bb.min.Y, bb.max.Z)); edges = [p - shift for p in V.drawn_lines()]      # page mm from 0,0
+    metal = _poly_from(_outline(face.outer_wire()), low)
+    open_ = [(id(c), _poly_from(c.poly.exterior.coords, low)) for c in cuts] + [(i, _poly_from(h['poly'].exterior.coords, low)) for i, h in enumerate(holes) if h['round']]
+    out = []
+    for k in (0, 1):
+        spots = [(float(xy[k] - low[k]), float(xy[1 - k] - low[1 - k]), False, 'edge') for v in face.outer_wire().vertices() for xy in [(v.X, v.Y)]]
+        spots += [(p - low[k], q - low[1 - k], m, id(c)) for c in cuts for p, q, m in c.anchors(k)]
+        spots += [(h['c'][k] - low[k], h['c'][1 - k] - low[1 - k], True, i) for i, h in enumerate(holes) if h['round'] and not any(h['poly'].centroid.distance(c.poly.centroid) < .05 for c in cuts)]
+        rows = []                                              # [place, text, its spots]
+        for sp in sorted(spots):
+            t = dlen(sp[0], kind='distance')
+            if rows and (sp[0] - rows[-1][0] <= .05 or t == rows[-1][1]):      # a number printed twice only makes the shop look for the difference
+                rows[-1][2].append(sp)
+            else:
+                rows.append([sp[0], t, [sp]])
+
+        def cost(v, own, q, far):
+            """how much a line at v from q to that side runs over: page mm of blank and beside other edges, more for each opening."""
+            end = size[1 - k] + 1 if far else -1.0; g = SLine([(v, q), (v, end)] if k == 0 else [(q, v), (end, v)])
+            hit = sum(5 if i in own else 15 for i, o in open_ if o.buffer(.3 / s).intersection(g).length * s > .5)
+            a, b = sorted((q * s, end * s)); by = sum(max(0, min(hi, b) - max(lo, a)) for lo, hi in dwg.beside(edges, k, v * s, 2.2))
+            return g.intersection(metal).length * s + hit + by
+        got = []
+        for v, t, sp in rows:
+            qs = sorted((q, m) for _, q, m, _ in sp); own = {i for *_, i in sp}; edge = v <= .05 or v >= size[k] - .05
+            (qa, ma), (qb, mb) = (qs[0], qs[0]) if edge else (qs[-1], qs[0])      # where its line starts: for below / left, for above / right
+            far = not edge and cost(v, own, qb, True) + 8 < cost(v, own, qa, False)
+            got.append(dict(v=v, text=t, q=qb if far else qa, centre=mb if far else ma, far=int(far)))
+        for v, n in bend_ordinates(bends, *low)[k]:            # bend lines: always above and right
+            q = max(float(p[1 - k] - low[1 - k]) for b in bends for p in (b['p0'], b['p1']) if abs(p[k] - low[k] - v) <= .06)
+            got.append(dict(v=v, text=f"{dlen(v)} {n}", q=q, centre=False, far=1))
+        out.append(got)
+    return out
+
+
+def _poly_from(pts, low):
+    """a shape in the blank, from its 0,0."""
+    from shapely.geometry import Polygon
+    return Polygon([(p[0] - low[0], p[1] - low[1]) for p in pts]).buffer(0)
+
+
 def slant_lines(bends):
     """what the bend table says about bend lines that run at an angle: a reference angle, because their ends place them."""
     by = {}
@@ -921,13 +971,12 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     W, H = bb.size.X, bb.size.Y
     s = sm.get('flat_scale') or pick_scale(min(200 / max(W, 1), 120 / max(H, 1)))
     V = View(flat, 'top', s)
-    bx, by = bend_ordinates(bends, bb.min.X, bb.min.Y)
-    bx = [(v, f"{dlen(v)} {n}") for v, n in bx]; by = [(v, f"{dlen(v)} {n}") for v, n in by]
-    top_h, right_w = (max([_tw(t, 2.4) for _, t in o] or [0]) for o in (bx, by))      # how far the bend ordinates' text reaches
-    head = max(28, 10 + top_h + 4)                        # the title goes over the bend ordinates, and stays inside the frame
     import cutouts
-    face = cutouts.top(flat); ups = [v.Y for v in face.outer_wire().vertices()] + [h['c'][1] for h in _flat_holes(face)] + [p[1] for c in cutouts.of(face) for p in c.at if p[1] == p[1]]
-    left_w = max(_tw(dlen(y - bb.min.Y, kind='distance'), 2.4) for y in ups)      # the left ordinates stay inside the frame
+    face = cutouts.top(flat); plan = flat_ordinates(face, bb, bends, V, s)
+    top_h, right_w = (max([_tw(r['text'], 2.4) for r in plan[k] if r['far']] or [0]) for k in (0, 1))      # how far the text above and right reaches
+    head = max(28, 10 + top_h + 4)                        # the title goes over the ordinates above the blank, and stays inside the frame
+    off0 = origin_on_part(face, bb); zero = '0,0 (OFF PART)' if off0 else '0,0'
+    left_w = max(_tw(zero, 2.2) - 12, *(_tw(r['text'], 2.4) for r in plan[1] if not r['far']))      # the text on the left stays inside the frame
     cx, cy = sm.get('flat_at', (max(30 + 100, dwg.FRAME_M + left_w + 16 + W * s / 2), min(160, PH - dwg.FRAME_M - 8 - head - H * s / 2)))
     V.place(cx, cy); V.draw(sh)
     x0, y0, x1, y1 = V.bbox()
@@ -955,6 +1004,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     for c in cuts:
         for q, r in [(c.mark, min(c.poly.exterior.distance(_spt(c.mark)), 99))] if c.mark is not None else c.centers:
             centermark(sh, on(q), r * s, arc=True)
+        for a, b in c.meet:                                # a rounded corner's sharp point, which its sizes are to
+            sh.line(on(a), on(b), 'dim')
     for pc, rp, kind in marks:
         centermark(sh, pc, rp, arc=(kind != 'hole'))
     groups = {}; own_blank = flat is sm.get('_unfolded'); see = set()
@@ -981,7 +1032,9 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             groups.setdefault(next((k for k in groups if k[1] == t and abs(k[0] - d) < 1e-3), (d, t)), []).append(pc)
     said = []; taken = []; leads = []; ring = [tuple(P(v.X, v.Y)) for v in _blank_ring(flat)]; cut = list(zip(ring, ring[1:] + ring[:1]))
     lines_ = [(P(*b['p0']), P(*b['p1'])) for b in bends]; dots = [(pc, rp) for pc, rp, kd in marks if kd == 'hole'] + [(on(q), 2.5) for c in cuts for q, _ in c.centers]      # and the centre marks of arcs
-    ords = [((org[0] + v * s, y1), (org[0] + v * s, y1 + 10 + _tw(t, 2.4))) for v, t in bx] + [((x1, org[1] + v * s), (x1 + 12 + _tw(t, 2.4), org[1] + v * s)) for v, t in by]
+    rows = [[dict(r, pt=org + np.array([r['v'], r['q']] if k == 0 else [r['q'], r['v']]) * s) for r in plan[k]] for k in (0, 1)]
+    ords = [((r['pt'][0], y1), (r['pt'][0], y1 + 10 + _tw(r['text'], 2.4))) for r in rows[0] if r['far']] + [((x1, r['pt'][1]), (x1 + 12 + _tw(r['text'], 2.4), r['pt'][1])) for r in rows[1] if r['far']]
+    runs = [(tuple(r['pt']), (r['pt'][0], y1 if r['far'] else y0) if k == 0 else (x1 if r['far'] else x0, r['pt'][1])) for k in (0, 1) for r in rows[k]]      # the ordinates' lines over the blank
     openings = [_page_poly(c.poly, on) for c in cuts]
     tx, ty = sm.get('bend_table_at', (max(262, x1 + 12 + right_w + 5), 228))
     yb = bend_table(sh, tx, ty, bends, g, r_mm, sm.get('order'), bool(seen), top_sheet)
@@ -995,7 +1048,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         if off is None:
             find = lambda t, **kw: _callout_spot(pts, r, t, usual, (x0, y0, x1, y1), lines_, dots, ords=ords, taken=taken, leads=leads, outline=cut, openings=openings, **kw)
             two = re.sub(r'^(\S.*?\d( WIDE)?) (X \d|X \.\d)', r'\1\n\3', txt, count=1)      # a cut-out's size on two lines, where one line finds no room
-            got, txt = next(((g, t) for t in dict.fromkeys((txt, two)) if (g := find(t, clear_only=True))), (None, txt))
+            got, txt = next(((g, t) for kw in (dict(soft=runs), dict(soft=runs, least=True)) for t in dict.fromkeys((txt, two)) if (g := find(t, clear_only=True, **kw))), (None, txt))      # off the ordinates' lines where there is room
             tip, off = got or find(txt)
         leader(sh, _callout_tip(tip, off, r), tip + np.asarray(off, float), txt, h=2.5)
         taken.append(_callout_box(tip, off, txt, 2.5)); leads.append(list(_callout_lead(tip, off, r).coords))
@@ -1008,7 +1061,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     words = {}; cut_said = []; kinds = {}; arcs = {}
     for c, t in sm.get('_cut_words') or []:
         q = next((k for k in cuts if own_blank and k.poly.centroid.distance(_spt(low + np.array(c.poly.centroid.coords[0]))) < .05), None)
-        words.update({id(k): t for k in ([q] if q else [k for k in cuts if k.text == c.text and not own_blank])})
+        words.update({id(k): t for k in ([q] if q else [k for k in cuts if k.name == c.name and not own_blank])})
     for c in cuts:
         kinds.setdefault(words.get(id(c), c.text), []).append(c)
         for r, q in c.radii:
@@ -1018,35 +1071,25 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         put_callout([on(q) for c in sorted(cc, key=lambda c: c.poly.centroid.coords[0][::-1]) for q in c.tips()], 0, (f"{n}X " if n > 1 else '') + t, sm.get('callout_off', {}).get(t), (14, 12))
     for t, pts in arcs.items():
         put_callout(pts, 0, (f"{len(pts)}X " if len(pts) > 1 else '') + f"R{t}", sm.get('callout_off', {}).get(f"R{t}"), (8, 8)); cut_said.append(dict(text=f"R{t}", qty=len(pts)))
-    # ordinates from the bottom-left corner: X below, Y left (cut features), bend lines above / right
-    located = [p - low for c in cuts for p in c.at]
-    vx = sorted({float(v.X - bb.min.X) for v in face.outer_wire().vertices()} | {float(p[0]) for p in located if p[0] == p[0]} |
-                {float((p[0] - org[0]) / s) for pts in groups.values() for p in pts})
-    vy = sorted({float(v.Y - bb.min.Y) for v in face.outer_wire().vertices()} | {float(p[1]) for p in located if p[1] == p[1]} |
-                {float((p[1] - org[1]) / s) for pts in groups.values() for p in pts})
-    vx, tx_ = _printed(_dedupe(vx)); vy, ty_ = _printed(_dedupe(vy))
+    # ordinates from the bottom-left corner (flat_ordinates)
+    near_ = [[r for r in rows[k] if not r['far']] for k in (0, 1)]
     for b in bends:                          # its tag at the line's left end (level) or bottom end, off the ordinate lines there
         p, q = P(*b['p0']), P(*b['p1']); d = (q - p) / max(np.linalg.norm(q - p), 1e-9); horiz = abs(d[0]) > abs(d[1])
         if d[0 if horiz else 1] < 0:         # a supplied bend line can run either way
             p, d = q, -d
         lab = p - d * (6 if horiz else 7); i, room = (1, 2.2) if horiz else (0, .5 + _tw(b['id'], 2.6) / 2)
-        near = min((org[i] + v * s for v in (vy if horiz else vx)), key=lambda z: abs(z - lab[i]))
+        near = min((r['pt'][i] for r in near_[1 if horiz else 0]), key=lambda z: abs(z - lab[i]))
         if abs(near - lab[i]) < room:
             lab[i] = near + room * (1 if lab[i] >= near else -1)
         sh.txt(lab[0], lab[1], b['id'], h=2.6, bold=True, ha='right' if horiz else 'center')
-    ordinate(sh, [org + [v * s, 0] for v in vx], 'x', org, y0 - 12, tx_, h=2.4)
-    ordinate(sh, [org + [0, v * s] for v in vy], 'y', org, x0 - 12, ty_, h=2.4)
-    if bx:
-        ordinate(sh, [np.array([org[0] + v * s, y1]) for v, _ in bx], 'x', org, y1 + 10, [t for _, t in bx], h=2.4)
-    if by:
-        ordinate(sh, [np.array([x1, org[1] + v * s]) for v, _ in by], 'y', org, x1 + 12, [t for _, t in by], h=2.4)
-    off0 = origin_on_part(face, bb)
-    sh.txt(x0 - 3, y0 - 3, '0,0 (OFF PART)' if off0 else '0,0', h=2.2, ha='right', va='top')
-    if off0:                                               # carry the two edges to the corner where they would meet
-        for k in (0, 1):
-            far = off0['xy'[k]] * s - dwg.EXT_GAP
-            if far > 0:
-                sh.line(org, org + np.eye(2)[k] * far, 'dim')
+    edges = V.drawn_lines()
+    for k, axis, at in ((0, 'x', (y0 - 12, y1 + 10)), (1, 'y', (x0 - 12, x1 + 12))):
+        for far in (0, 1):
+            rr = [r for r in rows[k] if r['far'] == far]
+            if rr:
+                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [r['text'] for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']})
+    dwg.break_at_text(sh)
+    sh.txt(x0 - 3, y0 - 3, zero, h=2.2, ha='right', va='top')
     if sm.get('grain'):                                    # only a direction the engineer set (rule 85)
         grain_arrow(sh, x0 + 10, y0 - 36, sm['grain'])
     import part as _P
@@ -1056,7 +1099,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         f"FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON {sheets_text(formed)} GOVERN." + (f" {_openings(any(k == 'hole' for *_, k in marks), cuts, 'S')} ARE SIZED AND PLACED HERE, BEFORE BENDING." if cuts or marks else ''),
         f"BEND LINES ARE BEND CENTER LINES ({'THIN PHANTOM' if sty == 'phantom' else 'THIN CONTINUOUS, ISO 128'})."]
     if any(c.mark is not None for c in cuts) and not sm.get('flat_notes'):
-        notes[0] += ' SLOTS AND RECTANGULAR CUTOUTS ARE LOCATED BY THEIR CENTERS.'
+        notes[0] += ' SLOTS ARE LOCATED BY THEIR CENTERS.'
     if any(c.sharp and c.kind == 'shape' for c in cuts) and not sm.get('flat_notes'):
         notes[0] += ' ROUNDED CORNERS ARE LOCATED AS IF SHARP.'
     if sm.get('_after') and not sm.get('flat_notes'):
@@ -1130,11 +1173,12 @@ def _callout_lead(tip, off, r):
     return SLine([tuple(start), tuple(tip + off - [4 * side, 0]), tuple(tip + off)])
 
 
-def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(), leads=(), outline=(), openings=(), clear_only=False):
+def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(), leads=(), outline=(), openings=(), clear_only=False, soft=(), least=False):
     """(hole, text offset) for a flat pattern hole callout: the first hole with the usual offset, unless its text would sit
     on a hole, a bend line (or that line's ordinate), an edge of the blank (outline) or a callout already there (taken), or cross
-    that one's leader (leads), or its text sit on a cut-out (openings) or its leader cross one. Then the nearest clear spot above the blank, else right of it, else on it, from any of the equal
-    holes. When nothing is clear, the one that crosses the least (clear_only: None)."""
+    that one's leader (leads), or its text sit on an ordinate's line (soft) or on a cut-out (openings) or its leader cross one. Then the nearest clear spot above the blank, else right of it, else on it, from any of the equal
+    holes. When nothing is clear, the one that crosses the least (clear_only: None).
+    least: of the clear places, the one whose text breaks the fewest of the ordinates' lines."""
     from shapely.geometry import LineString as SLine, Point as SPoint, box as sbox
     x0, y0, x1, y1 = box
     lines = list(taken) + [SLine(o).buffer(1.5) for o in ords]          # the bend ordinates with their text
@@ -1145,29 +1189,36 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(),
             lines.append(SLine([(p[0], y1), (p[0], y1 + 26)]))
         elif abs(p[1] - q[1]) < 1e-6:
             lines.append(SLine([(x1, p[1]), (x1 + 28, p[1])]))
-    text = lambda tip, o: _callout_box(tip, o, txt, h)
+    text = lambda tip, o: _callout_box(tip, o, txt, h); soft = [SLine(q).buffer(.8) for q in soft if math.dist(*q) > .1]
     dots = [SPoint(tuple(c)).buffer(rr + .3) for c, rr in holes]
     edges = [SLine(e) for e in outline]; leads = [SLine(q) for q in leads]; lines += leads
     openings = list(openings); room = [q.buffer(.8) for q in openings]
     inner = [(q.buffer(-.1), q.exterior.buffer(.4)) for q in openings]      # not across one, and not along its edge
     through = lambda tip, o: any(q.intersects(_callout_lead(tip, o, r)) or e.intersection(_callout_lead(tip, o, r)).length > 1.5 for q, e in inner)
-    if (not any(l.intersects(text(pts[0], off)) for l in lines + dots + edges + room) and not any(l.intersects(_callout_lead(pts[0], off, r)) for l in leads)
+    if (not any(l.intersects(text(pts[0], off)) for l in lines + dots + edges + room + soft) and not any(l.intersects(_callout_lead(pts[0], off, r)) for l in leads)
             and not through(pts[0], off)):
         return pts[0], off
     blank = sbox(x0, y0, x1, y1)
 
+    if least:
+        soft_, soft = soft, []
+
     def clear(tip, o):
         t = text(tip, o); lead = _callout_lead(tip, o, r)
-        if any(e.intersects(t) for e in edges + room) or through(tip, o):
+        if any(e.intersects(t) for e in edges + room + soft) or through(tip, o):
             return False
         return (not any(l.intersects(t) or l.intersects(lead) for l in lines) and not any(q.intersects(t) for q in dots)
                 and not any(lead.distance(SPoint(tuple(c))) < rr - 1e-6 for c, rr in holes if np.linalg.norm(c - tip) > 1e-6)
                 and t.bounds[0] > dwg.FRAME_M + 2 and t.bounds[2] < dwg.PW - dwg.FRAME_M - 2)
-    high = sorted(pts, key=lambda p: -p[1])
-    grid = sorted(((dx, dy) for dx in range(-60, 61, 6) for dy in range(-48, 49, 4) if abs(dx) > 5), key=lambda o: math.hypot(*o))
+    high = sorted(pts, key=lambda p: -p[1])[:8 if least else None]
+    grid, fine = (sorted(((dx, dy) for dx in range(-60, 61, n) for dy in range(-48, 49, 4) if abs(dx) > 5), key=lambda o: math.hypot(*o)) for n in (6, 2))
 
     def near(places):                                # any clear place, the shortest leader first
         return next(((tip, o) for o in places for tip in high if clear(tip, o) and (blank.contains(text(tip, o)) or not blank.intersects(text(tip, o)) and text(tip, o).bounds[1] > y0)), None)
+    if least:
+        ok = lambda tip, o: clear(tip, o) and (blank.contains(text(tip, o)) or not blank.intersects(text(tip, o)) and text(tip, o).bounds[1] > y0)
+        got = [(sum(q.intersects(text(tip, o)) for q in soft_), math.hypot(*o), i, tip, o) for i, (tip, o) in enumerate((tip, o) for o in grid for tip in high) if ok(tip, o)]
+        return min(got)[3:] if got else None
     if not r and (got := near([o for o in grid if math.hypot(*o) < 26])):      # a cut-out: its own size close by
         return got
     for up in (6, 11, 16):
@@ -1176,17 +1227,20 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(),
                 o = (dx, y1 + up - tip[1])
                 if clear(tip, o) and not text(tip, o).intersects(blank):
                     return tip, o
-    for dy in (6, 12, -6, -12, 20, -20):             # or right of it, from the hole nearest that edge
-        for tip in sorted(pts, key=lambda p: -p[0]):
-            o = (x1 + 8 - tip[0], dy)
-            if clear(tip, o) and y0 < tip[1] + dy < y1:
-                return tip, o
+    for far in (False, True):                        # or right of it, from the hole nearest that edge; a long way off only when nothing near is clear
+        for dy in (6, 12, -6, -12, 20, -20):
+            for tip in sorted(pts, key=lambda p: -p[0]):
+                o = (x1 + 8 - tip[0], dy)
+                if (far or o[0] < 60) and clear(tip, o) and y0 < tip[1] + dy < y1:
+                    return tip, o
+        if not far and (got := near(grid)):
+            return got
     for d in range(10, 46, 5):                       # no room above: the nearest clear place on the blank
         for tip in high:
             for o in ((d, d * .6), (-d, d * .6), (d, d * .3), (-d, d * .3), (d, -d * .6), (-d, -d * .6)):
                 if clear(tip, o) and blank.contains(text(tip, o)):
                     return tip, o
-    if got := near(grid):
+    if got := near(grid) or near(fine):
         return got
     if clear_only:
         return None
@@ -1199,22 +1253,6 @@ def _blank_ring(flat):
     """points round the blank's outer edge, on its top face."""
     w = max(flat.faces(), key=lambda f: f.center().Z).outer_wire(); n = max(100, int(w.length / 2))
     return [w.position_at(i / n) for i in range(n)]
-
-
-def _dedupe(vals, tol=0.05):
-    out = []
-    for v in vals:
-        if not out or abs(v - out[-1]) > tol:
-            out.append(v)
-    return out
-
-
-def _printed(vals):
-    """(values, their printed texts). Two that print alike are one line, because a number printed twice only makes the shop
-    look for the difference."""
-    out = [(v, dlen(v, kind='distance')) for v in vals]
-    out = [q for i, q in enumerate(out) if not i or q[1] != out[i - 1][1]]
-    return [v for v, _ in out], [t for _, t in out]
 
 
 def part_setup(spec):

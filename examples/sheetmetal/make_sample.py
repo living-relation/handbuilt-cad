@@ -40,10 +40,10 @@ def sm101_spec(out):
                 dims=[('lin', 'front', (G.W / 2 - G.TR, 0, 0), (G.TX1 - G.W / 2, 0, G.HT), 'v', 'right')],      # the back tab's height; the part is centred in X and Y
                 sheet_metal=dict(material='steel_hr', gauge='16 GA', cut='laser', order='B3, B1, B2',
                                  bend_table_at=(262, 106),
-                                 details=[dict(label='A', center=(G.fx(G.TX1) + G.RW / 2, G.D - 2, G.T), radius=7, scale=4,
-                                               at=(318, 205),
+                                 details=[dict(label='A', center=(G.fx(G.TX1) + G.RW / 2, G.D - 2, G.T), radius=8, scale=4,
+                                               at=(318, 218),
                                                dims=[('lin', (G.fx(G.TX1), G.D - G.TR - G.REX, G.T),
-                                                      (G.fx(G.TX1) + G.RW, G.D - G.TR - G.REX, G.T), 'h', -6, f'2X {(G.RW / IN):.2f} RELIEF'.replace('0.', '.')),
+                                                      (G.fx(G.TX1) + G.RW, G.D - G.TR - G.REX, G.T), 'h', -6, f'2X {(G.RW / IN):.2f}'.replace('0.', '.')),
                                                      ('lin', (G.fx(G.TX1) + G.RW, G.D - G.TR - G.REX, G.T),
                                                       (G.fx(G.TX1) + G.RW, G.D, G.T), 'v', 8, f'{((G.TR + G.REX) / IN):.2f}'.replace('0.', '.'))])]))
 

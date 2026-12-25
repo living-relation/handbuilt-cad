@@ -202,7 +202,11 @@ def test_press_in_hardware_is_not_drawn_on_a_part(tmp_path, capsys):
 def test_two_flat_pattern_locations_that_print_alike_are_one_line():
     import sheetmetal as SM
     dwg.set_units('in')
-    assert SM._printed([0.0, 25.4, 25.4 + 1e-6, 50.8]) == ([0.0, 25.4, 50.8], ['.00', '1.00', '2.00'])
+    import cutouts
+    from build123d import Box, Cylinder, Pos
+    f = (Pos(38.1, 25.4, 0) * Box(76.2, 50.8, 1) - Pos(25.4, 10, 0) * Cylinder(2, 5) - Pos(25.4 + 1e-6, 40, 0) * Cylinder(2, 5)).solids()[0]
+    across, _ = SM.flat_ordinates(cutouts.top(f), f.bounding_box(), [], dwg.View(f, 'top', 1.0), 1.0)
+    assert [r['text'] for r in across] == ['.00', '1.00', '3.00']
 
 
 # ---------------------------------------------------------------- rounded once, from the model's own value (Spark Robotic report, 2026-12-24)
