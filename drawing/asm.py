@@ -5,6 +5,7 @@ from dwg import *
 from dwg import _tw, write_checks
 from part import text_rect, Occ
 import sheetrefs as SR
+import steps as _ST
 
 def load_children(path):
     s=import_step(path); out={}
@@ -559,7 +560,8 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
             _done.update(i for i,_,_ in out)
             sh.txt((cx0+cx1)/2,cy1-2,'\n'.join(tl),h=3.2,bold=True,va='top')
             sh.txt((cx0+cx1)/2,cy1-(7.5 if len(tl)==1 else sub_y),'\n'.join(sl),h=2.4,va='top')
-            if st.get('note'): sh.txt(cx0+4,cy0+4,st['note'],h=2.4,ha='left',va='bottom')
+            said='\n'.join(t for t in (st.get('note'),_ST.hidden_line(st)) if t)   # fitted parts a step leaves out are named (DRAWING-RULES 31a)
+            if said: sh.txt(cx0+4,cy0+4,said,h=2.4,ha='left',va='bottom')
         frame(sh,dict(info,scale='AS SHOWN'),no_,nsheets)
         sheets.append(sh)
 
@@ -766,7 +768,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         sh=Sheet()
         hide=set(lv.get('hide',[]))
         lsh=[s for it in items if it['item'] not in hide and not it.get('hide_in_asm') for s in (it.get('shapes') or [])]+list(ctx)
-        v=View(Compound(lsh),lv.get('view','top'),1.0)
+        v=View(Compound(lsh),lv.get('view','top'),1.0); sh.label_view=str(lv.get('view','top'))
         fl=view_floor(len(sheets)+1)
         colw=lv.get('col_w',112); area=(14+colw,fl,PW-14-colw,PH-24)
         sc=min((area[2]-area[0]-28)/(v.umax-v.umin),(area[3]-area[1]-16)/(v.vmax-v.vmin))
@@ -814,15 +816,39 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
                          units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
                          ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**size_checks(sheets,info.get('tol')),
-                         asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,**rm,**nf))
+                         asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,
+                         **_ST.report(spec['pn'],spec.get('stage_sheets')),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
                             f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")
     if srp:
         raise SR.SheetRefError(f"{spec['pn']}: sheet references (DRAWING-RULES 13b): {srp}")
+    _ST.raise_if_problems(spec['pn'],ck)
     _NF.raise_if_problems(spec['pn'],nf)
     _RM.raise_if_problems(spec['pn'],ck)
     return ck
+
+def _asm_draft(spec,sheets,lviews,ortho_no):
+    """the part-drawing report entries an assembly package has too, so one reading list fits both (DRAWING-RULES 109):
+    drafting_warnings: text over text or a line through text, per sheet; sizes_missing: an overall size the size views do not
+    give; unclear_dims: none, the only sizes are the three overall ones, taken on the outline; repeated_views: a standard
+    view drawn again on a label sheet."""
+    import draftcheck
+    dfw=[]
+    for no_,sh in enumerate(sheets,1):
+        try: dfw+=[dict(w,sheet=no_) for w in draftcheck.text_overlaps(sh)]
+        except Exception as e: print(f"WARNING: {spec['pn']}: drafting check failed on sheet {no_}: {e!r}"); dfw.append(dict(draftcheck.failed(e),sheet=no_))
+    if dfw: print(f"WARNING: {spec['pn']}: {len(dfw)} drafting-practice problem(s) (DRAWING-RULES 109): {[(w['sheet'],w['problem'],w['dim']) for w in dfw[:8]]}")
+    szm=[] if ortho_no is not None else [dict(size=k,why='the front / top / right size views are not drawn') for k in ('X','Y','Z')]
+    seen={}
+    for vn in ('front','top','right'):
+        if ortho_no is not None: seen.setdefault(vn,[]).append(ortho_no)
+    for no_,sh in enumerate(sheets,1):
+        vn=getattr(sh,'label_view',None)
+        if vn: seen.setdefault(vn,[]).append(no_)
+    rep={k:v for k,v in seen.items() if len(v)>1}
+    if rep: print(f"NOTE: {spec['pn']}: views on more than one sheet {rep}: only for a section, detail or room (DRAWING-RULES 45)")
+    return dict(drafting_warnings=dfw,sizes_missing=szm,unclear_dims=[],repeated_views=rep)
 
 ORTHO_SHEETS=('main','bom')
 

@@ -47,7 +47,9 @@ binormal, or a chain of capsules, checked against pi r^2 L) and blend_classic() 
 - A - B), kept for comparison: the classic construction is exact only at 90 deg (it overfills obtuse wedges, stops
 short in acute ones) and also fills every place where A and B come within 2 r of each other.
 """
-import math, time, resource, json, os
+import math, time, json, os
+try: import resource      # Linux and macOS only: Windows Python has none, and the memory figure is left out there
+except ImportError: resource = None
 from dataclasses import dataclass, field
 from build123d import *
 from build123d.topology.shape_core import Shape
@@ -71,7 +73,8 @@ def one(x):
     return ss[0] if len(ss) == 1 else Compound(ss)
 
 def peak_mb():
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    """the most memory this run used, MB; None where Python can't say (Windows)."""
+    return None if resource is None else resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
 
 def section_area(t, r):
     """Cross-section area of a rolling-ball fillet of radius r in a wedge of dihedral angle t (radians)."""
@@ -877,7 +880,7 @@ def main(argv=None):
         paths = list(Wire.combine(import_step(a.path).edges(), tol=1e-3)) if a.path else None
         res = blend(A, B, a.r, paths=paths, loops=[int(x) for x in a.loops.split(",")] if a.loops else None)
         part, rep = fuse_blend(base, res, a.out + ".step"); out = a.out
-    rep.update(seconds=round(time.time() - t0, 1), peak_rss_mb=round(peak_mb()))
+    rep.update(seconds=round(time.time() - t0, 1), peak_rss_mb=None if (mb := peak_mb()) is None else round(mb))
     if a.cmd != "compare":
         rep["loops"] = res.loops; rep["notes"] = res.notes
         json.dump(rep, open(out + ".json", "w"), indent=1)

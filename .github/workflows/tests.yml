@@ -33,11 +33,12 @@ jobs:
       - name: pytest
         run: xvfb-run -a .venv/bin/python -m pytest -q
   windows-desktop:
-    # Real windows on the runner's desktop: background jobs must open no terminal window.
+    # Real windows on the runner's desktop: background jobs must open no terminal window. Then the tools that run in
+    # Windows Python (a Linux-only import and a Windows text encoding error once got past the Linux tests).
     runs-on: windows-latest
     permissions:
       contents: read
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -47,6 +48,16 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --quiet pytest==9.1.1
       - run: python -m pytest -q -rs --noconftest tests/test_no_console_windows.py
+      - name: CAD venv from uv.lock (pinned uv, version from setup.sh)
+        shell: bash
+        run: |
+          python -m pip install --quiet "uv==$(sed -n 's/^UV_VERSION=//p' setup.sh)"
+          uv sync --frozen
+      - name: CNC check, covered-line check and blend tool on real Windows Python
+        shell: bash
+        run: |
+          .venv/Scripts/python.exe -m pytest -q -rs tests/test_cnc_check.py tests/test_cnc_structural.py tests/test_hlr_covered.py
+          .venv/Scripts/python.exe tools/blend.py demo --angle 45 --r 6 -o "$RUNNER_TEMP/tilt45"
   guard:
     runs-on: ubuntu-latest
     permissions:
