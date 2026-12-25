@@ -24,12 +24,12 @@ def _cols(block):
 
 
 @pytest.mark.parametrize('note,head,first,mach', [
-    ('laser, press_brake, mill', 'CUT + BENT', 'ISO 2768-c', 'ISO 2768-m'),
-    ('waterjet, mill', 'CUT', 'ISO 2768-c', 'ISO 2768-m'),
-    ('plasma, press_brake, turn', 'CUT + BENT', 'ISO 2768-v', 'ISO 2768-m'),
-    ('weldment, laser, press_brake, mill', 'WELDED', 'ISO 13920-B', 'ISO 2768-m'),
-    ('mjf, mill', 'PRINTED', 'ISO 2768-c', 'ISO 2768-m'),
-    ('fdm, machined', 'PRINTED', 'ISO 2768-v', 'ISO 2768-m')])
+    ('laser, press_brake, mill', 'CUT + BENT', 'ISO 2768-c', 'CAD'),
+    ('waterjet, mill', 'CUT', 'ISO 2768-c', 'CAD'),
+    ('plasma, press_brake, turn', 'CUT + BENT', 'ISO 2768-v', 'CAD'),
+    ('weldment, laser, press_brake, mill', 'WELDED', 'ISO 13920-B', 'CAD'),
+    ('mjf, mill', 'PRINTED', 'ISO 2768-c', 'CAD'),
+    ('fdm, machined', 'PRINTED', 'ISO 2768-v', 'CAD')])
 def test_tighter_machining_gets_its_own_column_with_rule_58_values_only(note, head, first, mach):
     s = dwg.tol_sets(note)
     assert s == dict(head=head, first=STD[first], mach=STD[mach])
@@ -78,7 +78,7 @@ def test_sheet_metal_and_weldment_blocks_take_the_machined_column():
     assert t == dwg.tol_block('in', 'laser, press_brake, mill', t_mm=1.5) and 'MACHINED (MACH)' in t
     assert SM.sheet_tol_block('in', 1.5, process='mill', sets='shared') == SM.sheet_tol_block('in', 1.5)
     w = SM.weldment_tol_block('mm', 'mill')
-    assert _cols(w)['X.XX'] == ['±1.00', '±0.20'] and SM.weldment_tol_block('mm', 'mill', 'shared') == SM.weldment_tol_block('mm')
+    assert _cols(w)['X.XX'] == ['±1.00', '±0.13'] and SM.weldment_tol_block('mm', 'mill', 'shared') == SM.weldment_tol_block('mm')
     assert 'ANGLES ±2°' in SM.sheet_tol_block('in', 1.5, long_bends=True, process='mill')
     dwg.check_tol(t, 'in'); dwg.check_tol(w, 'mm')
 

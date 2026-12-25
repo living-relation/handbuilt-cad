@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-25: The tolerance block starts with CAD program numbers on machined metal and assemblies
+
+- Three-decimal inch sizes on machined metal, on assemblies and on parts with no process named now get ±.005. They got ±.008. On mm drawings, two-decimal sizes get ±0.13 where they got ±0.20.
+- The other rows of that block stay: .X ±.1, .XX ±.01, angles ±1°.
+- Laser, router, punch, waterjet, press brake, plasma, weldment, circuit board and 3D printed blocks do not change. Neither do machined plastic and wood.
+
 ## 2026-12-25: The SCALE box always prints a real scale, never AS SHOWN
 
 - The SCALE box of every sheet now prints the scale that sheet is drawn at, such as 1:2. AS SHOWN, AS NOTED, NONE or any other words stop the drawing with a message.
