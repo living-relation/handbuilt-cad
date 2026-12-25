@@ -58,13 +58,13 @@ Hole and thread callouts go on the part drawing, and in capped assembly sections
 3. Keep finished subassemblies intact in the parent package. Move related groups first, then separate only what the step needs. Connect explode lines to actual mating features along insertion axes; use intermediate holes where required, never through solid material. Manually verify every automatically generated line.
 4. If the assembly has printed parts, make the one-page printed parts list (PDF) with a thumbnail of each printed part from its STEP, plus pn/title/qty/material.
 5. Open every exported PNG sheet yourself and check at intended print scale:
-   - build order, installation locations, dimensions and access are clear and uncrowded;
+   - build order, install locations, dimensions and access are clear;
    - hidden lines only where a view's display mode shows them (drawing rule 14), tangent edges dashed, no seams or mesh lines; small center-mark crosses inside every hole and boss (drawing rule 15);
    - each key dimension appears once, in the ASME/ISO-correct view, repeats as one dimension with (xN); no overlapping text, dims or balloons;
    - section views are capped (solid cut faces); the engine refuses an open cut, never work around it;
    - groove and hole details have verified dimensions, tolerances and callouts (THRU with no depth for through holes; actual thread and hole depths for blind holes, both when the hole is deeper than the thread);
-   - explode routes agree with real insertion/removal paths and do not cross solids;
-   - construction sketches, planes, stale circles, superseded hole marks, dangling annotations and obsolete views are absent;
+   - explode routes follow real insertion paths and cross no solids; steps add up (`step_problems` empty, DRAWING-RULES 31a);
+   - no construction sketches, planes, stale circles, old hole marks, dangling notes or obsolete views;
    - title block filled; SOURCE shows only the model file name; the tolerance block matches the sheet's units and the part's processes (the simple .X / .XX / .XXX block, rule 58); rev letter, Rev log and revision triangles match the model's rev (every logged letter after A has a triangle, rev-log dates match the release records, or the build fails);
    - one consistent BOM/balloon identity agrees with all sheet quantities and the actual assembly;
    - the BOM stops above the title block and any rest is on BOM sheets right after sheet 1 ("BOM CONTINUED ON SHEET N"); `layout_overlaps` in `<pdf>.checks.json` is empty on every drawing, part drawings included, and no text runs off the frame (the engine fails the run otherwise, DRAWING-RULES 13a);

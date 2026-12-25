@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-25: Install steps that do not add up are refused
+
+- An assembly package could pass with a part that an earlier step fitted missing from a later step, so a connector hung in the air and a lid could not be fitted, and the check report showed nothing. Each step is now compared with what the steps before it fitted. A part that vanishes with no word on the sheet, or that shows up in place though no step fitted it, stops the drawing. The sheets are still written so the fault can be seen.
+- A step may leave fitted parts out to keep the view clear, and then says so on the sheet: NOT SHOWN: ITEM 2, or OTHER FITTED PARTS NOT SHOWN.
+- The check report lists, for every step, the parts already fitted, the parts it adds and the parts it hides. Part drawings with install steps get the same check.
+- Assembly check reports now carry the four entries the drawing skill reads on part drawings: text that overlaps, overall sizes not given, unclear dimensions and views drawn twice. Before, they were missing, so "empty" could not be told from "not checked".
+- Not checked yet: whether a part can physically travel into place along its path.
 ## 2026-12-25: The CNC check and the blend tool run on Windows, and one bad face no longer switches off a whole view's line check
 
 - The CNC part check stopped at the start on Windows, because it asked for a Linux-only part of Python. It also stopped later, when it wrote its report about a tight inside corner. Both are fixed. The memory figure is left out on Windows.

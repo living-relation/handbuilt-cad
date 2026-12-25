@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 21ae5d6
-Updated: 2026-12-25 -- Claude (CNC check on Windows, one bad face no longer skips a view)
+Updated: 2026-12-25 -- Claude (install steps that do not add up are refused)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-25 -- Claude (CNC check on Windows, one bad face no longer skip
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-25 A face the CAD kernel cannot read leaves only its own lines unchecked; 2026-12-25 Windows Python tools run in CI; 2026-12-24 The engineer may add zeros to any one dimension (DECISIONS.md)
+- Latest_ADR: 2026-12-25 Install steps must add up; 2026-12-25 A face the CAD kernel cannot read leaves only its own lines unchecked; 2026-12-25 Windows Python tools run in CI (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
