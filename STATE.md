@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 49e5aee
+Last_Verified_SHA: e6a0665
 Updated: 2026-12-25 -- Claude (a dimension prints the decimals the model shows, never filled up)
 
 ## Current Goal
