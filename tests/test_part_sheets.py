@@ -119,8 +119,8 @@ def test_named_ordinates_hole_table_angle_and_section_caption_below(tmp_path, ca
     part.make_part(sp, str(tmp_path / 'o.pdf'))
     sh = capture[0]
     t = _texts(sh)
-    assert '0.0 END FACE' in t or 'END FACE 0.0' in t
-    assert 'HOLE 10.0' in t and 'END 60.0' in t
+    assert '0 END FACE' in t or 'END FACE 0' in t
+    assert 'HOLE 10' in t and 'END 60' in t
     assert not any(x.startswith('-') and x[1:2].isdigit() for x in t)
     for want in ('HOLE TABLE', 'TAG', 'X LOC', 'Y LOC', 'SIZE', 'A1', 'A2', '⌀4.0 THRU', '0,0 = LEFT EDGE, BOTTOM EDGE', '90°'):
         assert want in t
@@ -185,7 +185,7 @@ def test_redline_proposal_marks_only_the_named_items(tmp_path):
     with pytest.raises(ValueError):                         # an item that is not on the drawing stops the run
         redline.propose(old, str(tmp_path / 'x.pdf'), items=['NOT ON THIS DRAWING'])
     with pytest.raises(ValueError, match='times'):          # whole words, and more than one hit is refused
-        redline.propose(old, str(tmp_path / 'y.pdf'), items=['10.0'])
+        redline.propose(old, str(tmp_path / 'y.pdf'), items=['10'])
     assert not redline.find_text(pymupdf.open(old)[0], 'EBURR')
 
 

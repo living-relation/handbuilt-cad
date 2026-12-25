@@ -24,11 +24,11 @@ def callouts(*tools, block=(60, 40, 30)):
 @pytest.mark.parametrize('left', [8, 6])
 def test_blind_holes_from_both_ends_are_two_holes(left):
     """equal sizes read as one THRU hole, unequal ones as a THRU hole with a counterbore."""
-    assert callouts(bore(30, 8), bore(-30, left)) == ([('⌀8.0 ↧10.0', 2)] if left == 8 else [('⌀6.0 ↧10.0', 1), ('⌀8.0 ↧10.0', 1)])
+    assert callouts(bore(30, 8), bore(-30, left)) == ([('⌀8 ↧10', 2)] if left == 8 else [('⌀6 ↧10', 1), ('⌀8 ↧10', 1)])
 
 
 def test_a_thin_wall_between_them_counts():
-    assert callouts(bore(30, 8, 59), bore(-30, 8, 60)) == [('⌀8.0 ↧29.5', 1), ('⌀8.0 ↧30.0', 1)]
+    assert callouts(bore(30, 8, 59), bore(-30, 8, 60)) == [('⌀8 ↧29.5', 1), ('⌀8 ↧30', 1)]
 
 
 @pytest.mark.parametrize('floor', [1.0, .3, .05, .005])
@@ -36,7 +36,7 @@ def test_a_thin_floor_is_a_floor(floor):
     """1 mm of metal under an ⌀8 hole used to read as THRU (reported by Spark Robotic Projects too)."""
     for sign in (1, -1):
         (t, n), = callouts(bore(sign * 30, 8, 2 * (60 - floor)))
-        assert n == 1 and 'THRU' not in t and t.startswith(f"⌀8.0 ↧{round(60 - floor, 3)}")
+        assert n == 1 and 'THRU' not in t and t.startswith(f"⌀8 ↧{round(60 - floor, 3):g}")
 
 
 @pytest.mark.parametrize('floor', [1.0, .3, .05])
@@ -47,7 +47,7 @@ def test_a_drill_point_that_ends_close_to_the_far_face(floor):
 
 
 def test_a_ball_end_is_a_floor():
-    assert callouts(bore(30, 8, 40).fuse(Pos(10, 0, 0) * Sphere(4))) == [('⌀8.0 ↧20.0', 1)]
+    assert callouts(bore(30, 8, 40).fuse(Pos(10, 0, 0) * Sphere(4))) == [('⌀8 ↧20', 1)]
 
 
 def holes(solid):
@@ -64,23 +64,23 @@ def test_true_through_holes_stay_through():
         assert holes(s) == sorted([(8, True), (round(d, 1), True)])
     assert holes(Cylinder(30, 20).cut(Cylinder(20, 30), Pos(25, 0, 0) * Rot(0, 90, 0) * Cylinder(3, 20))) == [(6, True), (40, True)]
     slit = Pos(-10, 0, 0) * Box(2, 30, 60)                                                                # it ends in a narrow slot
-    assert callouts(bore(30, 8, 78), slit)[0][0] == '⌀8.0 THRU'
+    assert callouts(bore(30, 8, 78), slit)[0][0] == '⌀8 THRU'
 
 
 def test_a_gap_of_air_keeps_one_through_hole():
-    assert callouts(bore(0, 8, 80), Box(20, 60, 20)) == [('⌀8.0 THRU', 1)]                       # a clevis
-    assert callouts(bore(0, 8, 80), Cylinder(9, 40)) == [('⌀18.0 THRU', 1), ('⌀8.0 THRU', 1)]       # a wider cross bore
+    assert callouts(bore(0, 8, 80), Box(20, 60, 20)) == [('⌀8 THRU', 1)]                       # a clevis
+    assert callouts(bore(0, 8, 80), Cylinder(9, 40)) == [('⌀18 THRU', 1), ('⌀8 THRU', 1)]       # a wider cross bore
 
 
 def test_a_solid_plate_between_two_drilled_plates_parts_them():
     s = [Pos(x, 0, 5) * Box(10, 60, 30) for x in (-12, 12)]
-    assert callouts(bore(30, 8, 26), bore(-30, 8, 26), *s) == [('⌀8.0 THRU', 2)]
+    assert callouts(bore(30, 8, 26), bore(-30, 8, 26), *s) == [('⌀8 THRU', 2)]
 
 
 def test_steps_on_both_ends_of_a_real_through_hole_stay_with_it():
     c = Pos(28.5, 0, 0) * Rot(0, 90, 0) * Cone(3, 6, 3)
     (t, n), = callouts(bore(0, 6, 80), bore(-30, 12, 10), c)
-    assert n == 1 and t.startswith('⌀6.0 THRU') and '⌴ ⌀12.0' in t and '⌵ ⌀12.0' in t
+    assert n == 1 and t.startswith('⌀6 THRU') and '⌴ ⌀12' in t and '⌵ ⌀12' in t
 
 
 def test_angled_blind_holes_across_a_round_part():
@@ -88,14 +88,14 @@ def test_angled_blind_holes_across_a_round_part():
     assert [h['through'] for _, hs in auxview.holes(p) for h in hs] == [False, False]
 
 
-@pytest.mark.parametrize('skin, text', [(.00015, '⌀8.0 THRU'), (.0009, '⌀8.0 THRU'), (.002, '⌀8.0 ↧59.998'), (.005, '⌀8.0 ↧59.995')])
+@pytest.mark.parametrize('skin, text', [(.00015, '⌀8 THRU'), (.0009, '⌀8 THRU'), (.002, '⌀8 ↧59.998'), (.005, '⌀8 ↧59.995')])
 def test_a_slip_in_the_model_is_not_a_floor(skin, text):
     """two faces 0.00015 mm apart that should be one leave a skin over the exit (a flange at Spark Robotic Projects)."""
     assert callouts(bore(30, 8, 2 * (60 - skin))) == [(text, 1)]
 
 
 def test_a_slip_between_two_bores_is_not_a_wall():
-    assert callouts(bore(30, 8, 60), bore(-30, 8, 60 - .0003)) == [('⌀8.0 THRU', 1)]
+    assert callouts(bore(30, 8, 60), bore(-30, 8, 60 - .0003)) == [('⌀8 THRU', 1)]
 
 
 def test_an_exit_through_two_faces_a_hair_apart():
@@ -109,8 +109,8 @@ def test_facing_tapped_holes_keep_their_own_thread_and_depth():
         s = Box(60, 40, 30).cut(*tools).solids()[0]
         spec = dict(units='mm', threads={3.3: ('M4X0.7', .7), 5.0: ('M6X1', 1.0)}, thread_depth={3.3: 8, 5.0: 9})
         return sorted((t, len(ii)) for (_, t), ii in part.hole_callouts(s, 'machined', spec)[0].items())
-    assert tapped(bore(30, 3.3, 24), bore(-30, 3.3, 30)) == [('M4X0.7 ↧8.0\n⌀3.3 ↧12.0', 1), ('M4X0.7 ↧8.0\n⌀3.3 ↧15.0', 1)]
-    assert tapped(bore(30, 3.3, 24), bore(-30, 5, 24)) == [('M4X0.7 ↧8.0\n⌀3.3 ↧12.0', 1), ('M6X1 ↧9.0\n⌀5.0 ↧12.0', 1)]
+    assert tapped(bore(30, 3.3, 24), bore(-30, 3.3, 30)) == [('M4X0.7 ↧8\n⌀3.3 ↧12', 1), ('M4X0.7 ↧8\n⌀3.3 ↧15', 1)]
+    assert tapped(bore(30, 3.3, 24), bore(-30, 5, 24)) == [('M4X0.7 ↧8\n⌀3.3 ↧12', 1), ('M6X1 ↧9\n⌀5 ↧12', 1)]
     assert tapped(bore(0, 3.3, 80)) == [('M4X0.7 THRU', 1)]
 
 

@@ -519,7 +519,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     """Part drawing; every size prints the model's own number (DRAWING-RULES 50a). See _make_part."""
     import typed
     old_keys(spec)
-    with printed_sizes(typed.load(spec),typed.added(spec)): return _make_part(spec,out_pdf,out_dxf,png_prefix)
+    with printed_sizes(typed.load(spec),typed.added(spec),typed.shown(spec)): return _make_part(spec,out_pdf,out_dxf,png_prefix)
 
 def aux_todo(sheets):
     """the holes in angled faces no view on these sheets sizes yet (auxview.draw's records)."""

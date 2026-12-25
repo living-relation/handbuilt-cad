@@ -42,14 +42,16 @@ def _checks(tmp_path):
 
 
 def test_every_size_prints_the_models_own_number(tmp_path, monkeypatch):
+    before = dict(dwg.PRINTED), set(dwg.PLAIN)
     t = _draw(tmp_path, monkeypatch, dims=[SLOT, ('ord', 'top', 'u', 'below', P(0, 0), [(P(20.04, 15.06), 'A'), (P(62.46, 40.12), 'B')]),
                                            ('htable', 'top', P(0, 0), [('A1', P(20.04, 15.06), 'SEE VIEW')], dict(at=(300, 200)))])
-    assert {'17.0', '31.39', '100.0', '60.0', '20.04', '80.04', '15.06', '62.46', '40.12'} <= set(t)
+    assert {'17', '31.39', '100', '60', '20.04', '80.04', '15.06', '62.46', '40.12'} <= set(t)
     assert '2X ⌀6.02 THRU' in t and '⌀9.98 THRU' in t
     assert any(x in ('A 20.04', '20.04 A') for x in t) and any(x in ('B 62.46', '62.46 B') for x in t)
     ck = _checks(tmp_path)
     assert ck['no_tolerance_row'] == ck['added_tolerances'] == []
-    assert dwg.TYPED == [] and not dwg.FINE                                       # put back after the drawing
+    assert {'17', '31.39', '100', '60'} <= {x['size'] for x in ck['decimals_not_given']}         # a bare STEP: said, never filled
+    assert dwg.TYPED == [] and (dwg.PRINTED, dwg.PLAIN) == before                                       # put back after the drawing
 
 
 def test_a_hand_typed_point_goes_to_the_models_own(tmp_path, monkeypatch):
@@ -66,9 +68,9 @@ def test_old_keys_do_nothing_and_say_so(tmp_path, monkeypatch, capsys):
 
 
 @pytest.mark.parametrize('u, mm, want', [
-    ('mm', 2.15, '2.15'), ('mm', 10, '10.0'), ('mm', 2.125, '2.125'), ('mm', 143.04698, '143.0'), ('mm', 143.05, '143.05'),
+    ('mm', 2.15, '2.15'), ('mm', 10, '10'), ('mm', 2.125, '2.125'), ('mm', 143.04698, '143.0'), ('mm', 143.05, '143.05'),
     ('mm', 12.3499, '12.3'), ('mm', 5.25 * 25.4, '133.35'), ('mm', .1875 * 25.4, '4.76'), ('mm', 25.4 / 3, '8.5'), ('mm', -.0001, '0.0'),
-    ('in', .5 * 25.4, '.50'), ('in', .201 * 25.4, '.201'), ('in', .1875 * 25.4, '.1875'), ('in', 25.4 / 64, '.0156'),
+    ('in', .5 * 25.4, '.5'), ('in', 25.4, '1'), ('in', 0, '0'), ('mm', 0, '0'), ('in', .201 * 25.4, '.201'), ('in', .1875 * 25.4, '.1875'), ('in', 25.4 / 64, '.0156'),
     ('in', 25.4 * 3 / 32, '.0938'), ('in', 25.4 * 9 / 32, '.2813'), ('in', 5.41, '.213'), ('in', 5, '.20'), ('in', 1.23456 * 25.4, '1.23'), ('in', 25.4 / 3, '.33')])
 def test_dlen(u, mm, want):
     for noise in (0, 6e-7, -6e-7) if want not in ('.0156', '.0938', '.2813', '.1875', '2.125') else (0, 1e-8):       # what a CAD kernel leaves behind
@@ -85,14 +87,60 @@ def test_typed_decimals_bring_the_ending_zeros_back():
     with dwg.printed_sizes([row]):
         assert dwg.dlen(2.15, u='mm', kind='diameter') == '2.150' and dwg.dlen(2.15, u='mm', kind='depth') == '2.15'
         assert dwg.dlen(2.16, u='mm', kind='diameter') == '2.16'
-        assert dwg.FINE == {'2.150'} and not dwg.TYPED_CLASH
+        assert dwg.PRINTED == {'2.150': 3, '2.15': 2, '2.16': 2} and dwg.PLAIN == {'2.15', '2.16'} and not dwg.TYPED_CLASH
     with dwg.printed_sizes([row, dict(row, decimals=2)]):       # typed both ways: the looser row, and the checks say so
         assert dwg.dlen(2.15, u='mm', kind='diameter') == '2.15' and dwg.TYPED_CLASH
     with dwg.printed_sizes([dict(size_mm=12.7, decimals=3, unit='in')]):
         assert dwg.dlen(12.7, u='in') == '.500' and dwg.dlen(12.7, u='mm') == '12.70'
     with dwg.printed_sizes([dict(size_mm=10, decimals=0, unit='mm')]):
-        assert dwg.dlen(10, u='mm') == '10.0'                   # never fewer than the normal places
+        assert dwg.dlen(10, u='mm') == '10' and not dwg.PLAIN    # typed as a plain 10: the source said so
     assert dwg.dlen(2.15, u='mm') == '2.15' and dwg.TYPED == []
+
+
+# ---------------------------------------------------------------- the decimals the program shows (the owner, 2026-12-25)
+SHOW = lambda n, **kw: dict(shown_decimals=dict(unit=kw.pop('unit', 'mm'), decimals=n, **kw))
+
+
+@pytest.mark.parametrize('shows, u, mm, want', [
+    (SHOW(2), 'mm', 10, '10.00'), (SHOW(2), 'mm', 2.15, '2.15'), (SHOW(1), 'mm', 2.15, '2.2'), (SHOW(3), 'mm', 143.04698, '143.047'), (SHOW(0), 'mm', 10, '10'),
+    (SHOW(3, zeros=False), 'mm', 10, '10'), (SHOW(3, zeros=False), 'mm', 2.15, '2.15'), (SHOW(3, zeros=False, min=1), 'mm', 10, '10.0'), (SHOW(1, zeros=False, min=2), 'mm', 10, '10.0'),
+    (SHOW(3, unit='in'), 'in', 25.4, '1.000'), (SHOW(2), 'in', 25.4, '1.000'), (SHOW(3, unit='in'), 'mm', 25.4, '25.40'), (SHOW(3, unit='in'), 'in', 0, '.000')])
+def test_the_programs_own_setting_is_printed(shows, u, mm, want):
+    import typed
+    with dwg.printed_sizes(shown=typed.shown(shows)):
+        assert dwg.dlen(mm, u=u) == want and not dwg.PLAIN
+        assert dict(dwg.SHOWN_LESS) == ({'2.2': '2.15'} if want == '2.2' else {})       # fewer than the model has: printed as shown, and said
+        assert dwg.dlen(mm, u=u, worked_out=True) == dwg.dlen(mm, u=u, exact=False)      # bend math keeps its own decimals
+    assert not dwg.SHOWN
+
+
+def test_a_sizes_own_row_wins_over_the_setting_and_shown_over_typed():
+    import typed
+    row = dict(size_mm=2.15, decimals=3, unit='mm')
+    with dwg.printed_sizes([row], shown=typed.shown(SHOW(2))):
+        assert dwg.dlen(2.15, u='mm') == '2.150' and dwg.dlen(3, u='mm') == '3.00'
+    with dwg.printed_sizes([dict(row, shown=2), dict(size_mm=10, shown=2, unit='mm')]):
+        assert dwg.dlen(2.15, u='mm') == '2.15' and dict(dwg.SHOWN_LESS) == {'2.15': '2.150'} and dwg.dlen(10, u='mm') == '10.00' and not dwg.PLAIN
+    with dwg.printed_sizes(shown=typed.shown(SHOW(2, angle=1))):
+        assert dwg.dang(90) == '90.0°'
+
+
+@pytest.mark.parametrize('bad', [2, dict(decimals=2), dict(unit='mm'), dict(unit='mm', decimals='2'), dict(unit='mm', decimals=12), dict(unit='mm', decimals=2, places=1)])
+def test_a_setting_that_can_not_be_read_is_said(bad):
+    import typed
+    with pytest.raises(ValueError, match='shown_decimals'):
+        typed.shown(dict(pn='T', shown_decimals=bad))
+
+
+def test_a_bare_step_adds_nothing_and_says_so(tmp_path, monkeypatch, capsys):
+    """the owner: 'Your job isn't to guess or assume'. A plain size prints plain and is listed; so is one the block has no row for."""
+    p = Box(4 * 25.4, 25.4, 12.7); f = str(tmp_path / 'i.step'); export_step(p, f); monkeypatch.setattr(f'{__name__}._plate', lambda _: f)
+    t = _draw(tmp_path, monkeypatch, dims=(), model_units='in'); ck = _checks(tmp_path); sizes = lambda k: {x['size'] for x in ck[k]}
+    assert {'4', '1', '.5', '0'} <= set(t) and not {'4.00', '1.00', '.50', '.00'} & set(t)
+    assert sizes('decimals_not_given') == {'4', '1', '.5'} and sizes('no_tolerance_row') == {'4', '1'}
+    out = capsys.readouterr().out; assert 'does not say how many decimals' in out and 'no row in the tolerance block' in out
+    t = _draw(tmp_path, monkeypatch, dims=(), model_units='in', shown_decimals=dict(unit='in', decimals=2)); ck = _checks(tmp_path)
+    assert {'4.00', '1.00', '.50'} <= set(t) and sizes('decimals_not_given') == sizes('no_tolerance_row') == set()
 
 
 def test_typed_sizes_file_beside_the_step(tmp_path, capsys):
@@ -101,6 +149,8 @@ def test_typed_sizes_file_beside_the_step(tmp_path, capsys):
     doc = dict(typed_sizes=rows, step_sha256=hashlib.sha256(b'STEP').hexdigest())
     (tmp_path / 'p.bom.json').write_text(json.dumps(doc))
     assert typed.load(dict(file=str(f))) == rows[:1] and typed.load(dict(file=str(f), typed_sizes=[])) == []
+    (tmp_path / 'p.bom.json').write_text(json.dumps(dict(doc, shown_decimals=dict(unit='mm', decimals=2))))
+    assert typed.shown(dict(file=str(f))) == dict(unit='mm', decimals=2) and typed.shown(dict(file=str(f), shown_decimals={})) == {}
     f.write_text('A NEWER STEP')
     assert typed.load(dict(file=str(f), pn='T')) == [] and 'was not written with this p.step' in capsys.readouterr().out
     (tmp_path / 'p.bom.json').write_text('{')
@@ -136,7 +186,7 @@ def test_a_hole_says_nothing_about_what_goes_in_it(tmp_path, monkeypatch):
         p -= Pos(-40 + 20 * i, 0, 0) * Cylinder(d / 2, 10)
     f = str(tmp_path / 'h.step'); export_step(p, f); monkeypatch.setattr(f'{__name__}._plate', lambda _: f)
     t = _draw(tmp_path, monkeypatch, dims=())
-    assert sorted(x for x in t if '⌀' in x) == [f'⌀{d} THRU' for d in ('3.3', '4.2', '5.0', '5.41', '6.8')]
+    assert sorted(x for x in t if '⌀' in x) == [f'⌀{d} THRU' for d in ('3.3', '4.2', '5', '5.41', '6.8')]
 
 
 def _weldment(tmp_path, monkeypatch, units, **kw):
@@ -155,10 +205,10 @@ def _weldment(tmp_path, monkeypatch, units, **kw):
 def test_inch_weldment(tmp_path, monkeypatch):
     """rules 50a, 88: sizes and cut lengths as modeled; a weld leg or root gap given in mm keeps 3 places."""
     t = _weldment(tmp_path, monkeypatch, 'in')
-    assert {'6.00', '5.00'} <= set(t) and '6.000' not in t
+    assert {'6', '5'} <= set(t) and not {'6.0', '6.00', '6.000'} & set(t)
     three = [x for x in t if re.fullmatch(r'\d*\.\d{3}', x)]
     assert three == ['.063'], three                                              # the root gap only
-    assert 'z.125' in t and 'z.13' not in t and '3 x 1.00 (2.00)' in t
+    assert 'z.125' in t and 'z.13' not in t and '3 x 1 (2)' in t
     assert any('.XX' in x and '±.08' in x for x in t)
 
 
@@ -204,7 +254,7 @@ def test_two_flat_pattern_locations_that_print_alike_are_one_line():
     from build123d import Box, Cylinder, Pos
     f = (Pos(38.1, 25.4, 0) * Box(76.2, 50.8, 1) - Pos(25.4, 10, 0) * Cylinder(2, 5) - Pos(25.4 + 1e-6, 40, 0) * Cylinder(2, 5)).solids()[0]
     across, _ = SM.flat_ordinates(cutouts.top(f), f.bounding_box(), [], dwg.View(f, 'top', 1.0), 1.0)
-    assert [r['text'] for r in across] == ['.00', '1.00', '3.00']
+    assert [r['text'] for r in across] == ['0', '1', '3']
 
 
 # ---------------------------------------------------------------- rounded once, from the model's own value (Spark Robotic report, 2026-12-24)
@@ -231,8 +281,8 @@ def _blank(units):
 
 
 @pytest.mark.parametrize('units, want, wrong', [
-    ('mm', ('BLANK 100.0 x 60.0', '⌀6.0 THRU', '20.0', '80.0', '40.0', 'R1.80'), ('100.1', '60.1', '20.1', '6.1')),
-    ('in', ('BLANK 3.23 x 2.23', '⌀.23 THRU', '.73', '2.50', '1.50', 'R.071'), ('3.24', '2.24', '.74', '.24'))])
+    ('mm', ('BLANK 100.0 x 60.0', '⌀6.0 THRU', '20.0', '80 |', '40 |', 'R1.80'), ('100.1', '60.1', '20.1', '6.1')),
+    ('in', ('BLANK 3.23 x 2.23', '⌀.23 THRU', '.73', '2.5 |', '1.5 |', 'R.071'), ('3.24', '2.24', '.74', '.24'))])
 def test_a_blank_just_under_a_half(units, want, wrong):
     t = _blank(units); s = ' | '.join(t)
     assert all(w in s for w in want), s
@@ -271,7 +321,7 @@ def test_a_size_across_a_bend_prints_the_normal_decimals(tmp_path):
     """its number comes from the bend allowance and so from K, here an assumed one: 2.1375 was luck, not the model (rule 50a)."""
     t = _flat_words(tmp_path, 'in')
     assert {'2.14', '2.25', '2.39', '3.39', '4.64', '6.28', '6.78', '3.49', '3.89'} <= set(t), t          # across a bend
-    assert {'.50', '.75', '2.00', '3.00', '2.8392'} <= set(t), t                               # beside it: the model's own
+    assert {'.5', '.75', '2', '3', '2.8392'} <= set(t), t                               # beside it: the model's own
     assert not [w for w in t if re.search(r'\d\.\d{3,}', w) and w != '2.8392'], t
 
 

@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- 38179f687113 2026-12-25: A dimension prints the decimals the model shows or the engineer typed, never filled up: a plain 10 prints 10; a bare STEP's sizes and sizes with no tolerance row are listed (DRAWING-RULES 50a, 50c)
 - 5cf09db34bc2 2026-12-24: The engineer may add zeros to any one dimension, and only zeros; a size that is not the model's stops the drawing; flat pattern places across a bend print the normal decimals (DRAWING-RULES 50a, 50c) (PR 246)
 - e1df248dab78 2026-12-24: A dated rev log row on a drawing nobody approved is listed as a warning, never a stop (DRAWING-RULES 57) (PR 245)
 - de57dc1c2150 2026-12-24: Every location line runs to its feature; a cutout is its four sides and one radius; words move before a line is broken; a notch is sized once; each sheet's SCALE box is for its own views (DRAWING-RULES 62a, 81, 81a, 84, 98) (PR 244)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-25: A dimension prints the decimals the model shows, never more
+
+- A plain 10 now prints 10. It used to be filled up to 10.0 mm or 10.00 in, which picked a tolerance row nobody had chosen.
+- When the model's source says how many decimals a size shows, or how the engineer typed it, the drawing prints exactly that, ending zeros too.
+- A bare STEP file does not say. Its sizes print plain, and the check report lists them so the engineer can add zeros where a size needs a tighter row.
+- The check report also lists every size the tolerance block has no row for, such as a whole number on an inch drawing. Before, it listed only sizes with too many decimals.
+- Flat pattern sizes that cross a bend, and bend table values, print as before.
+
 ## 2026-12-24: The engineer can add zeros to any one dimension
 
 - More decimals means a tighter row of the tolerance block. An engineer can now ask for more zeros on any single size on a drawing, such as 20.00 for 20.0: ordinates, hole and slot sizes, hole tables, radii, chamfers, angles, bends, cut lists, weldments and assemblies. Before, zeros went on every equal size at once, and angles and some others took none.

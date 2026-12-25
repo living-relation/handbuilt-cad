@@ -37,11 +37,12 @@ def in_flange(d, csk=0, inner=True):
 
 
 def draw(tmp_path, solid, sm=None, **kw):
-    """(flat pattern callouts {text: how many holes}, checks.json, the flat pattern sheet's words)"""
+    """(flat pattern callouts {text: how many holes}, checks.json, the flat pattern sheet's words). The model shows one decimal, so
+    a size is told from a count."""
     import pymupdf
     export_step(solid, str(tmp_path / 'p.step')); out = str(tmp_path / 'p.pdf')
     spec = dict(file=str(tmp_path / 'p.step'), pn='P-1', title='ANGLE', process='laser, press_brake', process_confirmed=True, model_units='mm',
-                units='mm', drawn='DG', sheet_metal=dict(material='aluminum', nonstandard=dict(tol_in=.004), cut='laser', mode='draft', **(sm or {})))
+                units='mm', drawn='DG', shown_decimals=dict(unit='mm', decimals=1, min=1, zeros=False), sheet_metal=dict(material='aluminum', nonstandard=dict(tol_in=.004), cut='laser', mode='draft', **(sm or {})))
     spec.update(kw); part.make_part(spec, out, None, None)
     ck = json.load(open(tmp_path / 'p.checks.json'))
     with pymupdf.open(out) as d:
@@ -219,4 +220,4 @@ def test_a_missing_bent_height_is_a_warning(tmp_path, monkeypatch):
     for dims, n in ((None, 0), ([], 1)):
         sp = M.sm101_spec(str(tmp_path)); sp.update({} if dims is None else dict(dims=dims))
         part.make_part(sp, str(tmp_path / 'p.pdf')); got = json.load(open(tmp_path / 'p.checks.json'))['sizes_missing']
-        assert len(got) == n and all('bent flange at Z = 1.00' in q['text'] for q in got)
+        assert len(got) == n and all('bent flange at Z = 1 ' in q['text'] for q in got)

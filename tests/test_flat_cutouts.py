@@ -47,10 +47,10 @@ def _mm():
 # --- what an opening is -------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize('sketch, a, text', [
-    (SlotOverall(20, 6), 0, 'SLOT 6.0 X 20.0 OVERALL THRU'),
-    (SlotOverall(20, 6), 90, 'SLOT 6.0 X 20.0 OVERALL THRU'),
-    (SlotOverall(20, 6), 30, 'SLOT 6.0 X 20.0 OVERALL THRU\n30° TO HORIZONTAL'),
-    (SlotOverall(20, 6), 150, 'SLOT 6.0 X 20.0 OVERALL THRU\n30° TO HORIZONTAL'),
+    (SlotOverall(20, 6), 0, 'SLOT 6 X 20 OVERALL THRU'),
+    (SlotOverall(20, 6), 90, 'SLOT 6 X 20 OVERALL THRU'),
+    (SlotOverall(20, 6), 30, 'SLOT 6 X 20 OVERALL THRU\n30° TO HORIZONTAL'),
+    (SlotOverall(20, 6), 150, 'SLOT 6 X 20 OVERALL THRU\n30° TO HORIZONTAL'),
     (SlotOverall(20.25, 6.15), 0, 'SLOT 6.15 X 20.25 OVERALL THRU'),      # the model's own size (rule 50a)
 ])
 def test_a_slot_is_one_callout_and_its_centre(sketch, a, text):

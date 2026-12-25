@@ -43,8 +43,8 @@ def test_every_line_starts_on_its_feature():
     ell = Pos(150, 30) * make_face(Polyline((-14, -10), (14, -10), (14, 0), (0, 0), (0, 12), (-14, 12), close=True))
     tools = HOLE(10, 10), HOLE(10, 90), Pos(40, 70) * SlotOverall(24, 7), Pos(90, 60) * RectangleRounded(36, 40, 3), ell
     (X, Y), lines = plan(blank(*tools)); P = np.vstack(lines); centres = [(10, 10), (10, 90), (40, 70)]
-    assert set(X) == {'0.0', '10.0', '40.0', '72.0', '108.0', '136.0', '150.0', '164.0', '200.0'}
-    assert set(Y) == {'0.0', '10.0', '90.0', '70.0', '40.0', '80.0', '20.0', '30.0', '42.0', '100.0'}
+    assert set(X) == {'0', '10', '40', '72', '108', '136', '150', '164', '200'}
+    assert set(Y) == {'0', '10', '90', '70', '40', '80', '20', '30', '42', '100'}
     for k, rows in enumerate((X, Y)):
         for r in rows.values():
             at = np.array([r['v'], r['q']] if k == 0 else [r['q'], r['v']])
@@ -53,18 +53,18 @@ def test_every_line_starts_on_its_feature():
 
 def test_a_line_runs_through_every_feature_that_shares_it():
     (X, Y), _ = plan(blank(*(HOLE(x, y) for x in (10, 150) for y in (10, 90))))
-    assert X['10.0']['q'] == pytest.approx(90) and X['150.0']['q'] == pytest.approx(90) and Y['10.0']['q'] == pytest.approx(150) and all(r['centre'] for r in (X['10.0'], Y['90.0']))
+    assert X['10']['q'] == pytest.approx(90) and X['150']['q'] == pytest.approx(90) and Y['10']['q'] == pytest.approx(150) and all(r['centre'] for r in (X['10'], Y['90']))
 
 
 def test_a_place_goes_on_the_far_side_only_when_its_line_is_clearer_there():
     (X, Y), _ = plan(blank(HOLE(185, 60), Pos(90, 60) * Rectangle(40, 60), HOLE(20, 30), HOLE(90, 96, 3)))
-    assert Y['60.0']['far'] == 1 and Y['30.0']['far'] == 0 and X['20.0']['far'] == 0 and X['90.0']['far'] == 1
-    assert not any(r['far'] for q in (X, Y) for t, r in q.items() if t in ('0.0', '200.0', '100.0'))       # the 0 lines and the overall sizes stay by the 0,0 corner
+    assert Y['60']['far'] == 1 and Y['30']['far'] == 0 and X['20']['far'] == 0 and X['90']['far'] == 1
+    assert not any(r['far'] for q in (X, Y) for t, r in q.items() if t in ('0', '200', '100'))       # the 0 lines and the overall sizes stay by the 0,0 corner
 
 
 def test_a_notch_is_reached_not_the_edge_under_it():
     out = make_face(Polyline((0, 0), (200, 0), (200, 100), (120, 100), (120, 80), (100, 80), (100, 100), (0, 100), close=True))
-    (X, Y), _ = plan(blank(outline=out)); assert X['100.0']['q'] >= 80 - 1e-6 and X['100.0']['far'] == 1 and Y['80.0']['q'] >= 100
+    (X, Y), _ = plan(blank(outline=out)); assert X['100']['q'] >= 80 - 1e-6 and X['100']['far'] == 1 and Y['80']['q'] >= 100
 
 
 def test_a_line_never_lies_on_an_edge():
@@ -75,12 +75,12 @@ def test_a_line_never_lies_on_an_edge():
 
 
 def test_a_line_starts_on_a_centre_and_off_an_edge():
-    sh = Sheet(); ordinate(sh, [(10, 50), (30, 50)], 'x', None, 0, ['10.0', '30.0'], centers={0})
+    sh = Sheet(); ordinate(sh, [(10, 50), (30, 50)], 'x', None, 0, ['10', '30'], centers={0})
     a, b = [it[1] for it in sh.items if it[0] == 'pl']; assert tuple(a[0]) == (10, 50) and tuple(b[0]) == (30, 50 - dwg.EXT_GAP) and a[-1][1] == .5
 
 
 def test_a_line_stops_at_words_in_its_way():
-    sh = Sheet(); ordinate(sh, [(10, 50)], 'x', None, 0, ['10.0'], centers={0}); sh.txt(10, 25, 'SLOT', h=2.5); sh.line((0, 25), (20, 25), 'vis'); break_at_text(sh)
+    sh = Sheet(); ordinate(sh, [(10, 50)], 'x', None, 0, ['10'], centers={0}); sh.txt(10, 25, 'SLOT', h=2.5); sh.line((0, 25), (20, 25), 'vis'); break_at_text(sh)
     mine = [it[1] for it in sh.items if it[0] == 'pl' and it[2] == 'dim']; assert len(mine) == 2 and min(p[:, 1].min() for p in mine) == .5 and not any(p[:, 1].min() < 25 < p[:, 1].max() for p in mine)
     assert sh.items[3][2] == 'vis' and len(sh.items) == 5                          # the others keep their place in the list (the frame is found by it)
 
@@ -88,7 +88,7 @@ def test_a_line_stops_at_words_in_its_way():
 def test_a_callout_moves_before_a_line_is_broken():
     """the words fit beside the lines on three lines, over the slot's own side, with the leader bent back to it."""
     runs = [((x, 100), (x, 0)) for x in (90, 139, 152, 175)] + [((60, 36), (60, 0)), ((74, 24), (74, 0)), ((0, 24), (74, 24)), ((0, 14), (60, 14)), ((0, 10), (140, 10)), ((120, 30), (200, 30)), ((120, 30), (120, 0))]; box = (0, 0, 200, 100); slot = [np.array([117.6, 32.4])]
-    one = 'SLOT 7.0 X 28.0 OVERALL THRU\n45° TO HORIZONTAL'; three = one.replace(' OVERALL', '\nOVERALL')
+    one = 'SLOT 7 X 28 OVERALL THRU\n45° TO HORIZONTAL'; three = one.replace(' OVERALL', '\nOVERALL')
     edge = [((0, 0), (200, 0)), ((200, 0), (200, 100)), ((200, 100), (0, 100)), ((0, 100), (0, 0))]; walls = [box_(54, 48, 90, 88)]
     find = lambda t, **kw: SM._callout_spot(slot, 0, t, (14, 12), box, [], [], soft=runs, outline=edge, openings=walls, taken=[box_(-60, -60, 300, 160).difference(box_(*box)), box_(0, 0, 103, 46)], clear_only=True, **kw)      # no room off the part, nor below the square cutout
     assert find(one) is None and find(three) is None and find(one, back=True) is None
@@ -109,5 +109,5 @@ def test_a_machined_plate_shows_both_holes_on_a_line(tmp_path, monkeypatch):
     export_step(b.solids()[0], str(tmp_path / 'p.step')); got = []
     monkeypatch.setattr(part, 'ordinate', lambda sh, pts, axis, base, at, vals, **kw: (got.append((axis, np.array(pts), vals, kw)), ordinate(sh, pts, axis, base, at, vals, **kw)))
     part.make_part(dict(file=str(tmp_path / 'p.step'), pn='P-1', title='BLOCK', process='cnc_mill', process_confirmed=True, model_units='mm', material='6061-T6', drawn='DG'), str(tmp_path / 'p.pdf'))
-    across = next(g for g in got if g[0] == 'x' and '15.0' in g[2]); i, j = across[2].index('15.0'), across[2].index('0.0')
+    across = next(g for g in got if g[0] == 'x' and '15' in g[2]); i, j = across[2].index('15'), across[2].index('0')
     s = (across[1][i][0] - across[1][j][0]) / 15; assert (across[1][i][1] - across[1][j][1]) / s == pytest.approx(55) and i in across[3]['centers'] and j not in across[3]['centers']
