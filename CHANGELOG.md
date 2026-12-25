@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-25: The SCALE box always prints a real scale, never AS SHOWN
+
+- The SCALE box of every sheet now prints the scale that sheet is drawn at, such as 1:2. AS SHOWN, AS NOTED, NONE or any other words stop the drawing with a message.
+- Install-step sheets used to print AS SHOWN, with every step at its own odd scale and the words NOT TO SCALE. Now all steps on a sheet are drawn at one standard scale, the box prints it, and NOT TO SCALE is gone. A step given its own scale prints it under its title.
+- An assembly's first sheet with only trimetric views used to print AS SHOWN. Its views are now drawn at one standard scale and the box prints it.
+- A trimetric view on an assembly's first sheet is drawn at the sheet scale where it fits. Where it is not, SCALE and its number print under it. Before, it was drawn at an odd scale with no word.
+- A sheet with tables only (a continued parts list) prints the drawing's own scale in place of NONE.
 ## 2026-12-25: A dimension prints the decimals the model shows, never more
 
 - A plain 10 now prints 10. It used to be filled up to 10.0 mm or 10.00 in, which picked a tolerance row nobody had chosen.

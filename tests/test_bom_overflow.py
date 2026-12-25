@@ -115,7 +115,7 @@ def test_layout_check_finds_the_title_block_border_and_rev_log():
     sh.txt(tb[0] + 60, tb[1] + 20, 'ON THE TITLE BLOCK')
     sh.line((100, 100), (100, 3))                                 # through the border
     sh.pl([(200, 150), (240, 150), (240, 180)], 'vis')            # clean
-    dwg.frame(sh, dict(title='T', pn='T', drawn='TP', revlog=[]), 1, 1)
+    dwg.frame(sh, dict(title='T', pn='T', drawn='TP', scale='1:1', revlog=[]), 1, 1)
     got = dwg.layout_problems(sh)
     assert sorted(h for p in got for h in p['hits']) == ['border', 'title block']
     rl = dwg.revlog_rect([])
@@ -143,10 +143,10 @@ def test_ortho_sheet_bom_puts_the_size_views_beside_the_list(tmp_path, captured)
     sheets = captured['sheets']
     assert rep['layout_overlaps'] == [] and rep['ok'] is True
     assert main['ortho_sheet'] == 1 and rep['ortho_sheet'] == 2 == rep['bom_sheets'][0]
-    # sheet 1: no size views, no size caption, title block scale AS SHOWN
+    # sheet 1: no size views, no size caption; its SCALE box is the trimetric's real scale (DRAWING-RULES 44a)
     assert set(sheets[0].anch['view']) == {'iso'}
     assert not any(str(t).startswith('FRONT / TOP / RIGHT') for t in _texts(sheets[0]))
-    assert 'AS SHOWN' in _texts(sheets[0])
+    assert 'AS SHOWN' not in _texts(sheets[0]) and dwg.scale_str(sheets[0].anch['view']['iso'].scale) in _texts(sheets[0])
     # BOM sheet: one BOM column on the left, the three views right of it with the overall sizes, caption, scale
     bom2 = sheets[1].anch['bom']
     assert bom2 and max(r[2] for r in bom2.values()) < min(v.bbox()[0] for v in (sheets[1].anch['view'][k] for k in ('front', 'top', 'right')))

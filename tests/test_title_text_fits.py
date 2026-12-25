@@ -10,10 +10,10 @@ sys.path.insert(0, os.path.join(HERE, "..", "drawing"))
 import dwg  # noqa: E402
 
 LONG = dict(title='FUSE BOX LOWER HOUSING ASSEMBLY, LEFT HAND, WITH COVER', pn='ST185-FB-100P-LONGER-NUMBER',
-            material='HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)', scale='AS SHOWN',
+            material='HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)', scale='1:12.5',
             source='a-very-long-model-file-name-for-the-fuse-box-lower-housing-assembly-left-hand-rev-c.step', rev='AB',
             company='SPARK ROBOTIC CUSTOM MANUFACTURING', drawn='DGW', units='mm', approved='DGW', date='2026-12-22')
-USUAL = dict(title='BRACKET', pn='ST185-FB-119', material='6061-T6', scale='AS SHOWN', source='fb-119.step', rev='A',
+USUAL = dict(title='BRACKET', pn='ST185-FB-119', material='6061-T6', scale='1:2', source='fb-119.step', rev='A',
              company='SPARK ROBOTIC', drawn='DG', units='in')
 
 
@@ -53,10 +53,9 @@ def test_layout_check_fails_on_text_that_leaves_its_box():
     sh = dwg.Sheet(); dwg.frame(sh, dict(USUAL), 2, 6)
     i = next(k for k, c in enumerate(sh.cells) if c[0] == 'SCALE')
     label, rect, val, vh, bold, cy = sh.cells[i]
-    sh.cells[i] = (label, rect, val, dwg.VALUE_H * 1.2, bold, cy)      # the text as the old estimate let it print, and larger
+    sh.cells[i] = (label, rect, val, dwg.VALUE_H * 6, bold, cy)        # a value far too large for its box
     p = dwg.layout_problems(sh, 2)
-    assert len(p) == 1 and p[0]['kind'] == 'title text' and p[0]['hits'] == ['its own box'] and 'AS SHOWN' in p[0]['what']
-    assert p[0]['width'] > p[0]['room']
+    assert p and all(q['kind'] == 'title text' and q['what'] == 'SCALE: 1:2' for q in p) and p[0]['hits'] == ['its own box']
 
 
 @pytest.mark.parametrize('mat', ['3.00 x 15.00 COPPER C110 FLAT BAR\nASTM B187', '16 GA (.060 ±.005) STEEL\nHR, ASTM A1011 CS TYPE B, PICKLED AND OILED',

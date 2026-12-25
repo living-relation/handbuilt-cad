@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- 5522e79fccdb 2026-12-25: The SCALE box prints the scale its sheet is drawn at, never AS SHOWN or other words; a view at another scale prints its scale; step sheets use one standard scale (DRAWING-RULES 44a, 13c, 43, 98) (PR 250)
 - 5e15b5ad1dd0 2026-12-25: A dimension prints the decimals the model shows or the engineer typed, never filled up: a plain 10 prints 10; a bare STEP's sizes and sizes with no tolerance row are listed (DRAWING-RULES 50a, 50c)
 - 75761c6f6eae 2026-12-25: Install steps add up: a part that vanishes between steps is refused; assembly reports carry the four drafting entries (DRAWING-RULES 31a, 109) (PR 248)
 - 6aad7df4e44c 2026-12-25: Where one face can't be read, only the lines over it stay unchecked for lying behind a nearer face, and the checks report lists them (DRAWING-RULES 16) (PR 247)
