@@ -7,6 +7,13 @@
 - An assembly's first sheet with only trimetric views used to print AS SHOWN. Its views are now drawn at one standard scale and the box prints it.
 - A trimetric view on an assembly's first sheet is drawn at the sheet scale where it fits. Where it is not, SCALE and its number print under it. Before, it was drawn at an odd scale with no word.
 - A sheet with tables only (a continued parts list) prints the drawing's own scale in place of NONE.
+## 2026-12-25: A dimension prints the decimals the model shows, never more
+
+- A plain 10 now prints 10. It used to be filled up to 10.0 mm or 10.00 in, which picked a tolerance row nobody had chosen.
+- When the model's source says how many decimals a size shows, or how the engineer typed it, the drawing prints exactly that, ending zeros too.
+- A bare STEP file does not say. Its sizes print plain, and the check report lists them so the engineer can add zeros where a size needs a tighter row.
+- The check report also lists every size the tolerance block has no row for, such as a whole number on an inch drawing. Before, it listed only sizes with too many decimals.
+- Flat pattern sizes that cross a bend, and bend table values, print as before.
 
 ## 2026-12-25: Install steps that do not add up are refused
 

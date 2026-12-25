@@ -43,9 +43,9 @@ A finished, checked STEP, using the handbuilt-cad drawing engine (`$CAD_HOME/dra
 
 ## Holes and threads
 Hole and thread callouts go on the part drawing, and in capped assembly sections/details where they matter at assembly (`$CAD_HOME/drawing/part.py` `hole_callouts`, DRAWING-RULES 21a, `$CAD_HOME/docs/CNC-MACHINING-RULES.md` CNC-THREAD-DEPTH):
-- Through holes (plain or tapped) are `THRU`; depth is only for blind holes.
-- Threads only as the engineer gives them (spec `threads`); never say what goes in a hole. A size prints the model's own number, a tolerance only as the engineer typed it (DRAWING-RULES 50a, 58, 86b).
-- One size tighter by the block, only on the engineer's word: spec `add_zeros` (DRAWING-RULES 50c). Any change but zeros stops the drawing: tell them the model's size.
+- Through holes (plain or tapped) are `THRU`; depth only on blind ones.
+- Threads only as the engineer gives them (spec `threads`); never say what goes in a hole. A size prints the decimals its source gives (`typed_sizes`, `shown_decimals`), never more; a tolerance only as the engineer typed it (50a, 58, 86b).
+- One size tighter, on the engineer's word only: `add_zeros` (50c). Any change but zeros stops the drawing: give the model's size.
 - Blind taps use the actual `spec['thread_depth']` (or a modeled thread). A hole deeper than its thread gets both, e.g. `M4x0.7 ↧6` and `⌀3.3 ↧8`.
 - If thread depth is unknown, flag it; never invent one from 1.5×D. Only under-1.5×D engagement is a model-check flag, and it must not change the drawing text. Deeper than 2×D is never flagged.
 - One leader per hole, only in a view that shows it (DRAWING-RULES 21d); one in an angled face in an auxiliary view square to it, never on a trimetric or an oval (21c, 49). The engine adds the views and sections. Bent sheet metal: holes and cut-outs are sized on the flat pattern only (81, 81a); a hole made after bending (only if the job says so) goes in `sheet_metal.after_bend`.

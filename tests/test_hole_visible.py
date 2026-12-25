@@ -36,12 +36,12 @@ def run(tmp_path, monkeypatch, solid, **kw):
 
 def test_two_equal_holes_facing_each_other_get_one_callout(tmp_path, monkeypatch):
     got, bad, words = run(tmp_path, monkeypatch, B.cut(along_x(40, 8, 20), along_x(-40, 8, 20)))
-    assert got == [(1, 'right', '⌀8.0 ↧10.0 BOTH SIDES', 1)] and bad == [] and words.count('⌀8.0') == 1 and 'FROM' not in words
+    assert got == [(1, 'right', '⌀8 ↧10 BOTH SIDES', 1)] and bad == [] and words.count('⌀8') == 1 and 'FROM' not in words
 
 
 def test_a_different_hole_on_the_far_face_goes_in_the_view_that_shows_it(tmp_path, monkeypatch):
     got, bad, words = run(tmp_path, monkeypatch, B.cut(along_x(40, 8, 20), along_x(-40, 6, 20)))
-    assert sorted(got) == [(1, 'left', '⌀6.0 ↧10.0', 1), (1, 'right', '⌀8.0 ↧10.0', 1)] and bad == [] and '1 OF 1' in words
+    assert sorted(got) == [(1, 'left', '⌀6 ↧10', 1), (1, 'right', '⌀8 ↧10', 1)] and bad == [] and '1 OF 1' in words
 
 
 @pytest.mark.parametrize('projection', ['third', 'first'])
@@ -56,20 +56,20 @@ def test_the_extra_view_lines_up_on_its_own_side(tmp_path, monkeypatch, projecti
 def test_holes_from_below_get_a_sheet_when_sheet_1_would_shrink_too_much(tmp_path, monkeypatch):
     p = B.cut(Cylinder(5, 60), *[Pos(x, y, -15) * Cylinder(2.5, 24) for x in (-30, 30) for y in (-12, 12)])
     got, bad, words = run(tmp_path, monkeypatch, p)
-    assert got == [(1, 'top', '⌀10.0 THRU', 1), (2, 'bottom', '⌀5.0 ↧12.0', 4)] and bad == [] and '4X ⌀5.0 ↧12.0' in words
-    assert all(w in words for w in ('8.0', '32.0', '70.0'))                      # placed there too
+    assert got == [(1, 'top', '⌀10 THRU', 1), (2, 'bottom', '⌀5 ↧12', 4)] and bad == [] and '4X ⌀5 ↧12' in words
+    assert all(w in words for w in ('8', '32', '70'))                      # placed there too
 
 
 def test_a_hole_inside_a_box_is_called_out_in_a_section(tmp_path, monkeypatch):
     p = Box(80, 60, 40).cut(Pos(0, 0, 5) * Box(60, 40, 40), Pos(-30, 0, 5) * Rot(0, 90, 0) * Cylinder(3, 12))
     got, bad, words = run(tmp_path, monkeypatch, p)
-    assert got == [] and bad == [] and 'SECTION A-A' in words and words.count('⌀6.0 ↧6.0') == 1
+    assert got == [] and bad == [] and 'SECTION A-A' in words and words.count('⌀6 ↧6') == 1
 
 
 def test_a_through_hole_covered_on_the_near_side_is_read_from_the_other(tmp_path, monkeypatch):
     p = B.cut(Pos(20, 0, 0) * Box(10, 30, 60), along_x(-20, 6, 80))               # it ends in a pocket, so the right view can't see it
     got, bad, _ = run(tmp_path, monkeypatch, p)
-    assert (1, 'left', '⌀6.0 THRU', 1) in got and not any(v == 'right' for _, v, _, _ in got) and bad == []
+    assert (1, 'left', '⌀6 THRU', 1) in got and not any(v == 'right' for _, v, _, _ in got) and bad == []
 
 
 def test_a_hole_nothing_can_show_is_listed(tmp_path, monkeypatch):
@@ -82,7 +82,7 @@ def test_a_hole_nothing_can_show_is_listed(tmp_path, monkeypatch):
 def test_equal_counterbores_on_both_faces_are_said_once(tmp_path, monkeypatch):
     """they used to be read as one bore through the whole part: 30 mm deep, far side."""
     _, bad, words = run(tmp_path, monkeypatch, B.cut(Cylinder(3, 60), *[Pos(0, 0, s * 14) * Cylinder(6, 4) for s in (1, -1)]))
-    assert '⌀12.0 ↧3.0 BOTH SIDES' in words and 'FAR SIDE' not in words and bad == []
+    assert '⌀12 ↧3 BOTH SIDES' in words and 'FAR SIDE' not in words and bad == []
 
 
 def test_a_typed_size_on_a_hole_that_has_a_callout_is_a_second_leader(tmp_path, monkeypatch):

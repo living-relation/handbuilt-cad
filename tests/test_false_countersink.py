@@ -48,7 +48,7 @@ def test_real_countersink_still_prints():
     plate -= Solid.make_cone(5, 2.5, 2.5, Plane((0, 0, 5), z_dir=(0, 0, -1)))
     groups, _, _ = P.hole_callouts(plate, 'machined', {})
     texts = [txt for (ax, txt) in groups]
-    assert len(texts) == 1 and '⌵ ⌀10.0 X 90°' in texts[0], texts
+    assert len(texts) == 1 and '⌵ ⌀10 X 90°' in texts[0], texts
 
 
 def test_build123d_countersink_hole_prints_once():
@@ -59,4 +59,4 @@ def test_build123d_countersink_hole_prints_once():
             CounterSinkHole(radius=2.5, counter_sink_radius=5, counter_sink_angle=90)
     groups, _, _ = P.hole_callouts(bp.part, 'machined', {})
     texts = [txt for (ax, txt) in groups]
-    assert len(texts) == 1 and '⌵ ⌀10.0 X 90°' in texts[0], texts
+    assert len(texts) == 1 and '⌵ ⌀10 X 90°' in texts[0], texts

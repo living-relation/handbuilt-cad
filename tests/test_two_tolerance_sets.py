@@ -104,9 +104,9 @@ LIN = lambda **o: ('lin', 'top', P(17, 60), P(31, 60), 'h', 'above', o)
 
 def test_only_a_dimension_the_engineer_marked_prints_MACH(tmp_path, monkeypatch, capsys):
     t, ck = _draw(tmp_path, monkeypatch, dims=[LIN(mach=True)])
-    assert '14.0 MACH' in t and sum('MACH' in x for x in t if 'TOLERANCES' not in x) == 1      # nothing else is marked: nothing guesses
+    assert '14 MACH' in t and sum('MACH' in x for x in t if 'TOLERANCES' not in x) == 1      # nothing else is marked: nothing guesses
     assert any('MACHINED (MACH)' in x for x in t)
-    assert ck['two_tolerance_sets'] is True and [x['text'] for x in ck['mach_marked']] == ['14.0 MACH']
+    assert ck['two_tolerance_sets'] is True and [x['text'] for x in ck['mach_marked']] == ['14 MACH']
     assert 'no dimension is marked' not in capsys.readouterr().out
 
 
@@ -127,7 +127,7 @@ def test_shared_rows_on_the_drawing_and_a_mark_with_one_set_is_said(tmp_path, mo
 def test_a_mark_typed_on_an_ordinate_counts_and_a_lin_made_ordinate_says_it_is_not_printed(tmp_path, monkeypatch, capsys):
     o = ('ord', 'top', 'u', 'above', P(0, 60), [(P(17, 60), 'MACH'), (P(31, 60), '')])
     t, ck = _draw(tmp_path, monkeypatch, dims=[o, LIN(mach=True)], ordinates=True)
-    assert [x['text'] for x in ck['mach_marked']] == ['17.0 MACH'] and ck['dims_made_ordinate'][0]['not_printed'] == 'MACH'
+    assert [x['text'] for x in ck['mach_marked']] == ['17 MACH'] and ck['dims_made_ordinate'][0]['not_printed'] == 'MACH'
 
 
 def test_second_of_two_drawings_names_the_first(tmp_path, monkeypatch):

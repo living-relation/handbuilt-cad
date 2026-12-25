@@ -140,9 +140,9 @@ def test_metric_title_block_says_mm():
 
 
 def test_dlen_converts_mm_values():
-    assert dwg.dlen(25.4, u='in') == '1.00'
+    assert dwg.dlen(25.4, u='in') == '1'
     assert dwg.dlen(6.35, u='in') == '.25'
-    assert dwg.dlen(50, u='mm') == '50.0'                    # at least one decimal
+    assert dwg.dlen(50, u='mm') == '50'                      # as modeled, no zero added
     assert dwg.dlen(12.5, u='mm') == '12.5'
     assert dwg.dlen(3.3, u='mm') == '3.3'
     assert dwg.units_key(None) is None and dwg.units_key('millimeters') == 'mm' and dwg.units_key('inch') == 'in'
@@ -269,7 +269,7 @@ def test_unknown_units_leave_the_box_blank():
         assert 'inches' not in vals and 'mm' not in vals
         tol = dwg.tol_block(None)
         assert 'DIMENSIONS ARE IN' not in tol and '.XXX' not in tol and '2768' not in tol and 'ANGLES ±1°' in tol
-        assert dwg.units_label(None) == '' and dwg.dlen(50) == '50.0'    # math falls back to mm
+        assert dwg.units_label(None) == '' and dwg.dlen(50) == '50'    # math falls back to mm
     finally:
         dwg.set_units('in')
 

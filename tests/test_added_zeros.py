@@ -56,9 +56,9 @@ LIN = dict(ordinates=False, dims=[('lin', 'top', B(20, 15), B(40, 15), 'h', 'bel
     ({'size': '40.00', 'name': 'A2'}, dict(dims=[TABLE]), '40.00'),                      # a hole table place
     ({'size': '20.00', 'name': 'PITCH'}, LIN, '20.00'),
     ({'size': '2.00', 'view': 'C'}, dict(details=[DETAIL]), '2.00'),                     # a detail's own dimension
-    ('⌀6.00', {}, '2X ⌀6.00 THRU'), ('⌀14.00', {}, '⌀8.0 ↧12.0\n⌴ ⌀14.00 ↧3.0'), ('↧12.00', {}, '⌀8.0 ↧12.00\n⌴ ⌀14.0 ↧3.0'),
+    ('⌀6.00', {}, '2X ⌀6.00 THRU'), ('⌀14.00', {}, '⌀8 ↧12\n⌴ ⌀14.00 ↧3'), ('↧12.00', {}, '⌀8 ↧12.00\n⌴ ⌀14 ↧3'),
     ({'size': '⌀6.00', 'at': B(40, 15)}, {}, '⌀6.00 THRU'),                              # one hole of two
-    ('R5.00', {}, '2X R5.00'), ({'size': '2.00', 'name': 'chamfer'}, {}, '2.00 X 45°'), ('45.0°', {}, '2.0 X 45.0°'),
+    ('R5.00', {}, '2X R5.00'), ({'size': '2.00', 'name': 'chamfer'}, {}, '2.00 X 45°'), ('45.0°', {}, '2 X 45.0°'),
     ({'size': '90.0°', 'view': 'front'}, dict(dims=[ANG]), '90.0°')])
 def test_zeros_go_on_one_dimension(tmp_path, monkeypatch, row, kw, text):
     before = block(tmp_path, monkeypatch, **kw); after = block(tmp_path, monkeypatch, [row], **kw)
@@ -69,7 +69,7 @@ def test_zeros_go_on_one_dimension(tmp_path, monkeypatch, row, kw, text):
 
 def test_without_words_every_equal_size_of_that_kind_gets_them(tmp_path, monkeypatch):
     t = block(tmp_path, monkeypatch, ['20.00', '⌀6.00'])
-    assert len(has(t, '20.00')) == 2 and not has(t, '20.0')                             # across the top view, and the height
+    assert len(has(t, '20.00')) == 2 and not has(t, '20')                             # across the top view, and the height
     assert '2X ⌀6.00 THRU' in t
 
 
@@ -84,7 +84,7 @@ def test_a_flat_pattern(tmp_path, row, text):
 def test_a_weldment_and_its_cut_list(tmp_path, monkeypatch):
     t = M._weldment(tmp_path, monkeypatch, 'in', add_zeros=[{'size': '6.000', 'view': 'front'}])
     assert '6.000' in t
-    with pytest.raises(Refused, match="'6.1': the model's size is 6.00"):
+    with pytest.raises(Refused, match="the model's size is 6, not 6.1"):
         s = dict(dims=[('h', 'front', (-76.2, 0, 0), (76.2, 0, 0), -14, '6.1')]); M._weldment(tmp_path, monkeypatch, 'in', **s)
 
 
@@ -109,12 +109,17 @@ def test_the_tolerance_row_is_the_printed_decimals(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- nothing but zeros
 @pytest.mark.parametrize('row, why', [
-    ('⌀6.01', 'model\'s size is ⌀6.0'), ('⌀6', "can't be taken away"), ('⌀5.9', "model's size is ⌀6.0"), ('⌀33.00', 'no dimension'),
+    ('⌀6.01', "model's size is ⌀6"), ('⌀5.9', "model's size is ⌀6"), ('⌀33.00', 'no dimension'),
     ({'size': '⌀6.00', 'at': B(70, 35)}, 'where the request says'), ({'size': '20.00', 'view': 'back'}, 'where the request says')])
 def test_a_request_that_is_not_the_models_size_makes_no_drawing(tmp_path, monkeypatch, row, why):
     with pytest.raises(Refused, match=why):
         block(tmp_path, monkeypatch, [row])
     assert not (tmp_path / 'a.pdf').exists()
+
+
+def test_a_zero_the_model_shows_is_never_taken_away(tmp_path, monkeypatch):
+    with pytest.raises(Refused, match="can't be taken away"):
+        block(tmp_path, monkeypatch, ['⌀6'], shown_decimals=dict(unit='mm', decimals=1))
 
 
 @pytest.mark.parametrize('row', [{'size': 6.0}, 6.0, '6.0 mm', {'size': '6.00', 'sheet': 2}])

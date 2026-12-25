@@ -85,7 +85,7 @@ def problems(ck):
     return [(w['problem'], w['dim']) for w in ck['drafting_warnings'] if w['rule'] == '21c']
 
 
-CSK = '2X ⌀5.5 THRU\n⌵ ⌀11.0 X 90°'
+CSK = '2X ⌀5.5 THRU\n⌵ ⌀11 X 90°'
 
 
 def test_the_reported_strut_gets_a_view_straight_into_each_end(tmp_path):
@@ -106,24 +106,24 @@ def test_far_side_and_blind_depth_read_from_the_view(tmp_path):
                              end(-1) * Pos(-20, 0, 0) * Cylinder(1.65, 10)).solids()[0]
     ck, _ = draw(tmp_path, p, threads={3.3: ('M4X0.7', .7)}, thread_depth={3.3: 4})
     got = {t for _, c, _ in views(ck) for t in c}
-    assert got == {'⌀5.0 THRU\n⌴ ⌀10.0 ↧3.0 FAR SIDE', '⌀5.0 THRU\n⌴ ⌀10.0 ↧3.0', 'M4X0.7 ↧4.0\n⌀3.3 ↧5.0'} and problems(ck) == []
+    assert got == {'⌀5 THRU\n⌴ ⌀10 ↧3 FAR SIDE', '⌀5 THRU\n⌴ ⌀10 ↧3', 'M4X0.7 ↧4\n⌀3.3 ↧5'} and problems(ck) == []
 
 
 def test_a_view_looks_from_the_side_the_steps_are_cut_from(tmp_path):
     """all counterbores on the underside: the view looks up at them, and nothing is on its far side."""
     p = strut(csk=False).cut(end(1) * Pos(20, 0, -8) * Rot(180, 0, 0) * tool(5, 10, cb=3)).solids()[0]
     ck, _ = draw(tmp_path, p)
-    assert views(ck)[0][1] == ['⌀5.0 THRU\n⌴ ⌀10.0 ↧3.0'] and ck['aux_views'][0]['direction'][2] < 0
+    assert views(ck)[0][1] == ['⌀5 THRU\n⌴ ⌀10 ↧3'] and ck['aux_views'][0]['direction'][2] < 0
 
 
 def test_a_mouth_not_square_to_the_hole_gives_no_depth_or_width(tmp_path):
     lean = Pos(0, 0, 15) * Rot(0, 25, 0)
     ck, _ = draw(tmp_path, block(lean * Pos(0, 0, -8) * Cylinder(4, 28)))
-    assert views(ck)[0][1] == ['⌀8.0'] and problems(ck) == [('angled_step_not_called_out', 'depth in the ⌀8.0 hole')]
+    assert views(ck)[0][1] == ['⌀8'] and problems(ck) == [('angled_step_not_called_out', 'depth in the ⌀8 hole')]
     ck, _ = draw(tmp_path, block(lean * tool(6, 12, cb=3)))                       # the counterbore runs out of the face
-    assert views(ck)[0][1] == ['⌀6.0 THRU'] and problems(ck) == [('angled_step_not_called_out', '⌀12.0 counterbore in the ⌀6.0 hole')]
+    assert views(ck)[0][1] == ['⌀6 THRU'] and problems(ck) == [('angled_step_not_called_out', '⌀12 counterbore in the ⌀6 hole')]
     ck, _ = draw(tmp_path, block(Rot(0, 25, 0) * Cylinder(4, 90)))                # a plain through hole has neither
-    assert views(ck)[0][1] == ['⌀8.0 THRU'] and problems(ck) == []
+    assert views(ck)[0][1] == ['⌀8 THRU'] and problems(ck) == []
 
 
 def test_no_room_adds_a_sheet_for_the_view(tmp_path, monkeypatch):
@@ -139,7 +139,7 @@ def test_a_hole_no_view_can_show_gets_a_section(tmp_path):
     """a lug stands over the hole's face: the section runs along the hole and sizes it there."""
     lug = [on_face(Pos(0, 0, 14) * Box(40, 40, 6)), on_face(Pos(-20, 0, 8) * Box(6, 40, 18))]
     ck, words = draw(tmp_path, wedge().cut(on_face(Cylinder(3, 40))).fuse(*lug).solids()[0])
-    assert ck['aux_views'] == [] and problems(ck) == [] and 'SECTION A-A' in words and words.count('⌀6.0 ↧20.0') == 1 and '2 OF 2' in words
+    assert ck['aux_views'] == [] and problems(ck) == [] and 'SECTION A-A' in words and words.count('⌀6 ↧20') == 1 and '2 OF 2' in words
 
 
 def test_an_angled_face_is_drawn_square_with_its_holes_placed_and_its_angle_given(tmp_path):
@@ -150,12 +150,12 @@ def test_an_angled_face_is_drawn_square_with_its_holes_placed_and_its_angle_give
         m.setattr(auxview, '_paste', lambda sh, tmp, at: (keep.update(tmp=tmp, at=np.array(at), n=len(sh.items), sh=sh), real(sh, tmp, at)))
         ck, words = draw(tmp_path, wedge().cut(*[on_face(Pos(x, y, 0) * Cylinder(3, 60)) for x in (-12, 12) for y in (-12, 12)]).solids()[0], notes=[])
     v, = ck['aux_views']
-    assert (v['of'], v['in_line'], v['scale'], v['callouts']) == ('face', True, '1:1', ['4X ⌀6.0 ↧30.0'])
+    assert (v['of'], v['in_line'], v['scale'], v['callouts']) == ('face', True, '1:1', ['4X ⌀6 ↧30'])
     assert v['direction'] == pytest.approx([.7071, 0, .7071], abs=1e-4) and problems(ck) == [] and ck['layout_overlaps'] == []
     assert '45°' in words and 'SCALE' not in words.split('VIEW A')[1].split('\n')[1]
     items = keep['tmp'].items
     got = sorted(it[3] for it in items if it[0] == 'tx' and re.fullmatch(r'[\d.]+', it[3]))
-    assert got == ['0.0', '0.0', '12.7', '13.0', '36.7', '37.0']                       # 49.5 x 50 face, holes 24 apart
+    assert got == ['0', '0', '12.7', '13', '36.7', '37']                       # 49.5 x 50 face, holes 24 apart
     assert {round(it[7]) for it in items if it[0] == 'tx' and it[3] in got} == {45, -45} and all(it[7] == 0 for it in items if it[0] == 'tx' and it[3] not in got)
     edges = np.vstack([it[1] for it in items if it[0] == 'pl' and it[2] == 'vis'])
     w = edges @ np.array([[1, 1], [1, -1]]) / math.sqrt(2)
@@ -221,7 +221,7 @@ def test_letters_do_not_repeat_a_detail_or_section():
 
 def test_holes_all_round_share_one_view_that_counts_them(tmp_path):
     ck, _ = draw(tmp_path, ring(16))
-    assert views(ck) == [('A', ['8X ⌀6.0 THRU'], 1)] and problems(ck) == [] and ck['layout_overlaps'] == []
+    assert views(ck) == [('A', ['8X ⌀6 THRU'], 1)] and problems(ck) == [] and ck['layout_overlaps'] == []
     ck, _ = draw(tmp_path, ring(6))
     assert [v for v, _, _ in views(ck)] == ['A', 'B', 'C'] and problems(ck) == []
 
@@ -295,7 +295,7 @@ def test_the_arrow_of_a_shared_view_points_at_a_hole_seen_on_the_near_side(tmp_p
         seen.append(any(auxview._whole(v, rim) for v in auxview._lean(std, d) for _, rim in mouths)); return real(sh, std, keep, mouths, d, label)
     monkeypatch.setattr(auxview, '_arrow', spy)
     ck, _ = draw(tmp_path, p, auto_align=False)
-    assert [c for _, c, _ in views(ck)] == [['6X ⌀6.0']] and seen == [True]
+    assert [c for _, c, _ in views(ck)] == [['6X ⌀6']] and seen == [True]
 
 
 def test_the_arrow_goes_to_the_opening_of_a_blind_hole_in_a_round_side(tmp_path, monkeypatch):
@@ -307,7 +307,7 @@ def test_the_arrow_goes_to_the_opening_of_a_blind_hole_in_a_round_side(tmp_path,
         ends.extend(np.linalg.norm(m[:2]) for m, _ in mouths); return real(sh, std, keep, mouths, d, label)
     monkeypatch.setattr(auxview, '_arrow', spy)
     ck, _ = draw(tmp_path, p, auto_align=False)
-    assert ends and all(r > 39 for r in ends) and [c for _, c, _ in views(ck)] == [['7X ⌀8.0']]          # the floor is at 28
+    assert ends and all(r > 39 for r in ends) and [c for _, c, _ in views(ck)] == [['7X ⌀8']]          # the floor is at 28
 
 
 def test_an_angle_between_edges_that_lean_off_the_view_is_listed(tmp_path):
@@ -335,13 +335,13 @@ def test_the_place_where_an_angled_face_starts_is_given_once(tmp_path):
     sk = Polyline((0, 0), (110, 0), (110, 25), (75, 60), (0, 60), (0, 0)); p = extrude(Plane.XZ * make_face(sk), -50)
     p = p.cut(Pos(92.5, 25, 42.5) * Rot(0, 45, 0) * Cylinder(4, 40)).solids()[0]
     rows = draw(tmp_path, p)[1].split('\n')
-    assert rows.count('75.0') == 1 and '35.0' not in rows
+    assert rows.count('75') == 1 and '35' not in rows
     c = lambda x, z: (x - 55, 0, z)                      # the engine centres the part in X and Y
     typed = draw(tmp_path, p, dims=[('lin', 'front', c(110, 0), c(110, 25), 'v', 'right')])[1].split('\n')
-    assert '25.0' in typed and '75.0' not in typed       # the other end already gives it
+    assert '25' in typed and '75' not in typed       # the other end already gives it
 
 
 def test_a_ring_groove_is_called_out_where_it_is_cut(tmp_path):
     p = (Cylinder(20, 20) - Pos(0, 0, 6) * (Cylinder(10, 8) - Cylinder(6, 8))).solids()[0]
     ck, words = draw(tmp_path, p)
-    assert '⌀20.0 ↧8.0' in words and not [q for q in ck['drafting_warnings'] if 'hole' in q['problem']]
+    assert '⌀20 ↧8' in words and not [q for q in ck['drafting_warnings'] if 'hole' in q['problem']]

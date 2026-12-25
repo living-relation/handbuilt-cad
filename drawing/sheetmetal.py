@@ -909,7 +909,7 @@ def flat_ordinates(face, bb, bends, V, s, across=None):
         rows = []                                              # [place, text, its spots]
         for sp in sorted(spots):
             t = say(sp[0])
-            if rows and (sp[0] - rows[-1][0] <= .05 or t == rows[-1][1]):      # a number printed twice only makes the shop look for the difference
+            if rows and (sp[0] - rows[-1][0] <= .05 or float(t) == float(rows[-1][1])):      # a number printed twice only makes the shop look for the difference
                 rows[-1][2].append(sp)
             else:
                 rows.append([sp[0], t, [sp]])
@@ -1835,7 +1835,7 @@ def make_weldment(spec, out_pdf, png_prefix=None):
     """Weldment drawing; every size prints the model's own number (DRAWING-RULES 50a). See _make_weldment."""
     import typed
     dwg.old_keys(spec)
-    with dwg.printed_sizes(typed.load(spec), typed.added(spec)):
+    with dwg.printed_sizes(typed.load(spec), typed.added(spec), typed.shown(spec)):
         return _make_weldment(spec, out_pdf, png_prefix)
 
 

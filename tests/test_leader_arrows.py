@@ -208,7 +208,7 @@ def test_part_callouts_notes_and_flags_all_end_in_arrowheads(tmp_path, capture):
     sh = capture[0]
     assert leader_problems(sh) == []
     texts = [str(it[3]) for it in sh.items if it[0] == 'tx']
-    assert '4X ⌀8.0 THRU' in texts and '4X R8.0' in texts                # the hole and radius callouts are there
+    assert '4X ⌀8 THRU' in texts and '4X R8' in texts                # the hole and radius callouts are there
     assert len(sh.leaders) >= 4                                     # hole callout, radius callout, the note, the flag
 
 
