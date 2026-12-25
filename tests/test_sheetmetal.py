@@ -177,7 +177,7 @@ def test_weld_size_letters():
     with pytest.raises(SM.WeldSymbolError):
         SM.weld_size('5')                     # no letter
     dwg.set_units('mm')
-    assert SM.weld_size(('a', 3.0)) == 'a3.0'
+    assert SM.weld_size(('a', 3.0)) == 'a3'
     dwg.set_units('in')
 
 
@@ -500,7 +500,7 @@ def test_copper_bar_drawing(tmp_path):
     assert sm['bends'] == ['B1', 'B2'] and sm['cut'] == 'saw' and ck['process_route'] == 'bent'
     import fitz
     pages = [p.get_text() for p in fitz.open(str(tmp_path / 'CB-102.pdf'))]
-    assert '40.0' in pages[0] and '39.96' not in pages[0]     # the overall height, not a point on the corner arc
+    assert '\n40\n' in pages[0] and '39.96' not in pages[0]     # the overall height, not a point on the corner arc
     assert 'BEND TABLE' in pages[1] and 'FLAT PATTERN' in pages[1] and '89.4' in pages[1] and '89.38' not in pages[1]
 
 

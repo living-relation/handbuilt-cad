@@ -570,7 +570,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     import typed
     from dwg import old_keys, printed_sizes
     old_keys(spec)
-    with printed_sizes(typed.load(spec),typed.added(spec)): return _make_assembly(spec,out_pdf,png_prefix)
+    with printed_sizes(typed.load(spec),typed.added(spec),typed.shown(spec)): return _make_assembly(spec,out_pdf,png_prefix)
 
 def _make_assembly(spec,out_pdf,png_prefix=None):
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank

@@ -108,7 +108,7 @@ def test_inch_drawing_converts_callout_values():
     solid = _box_hole(size_z=20, hole_d=6.35, hole_len=12.7, through=False)
     groups, _, _ = P.hole_callouts(solid, 'machined', {})
     t = _texts(groups)[0]
-    assert '⌀.25 ↧.50' in t
+    assert '⌀.25 ↧.5' in t
 
 
 def test_a_thread_is_only_what_the_engineer_wrote():

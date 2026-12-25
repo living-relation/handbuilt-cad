@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-25: A dimension prints the decimals the model shows, never more
+
+- A plain 10 now prints 10. It used to be filled up to 10.0 mm or 10.00 in, which picked a tolerance row nobody had chosen.
+- When the model's source says how many decimals a size shows, or how the engineer typed it, the drawing prints exactly that, ending zeros too.
+- A bare STEP file does not say. Its sizes print plain, and the check report lists them so the engineer can add zeros where a size needs a tighter row.
+- The check report also lists every size the tolerance block has no row for, such as a whole number on an inch drawing. Before, it listed only sizes with too many decimals.
+- Flat pattern sizes that cross a bend, and bend table values, print as before.
+
 ## 2026-12-25: Install steps that do not add up are refused
 
 - An assembly package could pass with a part that an earlier step fitted missing from a later step, so a connector hung in the air and a lid could not be fitted, and the check report showed nothing. Each step is now compared with what the steps before it fitted. A part that vanishes with no word on the sheet, or that shows up in place though no step fitted it, stops the drawing. The sheets are still written so the fault can be seen.
