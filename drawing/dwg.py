@@ -1774,7 +1774,19 @@ def company_box(sh,a,b,c,d,info,fit,label=True):
             sh.txt((a+c)/2,cy,nm,h=nh,bold=True)
             if hasattr(sh,'cells'): sh.cells.append(('COMPANY',rect,nm,nh,True,cy))
 
+SCALE_RE=re.compile(r'^\d+(\.\d+)?:\d+(\.\d+)?$')
+def scale_value(v):
+    """the SCALE box's value: the scale that sheet is drawn at, as a ratio ('1:2', '2:1'); 'AS SHOWN', 'AS NOTED', 'NONE', 'NTS'
+    or any other words stop the drawing (the owner 2026-12-25, DRAWING-RULES 44a). A view at another scale carries its own
+    under it."""
+    t=str(v if v is not None else '').strip()
+    if not SCALE_RE.match(t):
+        raise ValueError(f"title block SCALE is {t!r}: it must be the scale this sheet is drawn at, such as 1:2 (never AS SHOWN or other "
+                         "words). A view at another scale gets its scale on its own label (DRAWING-RULES 44a)")
+    return t
+
 def frame(sh,info,sheet_no,n_sheets,proj=True):
+    info=dict(info,scale=scale_value(info.get('scale')))
     info=title_info(info)   # company / logo: the caller's company_row (DRAWING-RULES 43), else DRAWING_* env, local.toml [drawing], neutral defaults
     i0=len(sh.items)
     m=FRAME_M
@@ -1849,7 +1861,7 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
 
 CONT_COLS=(('UNLESS OTHERWISE SPECIFIED',TOL_W-6),('COMPANY',46),('PART / DWG NO.',45),('REV',14),('SIZE',12),
            ('SCALE',27),('UNITS',18),('SHEET',22))   # widths in mm, 270 in all = tolerance block + title block;
-# SCALE holds 'AS SHOWN' (install-step sheets) and UNITS 'inches' at the standard size, 1 mm clear. The widths are fixed: no text changes them
+# SCALE holds a scale such as '1:12.5' and UNITS 'inches' at the standard size, 1 mm clear. The widths are fixed: no text changes them
 
 def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
     """sheets 2+ (DRAWING-RULES 98; the owner 2026-12-21, option B): one CONT_H strip with the ASME Y14.1 para 6.3

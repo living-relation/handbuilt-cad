@@ -86,7 +86,7 @@ def test_every_template_sends_its_initials_through_the_one_bottom_row():
     for f in ('part.py', 'asm.py', 'sheetmetal.py'):
         src = open(os.path.join(d, f), encoding='utf-8').read()
         assert 'frame(sh' in src and "'APPROVED BY'" not in src and "'DRAWN BY'" not in src, f
-    sh = dwg.Sheet(); dwg.frame(sh, dict(title='T', pn='P', drawn='DG', approved='JS'), 2, 3)   # later sheets: no initials or date at all
+    sh = dwg.Sheet(); dwg.frame(sh, dict(title='T', pn='P', drawn='DG', approved='JS', scale='1:1'), 2, 3)   # later sheets: no initials or date at all
     assert not {'DRAWN BY', 'APPROVED BY', 'DATE'} & {c[0] for c in sh.cells}
 
 

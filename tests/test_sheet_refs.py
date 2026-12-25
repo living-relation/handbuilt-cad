@@ -117,7 +117,7 @@ def test_drawn_text_check_catches_a_typed_number_from_anywhere():
     sh = dwg.Sheet()
     sh.txt(50, 50, ok)
     sh.txt(50, 80, "1.  INSTALL: SEE\n     SHEET 3")      # typed by hand into a drawn note
-    dwg.frame(sh, dict(title='T', pn='T', drawn='TP', revlog=[]), 1, 2)
+    dwg.frame(sh, dict(title='T', pn='T', drawn='TP', scale='1:1', revlog=[]), 1, 2)
     got = r.drawn_problems([sh])
     assert len(got) == 1 and 'SHEET 3' in got[0]['text']
 

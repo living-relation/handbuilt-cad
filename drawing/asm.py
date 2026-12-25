@@ -533,6 +533,7 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
         gx0,gy0,gx1,gy1=14,view_floor(no_),PW-14,PH-14   # sheets 2+: only the thin strip below (DRAWING-RULES 98)
         cw=(gx1-gx0)/cols; ch=(gy1-gy0)/rows
         _done=set()
+        cells=[]
         for k,st in enumerate(stages):
             r_=k//cols; c_=k%cols
             # bottom row reserved for title block area on right: shrink cells in lowest row
@@ -543,10 +544,18 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
             v=View(Compound(shs),st.get('view',iso),1.0)
             # step title and subtitle wrap to the cell width (a long subtitle ran off the sheet, DRAWING-RULES 13a)
             tl=_wrap_cell(f"STEP {st['no']}: {st['title']}",cw-8,3.2)
-            sl=_wrap_cell(st.get('subtitle',"EXPLODED TRIMETRIC (NOT TO SCALE)"),cw-8,2.4)
-            sub_y=2+len(tl)*3.2*1.6+0.4
-            title_h=12 if len(tl)==1 and len(sl)==1 else sub_y+len(sl)*2.4*1.6+1.0
-            sc=min((cw-40)/(v.umax-v.umin),(ch-30-title_h)/(v.vmax-v.vmin))
+            sub=st.get('subtitle',"EXPLODED TRIMETRIC")
+            lines=lambda t:(2+len(tl)*3.2*1.6+0.4,_wrap_cell(t,cw-8,2.4))
+            th_=lambda t:(lambda sy,sl:12 if len(tl)==1 and len(sl)==1 else sy+len(sl)*2.4*1.6+1.0)(*lines(t))
+            fit=min((cw-40)/(v.umax-v.umin),(ch-30-th_(sub+'\nSCALE 1:10')-2.4*1.6)/(v.vmax-v.vmin))
+            cells.append((st,(cx0,cy0,cx1,cy1),shs,moving,pairs,v,tl,sub,lines,th_,fit))
+        # one scale for the sheet: the largest standard scale every step's view fits at. The SCALE box prints it, and a
+        # step drawn at its own scale (step key 'scale') says so under its title (DRAWING-RULES 44a)
+        sheet_sc=pick_scale(min((c[-1] for c in cells),default=1.0))
+        for st,(cx0,cy0,cx1,cy1),shs,moving,pairs,v,tl,sub,lines,th_,fit in cells:
+            sc=float(st.get('scale') or sheet_sc)
+            if scale_str(sc)!=scale_str(sheet_sc): sub=f"{sub}\nSCALE {scale_str(sc)}"
+            sub_y,sl=lines(sub); title_h=th_(sub)
             v.scale=sc; v.w=(v.umax-v.umin)*sc; v.h=(v.vmax-v.vmin)*sc
             v.place((cx0+cx1)/2,(cy0+cy1)/2-4)
             v.draw(sh)
@@ -562,7 +571,7 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
             sh.txt((cx0+cx1)/2,cy1-(7.5 if len(tl)==1 else sub_y),'\n'.join(sl),h=2.4,va='top')
             said='\n'.join(t for t in (st.get('note'),_ST.hidden_line(st)) if t)   # fitted parts a step leaves out are named (DRAWING-RULES 31a)
             if said: sh.txt(cx0+4,cy0+4,said,h=2.4,ha='left',va='bottom')
-        frame(sh,dict(info,scale='AS SHOWN'),no_,nsheets)
+        frame(sh,dict(info,scale=scale_str(sheet_sc)),no_,nsheets)
         sheets.append(sh)
 
 def make_assembly(spec,out_pdf,png_prefix=None):
@@ -716,13 +725,17 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     for k,(lbl,v,which,drawn,exd) in enumerate(isos):
         if horiz: cw=(B[2]-B[0])/n; cell=(B[0]+k*cw,B[1],B[0]+(k+1)*cw,B[3])
         else: chh=(B[3]-B[1])/n; cell=(B[0],B[3]-(k+1)*chh,B[2],B[3]-k*chh)
-        v.scale=si*0.92; v.w=(v.umax-v.umin)*v.scale; v.h=(v.vmax-v.vmin)*v.scale
+        # at the sheet scale where that fits, else the largest standard scale that does, printed under the view (DRAWING-RULES 44a)
+        isc=s if (not ortho_bom and s<=si*0.92+1e-9) else pick_scale(si*0.92)
+        v.scale=isc; v.w=(v.umax-v.umin)*v.scale; v.h=(v.vmax-v.vmin)*v.scale
         # no caption under the trimetric, lid-removed or exploded view (DRAWING-RULES 44, the owner 2026-12-22: "the view
         # labeling isn't needed"); only a label the spec typed itself is printed. The label still names the view in the checks.
         cap=lbl if lbl not in ISO_LABELS else None
         v.place((cell[0]+cell[2])/2,(cell[1]+cell[3])/2+(5 if cap else 0))
         v.draw(sh); occ.add(v.bbox())
         if cap: sh.txt(v.cx,cell[1]+8,cap,h=3.2,bold=True,va='top')
+        if not ortho_bom and scale_str(isc)!=scale_str(s):
+            sh.txt(v.cx,cell[1]+(3.5 if cap else 6),f"SCALE {scale_str(isc)}",h=2.8,bold=True,va='top')
         if which=='assembled' and iso_last:   # ballooned last, only with what no other view can show (DRAWING-RULES 26)
             iso_last=(lbl,v,drawn,cell); continue
         log.view(lbl)
@@ -739,7 +752,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
             sbk={it['item']:it['shapes'] for it in sel}
         balloon_view(sh,v,sbk,log,margin=9,bounds=(cell[0]+1,cell[1]+(10 if cap else 1),cell[2]-1,cell[3]-1),am=am,drawn=drawn)
     if spec.get('notes'): notes_block(sh,14,ry0-2,spec['notes'],h=2.2,width=130)
-    info1=dict(info,scale=scale_str(s) if not ortho_bom else 'AS SHOWN')   # 'bom': sheet 1 holds only trimetric views
+    info1=dict(info,scale=scale_str(s if not ortho_bom else isc))   # 'bom': sheet 1 holds only trimetric views, all at one scale
     frame(sh,info1,1,nsheets)
     if not ortho_bom: sh.anch['view'].update(V)
     sh.anch['view']['iso']=iso
@@ -753,7 +766,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         for ci,(x1c,ytc,rs) in enumerate(cols):
             last=ci==len(cols)-1 and pi<len(bpages)-1
             bom_draw(sh,rs,brh,x1c,ytc,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom:%d}"%(pi+2)) if last else None)
-        bsc='NONE'
+        bsc=info1['scale']   # a sheet of tables alone carries the drawing's own scale, sheet 1's (DRAWING-RULES 44a)
         if ortho_bom and pi==0:   # the size views in the free area right of the BOM column, as large as fit (DRAWING-RULES 13c)
             A=(cols[-1][0]+BOM_COL_GAP,view_floor(no_),PW-FRAME_M-2,PH-FRAME_M-14)
             sf=min((A[2]-A[0]-gx-26)/(Wf+Wr),(A[3]-A[1]-gy-36)/(Hf+Ht))
