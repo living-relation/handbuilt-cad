@@ -168,3 +168,29 @@ def test_fillet_under_1_3_is_flagged(tmp_path):
     r65, js65 = run(p65, "--spec", str(spec))
     assert r65.returncode == 0, r65.stderr
     assert not js65["guide_corners"], js65.get("guide_corners")
+
+
+def test_runs_where_python_has_no_resource_module(thin_part, tmp_path, monkeypatch, capsys):
+    """Windows Python (custom-pdm, 2026-12-25): no peak memory figure, and nothing in the report that its text encoding lacks."""
+    monkeypatch.setattr(CC, "resource", None)
+    pocket = Box(60, 40, 20) - Pos(0, 0, 5) * fillet(Box(50, 20, 10).edges().filter_by(lambda e: abs(e.length - 10) < 1e-6), 2.0)
+    step = str(tmp_path / "p.step"); export_step(pocket, step)
+    with pytest.raises(SystemExit) as e:
+        CC.main([step, "--reach"])
+    txt = open(tmp_path / "p_cnc.txt", encoding="utf-8").read(); js = json.load(open(tmp_path / "p_cnc.json"))
+    assert e.value.code == 0 and js["peak_rss_mb"] is None and "peak memory" not in txt and "need at least r" in txt
+    (txt + capsys.readouterr().out).encode("cp1252")
+
+
+def test_no_tool_needs_a_linux_only_module_to_start():
+    import ast
+    import glob
+    unix = {"resource", "fcntl", "pwd", "grp", "termios", "pty", "tty", "syslog", "posix", "readline", "curses"}; bad = []
+    for d in ("tools", "drawing", "scripts", "hooks"):
+        for f in glob.glob(os.path.join(HERE, "..", d, "**", "*.py"), recursive=True):
+            tree = ast.parse(open(f, encoding="utf-8").read())
+            safe = {id(n) for t in ast.walk(tree) if isinstance(t, ast.Try) and any(getattr(h.type, "id", "") in ("ImportError", "ModuleNotFoundError") for h in t.handlers) for n in ast.walk(t)}
+            for n in ast.walk(tree):
+                names = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ""] if isinstance(n, ast.ImportFrom) and not n.level else []
+                bad += [(os.path.basename(f), n.lineno, m) for m in names if m.split(".")[0] in unix and id(n) not in safe]
+    assert bad == []

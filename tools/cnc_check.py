@@ -50,8 +50,10 @@ is in the way along that straight line (line of sight, not tool length / holder 
 fewest directions that cover what is reachable at all. Meshing: if OCC can't tessellate the whole solid, faces are
 meshed one by one (coarser retries), faces that still fail are skipped and counted; never a crash.
 """
-import argparse, json, math, os, resource, sys, time
+import argparse, json, math, os, sys, time
 from collections import defaultdict
+try: import resource      # Linux and macOS only: Windows Python has none, and the memory figure is left out there
+except ImportError: resource = None
 import numpy as np
 from build123d import import_step, GeomType, Vector
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
@@ -518,7 +520,7 @@ def report_text(name, part, spec, setups, small, sharp, walls, mesh, reach, lips
     out += [f"   guide rule (docs/CNC-MACHINING-RULES.md CNC-CORNER-R): {n_u} under 1.3× nearest standard tool, {n_e} exact standard size"]
     for c in guide_corners[:L]:
         why = []
-        if c.get("under_1_3"): why.append(f"need ≥ r{c['required_r']} (1.3× r{c['nearest_tool_r']})")
+        if c.get("under_1_3"): why.append(f"need at least r{c['required_r']} (1.3× r{c['nearest_tool_r']})")
         if c.get("exact_standard"): why.append("exact standard tool size")
         out.append(f"   - r{c['r']} {c['kind']} at {c['at']}: " + ", ".join(why))
     if len(guide_corners) > L: out.append(f"   ... {len(guide_corners) - L} more in the JSON")
@@ -587,6 +589,8 @@ def report_text(name, part, spec, setups, small, sharp, walls, mesh, reach, lips
     return "\n".join(out), flagged, failed
 
 def peak_rss_mb():
+    """the most memory this run used, MB; None where Python can't say (Windows)."""
+    if resource is None: return None
     return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)     # Linux: KiB
 
 def main(argv=None):
@@ -641,15 +645,15 @@ def main(argv=None):
     reach = find_reach(m, spec, setups, holes, planned) if (a.reach and m is not None) else None
     if a.reach: tic("reach")
     txt, flagged, failed = report_text(os.path.basename(a.step), part, spec, setups, small, sharp, walls, mesh, reach, lips, guide_corners)
-    txt += f"\n(time {sum(T.values()):.1f} s, peak memory {peak_rss_mb():.0f} MB)"
+    mb = peak_rss_mb(); txt += f"\n(time {sum(T.values()):.1f} s" + ("" if mb is None else f", peak memory {mb:.0f} MB") + ")"
     pre = a.out or os.path.splitext(a.step)[0] + "_cnc"
-    open(pre + ".txt", "w").write(txt + "\n")
+    open(pre + ".txt", "w", encoding="utf-8").write(txt + "\n")
     setups_js = [{k: v for k, v in s.items() if k != "vec"} for s in setups]
     js = dict(part=a.step, spec=spec, n_solids=part.n_solids, valid=part.valid, setups=setups_js,
               holes=[dict(h, axis=xyz(h["axis"], 3), area=round(h["area"], 1)) for h in holes], small_fillets=small, sharp_concave_edges=sharp, lips=lips,
               vertical_corners=[c for c in sharp + small if c["vertical"]], guide_corners=guide_corners,
               mesh=mesh, walls=walls, reach=reach, flagged=flagged, failed=failed,
-              timing_s=T, peak_rss_mb=peak_rss_mb())
+              timing_s=T, peak_rss_mb=mb)
     json.dump(js, open(pre + ".json", "w"), indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o))
     print(txt); print(f"wrote {pre}.txt, {pre}.json")
     sys.exit(1 if a.strict and flagged else 0)

@@ -14,10 +14,10 @@ After all cuts, as part of the last fillet pass, and only once the kernel fillet
 Paths: `$CAD_HOME` is the CAD toolkit folder that setup made (the session hook names it; on Windows `%LOCALAPPDATA%\handbuilt-cad\package`, or the clone on a clone PC). When it is empty, setup has not run here: read the files in this plugin's folder (`${CLAUDE_PLUGIN_ROOT}`; outside Claude Code, two folders above this skill) and run the cad-setup skill before any tool.
 
 ## Where it runs
-WSL or Linux on the user's machine, with the handbuilt-cad venv (shapely; `compare` also needs scipy). Output to the job's working folder, never into the repo.
+The user's machine (Windows, WSL or Linux), with the handbuilt-cad venv (shapely; `compare` also needs scipy). Output to the job's working folder, never into the repo.
 
 ## Gotchas
-- It runs only under WSL or Linux: `blend.py` imports the Unix-only `resource` module, so Windows Python fails on import.
+- On Windows the report has no peak memory figure (`peak_rss_mb` is null).
 - Judge the added volume by `rep` (it measures the blend locally), never by `part.volume - base.volume`: the kernel's volume can be about 1 % off on extruded or B-spline bodies, which is more than the whole fillet.
 
 ## Use
