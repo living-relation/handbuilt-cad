@@ -1854,7 +1854,7 @@ def _iso_day(v,what):
 def approval_stamp(spec,rows=(),rev=None):
     """APPROVED BY and DATE are one stamp, filled together from the engineer's approval (the owner, 2026-12-24: "The person that
     approves it there's initials have to appear in that block and that's the date that gets stamped. There is no date for drawn
-    by"; DRAWING-RULES 43, 57). Not approved (no spec 'approved'): both boxes blank, the drawing is for review. Approved: the
+    by"; DRAWING-RULES 43, 57). Not approved (no spec 'approved'): both boxes blank, the drawing is for review; a dated rev log row is listed. Approved: the
     date is spec 'approved_date', else this letter's sparkCAD approval (spec 'approval_dates'), else this letter's rev log row;
     none of them: ValueError, never today's date. The rev log row of the revision carries the same date; a row that differs is
     listed. Returns dict(approved, by, date, revlog_date, problems) for the title block and the check report."""
@@ -1868,6 +1868,8 @@ def approval_stamp(spec,rows=(),rev=None):
     spark=next((_iso_day(v,f"{pn}: spec 'approval_dates'") for k,v in (spec.get('approval_dates') or {}).items() if letter and str(k).strip().upper()==letter),'')
     if not by:
         probs=["spec 'approved_date' is set but 'approved' (the approver's initials) is not: both boxes stay blank"] if typed else []
+        if row_day: probs.append(f"rev log row {letter} is dated {row_day} but the drawing is not approved: that date is the approval's, so set "
+                                 "'approved' to the approver's initials, or leave the row's date blank until then")
         return dict(approved=False,by='',date='',revlog_date=row_day,problems=probs)
     day=typed or spark or row_day
     if not day:

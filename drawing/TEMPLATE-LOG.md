@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- e1df248dab78 2026-12-24: A dated rev log row on a drawing nobody approved is listed as a warning, never a stop (DRAWING-RULES 57) (PR 245)
 - de57dc1c2150 2026-12-24: Every location line runs to its feature; a cutout is its four sides and one radius; words move before a line is broken; a notch is sized once; each sheet's SCALE box is for its own views (DRAWING-RULES 62a, 81, 81a, 84, 98) (PR 244)
 - 3c03243dd410 2026-12-24: No warning when only two extension lines cross (DRAWING-RULES 62) (PR 243)
 - 6b5f17554d2a 2026-12-24: Flanges and webs that are not at 90° are fully sized on the formed sheet, with no size twice (DRAWING-RULES 80) (PR 242)
