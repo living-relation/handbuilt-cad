@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24: A warning when a revision has a date but nobody approved the drawing
+
+- The date in the revision table is the approval date. A drawing with that date filled in and APPROVED BY blank used to build with no word about it. It still builds, and now it warns.
+- Nothing about how releases get their dates has changed.
+
 ## 2026-12-24: Every location line runs to its feature, and cutouts show all four sides
 
 - On flat patterns the location sizes stopped at the part's outer edge, so nobody could tell what they were for. Each line now runs to the center of the hole or slot, or to the edge, it places. When several share a place, one line runs through all of them, on machined parts and angled-face views too.

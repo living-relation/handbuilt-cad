@@ -37,7 +37,10 @@ def test_date_box_is_blank_until_approved_and_never_todays_date():
 
 def test_not_approved_leaves_both_blank_and_says_so():
     a = dwg.approval_stamp(dict(pn='T'), ROWS, 'B')
-    assert a == dict(approved=False, by='', date='', revlog_date='2026-12-20', problems=[])
+    assert dict(a, problems=[]) == dict(approved=False, by='', date='', revlog_date='2026-12-20', problems=[])
+    assert len(a['problems']) == 1 and 'row B is dated 2026-12-20 but the drawing is not approved' in a['problems'][0]
+    undated = revs.from_spec_revs([('A', 'Initial', '2026-12-01', 'DG'), ('B', 'Longer slot', '', 'DG')])      # an older row keeps its own date
+    assert dwg.approval_stamp(dict(pn='T'), undated, 'B')['problems'] == [] and dwg.approval_stamp(dict(pn='T'), (), None)['problems'] == []
     a = dwg.approval_stamp(dict(pn='T', approved_date='2026-12-20'), ROWS, 'B')
     assert not a['approved'] and a['date'] == '' and "'approved'" in a['problems'][0]
 
@@ -78,7 +81,8 @@ def _draw(tmp_path, monkeypatch, **kw):
 def test_a_drawing_for_review_has_both_boxes_blank_and_the_checks_say_so(tmp_path, monkeypatch, capsys):
     cells, ap = _draw(tmp_path, monkeypatch)
     assert cells['APPROVED BY'] == '' and cells['DATE'] == '' and cells['DRAWN BY'] == 'DG'
-    assert ap['approved'] is False and 'not approved yet' in capsys.readouterr().out
+    out = capsys.readouterr().out; assert ap['approved'] is False and 'not approved yet' in out and 'row A is dated 2026-12-01 but the drawing is not approved' in out
+    _, ap = _draw(tmp_path, monkeypatch, revs=[('A', 'Initial', '', 'DG')]); assert ap['problems'] == [] and 'is dated' not in capsys.readouterr().out
 
 
 def test_an_approved_drawing_prints_initials_and_the_rev_log_rows_date(tmp_path, monkeypatch, capsys):
