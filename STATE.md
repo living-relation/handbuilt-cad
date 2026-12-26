@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: e6a0665
-Updated: 2026-12-25 -- Claude (the SCALE box always prints a real scale)
+Updated: 2026-12-25 -- Claude (a view drawn over a parts list is caught)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-25 -- Claude (the SCALE box always prints a real scale)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-25 The SCALE box prints the sheet scale, never AS SHOWN; 2026-12-25 A dimension prints with the decimals the model shows; 2026-12-25 Install steps must add up (DECISIONS.md)
+- Latest_ADR: 2026-12-25 The layout check treats every table as solid; 2026-12-25 The SCALE box prints the sheet scale, never AS SHOWN; 2026-12-25 A dimension prints with the decimals the model shows (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
