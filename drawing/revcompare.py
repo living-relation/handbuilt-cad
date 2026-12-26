@@ -115,7 +115,7 @@ def previous(out_pdf, spec, rev, places=()):
     for p in [out_pdf, *places]:
         d = os.path.dirname(os.path.abspath(str(p))) if p else ''
         for _ in range(4):
-            if FOLDER.match(os.path.basename(d)) and os.path.dirname(d) not in seen:
+            if FOLDER.match(os.path.basename(d)) and os.path.dirname(d) not in seen and os.path.isdir(os.path.dirname(d)):
                 job = os.path.dirname(d); seen.add(job)
                 for ver in sorted(os.listdir(job)):
                     for sub in ('', 'drawings') if FOLDER.match(ver) else ():
