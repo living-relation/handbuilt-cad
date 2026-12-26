@@ -32,7 +32,7 @@ STEPS = [dict(no=1, title='SET THE BOARD', base=[1], move=[(2, UP)]), dict(no=2,
 def _sheets(tmp_path, monkeypatch, **spec):
     got = []; real = asm.render
     monkeypatch.setattr(asm, 'render', lambda sheets, *a, **k: (got.extend(sheets), real(sheets, *a, **k))[1])
-    rep = asm.make_assembly(dict(dict(title='BOX', pn='T-30', items=_items(), units='mm'), **spec), str(tmp_path / 'a.pdf'))
+    rep = asm.make_assembly(dict(dict(title='BOX', pn='T-30', items=_items(), units='mm', exploded=dict(move=[(4, UP)])), **spec), str(tmp_path / 'a.pdf'))
     return rep, got
 
 

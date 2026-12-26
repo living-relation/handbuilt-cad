@@ -1,4 +1,5 @@
 import math, numpy as np
+from collections import defaultdict
 from build123d import *
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Cone
@@ -10,12 +11,55 @@ def axname(d):
         if abs(abs(d@v)-1)<1e-4: return k
     return None
 
+TEXT=[]      # [(part, [(low corner, high corner)])]: where a part's engraved or raised text sits (spec 'engraved', DRAWING-RULES 50d)
+
+def in_text(solid):
+    """a test for the faces and edges of a part's text: its letters are given by one note, never sized as holes, steps or radii."""
+    boxes=[b for s,bs in TEXT if s.wrapped.IsSame(solid.wrapped) for b in bs]
+    if not boxes: return lambda q: False
+    def hit(q):
+        bb=q.bounding_box(); lo,hi=(np.array([p.X,p.Y,p.Z]) for p in (bb.min,bb.max))
+        return any((lo>=a-.01).all() and (hi<=b+.01).all() for a,b in boxes)
+    return hit
+
+def text_depth(solid,box):
+    """(axis, +1 or -1 the way the letters face, depth mm, raised?, faces) of the text in a box, from the model; None when no flat
+    letter face lies in it."""
+    a,b=box; fs=[]; flat=defaultdict(float)
+    for f in solid.faces():
+        bb=f.bounding_box(); lo,hi=(np.array([p.X,p.Y,p.Z]) for p in (bb.min,bb.max))
+        if not ((lo>=a-.01).all() and (hi<=b+.01).all()): continue
+        fs.append((lo,hi))
+        k=int(np.argmin(hi-lo))
+        if hi[k]-lo[k]<1e-4 and f.geom_type==GeomType.PLANE:
+            n=float(np.array(tuple(f.normal_at(f.position_at(.5,.5))))[k]); flat[k,1 if n>0 else -1,round(float(lo[k]),3)]+=f.area
+    if not flat: return None
+    k,s,at=max(flat,key=flat.get); lo=min(q[0][k] for q in fs); hi=max(q[1][k] for q in fs)
+    if hi-lo<1e-3: return None
+    return 'XYZ'[k],s,float(hi-lo),bool(abs(at-(hi if s>0 else lo))<abs(at-(lo if s>0 else hi))),len(fs)
+
+def open_bores(radii):
+    """the round cuts that are open to one side: hollow arcs of 150 degrees or more that are not one end of a slot."""
+    arcs=[]
+    for r in radii:
+        if not r['concave'] or r['span']<math.radians(150): continue
+        d=r['d']; m=np.zeros(3)
+        for f in r['faces']:
+            q=np.array(tuple(f.position_at(.5,.5)))-r['base']; q-=(q@d)*d; m+=q/(np.linalg.norm(q)+1e-9)*f.area
+        arcs.append((r,min(r['segs']),-m/(np.linalg.norm(m)+1e-9)))
+    def ends_slot(r,rad,o):
+        for q,rad2,o2 in arcs:
+            w=q['base']-r['base']; n=np.linalg.norm(w)
+            if q is not r and q['axis']==r['axis'] and abs(rad-rad2)<.01 and n>1e-6 and w@o>.99*n and o@o2<-.99: return True
+        return False
+    return [r for r,rad,o in arcs if not ends_slot(r,rad,o)]
+
 def cyl_faces(solid):
-    out=[]
+    out=[]; letter=in_text(solid)
     for i,f in enumerate(solid.faces()):
         a=BRepAdaptor_Surface(f.wrapped)
         t=a.GetType()
-        if t not in (GeomAbs_Cylinder,GeomAbs_Cone): continue
+        if t not in (GeomAbs_Cylinder,GeomAbs_Cone) or letter(f): continue
         if t==GeomAbs_Cylinder:
             c=a.Cylinder(); ax=c.Axis(); r=c.Radius(); half=None; ends=None
         else:
@@ -93,10 +137,10 @@ def chamfers(solid,max_w=6.0,facets=None):
     legs (along the two other axes, mm), the face, its centre. Corner faces (three-axis normals) are left out, and so are
     the short flats of a faceted curve (`_curve_facets`); pass a list as `facets` to get those."""
     from OCP.GeomAbs import GeomAbs_Plane
-    out=[]
+    out=[]; letter=in_text(solid)
     for f in solid.faces():
         a=BRepAdaptor_Surface(f.wrapped)
-        if a.GetType()!=GeomAbs_Plane: continue
+        if a.GetType()!=GeomAbs_Plane or letter(f): continue
         d=a.Plane().Axis().Direction(); n=np.array([d.X(),d.Y(),d.Z()])
         big=[k for k,v in AX.items() if abs(n@v)>=0.2]
         if len(big)!=2: continue
@@ -118,10 +162,10 @@ def steps(solid,min_area=0.5):
     pocket floor). Each: axis, coord (mm along it), area. Faces bounded only by circles (a hole or counterbore floor,
     a boss end ring) are left out: the hole callout gives those."""
     from OCP.GeomAbs import GeomAbs_Plane
-    out=[]
+    out=[]; letter=in_text(solid)
     for f in solid.faces():
         a=BRepAdaptor_Surface(f.wrapped)
-        if a.GetType()!=GeomAbs_Plane or f.area<min_area: continue
+        if a.GetType()!=GeomAbs_Plane or f.area<min_area or letter(f): continue
         d=a.Plane().Axis().Direction(); n=np.array([d.X(),d.Y(),d.Z()])
         ax=[k for k,v in AX.items() if abs(abs(n@v)-1)<1e-6]
         if not ax: continue

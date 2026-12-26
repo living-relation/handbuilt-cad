@@ -75,7 +75,7 @@ def test_view_modes_like_solidworks():
     xs = sorted({round(float(p[:, 0].mean()), 2) for p in got["hlv"][0].hid if np.ptp(p[:, 0]) < 1e-6})
     assert xs == [-20.0, -4.0, 4.0, 20.0]
     assert dwg.view_mode(None) == "hlr" and dwg.view_mode("Hidden Lines Visible") == "hlv"
-    assert dwg.mode_for({"view_modes": {"top": "wire"}, "view_mode": "shaded"}, "top") == "wire"
+    assert dwg.mode_for({"view_modes": {"front": "wire", "top": "hlv"}, "view_mode": "shaded"}, "top") == "wire"      # as its parent, the front view
     assert dwg.mode_for({"view_mode": "shaded"}, "front") == "shaded"
     with pytest.raises(dwg.BadViewMode):
         dwg.view_mode("sketchy")
@@ -119,7 +119,7 @@ def _items():
 
 
 def test_hidden_part_not_ballooned_and_reported(tmp_path):
-    spec = dict(title="T", pn="T-100", items=_items(), notes=["ONE NOTE"], tol="DIMENSIONS ARE IN MILLIMETERS", units="mm")
+    spec = dict(title="T", pn="T-100", items=_items(), exploded=dict(move=[(1, (0, 0, -40))]), notes=["ONE NOTE"], tol="DIMENSIONS ARE IN MILLIMETERS", units="mm")
     out = str(tmp_path / "t.pdf")
     rep = asm.make_assembly(spec, out)
     assert os.path.exists(str(tmp_path / "t.checks.json"))
@@ -173,7 +173,7 @@ def test_label_sheet_notes_and_wire_labels(tmp_path):
     relay = Box(12, 12, 12).moved(Location((20, 10, 10)))
     items += [dict(item=4, qty=2, pn="F", desc="FUSE", shapes=[fuse, fuse.moved(Location((10, 0, 0)))]),
               dict(item=5, qty=1, pn="K", desc="RELAY", shapes=[relay])]
-    spec = dict(title="T", pn="T-102", items=items, open_hide=[2],
+    spec = dict(title="T", pn="T-102", items=items, exploded=dict(move=[(2, (0, 0, 40))]), open_hide=[2],
                 label_views=[dict(title="FUSE, RELAY AND WIRE LABELS", view="top", hide=[2],
                                   labels=[dict(item=4, index=0, text="F1 IGN 1"), dict(item=4, index=1, text="F2 FAN"),
                                           dict(item=5, index=0, text="K1 FUEL PUMP RELAY")],
@@ -209,7 +209,7 @@ def test_wire_label_anchored_on_its_terminal(tmp_path):
     term = Box(3, 3, 6).moved(Location((25, 0, 3)))
     items[0]['shapes'] = [Box(80, 60, 4).moved(Location((0, 0, -2)))]
     items.append(dict(item=4, qty=1, pn='T', desc='TERMINAL', shapes=[term]))
-    spec = dict(title='T', pn='T-103', items=items, open_hide=[2],
+    spec = dict(title='T', pn='T-103', items=items, exploded=dict(move=[(2, (0, 0, 40))]), open_hide=[2],
                 label_views=[dict(view='top', hide=[2, 3], text_h=1.8,
                                   wires=[dict(item=4, at=(25, 0, 6), text='BUS2-12 > Bulkhead A pin 42 (DRB102, RH firewall) - EHPS pump logic enable (pump pin C1)')])])
     rep = asm.make_assembly(spec, str(tmp_path / 't.pdf'))

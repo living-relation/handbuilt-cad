@@ -140,6 +140,37 @@ def balloon(sh,c,num,anchor,r=4.0,note=None,side=None,th=2.2):
         x=c[0]+((r+1.2) if num is not None else 0.8)*(1 if right else -1)
         sh.txt(x,c[1],note,h=th,ha='left' if right else 'right',va='center',bg=True)
 
+def over_balloons(C,A,r=4.0,gap=0.3):
+    """[(i, j)]: the leader of balloon i runs over balloon j (DRAWING-RULES 27). C: balloon centres, A: leader tips."""
+    out=[]
+    for i,(c,a) in enumerate(zip(C,A)):
+        d=np.asarray(a,float)-c; L=np.linalg.norm(d)
+        if L<=r: continue
+        for j,q in enumerate(C):
+            if j!=i and np.linalg.norm(q-(c+d*np.clip((q-c)@d/L**2,0,1)))<r+gap: out.append((i,j))
+    return out
+
+def _clear_leaders(out,r,box=None):
+    """move balloons until no leader runs over another balloon: two trade places, or the one in the way steps aside where there is
+    room (inside `box`). out: [(num, centre, tip)]. What can't be cleared stays and is counted (BalloonLog)."""
+    C=[np.asarray(c,float) for _,c,_ in out]; A=[np.asarray(a,float) for *_,a in out]; n=len(C)
+    cost=lambda C: 2*len(over_balloons(C,A,r))+sum(_cross(C[i],A[i],C[j],A[j]) for i in range(n) for j in range(i+1,n))
+    room=lambda q,j: all(np.linalg.norm(q-C[k])>=2*r+.5 for k in range(n) if k!=j) and (box is None or (box[0]+r<=q[0]<=box[2]-r and box[1]+r<=q[1]<=box[3]-r))
+    for _ in range(4*n):
+        hits=over_balloons(C,A,r)
+        if not hits: break
+        now=cost(C); best=None
+        for i,j in hits:
+            T=list(C); T[i],T[j]=C[j],C[i]; k=cost(T)
+            if k<now and (best is None or k<best[0]): best=(k,T)
+            d=A[i]-C[i]; m=np.array([-d[1],d[0]])/np.linalg.norm(d)
+            for s in (r+1,-r-1,2*r+1,-2*r-1,3*r,-3*r):
+                T=list(C); T[j]=C[j]+m*s
+                if room(T[j],j) and (k:=cost(T))<now and (best is None or k<best[0]): best=(k,T)
+        if best is None: break
+        C=best[1]
+    return [(num,C[i],a) for i,(num,_,a) in enumerate(out)]
+
 def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,notes=None):
     """anchors: list of (num, page_pt). Balloons on a ring round the view bbox, pushed apart so no two touch;
     a second ring takes the overflow when one ring is too short. Returns [(num, center, anchor)]."""
@@ -196,6 +227,7 @@ def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,note
             o,_=ring(*tier_rect(t),srt[t::tiers]); out+=o
         if not overlaps(out) or tiers>=8: break
         tiers+=1
+    out=_clear_leaders(out,r,bounds)
     for num,c,a in out:
         note=(notes or {}).get(num)
         balloon(sh,c,num,a,r,note=note)
@@ -248,10 +280,11 @@ def column_labels(sh,view,entries,area,r=4.0,log=None,th=2.2,col_w=112):
 class BalloonLog:
     """what the balloon rules found on one drawing; written to <pdf>.checks.json."""
     def __init__(s): s.views=[]; s.ballooned=set(); s.hidden={}; s.cur=None
-    def view(s,name): s.cur=dict(view=name,placed=0,overlaps=0,crowded=0,crossings=0,hidden=[]); s.views.append(s.cur)
+    def view(s,name): s.cur=dict(view=name,placed=0,overlaps=0,crowded=0,crossings=0,leaders_over=0,hidden=[]); s.views.append(s.cur)
     def add(s,out,r):
         v=s.cur; v['placed']+=len(out)
         C=[np.asarray(c) for _,c,_ in out]; A=[np.asarray(a) for _,_,a in out]
+        v['leaders_over']+=len(over_balloons(C,A,r))
         for i in range(len(out)):
             if out[i][0] is not None: s.ballooned.add(out[i][0])
             for j in range(i+1,len(out)):
@@ -363,10 +396,22 @@ def bom_plan(rows,rh,ytop1,colw=BOM_COLS,ko1=None,first_cols=None):
     return rows[:n1],pages
 
 def explode_lines(sh,view,pairs):
-    """dotted assembly lines: where each moved part came from to where it is drawn."""
+    """dotted assembly lines: where each moved part came from to where it is drawn. Lines on top of each other are drawn once,
+    as one line (DRAWING-RULES 25b)."""
+    segs=[]
     for a,b in pairs:
-        pa=view.P(a); pb=view.P(b)
-        if np.linalg.norm(pb-pa)>3: sh.line(pa,pb,'expl')
+        pa=np.asarray(view.P(a),float); pb=np.asarray(view.P(b),float); L=np.linalg.norm(pb-pa)
+        if L<=3: continue
+        d=(pb-pa)/L
+        if d[0]<-1e-9 or (abs(d[0])<=1e-9 and d[1]<0): pa,pb,d=pb,pa,-d
+        n=np.array([-d[1],d[0]]); lo,hi=pa@d,pb@d
+        while True:      # join every line already there that this one lies on
+            k=next((k for k,(e,m,p,q) in enumerate(segs) if abs(e@n)<0.01 and abs(m-pa@n)<0.3 and p<=hi+0.3 and q>=lo-0.3),None)
+            if k is None: break
+            _,_,p,q=segs.pop(k); lo,hi=min(lo,p),max(hi,q)
+        segs.append((d,pa@n,lo,hi))
+    for d,m,lo,hi in segs:
+        n=np.array([-d[1],d[0]]); sh.line(d*lo+n*m,d*hi+n*m,'expl')
 
 def exploded_shapes(items,st,ctx=()):
     """shapes of one exploded view: st = dict(base=[items left in place], move=[(item, (dx,dy,dz))],
@@ -374,13 +419,17 @@ def exploded_shapes(items,st,ctx=()):
     gone={id(s) for _,s,_ in st.get('custom',[])}      # moved by itself (one screw of four): not drawn in its place as well
     base=[s for i in st.get('base',[]) for s in (byno(items,i).get('shapes') or []) if id(s) not in gone]
     moving=[]; pairs=[]
+    def path(c,vec):       # a dotted line along every straight step of the move (DRAWING-RULES 25b)
+        c=np.array(tuple(c),float)
+        for v in _EX.legs(vec): pairs.append((c,c+v)); c=c+v
     for i,s,vec in st.get('custom',[]):
-        m=s.moved(Location(Vector(*vec))); moving.append((i,m)); _MOVED[id(m)]=(m,s,vec)
-        c0=np.array(tuple(s.center())); pairs.append((c0,c0+np.array(vec)))
+        t=_EX.total(vec); m=s.moved(Location(Vector(*t))); moving.append((i,m)); _MOVED[id(m)]=(m,s,t)
+        path(s.center(),vec)
     for i,vec in st.get('move',[]):
         for copy in _EX.line_shapes(byno(items,i)):     # a BOM row moves as one piece: one dotted line per copy (DRAWING-RULES 25a)
-            for s in copy: m=s.moved(Location(Vector(*vec))); moving.append((i,m)); _MOVED[id(m)]=(m,s,vec)
-            c0=np.array(tuple((copy[0] if len(copy)==1 else Compound(copy)).center())); pairs.append((c0,c0+np.array(vec)))
+            t=_EX.total(vec)
+            for s in copy: m=s.moved(Location(Vector(*t))); moving.append((i,m)); _MOVED[id(m)]=(m,s,t)
+            path((copy[0] if len(copy)==1 else Compound(copy)).center(),vec)
     shs=base+[m for _,m in moving]+(list(ctx) if st.get('ctx') else [])
     return shs,moving,pairs
 
@@ -569,6 +618,9 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     with printed_sizes(typed.load(spec),typed.added(spec),typed.shown(spec)): return _make_assembly(spec,out_pdf,png_prefix)
 
 def _make_assembly(spec,out_pdf,png_prefix=None):
+    import threads as _TH
+    REAL_FACETS[0]=bool(spec.get('real_facets')); _TH.forget()
+    as_modeled=spec['items']; spec,thr,thr_left=_TH.swapped(spec)      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
     projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
     # assemblies mix part types, so every assembly gets the same generic block and is never asked its process; a spec
@@ -577,8 +629,10 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     if asm_tol_ignored:
         print(f"WARNING: {spec.get('pn')}: spec 'tol' is not used on an assembly; assemblies always get the generic "
               "tolerance block (DRAWING-RULES 58)")
-    import fasteners as _FA
+    import fasteners as _FA, bomcheck as _BC
+    _BC.check_own(spec)
     _FA.check(spec['pn'],spec['items'])   # fastener rows carry SR Fasteners smart part numbers (DRAWING-RULES 104), before the heavy work
+    _BC.check(spec['pn'],spec['items'])   # every row has its own number and a description (DRAWING-RULES 102)
     fin=_FA.finish_warnings(spec['items'])   # stainless is the default for every fastener (the owner 2026-12-23)
     if fin:
         print(f"WARNING: {spec['pn']}: {len(fin)} fastener row(s) not stainless: {[(f['item'],f['pn']) for f in fin[:5]]}: use 18-8 SS, or "
@@ -586,7 +640,8 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     ortho_req=ortho_sheet_key(spec.get('ortho_sheet'))   # where the front / top / right size views go (DRAWING-RULES 13c)
     src=source_name(spec.get('source') or spec.get('file',''))   # SOURCE box: model file name and extension only
     items=spec['items']
-    exp=_EX.check(items,_EX.views(spec))   # exploded views move BOM rows, never pieces of one (DRAWING-RULES 25a)
+    exv=_EX.views(spec); exp=_EX.check(items,exv)+_EX.need_view(items,exv)   # exploded views: BOM rows only, along their axes, one on every assembly (DRAWING-RULES 25a-25c)
+    exb=_EX.bom_rows(as_modeled,spec.get('file'))   # a sub-assembly is one BOM row (DRAWING-RULES 102b)
     allsh=[s for it in items for s in (it.get('shapes') or []) if not it.get('hide_in_asm')]
     ctx=spec.get('context',[])  # shapes drawn but not in BOM (phantom-ish)
     comp=Compound(allsh+ctx)
@@ -622,7 +677,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         raise SR.SheetRefError(f"{spec['pn']}: sheet references (DRAWING-RULES 13b): {ref.problems}")
     from part import trim_notes, trim_step_notes      # no edge-break or deburr wording in a note (DRAWING-RULES 19)
     keep_,refused,trimmed=trim_notes(spec['pn'],spec.get('notes')); st_new,r_,t_=trim_step_notes(spec)
-    spec.update(st_new,notes=keep_); refused+=r_; trimmed+=t_      # spec is this build's own copy (_resolve_sheet_refs)
+    spec.update(st_new,notes=finish_note(dict(spec,notes=keep_))); refused+=r_; trimmed+=t_      # spec is this build's own copy (_resolve_sheet_refs)
     lviews=spec.get('label_views',[])
     bom_x0=PW-FRAME_M-sum(bcol)
     bbase=floor_under(bom_x0,PW-FRAME_M,bceil,keepouts(1,revrows))
@@ -811,14 +866,18 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     want=[it['item'] for it in items if it.get('shapes') and not it.get('hide_in_asm') and not it.get('no_balloon')]
     nb=[i for i in want if i not in log.ballooned]
     sord=[dict(sheet=no_,kind=k,**{a:b for a,b in inf.items() if b is not None}) for no_,k,inf in order]
+    import revcompare as _RC
+    szc=size_checks(sheets,info.get('tol'))
+    rc=_RC.report(out_pdf,spec,rev,info.get('tol'),szc.get('added_tolerances'),spec.get('notes'),items,revsrc if revsrc and os.path.isfile(str(revsrc)) else None)
     ck=write_checks(out_pdf,spec['pn'],log,spec.get('notes'),info.get('tol'),
                     dict(not_ballooned=nb,company_row=cr['report'],sheets=len(sheets),sheet_order=sord,bom_sheets=bom_sheets,layout_overlaps=lay,dim_crossings=dim_x,
                          sheet_refs=ref.refs,sheet_ref_problems=srp,units_source=spec.get('_units_src'),
                          units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
-                         ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**size_checks(sheets,info.get('tol')),
+                         ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**szc,**rc,
                          asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,
-                         **gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets')),**_EX.report(spec['pn'],exp),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
+                         **gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets')),**_EX.report(spec['pn'],exp,exb),threads=[t.row() for t in thr],thread_warnings=thr_left,
+                         view_follow_warnings=view_follow_warnings(spec),mesh_body_warnings=mesh_warnings(spec['pn'],[(f"item {it['item']}",it.get('shapes') or []) for it in items]),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
                             f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")
@@ -828,6 +887,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     _ST.raise_if_problems(spec['pn'],ck)
     _NF.raise_if_problems(spec['pn'],nf)
     _RM.raise_if_problems(spec['pn'],ck)
+    _RC.raise_if_problems(spec['pn'],ck)
     return ck
 
 def _asm_draft(spec,sheets,lviews,ortho_no):

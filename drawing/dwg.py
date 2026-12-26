@@ -414,6 +414,16 @@ def made_from_note(spec):
     line=f"MADE FROM {mf}."
     return notes+[line] if mf and not any(line.rstrip('.') in str(n).upper() for n in notes) else notes
 
+def finish_note(spec):
+    """the notes with 'FINISH: <finish>.' added from spec 'finish', the model's or the engineer's own words (DRAWING-RULES 43: the
+    finish is a note, the title block has no line for it). A FINISH note typed by hand stays; one that says something else stops."""
+    from revcompare import finish_of
+    notes=list(spec.get('notes') or []); fin=' '.join(str(spec.get('finish') or '').split()).rstrip('.')
+    typed=finish_of({},notes)
+    if fin and typed and fin.upper() not in ' '.join(typed.split()).upper():
+        raise ValueError(f"{spec.get('pn')}: the finish is {fin!r} but a note says FINISH: {typed!r}: one of them is wrong (DRAWING-RULES 43)")
+    return notes+[f"FINISH: {fin}."] if fin and not typed else notes
+
 def _in_rows(mm):
     return tuple(math.floor(v/MM_PER_IN*10**d+0.5+1e-9)/10**d for v,d in zip(mm,(1,2,3)))
 
@@ -1032,8 +1042,11 @@ def soft_edges(shape,cam,deg=SOFT_EDGE_DEG,kinds=False):
     from OCP.GeomAbs import GeomAbs_Plane
     isclosed=_ocp(BRep_Tool,'IsClosed_s','IsClosed')
     c=np.asarray(cam,float); c=c/np.linalg.norm(c); cosd=math.cos(math.radians(deg))
-    out=[]; nfacet=0
-    for e,fl in _edge_face_map(shape):
+    out=[]; nfacet=0; pairs=list(_edge_face_map(shape))
+    if len(pairs)>=18: rows=facet_curves(pairs)      # a curve cut into flats: its lines are facet lines at any angle (DRAWING-RULES 16c)
+    else: rows=[]
+    row=lambda e: any(e.IsSame(q) for q in rows)
+    for e,fl in pairs:
         seam=(len(fl)==1 and isclosed(e,fl[0])) or (len(fl)==2 and fl[0].IsSame(fl[1]))
         if seam:   # seam line of a closed surface: never drawn, unless it lies on the silhouette (HLR's outline sits on it)
             n=_face_normal_on_edge(e,fl[0])
@@ -1041,7 +1054,7 @@ def soft_edges(shape,cam,deg=SOFT_EDGE_DEG,kinds=False):
             continue
         if len(fl)!=2: continue
         n1=_face_normal_on_edge(e,fl[0]); n2=_face_normal_on_edge(e,fl[1])
-        if n1 is None or n2 is None or n1@n2<cosd: continue
+        if n1 is None or n2 is None or (n1@n2<cosd and not (rows and row(e))): continue
         d1,d2=n1@c,n2@c
         if d1*d2<0 or abs(d1)<1e-6 or abs(d2)<1e-6: continue   # silhouette / edge-on: keep
         if BRepAdaptor_Surface(fl[0]).GetType()==GeomAbs_Plane and BRepAdaptor_Surface(fl[1]).GetType()==GeomAbs_Plane:
@@ -1100,9 +1113,23 @@ def view_mode(m):
     if not k: raise BadViewMode(f"view mode {m!r}: use one of {', '.join(VIEW_MODES)} (DRAWING-RULES 14)")
     return k
 
-def mode_for(spec,name):
-    """the display mode of view `name` from a spec: 'view_modes' {view: mode}, else 'view_mode' (all views), else hlr."""
+FOLLOW_FRONT=('top','right','left','back','bottom')      # projected from the front view: its children (DRAWING-RULES 14)
+
+def _own_mode(spec,name):
     return view_mode(((spec or {}).get('view_modes') or {}).get(name,(spec or {}).get('view_mode')))
+
+def mode_for(spec,name):
+    """the display mode of view `name` from a spec: 'view_modes' {view: mode}, else 'view_mode' (all views), else hlr. A view projected
+    from the front view, and a section in its place, always has the front view's mode: the parent drives (DRAWING-RULES 14)."""
+    return _own_mode(spec,'front' if name in FOLLOW_FRONT else name)
+
+def view_follow_warnings(spec,sheet=1):
+    """a mode the spec gives a projected view that is not its parent's: not used, and said so (DRAWING-RULES 14)."""
+    front=_own_mode(spec,'front')
+    out=[dict(sheet=sheet,view=n,asked=k,drawn=front) for n in FOLLOW_FRONT if n in ((spec or {}).get('view_modes') or {}) and (k:=_own_mode(spec,n))!=front]
+    for w in out: print(f"WARNING: {spec.get('pn')}: the {w['view']} view was asked in mode {w['asked']} but is drawn as its parent, the front view, is ({w['drawn']}): "
+                        "set the front view's mode (DRAWING-RULES 14)")
+    return out
 
 def _soft_split(lines,tree,buf,kind):
     """split projected lines into (kept hard lines, tangent lines, n dropped): a line covered by seam or facet edges is
@@ -1136,11 +1163,16 @@ class _NearestFace:
         from shapely.strtree import STRtree
         s.c,s.r,s.u=c,r,u
         s.faces=[]; s.tops=[]; s.bad={}; s.unsure=False; boxes=[]; hi=-1e18
-        ex=TopExp_Explorer(shape.wrapped,TopAbs_FACE)
+        from OCP.TopAbs import TopAbs_SOLID
         add=_ocp(BRepBndLib,'Add_s','Add'); cast=_ocp(TopoDS,'Face_s','Face')
-        while ex.More():
+        s.owner=[]; s.who=None; outline=outline_solids(shape); todo=[]; sx=TopExp_Explorer(shape.wrapped,TopAbs_SOLID); n=0
+        while sx.More(): todo.append((TopExp_Explorer(sx.Current(),TopAbs_FACE),n if n in outline else None)); n+=1; sx.Next()
+        todo.append((TopExp_Explorer(shape.wrapped,TopAbs_FACE,TopAbs_SOLID),None))      # faces that are in no solid
+        for ex,own in todo:
+          while ex.More():
             f=cast(ex.Current()); bb=Bnd_Box(); add(f,bb,True)
             if not bb.IsVoid():
+                s.owner.append(own)
                 m0,m1=bb.CornerMin(),bb.CornerMax(); x0,y0,z0,x1,y1,z1=m0.X(),m0.Y(),m0.Z(),m1.X(),m1.Y(),m1.Z()
                 P=np.array([(x,y,z) for x in (x0,x1) for y in (y0,y1) for z in (z0,z1)])
                 a_,b_=P@r,P@u; top=float((P@c).max()); hi=max(hi,top)
@@ -1158,7 +1190,7 @@ class _NearestFace:
         from OCP.IntCurvesFace import IntCurvesFace_Intersector
         from OCP.gp import gp_Lin,gp_Pnt,gp_Dir
         from shapely.geometry import Point as _P
-        s.unsure=False
+        s.unsure=False; s.who=None      # who: the outline-only solid the nearest face is on, if it is on one (DRAWING-RULES 16c)
         if s.tree is None: return None,None
         o=a*s.r+b*s.u+s.top*s.c
         L=gp_Lin(gp_Pnt(*map(float,o)),gp_Dir(*map(float,-s.c)))
@@ -1173,9 +1205,65 @@ class _NearestFace:
             if why: s.bad[k]=why; unread.append(k); continue
             for i in range(1,ix.NbPnt()+1):
                 w=ix.WParameter(i)
-                if w<bw: bw=w; best=s.faces[k]
+                if w<bw: bw=w; best=s.faces[k]; s.who=s.owner[k]
         if any(s.top-s.tops[k]<bw+1e-6 for k in unread): s.unsure=True; return None,None      # it may be in front; one wholly behind can't be
         return best,(bw if best is not None else None)
+
+SMALL_PART=0.02     # a part under 2 % of the longest side of what its view shows draws as an outline (DRAWING-RULES 16c)
+REAL_FACETS=[False]      # spec 'real_facets': this drawing's flats are the design, not a mesh
+
+def outline_solids(shape):
+    """{index: why} of the solids of a view that draw as their outline only: 'mesh' (made of triangles) or 'small'."""
+    sols=shape.solids(); out={}
+    side=lambda q: max(q.bounding_box().size)
+    big=side(shape)*SMALL_PART if len(sols)>1 else 0
+    for i,s in enumerate(sols):
+        if not REAL_FACETS[0] and mesh_made(s)=='mesh': out[i]='mesh'
+        elif big and side(s)<big: out[i]='small'
+    return out
+
+def mesh_made(solid):
+    """'mesh' when a solid is flat triangles (12 or more, most of its faces), 'facets' when only its curves are rows of equal narrow
+    flats (12 or more sides to a circle), else None."""
+    fs=solid.faces()
+    if len(fs)<12 or REAL_FACETS[0]: return None
+    flat=[f for f in fs if f.geom_type==GeomType.PLANE]
+    if len(flat)==len(fs) and sum(len(f.edges())==3 for f in fs)>=.6*len(fs): return 'mesh'
+    return 'facets' if len(flat)>=6 and facet_curves(_edge_face_map(solid)) else None
+
+def facet_curves(pairs):
+    """the edges between the flats of a curve that was cut into flats: rows of 6 or more flat faces that turn by the same angle, up to
+    31 degrees each and 80 degrees or more together. [edge]"""
+    if REAL_FACETS[0]: return []
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Plane
+    turn=[]
+    for e,fl in pairs:
+        if len(fl)!=2 or fl[0].IsSame(fl[1]) or any(BRepAdaptor_Surface(f).GetType()!=GeomAbs_Plane for f in fl): continue
+        n1,n2=(_face_normal_on_edge(e,f) for f in fl); a=math.degrees(math.acos(max(-1.0,min(1.0,float(n1@n2)))))
+        if .5<a<31: ax=np.cross(n1,n2); turn.append((e,hash(fl[0]),hash(fl[1]),a,ax/np.linalg.norm(ax)))
+    left=list(turn); out=[]
+    while left:
+        row=[left.pop(0)]; ends={row[0][1],row[0][2]}; grow=True
+        while grow:
+            grow=False
+            for t in left[:]:
+                if (t[1] in ends or t[2] in ends) and abs(t[3]-row[0][3])<.15*row[0][3] and abs(abs(t[4]@row[0][4])-1)<1e-3:
+                    row.append(t); ends|={t[1],t[2]}; left.remove(t); grow=True
+        if len(row)>=5 and sum(t[3] for t in row)>=(80 if row[0][3]<=16 else 170): out+=[t[0] for t in row]
+    return out
+
+def mesh_warnings(pn,named):
+    """[dict(part, kind, faces)] for the bodies that come from a mesh: drawn as well as they can be, and a real solid asked for."""
+    out=[]
+    for name,shs in named:
+        for s in (q for sh in shs for q in sh.solids()):
+            k=mesh_made(s)
+            if k and not any(w['part']==name and w['kind']==k and w['faces']==len(s.faces()) for w in out): out.append(dict(part=name,kind=k,faces=len(s.faces())))
+    for w in out:
+        print(f"WARNING: {pn}: {w['part']}: "+(f"a mesh of {w['faces']} flat triangles, so only its outline is drawn" if w['kind']=='mesh' else
+              "curves cut into flats, so the lines between the flats are left out")+": use the real solid model (or spec 'real_facets': True when the flats are the design) (DRAWING-RULES 16c)")
+    return out
 
 def _why(e):
     """an exception in words; the CAD kernel's own often have no message."""
@@ -1209,9 +1297,9 @@ def drop_covered(vis,shape,c,r,u,tol=1e-3,eps=0.05,min_len=0.05,found=None):
             tv=a1-a0; n=np.linalg.norm(tv)
             if n<1e-12: return False
             nv=np.array([-tv[1],tv[0]])/n*eps
-            f1=nf(*(a+nv)); no=nf.unsure; f2=nf(*(a-nv))
+            f1=nf(*(a+nv)); no=nf.unsure; w1=nf.who; f2=nf(*(a-nv))
             if no or nf.unsure: unchecked+=1; return False
-            if not _same_face(f1,f2): return False
+            if not _same_face(f1,f2) and (w1 is None or w1!=nf.who): return False      # an outline-only solid keeps no line inside its outline
         return True
     for i,p in enumerate(vis):
         g=L[i]
@@ -1269,7 +1357,9 @@ def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,return_tang
         tan+=htan; dropped=d1+d2
     vis,out_v=lines_in_box(vis,shape,r,u); tan,out_t=lines_in_box(tan,shape,r,u); hid,out_h=lines_in_box(hid,shape,r,u)
     unread={}
-    try: vis,covered=drop_covered(vis,shape,c,r,u,found=unread)
+    try:
+        vis,covered=drop_covered(vis,shape,c,r,u,found=unread)
+        if tan and outline_solids(shape): tan,_=drop_covered(tan,shape,c,r,u)
     except Exception as e:      # never lose a view over the check itself
         covered=0; unread=dict(lines=len(vis),faces=None,why=_why(e))
     if unread:
@@ -1343,7 +1433,8 @@ def circle_marks(shape,view_obj,min_sweep_deg=150.0,min_r=0.5):
     view direction and which actually show as visible lines in that view. Exact B-rep circles only.
     Returns [(page_xy, page_radius, 'hole'|'arc')], concentric circles merged (smallest radius kept, for the mark)."""
     from OCP.GeomAbs import GeomAbs_Circle
-    v=view_obj; c=v.c; found={}
+    import feat
+    v=view_obj; c=v.c; found={}; letter=feat.in_text(shape)
     vis_lines=[np.array([v.uv2pg(q) for q in p]) for p in v.vis if len(p)>1]
     if not vis_lines: return []
     from shapely.geometry import LineString as _L, Point as _P
@@ -1353,7 +1444,7 @@ def circle_marks(shape,view_obj,min_sweep_deg=150.0,min_r=0.5):
         a=BRepAdaptor_Curve(e.wrapped)
         if a.GetType()!=GeomAbs_Circle: continue
         ci=a.Circle(); ax=ci.Axis().Direction(); ax=np.array([ax.X(),ax.Y(),ax.Z()])
-        if abs(abs(ax@c)-1)>1e-4: continue
+        if abs(abs(ax@c)-1)>1e-4 or letter(e): continue
         R_=ci.Radius()
         if R_<min_r: continue
         sweep=math.degrees(abs(a.LastParameter()-a.FirstParameter()))
@@ -1377,7 +1468,9 @@ def circle_marks(shape,view_obj,min_sweep_deg=150.0,min_r=0.5):
 
 class View:
     """A placed view. world->uv via basis; uv->page via center & scale."""
-    def __init__(s,shape,view,scale,hidden=False,name='',defl=None,section=None,polys=None,soft_deg=None,mode=None):
+    def __init__(s,shape,view,scale,hidden=False,name='',defl=None,section=None,polys=None,soft_deg=None,mode=None,threads=None):
+        import threads as _TH
+        s.shape=shape; s._near=None; s.threads=(_TH.of(shape) if shape is not None else []) if threads is None else threads      # drawn as the thread symbol (DRAWING-RULES 16b)
         s.view=view; s.scale=scale; s.name=name; s.hatches=[]; s.tan=[]; s.mode=view_mode(mode); s.shade=None
         s.stats={}
         if polys is not None:  # precomputed
@@ -1393,6 +1486,16 @@ class View:
         s.w=(s.umax-s.umin)*scale; s.h=(s.vmax-s.vmin)*scale
         s.cx=s.cy=0
     def place(s,cx,cy): s.cx,s.cy=cx,cy; return s
+    def near(s,q):
+        """how far toward the viewer the part's nearest face is at view-plane point q; None where there is none."""
+        if s._near is None: s._near=_NearestFace(s.shape,s.c,s.r,s.u)
+        return s._near.height(float(q[0]),float(q[1]))
+    def lines(s,scale=None):
+        """[(view-plane line, style)] as the view's mode draws them, thread symbols included; scale: a detail's own."""
+        import threads as _TH
+        if s.mode=='shaded': return []
+        th,rings=_TH.symbol(s,scale)
+        return [(p,sty) for ls,sty in ((s.hid,'vis' if s.mode=='wire' else 'hid'),(s.vis,'vis'),(s.tan,'tan')) for p in ls if not (rings and _TH.covered(p,rings))]+th
     def uv(s,p): p=np.asarray(p,float); return np.array([p@s.r,p@s.u])
     def P(s,p):  # world 3D -> page
         q=s.uv(p); return s.uv2pg(q)
@@ -1422,10 +1525,7 @@ class View:
             a=s.uv2pg(uv0); b=s.uv2pg(uv1); sh.raster(img,a[0],a[1],b[0],b[1])
         for loops in s.hatches: sh.hatch([[s.uv2pg(q) for q in l] for l in loops])
         if s.stats.get('covered_unchecked') and s.mode!='shaded': sh.covered_unchecked.append(dict(view=s.name or (s.view if isinstance(s.view,str) else str(s.view)),**s.stats['covered_unchecked']))
-        if s.mode!='shaded':
-            for p in s.hid: sh.pl([s.uv2pg(q) for q in p],'vis' if s.mode=='wire' else 'hid')
-            for p in s.vis: sh.pl([s.uv2pg(q) for q in p],'vis')
-            for p in s.tan: sh.pl([s.uv2pg(q) for q in p],'tan')
+        for p,sty in s.lines(): sh.pl([s.uv2pg(q) for q in p],sty)
         if label:
             x0,y0,x1,y1=s.bbox()
             sh.txt(s.cx,y0-s.lab_off if hasattr(s,'lab_off') else y0-9,label+(f"\nSCALE {scale_str(s.scale)}" if label_scale else ''),h=3.5,va='top',bold=True)
@@ -1433,7 +1533,7 @@ class View:
 def scale_str(s):
     if s>=1: return f"{s:g}:1"
     return f"1:{round(1/s,2):g}"
-STD_SCALES=[10,8,5,4,3,2,1.5,1,2/3,0.5,0.4,1/3,0.25,0.2,0.1]
+STD_SCALES=[10,8,5,4,3,2,1.5,1,2/3,0.5,0.4,1/3,0.25,0.2,0.1,0.05,0.02,0.01,0.005]      # down to 1:200 for big assemblies
 def pick_scale(maxs):
     for s in STD_SCALES:
         if s<=maxs+1e-9: return s
@@ -1449,13 +1549,14 @@ def _require_capped(half):
         if not s_.is_valid or not all(BRep_Tool.IsClosed_s(sh.wrapped) for sh in s_.shells()):
             raise RuntimeError("section view: cut result is not a closed solid; sections must be capped, never open")
 
-def section_view(solid,view,origin,scale,name):
+def section_view(solid,view,origin,scale,name,mode=None):
     """cut solid with plane through origin normal to view cam dir; keep far side; hatch cut faces."""
     cam,up=VIEWDIR[view]; c,r,u=basis(cam,up)
     pl=Plane(origin=tuple(origin),z_dir=tuple(c))
     half=solid.split(pl,keep=Keep.BOTTOM)
     _require_capped(half)   # rule: section views are capped solids, never open cut faces (hollow-shell look)
-    v=View(half,view,scale,name=name)
+    import threads as _TH
+    v=View(half,view,scale,name=name,mode=mode,threads=_TH.of(solid))
     o=np.asarray(origin,float); loops_all=[]
     for f in half.faces():
         if f.geom_type!=GeomType.PLANE: continue
@@ -2248,7 +2349,7 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     if log is not None:
         d['balloon_views']=log.views
         d['not_ballooned']=sorted(map(str,(extra or {}).get('not_ballooned',[])))
-        d['ok']=(not d['not_ballooned'] and all(v['overlaps']==0 and v['crowded']==0 for v in log.views)
+        d['ok']=(not d['not_ballooned'] and all(v['overlaps']==0 and v['crowded']==0 and not v.get('leaders_over') for v in log.views)
                  and all(not v['hidden'] for v in log.views if v['view'].startswith('LABELS')))
     else: d['ok']=True
     d.update({k:v for k,v in (extra or {}).items() if k!='not_ballooned'})
@@ -2267,7 +2368,10 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
         d['ok']=False
         print(f"WARNING: {pn}: revision record (DRAWING-RULES 33, 12): no triangle for rev {d.get('rev_marks_missing')}; "
               f"rev log dates vs release records: {d.get('revlog_date_problems')}")
-    if d.get('explode_problems'): d['ok']=False     # an exploded view takes a BOM row apart (DRAWING-RULES 25a)
+    if d.get('explode_problems') or d.get('bom_row_problems'): d['ok']=False     # DRAWING-RULES 25a-25c, 102b
+    if d.get('rev_change_problems'):
+        d['ok']=False
+        print(f"WARNING: {pn}: changed since the last issue (DRAWING-RULES 4, 5, 33): {d['rev_change_problems'][:5]}")
     if d.get('note_flag_problems'):
         d['ok']=False
         print(f"WARNING: {pn}: note flags (DRAWING-RULES 101): {d['note_flag_problems'][:5]}")
@@ -2314,7 +2418,7 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     gate.add_verdict(d)
     p=os.path.splitext(out_pdf)[0]+'.checks.json'
     json.dump(d,open(p,'w'),indent=1)
-    bad=[] if d['ok'] else [v for v in d.get('balloon_views',[]) if v['overlaps'] or v['crowded'] or (v['view'].startswith('LABELS') and v['hidden'])]
+    bad=[] if d['ok'] else [v for v in d.get('balloon_views',[]) if v['overlaps'] or v['crowded'] or v.get('leaders_over') or (v['view'].startswith('LABELS') and v['hidden'])]
     if not d['ok']:
         print(f"WARNING: {pn}: drawing rule check failed - not ballooned anywhere: {d.get('not_ballooned')}; views: {bad}")
     print(*gate.verdict(d,out_pdf),sep='\n')      # the last word on this drawing: READY or NOT READY (DRAWING-RULES 111)

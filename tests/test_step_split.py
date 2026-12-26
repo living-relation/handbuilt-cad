@@ -101,7 +101,7 @@ def test_split_keeps_tree_placements_repeats_and_inside_screws(tmp_path):
     for p in (ver / "rack.step", *written):
         assert "AP242" in p.read_text().split("DATA;", 1)[0]
     warns = []
-    assert rs.check_release(tmp_path / "rack", warns) == [] and warns == []
+    assert rs.check_release(tmp_path / "rack", warns) == [] and all("has no drawing" in w for w in warns)      # models only, nothing drawn yet
 
 
 def test_split_keeps_descriptions_and_colors(tmp_path):

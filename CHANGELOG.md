@@ -8,6 +8,31 @@
 - A new check fails when a rule has nothing that holds it, gets too long, stands twice, or lives only in a skill.
 - Filing now also stops when the "Made with" line of the version's summary is still blank.
 
+## 2026-12-26: Every made part needs a drawing, and round cuts get their place
+
+- Filing a new version now fails when a part we make has no drawing, cut-only and bent parts included. Bought parts and fasteners need none. In a personal project, or while no drawing is filed yet, it only warns.
+- A round cut that is open to one side used to print only its radius. Its centre is now placed both ways. The ends of a slot get their centres too, so a slot is fully sized.
+- A view from below, behind or the left now measures from the same edges of the part as the top, front or right view. Before, a hole 12 mm from the front edge read 48 in the bottom view.
+- Engraved or raised text prints one note with its letters and depth, such as TEXT "SPARK" 0.5 DEEP. Before, every letter was reported as missing sizes.
+- A balloon's line no longer runs over another balloon. Where it can't be moved, the check fails and says in which view.
+
+## 2026-12-26: Every assembly drawing has an exploded view, and parts move the way they install
+
+- An assembly drawing with no exploded view and no install step that moves a part is stopped with a message.
+- A part moves in straight steps along its own axes. A diagonal move, a turned part, a screw moved sideways or point first stops the drawing. A path with a corner is given as steps, up and then aside, and gets a dotted line for each step.
+- Dotted lines on top of each other print as one line.
+- A sub-assembly is one row of the parts list. When the assembly's STEP file has a sub-assembly and the list names its parts as loose rows, the drawing is stopped. The check report says when the STEP file could not show it.
+- Not tested yet: whether a part would pass through another one on its way out.
+
+## 2026-12-26: Every parts list row names its part, and a real change can't hide behind a decimal rev
+
+- An assembly drawing stops when a parts list row has no part number, no description, or the same part number as another row. The message names every bad row. Before, such a list was drawn and reported as fine. A placeholder like TBD counts as blank.
+- A part, assembly or weldment drawing with no part number or description of its own stops too, and so does a cut list row with no description.
+- A decimal rev (C.01) is for layout and wording only. Each check report now records the material, finish, tolerances, threads, process, welds and parts list rows. The next build compares itself with the last issue and stops when one of them changed but the letter did not.
+- With a new letter, every parts list row that changed (part number, quantity, material or finish, or a new row) needs its triangle, or the build stops.
+- A finish given for a part prints as the last note: FINISH: and its words. Nothing prints when none is given.
+- The printed parts list and the rules say description, not name.
+
 ## 2026-12-26: A drawing with an open problem is stopped, not just warned about
 
 - The drawing program already found most mistakes, but only printed warnings that were easy to miss. Now each drawing ends as READY or NOT READY, with every open problem, its rule and how to fix it.
@@ -20,6 +45,14 @@
 
 - A Fusion session in the cloud wiped the owner's Fusion settings on 2026-12-23. The rule against it was only words. Now the plugin refuses the two tools that start or drive one, in every session, and says why.
 - Fusion on the PC works as before.
+
+## 2026-12-26: Threads print as the thread symbol, and projected views follow the front view
+
+- A modeled thread used to print every tooth, in every view. It now prints as the standard thread symbol: thick and thin lines from the side, a thin three-quarter circle from the end. Tapped holes the engineer gave a thread get the same symbol. The thread's size still prints only where the engineer gives it.
+- The top, right and other projected views, and a section in a view's place, always show lines the way the front view does. A different setting typed for one of them is not used, and the check report says so.
+- A part that came from a mesh prints as its outline only, and a curve made of flats prints without a line at each flat. The check report asks for the real solid model.
+- On an assembly, a part smaller than 2 % of the view prints as its outline.
+- Large assemblies now fit: the scales go on to 1:20, 1:50, 1:100 and 1:200, and a 12 m gantry prints at 1:100. Before, a 4 m assembly stopped with an overlap error.
 
 ## 2026-12-26: Exploded views follow the parts list
 
@@ -815,16 +848,13 @@
 
 - `AGENTS.md` item 6 and toolkit-patch-handoff step 9: whoever merges pulls the local clone, updates the installed plugins on that computer and restarts Claude Code; every other computer with the plugin gets a `[BKLG]` "update plugins" line on the PR branch.
 
-
 ## 2026-12-02: multi-solid parts are only flagged
 
 - `tools/checks/release_structure.py` reports a made part with more than one solid as a WARN line and exits 0 when nothing else fails. A part with no solid, an invalid solid, and every other check still fail. `check_release(folder, warnings)` collects the warnings.
 
-
 ## 2026-11-23: retire skill zip tooling
 
 - Removed `scripts/pack-skill-zips.sh` / `.ps1`, `scripts/pack_skill_zips.py`, `scripts/stage-skill-zips.sh`, `.github/workflows/skill-zips.yml`, and committed `skills/*.zip`. Skills install from the handbuilt-cad plugin only. The pre-commit guard now blocks skill zips like any other archive.
-
 
 ## 2026-11-20: keep two assembly versions
 
@@ -862,12 +892,10 @@
 - Skills reach Claude Chat, Cowork and Claude Code through the handbuilt-cad plugin; no zip upload. `setup.ps1` / `setup.sh` no longer link skills into `~/.claude/skills`; `-LinkSkills` / `--link-skills` opt in (and `setup.ps1 -LinkSkills` passes `--link-skills` to WSL). Existing links are left alone.
 - The Windows skill-zip upload popup and `scripts/skill-upload-popup.ps1` are removed. `-NoPopup` / `-Quiet` are accepted and ignored. CI still builds `skills/<name>.zip`.
 
-
 ## 2026-11-15: thread callouts are actual depths; in-repo Xometry guide text
 
 - 1.5×D is the minimum thread engagement (flag if under). The guide's ≤ 2×D shop note is quoted with its page cite; the project never flags deeper threads. `drawing/part.py` no longer invents or caps a thread depth. Blind taps are called out at the actual `thread_depth` (or flagged if missing). When the hole is deeper than the thread, both depths are called out (`M4x0.7-6H ↧6` and `⌀3.3 ↧8`). Through holes, plain or tapped, are `THRU` with no depth.
 - In-repo source for the 38-page Xometry guide: `docs/references/xometry-design-guide-cnc-machining-2025-04-16.md` (text conversion for agents; the PDF stays in the models folder).
-
 
 ## 2026-11-14: CNC rules for agents, cnc_check 1.3× and wall floors
 
@@ -877,7 +905,6 @@
 - Edge breaks are never auto-applied. Default title-block line `BREAK SHARP EDGES 0.2-0.4` removed. If breaks are modeled, dimension them; if not, prompt only for cut-risk sharp edges and add a leader (`BREAK ALL EDGES, STD` or a given length) only after approval. Chamfer tools run only on explicit request; `edge_break.py` defaults to 45° chamfers.
 - Tapped holes: 1.5× screw diameter, matching holes the same depth, flag over 2×D. `drawing/part.py` will not invent a thread callout past 2×D.
 - Inserts stay in the assembly model; the shop STEP omits them. Title-block tolerances stay the project default; the Xometry table is the shop default if silent (not ISO 2768).
-
 
 ## 2026-10-29: setup links skills by default; Windows skill-zip upload popup
 - Setup always links each CAD skill into `~/.claude/skills` (Windows junctions and WSL/Linux symlinks). Cursor reads that folder too, so skills are not also linked into `~/.cursor/skills`; old links this repo made there are removed (the link only). `-LinkSkills` / `--link-skills` stay as no-ops.
