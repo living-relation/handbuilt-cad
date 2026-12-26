@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- 0725042ee412 2026-12-26: Projected views and sections take the front view's mode and scale; threads draw as the thread symbol; mesh bodies and very small parts draw as an outline; standard scales down to 1:200 (DRAWING-RULES 14, 16b, 16c, 44a) (PR 260)
 - d50a86947d4c 2026-12-26: Parts move in straight steps along their own axes, never turned or on a diagonal, screws head side first, dotted lines on top of each other are one; every assembly drawing has an exploded view; a sub-assembly is one BOM row (DRAWING-RULES 25a, 25b, 25c, 102b) (PR 257)
 - cc0d1dc847cc 2026-12-26: What takes a full rev letter is checked against the last issue; every BOM row has a part number and description, one row per number; the finish is a note (DRAWING-RULES 4, 5, 33, 41, 43, 102) (PR 259)
 - acf4228cba19 2026-12-26: A drawing with an open check item prints NOT READY and is held until the item is fixed or a person accepts it; hole words list extended (DRAWING-RULES 111, 86b)

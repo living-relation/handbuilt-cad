@@ -85,7 +85,7 @@ def test_unreadable_units_leave_the_box_blank(tmp_path, capture, monkeypatch):
 def test_view_modes_per_view_on_a_part(tmp_path, capture):
     part.make_part(_spec(_plate(tmp_path), view_modes={'front': 'hlv', 'iso': 'shaded_edges'}), str(tmp_path / 'a.pdf'))
     ck = json.load(open(tmp_path / 'a.checks.json'))
-    assert ck['view_modes'] == {'front': 'hlv', 'top': 'hlr', 'right': 'hlr', 'iso': 'shaded_edges'}
+    assert ck['view_modes'] == {'front': 'hlv', 'top': 'hlv', 'right': 'hlv', 'iso': 'shaded_edges'}      # the front view sets its projected views
     sh = capture[0]
     assert any(it[0] == 'pl' and it[2] == 'hid' for it in sh.items)     # the holes dashed in the front view
     assert any(it[0] == 'sh' for it in sh.items)                        # the shaded trimetric

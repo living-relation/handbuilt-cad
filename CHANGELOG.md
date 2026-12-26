@@ -30,6 +30,14 @@
 - A Fusion session in the cloud wiped the owner's Fusion settings on 2026-12-23. The rule against it was only words. Now the plugin refuses the two tools that start or drive one, in every session, and says why.
 - Fusion on the PC works as before.
 
+## 2026-12-26: Threads print as the thread symbol, and projected views follow the front view
+
+- A modeled thread used to print every tooth, in every view. It now prints as the standard thread symbol: thick and thin lines from the side, a thin three-quarter circle from the end. Tapped holes the engineer gave a thread get the same symbol. The thread's size still prints only where the engineer gives it.
+- The top, right and other projected views, and a section in a view's place, always show lines the way the front view does. A different setting typed for one of them is not used, and the check report says so.
+- A part that came from a mesh prints as its outline only, and a curve made of flats prints without a line at each flat. The check report asks for the real solid model.
+- On an assembly, a part smaller than 2 % of the view prints as its outline.
+- Large assemblies now fit: the scales go on to 1:20, 1:50, 1:100 and 1:200, and a 12 m gantry prints at 1:100. Before, a 4 m assembly stopped with an overlap error.
+
 ## 2026-12-26: Exploded views follow the parts list
 
 - An exploded view on an assembly drawing now moves only what its own parts list names. A sub-assembly listed as one row moves as one piece. A drawing that pulls a sub-assembly apart is stopped with a message that names the view and the item.
