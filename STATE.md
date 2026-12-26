@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 734fe41
-Updated: 2026-12-26 -- Claude (exploded views move BOM rows only)
+Last_Verified_SHA: a5bf99b
+Updated: 2026-12-26 -- Claude (every assembly has an exploded view; parts move along their axes)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-26 -- Claude (exploded views move BOM rows only)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 An exploded view moves the rows of its own BOM; 2026-12-26 The parts list reads down on every sheet; 2026-12-25 The layout check treats every table as solid (DECISIONS.md)
+- Latest_ADR: 2026-12-26 Three more exploded view rules (25b, 25c, 102b); 2026-12-26 An exploded view moves the rows of its own BOM; 2026-12-26 The parts list reads down on every sheet (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
