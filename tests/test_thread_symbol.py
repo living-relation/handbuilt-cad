@@ -198,5 +198,17 @@ def test_a_very_small_part_is_an_outline():
 def test_big_assemblies_get_a_standard_scale(tmp_path):
     items = [dict(item=1, qty=1, pn='BM-1', desc='BEAM', mat='A36', shapes=[Box(12000, 200, 200)], primary=True),
              dict(item=2, qty=1, pn='LG-1', desc='LEG', mat='A36', shapes=[Pos(0, 0, -1600) * Box(200, 200, 3000)])]
-    ck = asm.make_assembly(dict(title='GANTRY', pn='G-1', items=items, units='mm'), str(tmp_path / 'g.pdf'))
+    ck = asm.make_assembly(dict(title='GANTRY', pn='G-1', items=items, units='mm', exploded={'base': [1], 'move': [(2, (0, 0, -1500))]}), str(tmp_path / 'g.pdf'))
     assert ck['ok'] and ck['ortho_scale'] == '1:100' and ck['threads'] == []
+
+
+def test_a_threaded_part_is_still_found_in_the_assembly_step(tmp_path, stud):
+    """the parts list check compares with the STEP, so it sees the parts as they are modeled, teeth and all (DRAWING-RULES 102b)."""
+    base = Box(80, 80, 10).solids()[0]; block = Pos(0, 0, 20) * Box(20, 20, 20).solids()[0]; pin = stud.moved(Location((0, 0, 31)))
+    for n, s in (('BASE', base), ('BLOCK', block), ('PIN', pin)):
+        s.label = n
+    f = str(tmp_path / 'a.step')
+    export_step(Compound(label='TOP', children=[base, Compound(label='SUB', children=[block, pin])]), f)
+    items = [dict(item=1, qty=1, pn='B-1', desc='BASE', mat='6061', shapes=[base], primary=True), dict(item=2, qty=1, pn='S-1', desc='SUB', mat='', shapes=[block, pin])]
+    ck = asm.make_assembly(dict(title='TOP', pn='T-1', file=f, items=items, units='mm', exploded={'base': [1], 'move': [(2, (0, 0, 40))]}), str(tmp_path / 't.pdf'))
+    assert ck['bom_tree'] == 'checked' and ck['bom_row_problems'] == [] and [t['major'] for t in ck['threads']] == [10.0]

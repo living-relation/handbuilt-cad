@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 592b0fb
+Last_Verified_SHA: 87e61ce
 Updated: 2026-12-26 -- Claude (child views, thread symbol, mesh parts, scales)
 
 ## Current Goal
@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (child views, thread symbol, mesh parts, scales)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 Projected views follow the front view, threads draw as the symbol, mesh bodies draw as an outline; 2026-12-26 Drawing rules from the Spark drawing project; 2026-12-26 The check report decides whether a drawing goes out (DECISIONS.md)
+- Latest_ADR: 2026-12-26 Projected views follow the front view, threads draw as the symbol, mesh bodies draw as an outline; 2026-12-26 Three more exploded view rules; 2026-12-26 Drawing rules from the Spark drawing project (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

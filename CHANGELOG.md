@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-26: Every assembly drawing has an exploded view, and parts move the way they install
+
+- An assembly drawing with no exploded view and no install step that moves a part is stopped with a message.
+- A part moves in straight steps along its own axes. A diagonal move, a turned part, a screw moved sideways or point first stops the drawing. A path with a corner is given as steps, up and then aside, and gets a dotted line for each step.
+- Dotted lines on top of each other print as one line.
+- A sub-assembly is one row of the parts list. When the assembly's STEP file has a sub-assembly and the list names its parts as loose rows, the drawing is stopped. The check report says when the STEP file could not show it.
+- Not tested yet: whether a part would pass through another one on its way out.
+
 ## 2026-12-26: Every parts list row names its part, and a real change can't hide behind a decimal rev
 
 - An assembly drawing stops when a parts list row has no part number, no description, or the same part number as another row. The message names every bad row. Before, such a list was drawn and reported as fine. A placeholder like TBD counts as blank.

@@ -1,6 +1,6 @@
-"""An exploded view moves BOM rows, never pieces of one (DRAWING-RULES 25a; the owner, 2026-12-26: "Do not explode components
-that are not listed individually on the BOM"). The master lists the pump sub-assembly as one row, so a view that pulls its
-bracket out is refused; the sub-assembly's own drawing, whose BOM lists the bracket, may."""
+"""Exploded views on assembly drawings (DRAWING-RULES 25a, 25b, 25c) and sub-assemblies on the BOM (102b). The owner, 2026-12-26: "Do
+not explode components that are not listed individually on the BOM". The master lists the pump sub-assembly as one row, so a view
+that pulls its bracket out is refused; the sub-assembly's own drawing, whose BOM lists the bracket, may."""
 import json
 import os
 import sys
@@ -9,7 +9,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "drawing"))
-from build123d import Align, Box, Compound, Cylinder, Pos  # noqa: E402
+from build123d import Align, Box, Compound, Cylinder, Pos, Rotation  # noqa: E402
 import asm  # noqa: E402
 import explode  # noqa: E402
 import part  # noqa: E402
@@ -108,3 +108,110 @@ def test_install_steps_on_a_part_drawing_follow_the_same_rule(tmp_path):
         part.make_part(dict(file=f, pn='P-1', title='BASE', material='6061', process='mill', process_confirmed=True, model_units='mm',
                             stage_items=its, stage_sheets=[st]), str(tmp_path / 'b.pdf'))
     assert not json.loads((tmp_path / 'b.checks.json').read_text())['ok']
+
+
+# ---- how parts move (DRAWING-RULES 25b)
+def _screw(x=0, up=True, set_=False):
+    """a socket head screw along Z, head on top (or below), 12 long."""
+    s = Pos(x, 0, 0) * Cylinder(2, 12) if set_ else Pos(x, 0, 0) * Cylinder(2, 12) + Pos(x, 0, 8 if up else -8) * Cylinder(3.5, 4)
+    return s
+
+
+def _move(it, vec, *others):
+    items = [it] + [dict(item=k + 90, qty=1, desc='COVER', shapes=[Pos(0, 50, 0) * Box(5, 5, 5)]) for k in range(len(others))]
+    return [(p['item'], p['problem']) for p in explode.check(items, [('V', dict(move=[(it['item'], vec)] + [(k + 90, v) for k, v in enumerate(others)]))])]
+
+
+def _row(shape, desc='PART', **kw):
+    return dict(dict(item=1, qty=1, pn='P-1', desc=desc, shapes=[shape]), **kw)
+
+
+def test_a_part_never_moves_on_a_diagonal_but_may_take_straight_steps():
+    box = _row(Box(10, 10, 10))
+    assert _move(box, (30, 20, 40)) == [(1, 'diagonal')] and _move(box, (30, 0, 40)) == [(1, 'diagonal')]
+    assert _move(box, (0, 0, 40)) == [] and _move(box, [(0, 0, 40), (30, 0, 0)]) == []
+    tilted = _row(Rotation(0, 30, 0) * Box(10, 10, 10))          # a part on a slanted face installs square to that face
+    assert _move(tilted, (20, 0, 20 * 3 ** .5)) == [] and _move(tilted, (20, 0, 20)) == [(1, 'diagonal')]
+
+
+def test_a_screw_backs_out_along_its_axis_head_first():
+    scr = lambda **k: _row(_screw(**k), desc='Socket Head Screw, M4 x 0.7')
+    assert _move(scr(), (0, 0, 30)) == [] and _move(scr(up=False), (0, 0, -30)) == []
+    assert _move(scr(), (0, 0, -30)) == [(1, 'wrong_way')] and _move(scr(up=False), (0, 0, 30)) == [(1, 'wrong_way')]
+    assert _move(scr(), (30, 0, 0)) == [(1, 'not_along_axis')]
+    assert _move(scr(), [(0, 0, 30), (30, 0, 0)]) == [] and _move(scr(), [(30, 0, 0), (0, 0, 30)]) == [(1, 'not_along_axis')]
+    assert _move(scr(), (30, 0, 0), (30, 0, 0)) == []            # it rides along in the cover that takes the same path
+    assert _move(scr(set_=True), (0, 0, -30)) == []              # no head: either end
+    nut = _row(Box(7, 7, 3) - Cylinder(2, 3), desc='Hex Nut, M4 x 0.7')
+    assert _move(nut, (0, 0, -30)) == [] and _move(nut, (0, 30, 0)) == [(1, 'not_along_axis')]
+
+
+def test_a_turned_part_is_refused():
+    b = Box(30, 10, 4); turned = Rotation(0, 0, 90) * b
+    assert [(p['item'], p['problem']) for p in explode.check([_row(b)], [('V', dict(custom=[(1, turned, UP)]))])] == [(1, 'turned')]
+    assert explode.check([_row(b)], [('V', dict(custom=[(1, b, UP)]))]) == []
+
+
+def _lines(items, move):
+    import dwg
+    shs, _, pairs = asm.exploded_shapes(items, dict(base=[], move=move))
+    v = dwg.View(Compound(shs), 'front', 1.0); v.place(200, 140); sh = dwg.Sheet(); n0 = len(sh.items)
+    asm.explode_lines(sh, v, pairs)
+    return len(sh.items) - n0
+
+
+def test_a_path_with_a_corner_has_two_lines_and_lines_on_top_of_each_other_are_one():
+    b = _row(Box(10, 10, 10))
+    assert _lines([b], [(1, [(0, 0, 40), (60, 0, 0)])]) == 2
+    stack = [_row(Pos(0, 0, 5 * k) * Box(10, 10, 4), item=k) for k in (1, 2, 3)]
+    assert _lines(stack, [(1, (0, 0, 20)), (2, (0, 0, 40)), (3, (0, 0, 60))]) == 1
+    side = [_row(Pos(30 * k, 0, 0) * Box(10, 10, 4), item=k) for k in (1, 2, 3)]
+    assert _lines(side, [(k, (0, 0, 40)) for k in (1, 2, 3)]) == 3
+
+
+# ---- every assembly has an exploded view (25c), a sub-assembly is one BOM row (102b)
+def test_an_assembly_with_no_exploded_view_is_refused(tmp_path):
+    rep, err = _make(tmp_path, _master())
+    assert err is not None and 'no exploded view' in str(err) and not rep['ok'] and os.path.isfile(tmp_path / 'a.pdf')
+    assert explode.need_view(_master()[:1], []) == []                                 # one modeled row: nothing to pull apart
+    assert explode.need_view(_master(), [('STEP 1', dict(base=[1, 2]))]) != []        # a step that moves nothing is not one
+
+
+def _step(tmp_path, sub):
+    from build123d import export_step
+    base, pump = _master()[0]['shapes'][0], _pump()
+    kids = [Compound(label='PUMP', children=pump)] if sub else pump
+    f = str(tmp_path / 'm.step'); export_step(Compound(label='SKID', children=[base] + kids), f)
+    return f
+
+
+def _loose():
+    b, m, p1, p2 = _pump(); base = _master()[0]
+    return [base] + [dict(item=k, qty=len(s), pn=f'P-2{k}', desc=d, shapes=s) for k, d, s in ((2, 'BRACKET', [b]), (3, 'MOTOR', [m]), (4, 'PIN', [p1, p2]))]
+
+
+def test_a_sub_assembly_listed_as_loose_rows_is_refused(tmp_path):
+    f = _step(tmp_path, True); out = str(tmp_path / 'a.pdf'); ex = dict(move=[(k, UP) for k in (2, 3, 4)])
+    with pytest.raises(explode.BomRowError, match='PUMP'):
+        asm.make_assembly(dict(title='SKID', pn='T-25', items=_loose(), units='mm', file=f, exploded=ex), out)
+    rep = json.loads((tmp_path / 'a.checks.json').read_text())
+    assert not rep['ok'] and rep['bom_tree'] == 'checked'
+    assert rep['bom_row_problems'] == [dict(problem='sub_assembly_as_loose_rows', sub_assembly='PUMP', items=[2, 3, 4])]
+    assert explode.bom_rows(_master(), f) == dict(bom_row_problems=[], bom_tree='checked')
+
+
+def test_a_flat_model_or_no_model_says_what_was_checked(tmp_path):
+    assert explode.bom_rows(_loose(), _step(tmp_path, False)) == dict(bom_row_problems=[], bom_tree='the assembly STEP has no sub-assemblies')
+    assert explode.bom_rows(_loose())['bom_tree'].startswith('not checked')
+    far = [dict(_loose()[0], shapes=[Pos(500, 0, 0) * Box(1, 1, 1)])]
+    assert 'not found among' in explode.bom_rows(far, _step(tmp_path, True))['bom_tree']
+    assert explode.bom_rows([dict(item='2.1', desc='BRACKET')])['bom_row_problems'] == [dict(problem='indented_row', item='2.1', sub_assembly='item 2')]
+
+
+def test_the_gate_names_the_rule_and_the_fix_of_each_problem():
+    """an open item sends the reader to the right rule, not always to 25a (DRAWING-RULES 111)."""
+    import gate
+    assert set(explode.FIX) == set(explode.WHY)
+    rep = explode.report('T-1', [dict(view='EXPLODED', item=2, problem='diagonal'), dict(view=None, item=None, problem='no_exploded_view')])
+    got = [(i['rule'], i['fix']) for i in gate.found(rep)]
+    assert got == [('25b', explode.FIX['diagonal']), ('25c', explode.FIX['no_exploded_view'])]

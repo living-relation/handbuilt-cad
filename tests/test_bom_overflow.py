@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'drawing'))
 import asm  # noqa: E402
 import dwg  # noqa: E402
 
+EX = dict(move=[(2, (0, 0, 40))])      # every assembly drawing has an exploded view (DRAWING-RULES 25c)
+
 
 def _items(n):
     base = Box(80, 60, 4).moved(Location((0, 0, 2)))
@@ -50,7 +52,7 @@ def _texts(sh):
 
 def test_long_bom_continues_on_a_bom_sheet(tmp_path, captured):
     items = _items(60)
-    spec = dict(title="T", pn="T-1", items=items, revlog=_revlog(tmp_path),
+    spec = dict(title="T", pn="T-1", items=items, exploded=EX, revlog=_revlog(tmp_path),
                 rev_marks=[dict(rev='B', bom=3), dict(rev='B', bom=58)])
     rep = asm.make_assembly(spec, str(tmp_path / 't.pdf'))
     sheets = captured['sheets']
@@ -75,7 +77,7 @@ def test_long_bom_continues_on_a_bom_sheet(tmp_path, captured):
 
 
 def test_short_bom_stays_on_sheet_1(tmp_path, captured):
-    rep = asm.make_assembly(dict(title="T", pn="T-2", items=_items(5)), str(tmp_path / 't.pdf'))
+    rep = asm.make_assembly(dict(title="T", pn="T-2", items=_items(5), exploded=EX), str(tmp_path / 't.pdf'))
     assert rep['bom_sheets'] == [] and rep['sheets'] == 1 and rep['layout_overlaps'] == []
     assert not any(str(t).startswith('BOM CONTINUED') for t in _texts(captured['sheets'][0]))
 
@@ -102,7 +104,7 @@ def test_long_step_subtitle_wraps_inside_its_cell(tmp_path, captured):
 
 
 def test_very_long_bom_uses_several_columns_and_sheets(tmp_path, captured):
-    rep = asm.make_assembly(dict(title="T", pn="T-4", items=_items(200)), str(tmp_path / 't.pdf'))
+    rep = asm.make_assembly(dict(title="T", pn="T-4", items=_items(200), exploded=EX), str(tmp_path / 't.pdf'))
     sheets = captured['sheets']
     assert len(rep['bom_sheets']) >= 2 and rep['layout_overlaps'] == []
     assert sorted(k for sh in sheets for k in sh.anch['bom']) == list(range(1, 201))
@@ -138,8 +140,8 @@ def _view_cx(sh):
 def test_ortho_sheet_bom_puts_the_size_views_beside_the_list(tmp_path, captured):
     """ortho_sheet 'bom' (DRAWING-RULES 13c): sheet 1 keeps only the trimetric; the front / top / right views with their
     overall sizes go on the first BOM sheet, right of its one BOM column, larger than they were on sheet 1."""
-    main = asm.make_assembly(dict(title="T", pn="T-7", items=_items(60)), str(tmp_path / 'm.pdf'))
-    rep = asm.make_assembly(dict(title="T", pn="T-7", items=_items(60), ortho_sheet='bom'), str(tmp_path / 't.pdf'))
+    main = asm.make_assembly(dict(title="T", pn="T-7", items=_items(60), exploded=EX), str(tmp_path / 'm.pdf'))
+    rep = asm.make_assembly(dict(title="T", pn="T-7", items=_items(60), exploded=EX, ortho_sheet='bom'), str(tmp_path / 't.pdf'))
     sheets = captured['sheets']
     assert rep['layout_overlaps'] == [] and rep['ok'] is True
     assert main['ortho_sheet'] == 1 and rep['ortho_sheet'] == 2 == rep['bom_sheets'][0]
@@ -164,7 +166,7 @@ def test_ortho_sheet_bom_puts_the_size_views_beside_the_list(tmp_path, captured)
 
 
 def test_ortho_sheet_bom_with_a_short_bom_stays_on_sheet_1(tmp_path, captured):
-    rep = asm.make_assembly(dict(title="T", pn="T-8", items=_items(5), ortho_sheet='bom'), str(tmp_path / 't.pdf'))
+    rep = asm.make_assembly(dict(title="T", pn="T-8", items=_items(5), exploded=EX, ortho_sheet='bom'), str(tmp_path / 't.pdf'))
     assert rep['sheets'] == 1 and rep['ortho_sheet'] == 1 and rep['layout_overlaps'] == []
     assert rep['ortho_warnings'] and 'stay on sheet 1' in rep['ortho_warnings'][0]
 
@@ -177,7 +179,7 @@ def test_ortho_sheet_bad_value_fails_early(tmp_path):
 def test_the_parts_list_reads_down_on_every_sheet(tmp_path, captured):
     """DRAWING-RULES 102a (reported 2026-12-26: sheet 1 read upward and its continuation read down): header on top and
     item 1 under it on sheet 1, the BOM sheets carry on in order, and the note sits under the last row."""
-    rep = asm.make_assembly(dict(title="T", pn="T-8", items=_items(60)), str(tmp_path / 't.pdf'))
+    rep = asm.make_assembly(dict(title="T", pn="T-8", items=_items(60), exploded=EX), str(tmp_path / 't.pdf'))
     sheets = captured['sheets']; s1 = sheets[0]; rows = s1.anch['bom']
     assert rep['layout_overlaps'] == [] and rep['ok'] is True and rep['bom_sheets'] == [2]
     on1 = sorted(rows); tops = [rows[i][3] for i in on1]
