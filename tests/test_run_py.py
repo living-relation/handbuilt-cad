@@ -7,6 +7,7 @@ WindowsApps last, with a time limit on each try.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -89,7 +90,7 @@ def test_hooks_json_uses_the_launcher():
     for groups in hooks.values():
         for group in groups:
             for h in group["hooks"]:
-                if "no_cloud_fusion.sh" in h["command"]:     # plain sh on purpose: it must block with no Python too
+                if re.search(r"/(no_cloud_fusion|drawing_ready)\.sh", h["command"]):     # plain sh: one must block with no Python, one calls run-py.sh itself
                     continue
                 assert h["command"].startswith('sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh" '), h["command"]
                 assert "python3 " not in h["command"]

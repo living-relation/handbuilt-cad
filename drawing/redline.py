@@ -42,6 +42,7 @@ import numpy as np
 import pymupdf
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gate  # noqa: E402
 
 DPI = 100
 INK = 170            # grey level below which a pixel is ink
@@ -343,6 +344,7 @@ def redline(old_pdf, new_pdf, out_pdf, notes=(), png_prefix=None, mark=None):
                 y = 40
             pg.insert_text(pymupdf.Point(40, y), part, fontsize=9, color=RED, fontname='hebo' if ln.endswith(':') else 'helv')
             y += 12.5
+    out.set_metadata(dict(creator=gate.REDLINE))      # a redline is never taken for the drawing itself (DRAWING-RULES 111)
     out.save(out_pdf, garbage=3, deflate=True)
     if png_prefix:
         for i, p in enumerate(out):
@@ -565,6 +567,7 @@ def propose(old_pdf, out_pdf, items=(), at=(), notes=(), png_prefix=None):
         if ms:
             head = 'PROPOSED CHANGE, NOT MADE YET' + ('  -  ' + '; '.join(notes) if notes else '')
             page.insert_text(pymupdf.Point(40, 11), head[:220], fontsize=7, color=RED, fontname='helv')
+    out.set_metadata(dict(creator=gate.REDLINE))      # a redline is never taken for the drawing itself (DRAWING-RULES 111)
     out.save(out_pdf, garbage=3, deflate=True)
     if png_prefix:
         for i, p in enumerate(out):

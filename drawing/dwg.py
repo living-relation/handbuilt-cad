@@ -2,6 +2,7 @@
 import contextlib, math, datetime, os, re, sys, json, hashlib, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from settings import title_info, company_text, company_row
+import gate
 from build123d import *
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -508,20 +509,28 @@ TYPED_CLASH=set()   # sizes typed twice with different decimals: the fewer are p
 ADDED=[]        # the zeros the engineer adds on this drawing (typed.added)
 PLACE={}        # the dimension being printed: view, axis, name, at (placed)
 SEEN={}         # every size printed so far, {(sign, text): (value, clean)}, to say what the model has instead
+WARNED=[]       # what the build warned about that has no report entry of its own: {rule, text, when} (warned)
 WRONG={}        # hand-typed sizes that are not the model's, {(text, typed): the model's}: they stop the drawing (check_typed)
 
 @contextlib.contextmanager
 def printed_sizes(typed=(),more=(),shown=None):
     """what one drawing's numbers are looked up in: the typed sizes, the zeros the engineer adds on it (typed.added), how the CAD
     program shows sizes (typed.shown); and the lists its checks report. Put back after it."""
-    lists,sets=(TYPED,ADDED),(SHOWN,PRINTED,PLAIN,SHOWN_LESS,TYPED_CLASH,SEEN,WRONG); old=[x.copy() for x in lists+sets]
-    TYPED[:]=typed; ADDED[:]=more
+    lists,sets=(TYPED,ADDED,WARNED),(SHOWN,PRINTED,PLAIN,SHOWN_LESS,TYPED_CLASH,SEEN,WRONG); old=[x.copy() for x in lists+sets]
+    TYPED[:]=typed; ADDED[:]=more; WARNED[:]=[]
     for live in sets: live.clear()
     SHOWN.update(shown or {})
     try: yield
     finally:
         for live,was in zip(lists,old): live[:]=was
         for live,was in zip(sets,old[len(lists):]): live.clear(); live.update(was)
+
+def warned(rule,text,pn=None,when='review'):
+    """print a WARNING and put it in the check report, so the gate (drawing/gate.py, DRAWING-RULES 111) counts it. A warning that
+    has its own list in the report is only printed. when: 'review', or 'release' for what only has to be right before release."""
+    print(f"WARNING: {pn+': ' if pn else ''}{text} (DRAWING-RULES {rule})")
+    w=dict(rule=str(rule),text=str(text),when=when)
+    if w not in WARNED: WARNED.append(w)
 
 @contextlib.contextmanager
 def placed(**where):
@@ -530,6 +539,7 @@ def placed(**where):
     try: yield
     finally: PLACE.clear(); PLACE.update(old)
 
+_STOCK_TOL=re.compile(r'^\s*(\d+\s*GA\b|AL\s*\d{4}).*\(?\.\d+ ±',re.I)      # a stock line gives the mill's own thickness tolerance (rule 76), not a dimension's
 SIGNS={None:'','distance':'','diameter':'⌀','radius':'R','depth':'↧','angle':'°'}
 def added_places(v,n,kind,clean=5):
     """the decimals of a size v (in the drawing's units) that prints with n, after the zeros the engineer adds to it (DRAWING-RULES
@@ -711,7 +721,7 @@ def size_checks(sheets,tol=None):
     on=lambda s:sorted({i for i,t in texts if re.search(r'(?<![\d.(:/#A-QS-Z-])'+re.escape(s)+r'(?![\d)°:/X]|\.\d)',t)})       # not a count (2X), a scale or a tag
     listed=lambda sizes:[dict(sheet=i,size=s) for i,s in sorted((i,s) for s in sizes for i in on(s))]
     no_row=listed(s for s,n in PRINTED.items() if rows and n not in rows)
-    added=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if added_tolerance(t) and 'MATERIAL:' not in t]
+    added=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if added_tolerance(t) and 'MATERIAL:' not in t and not _STOCK_TOL.search(t)]
     mach=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if _MACH_WORD.search(t)]
     return dict(two_tolerance_sets=f"({MACH_MARK})" in str(tol),mach_marked=mach,no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
                 shown_decimals_fewer=[dict(q,model=SHOWN_LESS[q['size']]) for q in listed(SHOWN_LESS)],typed_decimals_differ=sorted(TYPED_CLASH),added_tolerances=added)
@@ -846,7 +856,7 @@ _UNCHECKED={}   # PDF path -> its views with lines the covered-line check could 
 def render(sheets,pdf_path,dxf_path=None,png_prefix=None):
     from matplotlib.backends.backend_pdf import PdfPages
     _UNCHECKED[os.path.abspath(pdf_path)]=[dict(sheet=i+1,**x) for i,sh in enumerate(sheets) for x in sh.covered_unchecked]
-    with PdfPages(pdf_path) as pdf:
+    with PdfPages(pdf_path,metadata=dict(Creator=gate.CREATOR)) as pdf:
         for i,sh in enumerate(sheets):
             fig=plt.figure(figsize=(17,11)); ax=fig.add_axes([0,0,1,1]); ax.set_xlim(0,PW); ax.set_ylim(0,PH); ax.axis('off')
             batch={}   # solid polylines of one style drawn in one call, joined by NaN breaks; dashed ones each on their own so every dash pattern starts at its line's end
@@ -1674,7 +1684,7 @@ def tol_text_h(lines):
     projection box under it (DRAWING-RULES 46); a block that would need less than TOL_TEXT_MIN prints a WARNING."""
     room=TOL_TEXT_TOP-PROJ_H-0.6   # 1.75 x the text height per row: the rendered line pitch (linespacing 1.25)
     th=int(100*min(2.2,(TOL_W-4)/max(1e-9,_tw('\n'.join(lines),1.0)),room/(len(lines)*1.75)))/100
-    if th<TOL_TEXT_MIN: print(f"WARNING: tolerance block text {th} mm is under {TOL_TEXT_MIN} mm: shorten the block (DRAWING-RULES 46, 58)")
+    if th<TOL_TEXT_MIN: warned('58',f"tolerance block text {th} mm is under {TOL_TEXT_MIN} mm: shorten the block")
     return th
 
 def initials_only(v,box):
@@ -1793,7 +1803,7 @@ def material_value(mat,w):
 def company_box(sh,a,b,c,d,info,fit,label=True):
     """the company cell: the logo picture when set and readable, else the company name in bold (DRAWING-RULES 43)."""
     lg=info.get('logo')
-    if lg and not logo_ok(lg): print(f"WARNING: logo picture {lg!r} not found or not PNG/JPG: company name printed instead (DRAWING-RULES 43)")
+    if lg and not logo_ok(lg): warned('43',f"logo picture {lg!r} not found or not PNG/JPG: company name printed instead",when='release')
     if label: sh.txt(a+1,d-1,'COMPANY',h=1.8,ha='left',va='top')
     if logo_ok(lg):
         top=d-(2.6 if label else 0.6); sh.image(lg,a+14 if label else a+1,b+0.6,c-14 if label else c-1,top)
@@ -2049,7 +2059,7 @@ def resolve_revlog(spec,step_path=None):
     rev=spec.get('rev')
     if rev in (None,'','1') and rows: rev=rows[-1].rev
     _R.check_letter_matches(rev,rows)
-    if not rows: print(f"WARNING: no rev log for {spec.get('pn')} (add <model>.{_R.REVLOG_NAME} or {_R.REVLOG_NAME} beside the model)")
+    if not rows: warned('8',f"no rev log for {spec.get('pn')} (add <model>.{_R.REVLOG_NAME} or {_R.REVLOG_NAME} beside the model)",when='release')
     spec['_approval']=approval_stamp(spec,rows,rev)   # APPROVED BY and DATE: one stamp, from the approval (DRAWING-RULES 57)
     return rows,rev,src
 
@@ -2159,7 +2169,11 @@ def layout_problems(sh,sheet_no=None,tol=0.05):
 # naming_words_add / naming_words_ok).
 NAMING_WORDS=('COIL','WIRE','WIRES','LUG','LUGS','CABLE','CABLES','STRAP','STRAPS','RELAY','RELAYS','FUSE','FUSES',
               'BLADE','BLADES','GND','GROUND','POS','NEG','BUSBAR','BUS BAR','HARNESS','TERMINAL','TERMINALS',
-              'CONTACT FACE','CONTACT FACES','MATING PART','MATING PARTS','BY FITTING')
+              'CONTACT FACE','CONTACT FACES','MATING PART','MATING PARTS','BY FITTING',
+              # what goes in a hole (DRAWING-RULES 86b): a hole is only a hole
+              'PEM','CLINCH','SELF-CLINCHING','CLEARANCE','TAP DRILL','PRESS FIT','SLIP FIT','HEAT SET','SCREW','SCREWS','BOLT','BOLTS',
+              'NUT','NUTS','WASHER','WASHERS','RIVET','RIVETS','DOWEL','DOWELS','INSERT','INSERTS','PIN','PINS')
+_NAMING_FINE=re.compile(r'\bBOLT\s+CIRCLE',re.I)      # the round pattern itself, not what goes in it
 
 def naming_words(spec=None,local=None):
     """the banned word list for one part drawing: the default, then local.toml [drawing], then the spec."""
@@ -2183,9 +2197,9 @@ def naming_hits(texts,words):
     """[{word, text}] for every text that uses a banned word as a whole word (any case)."""
     out=[]
     for t in texts:
-        t=str(t)
+        t=str(t); seen=_NAMING_FINE.sub('',t)
         for w in words:
-            if re.search(r'(?<![A-Z0-9])'+r'\s+'.join(map(re.escape,w.split()))+r'(?![A-Z0-9])',t,re.I):
+            if re.search(r'(?<![A-Z0-9])'+r'\s+'.join(map(re.escape,w.split()))+r'(?![A-Z0-9])',seen,re.I):
                 out.append(dict(word=w,text=t.replace('\n',' ')[:80]))
     return out
 
@@ -2296,9 +2310,12 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
         d['ok']=False
         print(f"WARNING: {pn}: {len(d['layout_overlaps'])} item(s) touch the title block, tolerance block, rev log or border: "
               f"{d['layout_overlaps'][:5]}")
+    for k,when in (('build_warnings','review'),('release_warnings','release')): d[k]=[dict(rule=w['rule'],text=w['text']) for w in WARNED if w['when']==when]
+    gate.add_verdict(d)
     p=os.path.splitext(out_pdf)[0]+'.checks.json'
     json.dump(d,open(p,'w'),indent=1)
     bad=[] if d['ok'] else [v for v in d.get('balloon_views',[]) if v['overlaps'] or v['crowded'] or (v['view'].startswith('LABELS') and v['hidden'])]
     if not d['ok']:
         print(f"WARNING: {pn}: drawing rule check failed - not ballooned anywhere: {d.get('not_ballooned')}; views: {bad}")
+    print(*gate.verdict(d,out_pdf),sep='\n')      # the last word on this drawing: READY or NOT READY (DRAWING-RULES 111)
     return d

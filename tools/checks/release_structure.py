@@ -23,6 +23,10 @@ Automated:
   solid besides named fastener bodies is a warning. A part in
   `Parts/` that no assembly references fails.
 - A script, source file, run, scan, or working note fails.
+- Drawings (DRAWING-RULES 111): each PDF the drawing engine made has its `.checks.json` beside it, is the file the engine
+  wrote, has no open item left (approval and logo included), and was drawn from the STEP that is filed. An assembly with a
+  3D-printed part has its printed parts list (DRAWING-RULES 41). In a job folder the newest version fails; an older one, and
+  a PDF from before the gate, is a warning.
 
 Not automated (checklist in skills/publish-to-models): the live Fusion browser, linked-component
 opens, and that the one assembly is built from the newest parts.
@@ -30,6 +34,7 @@ opens, and that the one assembly is built from the newest parts.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -37,6 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "drawing"))
 import fasteners  # noqa: E402
+import gate  # noqa: E402
 import rev  # noqa: E402
 
 PRODUCT_RE = re.compile(r"PRODUCT\s*\(\s*'([^']*)'", re.I)
@@ -186,8 +192,43 @@ def assembly_failures(step: Path, text: str, ver: Path) -> tuple[list[str], set[
     return fails, refs
 
 
-def check_version(ver: Path, warnings: list[str] | None = None) -> list[str]:
-    """Failure messages for one version folder. Warnings (multi-solid made parts) go to `warnings`."""
+def drawing_failures(ver: Path, warns: list[str]) -> list[str]:
+    """What is still open on the drawings of one version folder (drawing/gate.py)."""
+    fails, printed, reports = [], [], []
+    pdfs = sorted(p for p in ver.rglob("*") if p.is_file() and p.suffix.lower() == ".pdf")
+    steps = {p.stem.lower(): p for p in ver.rglob("*") if p.is_file() and p.suffix.lower() in STEP_SUFFIXES}
+    for pdf in pdfs:
+        rep, rel = Path(gate.report_path(str(pdf))), pdf.relative_to(ver).as_posix()
+        who = gate.creator(str(pdf))
+        if who == "redline":
+            fails.append(f"{rel}: a redline is a markup for approval, not a drawing to file")
+            continue
+        if who is None and not rep.is_file():
+            if not re.search(r"print", pdf.stem, re.I):
+                warns.append(f"{rel}: no check report, so nothing says this drawing passed the drawing rules")
+            continue
+        items = gate.check_pdf(str(pdf), release=True)
+        fails += [f"{rel}: rule {i['rule']}: {i['text']}" for i in items]
+        if any(i["key"] in ("report", "pdf_sha") for i in items):
+            continue
+        ck = json.loads(rep.read_text(encoding="utf-8"))
+        reports.append(ck)
+        if ck.get("process_kind") == "printed":
+            printed.append(str(ck.get("pn")))
+        drawn = ck.get("model") or {}
+        step = steps.get(Path(str(drawn.get("file") or "")).stem.lower())
+        if step is not None:
+            from build123d import import_step
+            if not gate.same_model(drawn, gate.model_print(import_step(str(step)), step)):
+                fails.append(f"{rel}: drawn from another model than {step.name} filed here; draw it again from the filed STEP (DRAWING-RULES 6)")
+    if printed and any("balloon_views" in ck for ck in reports) and not any(
+            re.search(r"print(ed)?[\s_-]*(parts?|list)", p.stem, re.I) for p in pdfs):
+        fails.append(f"no printed parts list (a PDF named ...printed-parts...) for {', '.join(printed)} (DRAWING-RULES 41)")
+    return fails
+
+
+def check_version(ver: Path, warnings: list[str] | None = None, newest: bool = True) -> list[str]:
+    """Failure messages for one version folder. Warnings (multi-solid made parts, an older version's drawings) go to `warnings`."""
     fails = []
     warns = warnings if warnings is not None else []
     for p in sorted(ver.rglob("*")):
@@ -235,6 +276,11 @@ def check_version(ver: Path, warnings: list[str] | None = None) -> list[str]:
     for p in parts:
         if p.resolve() not in referenced:
             fails.append(f"Parts/{p.name}: no assembly references it; link it from the assembly or remove it")
+    dfails = drawing_failures(ver, warns)
+    if newest:
+        fails += dfails
+    else:
+        warns += dfails
     return fails
 
 
@@ -257,9 +303,11 @@ def check_release(folder: Path, warnings: list[str] | None = None) -> list[str]:
         warns.append(f"3 model versions: prune still to come; {prune}")
     elif len(model) > 3:
         fails.append(f"{len(model)} model versions; {prune}")
+    newest = model[-1:]      # and the drawing-only revs that belong to it
+    last = set(newest) | {p for ps in clerical.values() for p in ps if newest and p.name.startswith(newest[0].name + '.')}
     for v in sorted(vers):
         vw: list[str] = []
-        fails += [f"{v.name}/{f}" for f in check_version(v, vw)]
+        fails += [f"{v.name}/{f}" for f in check_version(v, vw, newest=v in last)]
         warns += [f"{v.name}/{w}" for w in vw]
     return fails
 

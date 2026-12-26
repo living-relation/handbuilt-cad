@@ -125,6 +125,16 @@ automations:
     enabled: true
     run_cmd: python -m pytest -q tests/test_cursor_copy_refresh.py
     owner: maintainer
+  - id: drawing-ready
+    script: hooks/drawing_ready.py
+    helpers: [hooks/drawing_ready.sh, hooks/hooks.json, hooks/run-py.sh, drawing/gate.py, drawing/settings.py, tests/test_drawing_ready_hook.py]
+    trigger: agent-hook:PostToolUse on commands, PreToolUse on tools that send or publish files, and Stop (hooks/hooks.json)
+    reads: ["a command's output, for the DRAWING READY / NOT READY line", "the PDFs a message attaches and their .checks.json"]
+    writes: ["<Claude config>/plugin-update-seen/<session id>.hb-drawings.json (removes its own files older than 14 days)", "a refusal or one hold with the open items, back to the agent"]
+    committed: no
+    auto_commit: false
+    enabled: true
+    run_cmd: python -m pytest -q tests/test_drawing_ready_hook.py
   - id: no-cloud-fusion
     script: hooks/no_cloud_fusion.sh
     helpers: [hooks/hooks.json, CAD-RULES.md, tests/test_no_cloud_fusion.py]
