@@ -8,6 +8,11 @@
 - A sub-assembly is one row of the parts list. When the assembly's STEP file has a sub-assembly and the list names its parts as loose rows, the drawing is stopped. The check report says when the STEP file could not show it.
 - Not tested yet: whether a part would pass through another one on its way out.
 
+## 2026-12-26: Claude can no longer start Fusion in the cloud
+
+- A Fusion session in the cloud wiped the owner's Fusion settings on 2026-12-23. The rule against it was only words. Now the plugin refuses the two tools that start or drive one, in every session, and says why.
+- Fusion on the PC works as before.
+
 ## 2026-12-26: Exploded views follow the parts list
 
 - An exploded view on an assembly drawing now moves only what its own parts list names. A sub-assembly listed as one row moves as one piece. A drawing that pulls a sub-assembly apart is stopped with a message that names the view and the item.

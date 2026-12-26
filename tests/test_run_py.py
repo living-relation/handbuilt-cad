@@ -89,6 +89,8 @@ def test_hooks_json_uses_the_launcher():
     for groups in hooks.values():
         for group in groups:
             for h in group["hooks"]:
+                if "no_cloud_fusion.sh" in h["command"]:     # plain sh on purpose: it must block with no Python too
+                    continue
                 assert h["command"].startswith('sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh" '), h["command"]
                 assert "python3 " not in h["command"]
 
