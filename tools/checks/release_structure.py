@@ -25,7 +25,8 @@ Automated:
 - A script, source file, run, scan, or working note fails.
 - Drawings (DRAWING-RULES 111): each PDF the drawing engine made has its `.checks.json` beside it, is the file the engine
   wrote, has no open item left (approval and logo included), and was drawn from the STEP that is filed. An assembly with a
-  3D-printed part has its printed parts list (DRAWING-RULES 41). In a job folder the newest version fails; an older one, and
+  3D-printed part has its printed parts list (DRAWING-RULES 41). Every made part has a drawing (DRAWING-RULES 40); in a
+  personal project, or with no drawing filed yet, a missing one is a warning. In a job folder the newest version fails; an older one, and
   a PDF from before the gate, is a warning.
 
 Not automated (checklist in skills/publish-to-models): the live Fusion browser, linked-component
@@ -192,8 +193,17 @@ def assembly_failures(step: Path, text: str, ver: Path) -> tuple[list[str], set[
     return fails, refs
 
 
-def drawing_failures(ver: Path, warns: list[str]) -> list[str]:
-    """What is still open on the drawings of one version folder (drawing/gate.py)."""
+def undrawn(made: list[Path], reports: list[dict], pdfs: list[Path]) -> list[Path]:
+    """The made parts no drawing in this version shows: none drawn from that STEP, named after it or numbered like it."""
+    plain = lambda s: re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+    own = [r for r in reports if "balloon_views" not in r]
+    names = {plain(Path(str((r.get("model") or {}).get("file") or "")).stem) for r in own} | {plain(r.get("pn")) for r in own}
+    files = [plain(p.stem) for p in pdfs]
+    return [p for p in made if plain(p.stem) not in names and not any(f.startswith(plain(p.stem)) for f in files)]
+
+
+def drawing_failures(ver: Path, warns: list[str], made: list[Path] = ()) -> list[str]:
+    """What is still open on the drawings of one version folder (drawing/gate.py), and which of its made parts have none."""
     fails, printed, reports = [], [], []
     pdfs = sorted(p for p in ver.rglob("*") if p.is_file() and p.suffix.lower() == ".pdf")
     steps = {p.stem.lower(): p for p in ver.rglob("*") if p.is_file() and p.suffix.lower() in STEP_SUFFIXES}
@@ -224,6 +234,11 @@ def drawing_failures(ver: Path, warns: list[str]) -> list[str]:
     if printed and any("balloon_views" in ck for ck in reports) and not any(
             re.search(r"print(ed)?[\s_-]*(parts?|list)", p.stem, re.I) for p in pdfs):
         fails.append(f"no printed parts list (a PDF named ...printed-parts...) for {', '.join(printed)} (DRAWING-RULES 41)")
+    # every made part has a drawing (the owner, 2026-12-24). It only warns in a personal project, and where no drawing is filed yet
+    # so nothing says whose design it is
+    owners = {(ck.get("company_row") or {}).get("owner") for ck in reports} - {None}
+    for p in undrawn(list(made), reports, pdfs):
+        (fails if owners and "personal" not in owners else warns).append(f"{p.name}: made part has no drawing in this version (DRAWING-RULES 40)")
     return fails
 
 
@@ -247,6 +262,7 @@ def check_version(ver: Path, warnings: list[str] | None = None, newest: bool = T
             fails.append(f"{p.relative_to(ver)}: duplicate of {seen[key].relative_to(ver)}; keep one STEP per item")
         seen.setdefault(key, p)
     referenced: set[Path] = set()
+    made_parts: list[Path] = []
     parts = [p for p in steps if (ver / "Parts") in p.parents]
     for p in steps:
         text = p.read_text(errors="replace")
@@ -262,6 +278,8 @@ def check_version(ver: Path, warnings: list[str] | None = None, newest: bool = T
         n, valid, err = solid_info(p)
         inside = {nm for nm in PRODUCT_RE.findall(data) if is_fastener(nm)}
         made = n - len(inside)
+        if made >= 1 and not is_fastener(p.stem):
+            made_parts.append(p)
         if err:
             fails.append(f"{p.name}: {err}")
         elif not valid:
@@ -276,7 +294,7 @@ def check_version(ver: Path, warnings: list[str] | None = None, newest: bool = T
     for p in parts:
         if p.resolve() not in referenced:
             fails.append(f"Parts/{p.name}: no assembly references it; link it from the assembly or remove it")
-    dfails = drawing_failures(ver, warns)
+    dfails = drawing_failures(ver, warns, made_parts)
     if newest:
         fails += dfails
     else:

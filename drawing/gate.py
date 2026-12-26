@@ -71,6 +71,7 @@ GATED = {
     'units_warnings': ('43', 'units', 'check the model units', REVIEW),
     'unclear_dims': ('49', 'dimension in a view that does not show its feature clearly', 'move it to the view that shows the feature, or give it a clear name', REVIEW),
     'typed_decimals_differ': ('50a', 'same size typed with different decimals', 'type it once', REVIEW),
+    'engraved_text_problems': ('50d', 'engraved text is not called out', "fix its 'box', or show the view that faces it", REVIEW),
     'sizes_missing': ('50b', 'step or overall size has no dimension', 'dimension it', REVIEW),
     'htable_problems': ('52', 'hole table row has no size', "give the row its size ('size_of')", REVIEW),
     'radii_not_shown': ('54', 'radius has no callout', "add it, or raise it with spec 'radii'", REVIEW),
@@ -157,9 +158,9 @@ def found(ck):
         add('30', 'ok', 'the engine says a drawing rule failed', 'read the WARNING lines of the build')
     if ck.get('ok') is False:        # crowded or hidden balloons have no list of their own
         for v in ck.get('balloon_views') or []:
-            bad = [k for k in ('overlaps', 'crowded') if v.get(k)] + (['hidden'] if v.get('hidden') and str(v.get('view', '')).startswith('LABELS') else [])
+            bad = [k for k in ('overlaps', 'crowded', 'leaders_over') if v.get(k)] + (['hidden'] if v.get('hidden') and str(v.get('view', '')).startswith('LABELS') else [])
             if bad:
-                add('27', 'balloon_views', f"balloons in {v.get('view')}: " + ', '.join(f"{v[k]} {k}" for k in bad), 'split the view or spread its balloons')
+                add('27', 'balloon_views', f"balloons in {v.get('view')}: " + ', '.join(f"{v[k]} {'lines over another balloon' if k == 'leaders_over' else k}" for k in bad), 'split the view or spread its balloons')
     return out
 
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-26: Every made part needs a drawing, and round cuts get their place
+
+- Filing a new version now fails when a part we make has no drawing, cut-only and bent parts included. Bought parts and fasteners need none. In a personal project, or while no drawing is filed yet, it only warns.
+- A round cut that is open to one side used to print only its radius. Its centre is now placed both ways. The ends of a slot get their centres too, so a slot is fully sized.
+- A view from below, behind or the left now measures from the same edges of the part as the top, front or right view. Before, a hole 12 mm from the front edge read 48 in the bottom view.
+- Engraved or raised text prints one note with its letters and depth, such as TEXT "SPARK" 0.5 DEEP. Before, every letter was reported as missing sizes.
+- A balloon's line no longer runs over another balloon. Where it can't be moved, the check fails and says in which view.
+
 ## 2026-12-26: Every assembly drawing has an exploded view, and parts move the way they install
 
 - An assembly drawing with no exploded view and no install step that moves a part is stopped with a message.

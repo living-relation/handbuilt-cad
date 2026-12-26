@@ -81,7 +81,7 @@ def test_one_solid_part_passes_and_multi_solid_part_is_warned(tmp_path):
     _box(ver / "leg.step")
     warns = []
     assert rs.check_release(tmp_path, warns) == []
-    assert warns == []
+    assert warns == ["revA/leg.step: made part has no drawing in this version (DRAWING-RULES 40)"]
     _two(ver / "leg.step")
     warns = []
     assert rs.check_release(tmp_path, warns) == []
@@ -328,3 +328,33 @@ def test_printed_parts_need_their_list(tmp_path):
     assert "printed parts list" in rs.check_release(tmp_path)[0]
     (v / "drawings" / "frame-printed-parts.pdf").write_bytes(b"%PDF list")
     assert rs.check_release(tmp_path) == []
+
+
+def test_every_made_part_has_a_drawing(tmp_path):
+    v = tmp_path / "revA"
+    _release(v)      # leg and plate
+    own = dict(company_row=dict(owner="spark", problems=[]))
+    _part_drawing(v, **own)
+    says = "made part has no drawing in this version (DRAWING-RULES 40)"
+    fails = [f for f in rs.check_release(tmp_path) if says in f]
+    assert len(fails) == 1 and fails[0].startswith("revA/plate")
+    _part_drawing(v, dx=30.0, name="plate", model=None, **own)      # found by its number
+    assert [f for f in rs.check_release(tmp_path) if says in f] == []
+
+
+def test_a_missing_drawing_only_warns_in_a_personal_project(tmp_path):
+    v = tmp_path / "revA"
+    _release(v)
+    _part_drawing(v, company_row=dict(owner="personal", problems=[]))
+    warns = []
+    assert [f for f in rs.check_release(tmp_path, warns) if "no drawing" in f] == []
+    assert [w for w in warns if w.startswith("revA/plate") and "no drawing" in w]
+
+
+def test_a_bought_part_needs_no_drawing(tmp_path):
+    v = tmp_path / "revA"
+    _release(v)
+    _part_drawing(v, company_row=dict(owner="spark", problems=[]))
+    plate = next(p for p in (v / "Parts").iterdir() if p.stem == "plate")
+    (v / "SUMMARY.md").write_text(f"## Bought parts\n- plate: Parts/{plate.name}\n")
+    assert [f for f in rs.check_release(tmp_path) if "no drawing" in f] == []
