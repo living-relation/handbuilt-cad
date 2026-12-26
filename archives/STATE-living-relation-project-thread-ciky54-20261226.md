@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (scales for an assembly of any size, typed scales,
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 Scales for an assembly of any size, and typed scales; 2026-12-26 A PR that changes how a sample drawing comes out needs the owner's own words; 2026-12-26 The rule lists are short, stand once and name their check (DECISIONS.md)
+- Latest_ADR: 2026-12-26 Scales for an assembly of any size and typed scales; 2026-12-26 A PR that changes how a sample drawing comes out needs the owner's own words; 2026-12-26 The rule lists are short and name their check (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
