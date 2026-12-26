@@ -6,6 +6,7 @@
   allow parts to have no description", the owner 2026-12-24).
 - One part number is one row. The same number on two rows is a fault: either one part listed twice or two parts that share a
   number (the owner, 2026-12-24: "you have to look at just part numbers mainly").
+- The list reads from the bottom up on every sheet: "Bom is always bottom to top" (the owner 2026-12-26, rule 102a).
 
 `check` stops the drawing before the heavy work and names every bad row, as the fastener check does (rule 104).
 """
@@ -65,6 +66,42 @@ def check(spec_pn, items, numbers=True):
         raise BomError(f"{spec_pn}: {len(bad)} parts list problem(s) (DRAWING-RULES 102): " +
                        '; '.join(f"item {b['item']} '{b['pn']}': {b['problem']}" for b in bad))
     return bad
+
+
+def _number(item):
+    """an item number for comparing: 2 before 10, 2 before 2A."""
+    return [(0, int(t), '') if t.isdigit() else (1, 0, t) for t in re.findall(r'\d+|[^\W\d_]+', words(item))]
+
+
+def order_problems(sheets):
+    """what is wrong with how a drawn parts list reads (DRAWING-RULES 102a), from where its rows and headings really are:
+    in every column the numbers go up from the bottom and the headings are under the lowest row; columns go on from left
+    to right and from sheet to sheet. [dict(problem, sheet, item)], [] when it reads right."""
+    out, last = [], None
+    for no, sh in enumerate(sheets, 1):
+        cols = {}
+        for item, r in sh.anch['bom'].items():
+            cols.setdefault(round(r[0], 2), []).append((r[1], item, r))
+        heads = [t for t in sh.items if t[0] == 'tx' and t[3] == 'ITEM']
+        for x0 in sorted(cols):
+            rows = sorted(cols[x0], key=lambda q: q[0])
+            low, _, r = rows[0]
+            under = [t for t in heads if x0 <= t[1] <= r[2] and t[2] < low]
+            over = [t for t in heads if x0 <= t[1] <= r[2] and t[2] >= low]
+            if over or not under:
+                out.append(dict(problem='column headings are not under the lowest row', sheet=no, item=rows[0][1]))
+            for _, item, _ in rows:
+                if last is not None and _number(item) < _number(last):
+                    out.append(dict(problem=f'does not read from the bottom up: comes after item {last}', sheet=no, item=item))
+                last = item
+    return out
+
+
+def raise_if_order_problems(spec_pn, bad):
+    if bad:
+        raise BomError(f"{spec_pn}: the parts list reads from the bottom up on every sheet, lowest item number at the bottom "
+                       "(DRAWING-RULES 102a); list the items in number order: " +
+                       '; '.join(f"sheet {b['sheet']}, item {b['item']}: {b['problem']}" for b in bad[:5]))
 
 
 def check_own(spec):
