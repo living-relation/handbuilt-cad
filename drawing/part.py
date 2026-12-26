@@ -583,6 +583,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     """Part drawing: sheet 1 (the display sheet), then one sheet per spec['extra_sheets'] entry (overrides of the spec:
     views, hide_views, view_at, section, details, dims, scale, rotate ...), then any install-step sheets (DRAWING-RULES 31),
     in one PDF with one <pdf>.checks.json. Returns sheet 1's scale."""
+    scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
     import bomcheck; bomcheck.check_own(spec)      # a part number and a description of its own (DRAWING-RULES 102)
     apply_units(spec,spec['file'])   # units follow the model's STEP file, never assumed (DRAWING-RULES 43); converted only when printed
     REAL_FACETS[0]=bool(spec.get('real_facets'))
@@ -652,7 +653,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         if i==0: V1=V
     def more(ov,why,rule='21c',**kw):      # one more sheet, for what found no place on the ones there are (DRAWING-RULES 21c)
         nonlocal n,labels
-        sp=_sheet_spec(spec,ov,2); sp.update(_labels=labels,_ord_on=ord_on,**kw); sp.pop('aux_at',None)
+        sp=_sheet_spec(spec,ov,2); sp.update(_labels=labels,_ord_on=ord_on,_added=True,**kw); sp.pop('aux_at',None)
         sh,V,s_,_=_part_sheet(sp,len(sheets)+1,n+1,info,None,proc)
         def keep():
             nonlocal n,labels,flags
@@ -666,7 +667,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         left=set().union(*[t['ids'] for t in aux_todo(sheets) if not t['hidden']]); best=None
         if not left: break
         lean=auxview.lean_views(V1,_load_solid(dict(spec)),left)
-        for sc in [None]+[q for q in STD_SCALES if q<s1][:3]:
+        for sc in [None]+[q for q in STD_SCALES if q<s1-1e-9][:3]:
             got=more(dict(aux_views=True,chamfers=False,hide_views=[k for k in ('front','top','right') if lean and k not in lean],**({'scale':sc} if sc else {})),'auxiliary views that had no room',_aux_only=left)
             if best is None or len(got[0].aux_done)>len(best[0].aux_done): best=got
             if left<=best[0].aux_done: break
@@ -740,7 +741,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         log=_A.BalloonLog()
         info_s=dict(info,scale=scale_str(s1))
         _A.add_stage_sheets(sheets,stg['stage_items'],groups,stg.get('stage_context',[]),info_s,n,log,
-                            iso=spec.get('iso','iso'),notes=spec.get('stage_notes'))
+                            iso=spec.get('iso','iso'),notes=spec.get('stage_notes'),scale=spec.get('step_scale'))
     import noteflags as _NF
     nf=_NF.apply(spec,sheets)          # numbered note flags, before the triangles so those keep clear (DRAWING-RULES 101)
     import revmarks as _RM
@@ -749,6 +750,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     # nothing may touch the title block, tolerance block, rev log or border, and nothing runs off the frame, on every sheet of
     # every drawing (DRAWING-RULES 13a)
     lay=[p for i,s_ in enumerate(sheets) for p in layout_problems(s_,i+1)]
+    tsc=typed_scales(sheets,lay)
     dsc=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'detail_scale_changed',[])]
     htp=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'htable_problems',[])]
     ucd=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'unclear_dims',[])]
@@ -765,7 +767,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
     check_typed(spec['pn'],sheets)      # a typed size that is not the model's: no drawing (DRAWING-RULES 50c)
     render(sheets,out_pdf,out_dxf,png_prefix)
-    extra_ck=dict(process_kind=pkind,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,
+    extra_ck=dict(process_kind=pkind,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,**tsc,
                   htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,drafting_warnings=dfw,**edge_ck,**rm,**nf)
     extra_ck.update(gate.from_spec(spec,'part',len(sheets))); extra_ck['model']=gate.model_print(_load_solid(dict(spec),as_filed=True),spec['file'])
     extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
@@ -793,7 +795,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     spec['_checks']=write_checks(out_pdf,spec['pn'],log,notes,info.get('tol'),extra_ck)
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
-                            f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")
+                            f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'"+scales.hint(tsc))
     if log is not None: _EX.raise_if_problems(spec['pn'],spec['_checks']); _ST.raise_if_problems(spec['pn'],spec['_checks'])
     _NF.raise_if_problems(spec['pn'],nf)
     _RM.raise_if_problems(spec['pn'],spec['_checks'])
@@ -917,7 +919,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     more=[k for k in ('left','back','bottom') if k in V and k not in (spec.get('view_at') or {}) and k not in (spec.get('hide_views') or ())]
     Wm={k:V[k].w for k in more if k!='bottom'}; Hb=V['bottom'].h if 'bottom' in more else 0; gm=(gx*len(Wm),gy*bool(Hb))
     smax=min((areaW-gr-gm[0]-30)/(Wf+Wr+sum(Wm.values())),(areaH-gt-gm[1]-22)/(Hf+Ht+Hb))
-    s=spec.get('scale') or pick_scale(smax); fits=s<=smax+1e-9
+    s=spec.get('scale') or pick_scale(smax); fits=s<=smax+1e-9; typed_s=isinstance(s,scales.Typed)
+    if typed_s and spec.get('_added') and not fits: s=pick_scale(smax); fits=True; typed_s=False      # a sheet the engine adds: the person typed the scale for theirs
     for v in V.values(): v.scale=s; v.w=(v.umax-v.umin)*s; v.h=(v.vmax-v.vmin)*s
     # placement
     totW=Wf*s+gr+Wr*s; totH=Hf*s+gt+Ht*s
@@ -946,7 +949,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         if k in V: V[k].place(*at)
     for k in spec.get('hide_views') or ():                  # standard views left off this sheet (DRAWING-RULES 45)
         if k in V and k!='iso': del V[k]
-    isc=None
+    isc=iroom=None
     if 'iso' in V:
         # one trimetric, at the sheet scale where it fits (DRAWING-RULES 44, 45); its scale is printed only when it differs
         iso=V['iso']
@@ -957,7 +960,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         else:
             isb=(318,150,418,min(262,rlr[1]-6))   # below the rev log
             isc=min(s,(isb[2]-isb[0])/(iso.umax-iso.umin),(isb[3]-isb[1]-10)/(iso.vmax-iso.vmin))
-            isc=spec.get('iso_scale') or max([q for q in STD_SCALES if q<=isc+1e-9] or [STD_SCALES[-1]])
+            iroom=isc; isc=spec.get('iso_scale') or pick_scale(isc)
             iso.scale=isc; iso.w=(iso.umax-iso.umin)*isc; iso.h=(iso.vmax-iso.vmin)*isc
             iso.place((isb[0]+isb[2])/2,(isb[1]+isb[3])/2+4)
     sh=Sheet(); occ=Occ(); occ.rects=sh.rects; sh.views_fit=fits
@@ -969,6 +972,9 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         v.draw(sh,None)                       # standard views carry no label (DRAWING-RULES 44)
         if k=='iso' and abs(isc-s)>1e-9:
             sh.txt(v.cx,v.cy-v.h/2-4,f"SCALE {scale_str(isc)}",h=2.8,va='top',bold=True)
+    low=(0,73 if spec.get('notes') else 0,PW,PH)      # the notes stand below this line
+    if typed_s: scales.note(sh,'SHEET',s,[v.bbox() for k,v in V.items() if k!='iso'],None if spec.get('view_at') or spec.get('hide_views') else smax,low)
+    if 'iso' in V: scales.note(sh,'TRIMETRIC',spec.get('iso_scale'),[V['iso'].bbox()],iroom,low)
     # section cutting line, on the view the section projects from (DRAWING-RULES 46)
     if sec:
         pn_=sec.get('parent') or SECTION_PARENT.get(sec['slot'],'front')
@@ -1328,7 +1334,8 @@ def _detail_body(sh,pv,dt,px,py):
         geoms=[ls] if ls.geom_type=='LineString' else list(getattr(ls,'geoms',[]))
         for g in geoms:
             if g.geom_type=='LineString' and len(g.coords)>1: sh.pl([T(q) for q in g.coords],sty)
-    sh.circle((px,py),R*sc,'thin')
+    sh.circle((px,py),R*sc,'thin'); bb_=(px-R*sc,py-R*sc,px+R*sc,py+R*sc)
+    scales.view_box(sh,f'detail {lab}',bb_); scales.note(sh,f'DETAIL {lab}',sc,[bb_])
     UV=lambda q:pv.uv(np.asarray(q,float))
     P=lambda q:np.array(T(UV(q)))
     Rd=R*sc; box=(px-Rd,py-Rd,px+Rd,py+Rd)
@@ -1382,8 +1389,9 @@ def draw_detail(sh,pv,dt):
     # a small detail circle is grown to min_pg_r page mm on the parent (default 5.0; 2.5 to 3.5 suits small 4:1 details), and
     # when that makes the enlarged view too big its scale is lowered: never silently (DRAWING-RULES 68)
     dt['radius']=max(R0,dt.get('min_pg_r',5.0)/pv.scale)
-    if dt['radius']*dt['scale']>max(Rd0,22):
-        tgt=max(Rd0,22)/dt['radius']; dt['scale']=max([x for x in STD_SCALES if x<=tgt] or [min(STD_SCALES)])
+    if isinstance(asked,scales.Typed): dt['radius']=max(R0,min(dt['radius'],max(Rd0,22)/asked))      # a typed scale stays: the circle grows only as far as it lets it (44b)
+    elif dt['radius']*dt['scale']>max(Rd0,22):
+        tgt=max(Rd0,22)/dt['radius']; dt['scale']=pick_scale(tgt)
     if dt['scale']!=asked:
         rec=dict(detail=dt['label'],asked=scale_str(asked),printed=scale_str(dt['scale']),min_pg_r=dt.get('min_pg_r',5.0))
         if not hasattr(sh,'detail_scale_changed'): sh.detail_scale_changed=[]

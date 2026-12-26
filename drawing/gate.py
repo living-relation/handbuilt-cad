@@ -78,6 +78,7 @@ GATED = {
     'radii_not_shown': ('54', 'radius has no callout', "add it, or raise it with spec 'radii'", REVIEW),
     'dim_crossings': ('62', 'dimension line is crossed', 'put the dimension on another side', REVIEW),
     'detail_scale_changed': ('68', 'detail is printed at another scale than asked', "give a smaller 'min_pg_r' or 'radius', or ask for the printed scale", REVIEW),
+    'typed_scale_problems': ('44b', 'typed scale is too large for its place', 'type a smaller one, give the view a sheet of its own, or leave the scale out', REVIEW),
     'added_tolerances': ('58', "tolerance beside a size", 'only the engineer gives one: take it off, or accept it with the initials of the engineer who gave it', REVIEW),
     'leaders_not_bent': ('108a', 'leader does not leave its feature at an angle and end level', 'move its text or balloon higher or lower, and off to one side', REVIEW),
     'note_flag_problems': ('101', 'note flag', 'fix the flag', REVIEW),
@@ -97,6 +98,7 @@ SHEET_METAL = {
     'cutouts_not_sized': ('81a', 'cutout has no full size on the flat pattern', 'draw its curve as arcs, or accept that the 3D model gives it', REVIEW),
 }
 NOT_GATED = {
+    'typed_scales': 'the scales a person typed; one that does not fit is in typed_scale_problems (44b)',
     'view_follow_warnings': 'the view is drawn as its parent is; only the setting was not used (14)',
     'rev_changes': 'every change since the last issue; the ones that need a letter or a triangle are in rev_change_problems (5)',
     'rev_changes_accepted': "named in spec 'rev_same_ok' with the reason (5)",

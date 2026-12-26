@@ -2,7 +2,8 @@
 import collections, contextlib, math, datetime, os, re, sys, json, hashlib, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from settings import title_info, company_text, company_row
-import gate
+import gate, scales
+from scales import STD_SCALES, pick_scale, scale_str
 from build123d import *
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -1529,7 +1530,9 @@ class View:
             s.vis,s.hid,(s.c,s.r,s.u)=polys[:3]
             if len(polys)>3: s.tan=list(polys[3])
         else:
-            s.vis,s.hid,(s.c,s.r,s.u),s.tan=project(shape,view,hidden,defl or 0.01/max(scale,0.2),SOFT_EDGE_DEG if soft_deg is None else soft_deg,
+            if not defl:      # over 100 m a curve needs no more points than one of 100 m: they print the same
+                bb=shape.bounding_box(optimal=False); defl=0.01/max(scale,0.2)*max(1.0,max(*bb.size)/1e5)
+            s.vis,s.hid,(s.c,s.r,s.u),s.tan=project(shape,view,hidden,defl,SOFT_EDGE_DEG if soft_deg is None else soft_deg,
                                                    return_tangent=True,mode=s.mode)
             s.stats=dict(LAST_PROJECT_STATS)
             if s.mode in ('shaded','shaded_edges'): s.shade=shade_faces(shape,s.c,s.r,s.u)
@@ -1578,18 +1581,10 @@ class View:
         for loops in s.hatches: sh.hatch([[s.uv2pg(q) for q in l] for l in loops])
         if s.stats.get('covered_unchecked') and s.mode!='shaded': sh.covered_unchecked.append(dict(view=s.name or (s.view if isinstance(s.view,str) else str(s.view)),**s.stats['covered_unchecked']))
         for p,sty in s.lines(): sh.pl([s.uv2pg(q) for q in p],sty)
+        n=s.name or s.view; scales.view_box(sh,f"the {'trimetric' if n=='iso' else n} view" if isinstance(n,str) else 'another view',s.bbox())
         if label:
             x0,y0,x1,y1=s.bbox()
             sh.txt(s.cx,y0-s.lab_off if hasattr(s,'lab_off') else y0-9,label+(f"\nSCALE {scale_str(s.scale)}" if label_scale else ''),h=3.5,va='top',bold=True)
-
-def scale_str(s):
-    if s>=1: return f"{s:g}:1"
-    return f"1:{round(1/s,2):g}"
-STD_SCALES=[10,8,5,4,3,2,1.5,1,2/3,0.5,0.4,1/3,0.25,0.2,0.1,0.05,0.02,0.01,0.005]      # down to 1:200 for big assemblies
-def pick_scale(maxs):
-    for s in STD_SCALES:
-        if s<=maxs+1e-9: return s
-    return STD_SCALES[-1]
 
 def _require_capped(half):
     """Raise unless every solid of a section cut is closed and valid (a capped section)."""
@@ -1970,13 +1965,12 @@ def company_box(sh,a,b,c,d,info,fit,label=True):
             sh.txt((a+c)/2,cy,nm,h=nh,bold=True)
             if hasattr(sh,'cells'): sh.cells.append(('COMPANY',rect,nm,nh,True,cy))
 
-SCALE_RE=re.compile(r'^\d+(\.\d+)?:\d+(\.\d+)?$')
 def scale_value(v):
     """the SCALE box's value: the scale that sheet is drawn at, as a ratio ('1:2', '2:1'); 'AS SHOWN', 'AS NOTED', 'NONE', 'NTS'
     or any other words stop the drawing (the owner 2026-12-25, DRAWING-RULES 44a). A view at another scale carries its own
     under it."""
     t=str(v if v is not None else '').strip()
-    if not SCALE_RE.match(t):
+    if not scales.RATIO.match(t):
         raise ValueError(f"title block SCALE is {t!r}: it must be the scale this sheet is drawn at, such as 1:2 (never AS SHOWN or other "
                          "words). A view at another scale gets its scale on its own label (DRAWING-RULES 44a)")
     return t
@@ -2313,6 +2307,10 @@ def layout_problems(sh,sheet_no=None,tol=0.05):
         if hits: out.append(dict(sheet=sn,kind={'pl':'line','tx':'text','tri':'arrowhead'}[it[0]],what=what,
                                  bbox=[round(float(v),1) for v in bb],hits=hits))
     return out+cell_problems(sh,sn,tol)
+
+def typed_scales(sheets,layout=()):
+    """the scales a person typed and what does not fit at them, for the check report (DRAWING-RULES 44b)."""
+    m=FRAME_M; return scales.report(sheets,(m,m,PW-m,PH-m),layout)
 
 # ---------------- feature names by shape (DRAWING-RULES 105-107) ----------------
 # Words that name what passes through or sits in a feature, or a mating part, never the feature itself: a part drawing
