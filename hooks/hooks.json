@@ -61,6 +61,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "^(SendUserFile|mcp__.*__(post_message|edit_message|reply|send_message|create_draft|forward|publish_files|upload_asset|upload_file|create_file))$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/drawing_ready.sh\"",
+            "timeout": 15
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -71,6 +81,27 @@
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/plugin_update_announce.py\" 2>/dev/null || true",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "^(Bash|PowerShell|BashOutput|TaskOutput|mcp__.*__(start_process|read_process_output|interact_with_process|get_tool_result))$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/drawing_ready.sh\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/drawing_ready.sh\"",
+            "timeout": 15
           }
         ]
       }

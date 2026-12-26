@@ -31,6 +31,13 @@ from pathlib import Path
 SAME = 1e-4        # mm: the same size
 
 
+def _unused(spec, why):
+    """say it, and keep it for the check report (drawing/gate.py)."""
+    print(f"WARNING: {spec.get('pn')}: {why}")
+    if why not in (kept := spec.setdefault('_typed_warn', [])):
+        kept.append(why)
+
+
 def _beside(spec, say=True):
     """what `<step name>.bom.json` beside the STEP says, {} when it is missing or was written with another STEP."""
     if not isinstance(spec.get('file'), (str, Path)):
@@ -41,12 +48,12 @@ def _beside(spec, say=True):
     except (OSError, ValueError) as e:
         doc = {}
         if say:
-            print(f"WARNING: {spec.get('pn')}: {side.name} can't be read, so its typed sizes are not used: {e}")
+            _unused(spec, f"{side.name} can't be read, so its typed sizes are not used: {e}")
     if not isinstance(doc, dict) or not (doc.get('typed_sizes') or doc.get('shown_decimals')):
         return {}
     if str(doc.get('step_sha256') or '').lower() != hashlib.sha256(step.read_bytes()).hexdigest():
         if say:
-            print(f"WARNING: {spec.get('pn')}: {side.name} was not written with this {step.name}, so its typed sizes are not used")
+            _unused(spec, f"{side.name} was not written with this {step.name}, so its typed sizes are not used")
         return {}
     return doc
 

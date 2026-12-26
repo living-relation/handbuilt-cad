@@ -255,3 +255,76 @@ def test_cli_exit_code(tmp_path):
     assert rs.main([str(tmp_path)]) == 0  # multi-solid part is only a warning
     (ver / "arm.stl").write_text("solid x")
     assert rs.main([str(tmp_path)]) == 1  # a real failure still exits 1
+
+
+# ---- the filed drawings (DRAWING-RULES 111) ----
+sys.path.insert(0, os.path.join(HERE, "..", "drawing"))
+import gate  # noqa: E402
+
+
+def _part_drawing(ver, dx=10.0, name="leg", **kw):
+    """a filed part drawing: the report the engine writes, without drawing one (tests/test_drawing_gate_engine.py draws)."""
+    import hashlib
+    import json
+    from build123d import Box
+    (ver / "drawings").mkdir(parents=True, exist_ok=True)
+    pdf = ver / "drawings" / f"{name}.pdf"
+    pdf.write_bytes(b"%PDF " + gate.CREATOR.encode())
+    ck = dict(dict(pn=name.upper(), ok=True, approval=dict(approved=True), pdf_sha=hashlib.sha256(pdf.read_bytes()).hexdigest()[:16],
+                   model=gate.model_print(Box(dx, 20.0, 5.0), "leg.step")), **kw)
+    pdf.with_suffix(".checks.json").write_text(json.dumps(gate.add_verdict(ck)))
+    return pdf
+
+
+def _job(tmp_path, ver="revA"):
+    v = tmp_path / ver
+    v.mkdir()
+    _box(v / "leg.step")
+    return v
+
+
+def test_a_clean_filed_drawing_passes(tmp_path):
+    _part_drawing(_job(tmp_path))
+    warns = []
+    assert rs.check_release(tmp_path, warns) == [] and warns == []
+
+
+@pytest.mark.parametrize("kw,says", [(dict(naming_warnings=[dict(sheet=1, word="FUSE", text="FUSE SLOT")]), "FUSE SLOT"),
+                                     (dict(approval=dict(approved=False)), "not approved yet"),
+                                     (dict(dx=12.0), "another model than leg.step")])
+def test_a_filed_drawing_with_an_open_item_fails(tmp_path, kw, says):
+    _part_drawing(_job(tmp_path), **kw)
+    fails = rs.check_release(tmp_path)
+    assert len(fails) == 1 and says in fails[0]
+
+
+def test_a_filed_drawing_needs_its_report_and_may_not_be_edited(tmp_path):
+    pdf = _part_drawing(_job(tmp_path))
+    pdf.write_bytes(pdf.read_bytes() + b" typed over")
+    assert "not the one the engine wrote" in rs.check_release(tmp_path)[0]
+    pdf.with_suffix(".checks.json").unlink()
+    assert "no check report" in rs.check_release(tmp_path)[0]
+    pdf.write_bytes(b"%PDF from before the gate")
+    warns = []
+    assert rs.check_release(tmp_path, warns) == [] and "no check report" in warns[0]
+    pdf.write_bytes(b"%PDF " + gate.REDLINE.encode())
+    assert "redline" in rs.check_release(tmp_path)[0]
+
+
+def test_only_the_newest_version_fails(tmp_path):
+    _part_drawing(_job(tmp_path), approval=dict(approved=False))
+    _part_drawing(_job(tmp_path, "revB"))
+    warns = []
+    assert rs.check_release(tmp_path, warns) == [] and any("not approved yet" in w for w in warns)
+    _part_drawing(tmp_path / "revB.01", approval=dict(approved=False))
+    assert any(f.startswith("revB.01/") for f in rs.check_release(tmp_path))
+
+
+def test_printed_parts_need_their_list(tmp_path):
+    v = _job(tmp_path)
+    _part_drawing(v, process_kind="printed")
+    assert rs.check_release(tmp_path) == []             # one part, no assembly
+    _part_drawing(v, name="frame-assembly", balloon_views=[], model=None)
+    assert "printed parts list" in rs.check_release(tmp_path)[0]
+    (v / "drawings" / "frame-printed-parts.pdf").write_bytes(b"%PDF list")
+    assert rs.check_release(tmp_path) == []
