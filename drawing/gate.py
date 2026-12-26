@@ -59,6 +59,7 @@ GATED = {
     'explode_problems': ('25a', 'exploded view does not follow the parts list', 'explode the rows of the BOM, not their pieces', REVIEW),
     'bom_row_problems': ('102b', 'sub-assembly is not one BOM row', 'list the sub-assembly as one row', REVIEW),
     'step_problems': ('31a', 'install step does not add up', 'fix that step in stage_sheets', REVIEW),
+    'rev_change_problems': ('5', 'changed since the last issue', "take the next full letter, mark the BOM row, or name the change in spec 'rev_same_ok'", REVIEW),
     'rev_marks_missing': ('33', 'revision has no triangle', "mark what changed with spec 'rev_marks'", REVIEW),
     'rev_marks_in_table': ('33', 'revision triangle inside a table', 'move it', REVIEW),
     'rev_marks_unplaced': ('33', 'revision triangle could not be placed', "fix its anchor in spec 'rev_marks'", REVIEW),
@@ -91,6 +92,8 @@ SHEET_METAL = {
     'cutouts_not_sized': ('81a', 'cutout has no full size on the flat pattern', 'draw its curve as arcs, or accept that the 3D model gives it', REVIEW),
 }
 NOT_GATED = {
+    'rev_changes': 'every change since the last issue; the ones that need a letter or a triangle are in rev_change_problems (5)',
+    'rev_changes_accepted': "named in spec 'rev_same_ok' with the reason (5)",
     'limit_problems': 'the ones nobody accepted are in model_problems (99)',
     'no_tolerance_row': "the owner, 2026-12-25: a size with more decimals than the block has rows \"isn't your concern\"; the engineer adds a tolerance as needed (50a)",
     'decimals_not_given': 'a STEP does not say how many decimals to show; sizes print as modeled (50a)',

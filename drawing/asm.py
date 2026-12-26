@@ -593,8 +593,10 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     if asm_tol_ignored:
         print(f"WARNING: {spec.get('pn')}: spec 'tol' is not used on an assembly; assemblies always get the generic "
               "tolerance block (DRAWING-RULES 58)")
-    import fasteners as _FA
+    import fasteners as _FA, bomcheck as _BC
+    _BC.check_own(spec)
     _FA.check(spec['pn'],spec['items'])   # fastener rows carry SR Fasteners smart part numbers (DRAWING-RULES 104), before the heavy work
+    _BC.check(spec['pn'],spec['items'])   # every row has its own number and a description (DRAWING-RULES 102)
     fin=_FA.finish_warnings(spec['items'])   # stainless is the default for every fastener (the owner 2026-12-23)
     if fin:
         print(f"WARNING: {spec['pn']}: {len(fin)} fastener row(s) not stainless: {[(f['item'],f['pn']) for f in fin[:5]]}: use 18-8 SS, or "
@@ -639,7 +641,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         raise SR.SheetRefError(f"{spec['pn']}: sheet references (DRAWING-RULES 13b): {ref.problems}")
     from part import trim_notes, trim_step_notes      # no edge-break or deburr wording in a note (DRAWING-RULES 19)
     keep_,refused,trimmed=trim_notes(spec['pn'],spec.get('notes')); st_new,r_,t_=trim_step_notes(spec)
-    spec.update(st_new,notes=keep_); refused+=r_; trimmed+=t_      # spec is this build's own copy (_resolve_sheet_refs)
+    spec.update(st_new,notes=finish_note(dict(spec,notes=keep_))); refused+=r_; trimmed+=t_      # spec is this build's own copy (_resolve_sheet_refs)
     lviews=spec.get('label_views',[])
     bom_x0=PW-FRAME_M-sum(bcol)
     bbase=floor_under(bom_x0,PW-FRAME_M,bceil,keepouts(1,revrows))
@@ -828,12 +830,15 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     want=[it['item'] for it in items if it.get('shapes') and not it.get('hide_in_asm') and not it.get('no_balloon')]
     nb=[i for i in want if i not in log.ballooned]
     sord=[dict(sheet=no_,kind=k,**{a:b for a,b in inf.items() if b is not None}) for no_,k,inf in order]
+    import revcompare as _RC
+    szc=size_checks(sheets,info.get('tol'))
+    rc=_RC.report(out_pdf,spec,rev,info.get('tol'),szc.get('added_tolerances'),spec.get('notes'),items,revsrc if revsrc and os.path.isfile(str(revsrc)) else None)
     ck=write_checks(out_pdf,spec['pn'],log,spec.get('notes'),info.get('tol'),
                     dict(not_ballooned=nb,company_row=cr['report'],sheets=len(sheets),sheet_order=sord,bom_sheets=bom_sheets,layout_overlaps=lay,dim_crossings=dim_x,
                          sheet_refs=ref.refs,sheet_ref_problems=srp,units_source=spec.get('_units_src'),
                          units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
-                         ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**size_checks(sheets,info.get('tol')),
+                         ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**szc,**rc,
                          asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,
                          **gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets')),**_EX.report(spec['pn'],exp,exb),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
     if lay:
@@ -845,6 +850,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     _ST.raise_if_problems(spec['pn'],ck)
     _NF.raise_if_problems(spec['pn'],nf)
     _RM.raise_if_problems(spec['pn'],ck)
+    _RC.raise_if_problems(spec['pn'],ck)
     return ck
 
 def _asm_draft(spec,sheets,lviews,ortho_no):

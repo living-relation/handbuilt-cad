@@ -1873,6 +1873,8 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     dwg.check_tol_sets(spec.get('tol_sets'))
     check_tol(spec.get('tol'), spec.get('units'))
     src = source_name(spec.get('source') or spec.get('file', ''))
+    import bomcheck, revcompare
+    bomcheck.check_own(spec); bomcheck.check(spec['pn'], spec['items'], numbers=False)   # every piece has a description (DRAWING-RULES 102)
     process = spec.get('weld_process')                     # the engineer's, for every weld that has none of its own (rule 89)
     revrows, rev, revsrc = resolve_revlog(spec, spec.get('file'))
     proc_ck = dwg.check_process(spec, 'weldment', rev)   # asked before the first drawing (DRAWING-RULES 58a)
@@ -1948,6 +1950,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     from part import trim_notes
     notes, refused, trimmed = trim_notes(spec['pn'], notes)      # no edge-break or deburr wording (DRAWING-RULES 19)
     notes = dwg.made_from_note(dict(spec, notes=notes))      # the second of two drawings names the first (DRAWING-RULES 58b)
+    notes = dwg.finish_note(dict(spec, notes=notes))      # the finish is a note (DRAWING-RULES 43)
     notes_block(sh, 14, 98, notes, h=2.3, width=128)
     weld_key(sh, 15, 45, units)
     lay = layout_problems(sh, 1)
@@ -1958,7 +1961,9 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
                  cut_list=cut_rows(items, units), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
                  layout_overlaps=lay, revlog_date_problems=spec.get('_revlog_date_problems', []), approval=spec.get('_approval'),
                  company_row=cr['report'], notes_refused=refused, notes_trimmed=trimmed, **gate.from_spec(spec, 'weldment'), drafting_warnings=_text_problems(spec, sh), **dwg.size_checks([sh], info['tol']), **proc_ck)
+    extra.update(revcompare.report(out_pdf, spec, rev, info['tol'], extra.get('added_tolerances'), notes, items, triangles=False))      # a weldment sheet has no triangles yet
     spec['_checks'] = write_checks(out_pdf, spec['pn'], None, notes, info['tol'], extra)
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border: {lay[:3]}")
+    revcompare.raise_if_problems(spec['pn'], spec['_checks'])
     return s
