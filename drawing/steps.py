@@ -5,7 +5,8 @@ package would pass with a lid nobody can fit. Each step is compared with what th
 A step dict: no, title, base=[items in place], move=[(item, vec)], custom=[(item, shape, vec)], and now
   hide=[items]   fitted parts left out of this view on purpose; the cell prints NOT SHOWN: ITEM n, ...
   hide='rest'    every fitted part not in base is left out; the cell prints OTHER FITTED PARTS NOT SHOWN
-  restart=True   this step starts a new sequence (a sub-assembly built apart), so nothing is carried into it.
+  restart=True   this step starts a new sequence (BOM rows put together apart), so nothing is carried into it. A sub-assembly
+                 that is one BOM row is never built up here: its steps are on its own drawing (DRAWING-RULES 25a).
 
 `<pdf>.checks.json`: `step_parts` (each step's fitted, new and hidden items) and `step_problems`:
   vanished         fitted by an earlier step, not shown here and not named in `hide`      (the drawing is refused)
@@ -81,5 +82,5 @@ def raise_if_problems(pn, ck):
                else "this step shows them in place but no earlier step fitted them")
         raise StepOrderError(f"{pn}: the install steps do not add up ({len(bad)} problem(s)). First: step {p['step']}, item(s) "
                              f"{p['items']}: {why}. Add them to the step's 'base', name them in its 'hide' (the sheet then says "
-                             "NOT SHOWN), fit them in an earlier step, or mark a separate sub-assembly's first step "
+                             "NOT SHOWN), fit them in an earlier step, or mark the first step of rows put together apart "
                              "'restart': True (DRAWING-RULES 31a)")
