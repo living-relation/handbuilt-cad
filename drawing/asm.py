@@ -300,6 +300,7 @@ def bom_fit(rows,rh,ytop,ybot):
 def bom_draw(sh,rows,rh,x1,ytop,colw=BOM_COLS,h=2.0,note=None):
     """one BOM column: header row (repeated on every column), then rows, right edge x1, growing down from ytop.
     note: printed under the last row (e.g. 'BOM CONTINUED ON SHEET 4'). Returns the bottom y."""
+    i0_=len(sh.items)
     W=sum(colw); x0=x1-W; y=ytop
     sh.pl([(x0,y),(x1,y),(x1,y-rh*1.2),(x0,y-rh*1.2)],'tb',closed=True)
     xs=np.cumsum([x0]+list(colw))
@@ -315,7 +316,7 @@ def bom_draw(sh,rows,rh,x1,ytop,colw=BOM_COLS,h=2.0,note=None):
         y-=hh
     for xx in xs[1:-1]: sh.line((xx,ytop),(xx,y),'thin')
     sh.pl([(x0,ytop),(x1,ytop),(x1,y),(x0,y)],'tb',closed=True)
-    sh.rects.append((x0,y,x1,ytop)); sh.tables.append((x0,y,x1,ytop))
+    sh.rects.append((x0,y,x1,ytop)); sh.tables.append((x0,y,x1,ytop)); sh.table_items.append(((x0,y,x1,ytop),i0_,len(sh.items)))
     if note:
         sh.txt(x0,y-1.5,note,h=BOM_NOTE_H,ha='left',va='top',bold=True)
         y-=bom_note_h()
@@ -329,6 +330,7 @@ def bom_draw_up(sh,rows,rh,x1,ybase,colw=BOM_COLS,h=2.0,note=None):
     item 1 just above it, later items stacked upward, so it grows up while the rev log (top right) grows down and the two
     stay at opposite ends of the sheet (the owner, 2026-12-22: "don't put the bom right under the rev log. both tables
     need room to expand"). note: printed above the top row. Returns the top y of the table (and note)."""
+    i0_=len(sh.items)
     W=sum(colw); x0=x1-W; y=ybase
     xs=np.cumsum([x0]+list(colw))
     sh.pl([(x0,y),(x1,y),(x1,y+rh*1.2),(x0,y+rh*1.2)],'tb',closed=True)
@@ -344,7 +346,7 @@ def bom_draw_up(sh,rows,rh,x1,ybase,colw=BOM_COLS,h=2.0,note=None):
         y+=hh
     for xx in xs[1:-1]: sh.line((xx,ybase),(xx,y),'thin')
     sh.pl([(x0,ybase),(x1,ybase),(x1,y),(x0,y)],'tb',closed=True)
-    sh.rects.append((x0,ybase,x1,y)); sh.tables.append((x0,ybase,x1,y))
+    sh.rects.append((x0,ybase,x1,y)); sh.tables.append((x0,ybase,x1,y)); sh.table_items.append(((x0,ybase,x1,y),i0_,len(sh.items)))
     if note:
         sh.txt(x0,y+1.5,note,h=BOM_NOTE_H,ha='left',va='bottom',bold=True)
         y+=bom_note_h()

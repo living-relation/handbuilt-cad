@@ -772,6 +772,7 @@ def bend_style(units=None):
 
 def table(sh, x0, ytop, cols, header, rows, title=None, h=2.2, rh=4.6):
     """grid table with an optional title row; cols are widths (mm). Returns the bottom y."""
+    i0_ = len(sh.items)
     W = sum(cols); y = ytop
     if title:
         sh.pl([(x0, y), (x0 + W, y), (x0 + W, y - rh), (x0, y - rh)], 'tb', closed=True)
@@ -787,7 +788,7 @@ def table(sh, x0, ytop, cols, header, rows, title=None, h=2.2, rh=4.6):
     for a in xs[1:-1]:
         sh.line((a, ytop - (rh if title else 0)), (a, y), 'thin')
     sh.pl([(x0, ytop), (x0 + W, ytop), (x0 + W, y), (x0, y)], 'tb', closed=True)
-    sh.rects.append((x0, y, x0 + W, ytop)); sh.tables.append((x0, y, x0 + W, ytop))
+    sh.rects.append((x0, y, x0 + W, ytop)); sh.tables.append((x0, y, x0 + W, ytop)); sh.table_items.append(((x0, y, x0 + W, ytop), i0_, len(sh.items)))
     return y
 
 

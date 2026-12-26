@@ -244,6 +244,7 @@ def htable(sh, views, dims, rec=None):
             if dwg._tw(title, th) > (x1 - x0) - 2.0:
                 print(f"WARNING: hole table title {title!r} is wider than the table: keep the title short and put the origin "
                       "text on a datums line (DRAWING-RULES 52)")
+        i0_ = len(sh.items)
         sh.txt((x0 + x1) / 2, y1 - rh / 2, title, h=th, bold=True)
         top = y1 - rh
         ybot = top - (per + 1) * rh
@@ -272,4 +273,6 @@ def htable(sh, views, dims, rec=None):
         boxes.append((x0, yy, x1, y1))
         if hasattr(sh, 'tables'):
             sh.tables.append((x0, ybot, x1, y1))       # a keep-out for revision triangles (revmarks)
+            if hasattr(sh, 'table_items'):
+                sh.table_items.append(((x0, ybot, x1, y1), i0_, len(sh.items)))
     return boxes

@@ -40,7 +40,7 @@ def has(texts, number):
 
 
 B = lambda x, y, z=20: (x - 50, y - 30, z)
-TABLE = ('htable', 'top', B(0, 0), [('A1', B(20, 15), None, '⌀6.0 THRU'), ('A2', B(40, 15), None, '⌀6.0 THRU')], dict(at=(300, 200)))
+TABLE = ('htable', 'top', B(0, 0), [('A1', B(20, 15), None, '⌀6.0 THRU'), ('A2', B(40, 15), None, '⌀6.0 THRU')], dict(at=(190, 266)))
 ORD = ('ord', 'top', 'u', 'above', B(0, 60), [(B(70, 35), 'BORE')])
 ANG = ('ang', 'front', (-50, -30, 0), (50, -30, 0), (-50, -30, 20), {'r': 10})
 DETAIL = dict(label='C', parent='front', center=(48, -30, 18), radius=6, scale=2, at=(330, 120), dims=[('h', (48, -30, 20), (50, -30, 18), 'h', 12)])

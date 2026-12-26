@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-25: A view drawn over a parts list is caught
+
+- A view placed over a row of a parts list (or over a hole, cut, bend or weld table) went unnoticed: the check report said no overlaps and ok. The layout check now treats every table as solid. Anything drawn over one that is not the table's own lines and text is listed as an overlap and stops the drawing.
+- The views the engine places by itself were tested and already keep clear of the tables.
+
 ## 2026-12-25: The SCALE box always prints a real scale, never AS SHOWN
 
 - The SCALE box of every sheet now prints the scale that sheet is drawn at, such as 1:2. AS SHOWN, AS NOTED, NONE or any other words stop the drawing with a message.
