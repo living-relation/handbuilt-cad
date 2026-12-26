@@ -719,7 +719,7 @@ def size_checks(sheets,tol=None):
 ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
 
 class Sheet:
-    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.anch=dict(balloon={},bom={},note={},view={})
+    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.table_items=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.anch=dict(balloon={},bom={},note={},view={})
     # anch: where things are, for revmarks; tables: outer rects of tables (BOM, cut list, bend / weld tables) - solid
     # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33); leaders: (tip, from) of every
     # annotation leader drawn with Sheet.leader, for the checks (DRAWING-RULES 108)
@@ -2107,11 +2107,14 @@ def cell_problems(sh,sheet_no=None,tol=0.05):
 
 def layout_problems(sh,sheet_no=None,tol=0.05):
     """everything on a sheet that is not the frame itself (frame(), which records sh.frame_span and sh.keepout) and touches
-    the title block, the tolerance block, the rev log (sheet 1) or lies outside the border. Lines, text (box from its size)
+    the title block, the tolerance block, the rev log (sheet 1), a table (BOM, hole, cut, bend or weld table; its own lines
+    and text excepted) or lies outside the border. Lines, text (box from its size)
     and filled triangles. Returns [{sheet, kind, what, bbox, hits}]; empty = clean."""
     from shapely.geometry import LineString, Polygon, box as sbox
     span=getattr(sh,'frame_span',(len(sh.items),len(sh.items)))
     ko=[(n,r,sbox(*r).buffer(-tol)) for n,r in getattr(sh,'keepout',[])]
+    # a table is solid too: nothing but its own lines and text may be drawn over it (a view ran over a BOM row unnoticed, 2026-12-25)
+    tabs=[(r,i0,i1,sbox(*r).buffer(-max(tol,0.3))) for r,i0,i1 in getattr(sh,'table_items',[])]
     m=FRAME_M; area=(m-tol,m-tol,PW-m+tol,PH-m+tol)
     sn=sheet_no if sheet_no is not None else getattr(sh,'sheet_no',None)
     out=[]
@@ -2137,6 +2140,14 @@ def layout_problems(sh,sheet_no=None,tol=0.05):
             elif it[0]=='tri': geo=Polygon([tuple(v) for v in it[1]])
             else: geo=text_shape(it)
             if geo.intersects(g): hits.append(n)
+        for r,i0,i1,g in tabs:
+            if i0<=i<i1 or 'table' in hits: continue
+            if bb[0]>=r[2] or bb[2]<=r[0] or bb[1]>=r[3] or bb[3]<=r[1]: continue
+            if it[0]=='pl' and len(it[1])>=2: geo=LineString([tuple(v) for v in (np.vstack([it[1],it[1][:1]]) if it[3] else it[1])])
+            elif it[0]=='pl': continue
+            elif it[0]=='tri': geo=Polygon([tuple(v) for v in it[1]])
+            else: geo=text_shape(it)
+            if geo.intersects(g): hits.append('table')
         if hits: out.append(dict(sheet=sn,kind={'pl':'line','tx':'text','tri':'arrowhead'}[it[0]],what=what,
                                  bbox=[round(float(v),1) for v in bb],hits=hits))
     return out+cell_problems(sh,sn,tol)

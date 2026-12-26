@@ -196,7 +196,7 @@ def test_hole_table_size_column_from_row_and_size_of(tmp_path, capture):
     rows = [('A1', (-20, -8, 10), None, '⌀4.0 THRU'), ('A2', (20, -8, 10)), ('B1', (20, 8, 10)), ('C1', (-20, 8, 10))]
     title = 'HOLE TABLE, ORIGIN AT THE LOWER LEFT CORNER OF THE PLATE'
     sp = _spec(f, dims=[('htable', 'top', (-30, -15, 10), rows,
-                         {'at': (40, 250), 'size_of': {'A': '⌀4.0 THRU', 'B1': 'M4x0.7 - 6H THRU'}, 'title': title})])
+                         {'at': (190, 266), 'size_of': {'A': '⌀4.0 THRU', 'B1': 'M4x0.7 - 6H THRU'}, 'title': title})])
     out = str(tmp_path / 'h.pdf')
     part.make_part(sp, out)
     sh = capture[0]

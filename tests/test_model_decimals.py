@@ -44,7 +44,7 @@ def _checks(tmp_path):
 def test_every_size_prints_the_models_own_number(tmp_path, monkeypatch):
     before = dict(dwg.PRINTED), set(dwg.PLAIN)
     t = _draw(tmp_path, monkeypatch, dims=[SLOT, ('ord', 'top', 'u', 'below', P(0, 0), [(P(20.04, 15.06), 'A'), (P(62.46, 40.12), 'B')]),
-                                           ('htable', 'top', P(0, 0), [('A1', P(20.04, 15.06), 'SEE VIEW')], dict(at=(300, 200)))])
+                                           ('htable', 'top', P(0, 0), [('A1', P(20.04, 15.06), 'SEE VIEW')], dict(at=(190, 266)))])
     assert {'17', '31.39', '100', '60', '20.04', '80.04', '15.06', '62.46', '40.12'} <= set(t)
     assert '2X ⌀6.02 THRU' in t and '⌀9.98 THRU' in t
     assert any(x in ('A 20.04', '20.04 A') for x in t) and any(x in ('B 62.46', '62.46 B') for x in t)
