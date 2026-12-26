@@ -1058,7 +1058,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             three = txt.replace(' OVERALL THRU', '\nOVERALL THRU', 1)
             got, txt = next(((g, t) for kw in (dict(soft=runs), dict(soft=runs, back=True), dict(soft=runs, least=True)) for t in dict.fromkeys((txt, two, three)) if (g := find(t, clear_only=True, **kw))), (None, txt))      # off the ordinates' lines wherever there is room (rule 62a)
             tip, off = got or find(txt)
-        leader(sh, _callout_tip(tip, off, r), tip + np.asarray(off[:2], float), txt, h=2.5, side=_side(off))
+        leader(sh, tip, tip + np.asarray(off[:2], float), txt, h=2.5, side=_side(off), r=r)
         taken.append(_callout_box(tip, off, txt, 2.5)); leads.append(list(_callout_lead(tip, off, r).coords))
     for i, ((dia, t), pts) in enumerate(sorted(groups.items())):
         pts = sorted(pts, key=lambda p: (p[1], p[0]))
@@ -1180,16 +1180,10 @@ def _openings(holes, cuts, plural=''):
     return ' AND '.join(w + plural for w, k in (('HOLE', holes), ('CUTOUT', cuts)) if k)
 
 
-def _callout_tip(tip, off, r):
-    """where the leader ends: on the hole's edge (r: its radius; 0: tip is on the edge already, as on a cut-out)."""
-    return np.asarray(tip, float) + np.array([.7 if off[0] >= 0 else -.7, .7]) * r
-
-
 def _callout_lead(tip, off, r):
-    """the callout's leader, from the hole's edge out to its text."""
+    """the callout's leader, from the hole's edge (r: its radius; 0: tip is on the edge already, as on a cut-out) out to its text."""
     from shapely.geometry import LineString as SLine
-    start = _callout_tip(tip, off, r); tip = np.asarray(tip, float); side = _side(off); off = np.asarray(off[:2], float)
-    return SLine([tuple(start), tuple(tip + off - [4 * side, 0]), tuple(tip + off)])
+    return SLine(dwg.bent(tip, np.asarray(tip, float) + np.asarray(off[:2], float), _side(off), r))
 
 
 def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(), leads=(), outline=(), openings=(), clear_only=False, soft=(), least=False, back=False):
@@ -1215,7 +1209,7 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(),
     openings = list(openings); room = [q.buffer(.8) for q in openings]
     inner = [(q.buffer(-.1), q.exterior.buffer(.4)) for q in openings]      # not across one, and not along its edge
     through = lambda tip, o: any(q.intersects(_callout_lead(tip, o, r)) or e.intersection(_callout_lead(tip, o, r)).length > 1.5 for q, e in inner)
-    if (not any(l.intersects(text(pts[0], off)) for l in lines + dots + edges + room + soft) and not any(l.intersects(_callout_lead(pts[0], off, r)) for l in leads)
+    if (not dwg.lead_problem(_callout_lead(pts[0], off, r).coords) and not any(l.intersects(text(pts[0], off)) for l in lines + dots + edges + room + soft) and not any(l.intersects(_callout_lead(pts[0], off, r)) for l in leads)
             and not through(pts[0], off)):
         return pts[0], off
     blank = sbox(x0, y0, x1, y1)
@@ -1225,7 +1219,7 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(),
 
     def clear(tip, o):
         t = text(tip, o); lead = _callout_lead(tip, o, r)
-        if any(e.intersects(t) for e in edges + room + soft) or through(tip, o):
+        if dwg.lead_problem(lead.coords) or any(e.intersects(t) for e in edges + room + soft) or through(tip, o):
             return False
         return (not any(l.intersects(t) or l.intersects(lead) for l in lines) and not any(q.intersects(t) for q in dots)
                 and not any(lead.distance(SPoint(tuple(c))) < rr - 1e-6 for c, rr in holes if np.linalg.norm(c - tip) > 1e-6)
@@ -1267,7 +1261,7 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(),
         return got
     if clear_only:
         return None
-    bad = lambda tip, o: (sum(q.intersects(text(tip, o)) for q in lines + dots + edges + room) + 2 * through(tip, o)
+    bad = lambda tip, o: (9 * bool(dwg.lead_problem(_callout_lead(tip, o, r).coords)) + sum(q.intersects(text(tip, o)) for q in lines + dots + edges + room) + 2 * through(tip, o)
                           + sum(q.intersects(_callout_lead(tip, o, r)) for q in leads))
     return min(((pts[0], off), *((tip, o) for o in grid[:60] for tip in pts[:8])), key=lambda q: bad(*q))      # nothing is clear: the least crossed
 
@@ -1599,19 +1593,20 @@ def problem_flags(sh, P, problems, s):
     and the circle misses the lines of the hole callouts."""
     from shapely.geometry import LineString as SLine, Point as SPoint, box as sbox
     taken = [sbox(*dwg._text_box(it)) for it in sh.items if it[0] == 'tx' and str(it[3]).strip()]
-    lines = [SLine([tuple(a), tuple(b)]) for a, b in sh.leaders]
-    spots = [np.array([dx, dy]) * k for k in (7.0, 11.0, 16.0) for dx, dy in ((1, 1), (-1, 1), (1, -1), (-1, -1))]
+    lines = [SLine(ld.path) for ld in sh.leaders]
+    spots = [np.array([dx * (k + 6), dy * k]) for k in (6.0, 10.0, 15.0) for dx, dy in ((1, 1), (-1, 1), (1, -1), (-1, -1))]
     for i, p in enumerate(problems, 1):
         if not p.get('where'):
             continue
         tip = np.asarray(P(*p['where']), float); rr = 2.8
+        lead = lambda o: _circle_lead(tip, tip + o, rr)
 
         def clear(o):
-            ring = SPoint(*(tip + o)).buffer(rr + .4); both = ring.union(SLine([tuple(tip), tuple(tip + o)]))
+            ring = SPoint(*(tip + o)).buffer(rr + .4); both = ring.union(SLine(lead(o)))
             return not any(both.intersects(b) for b in taken) and not any(ring.intersects(ln) for ln in lines)
         off = next((o for o in spots if clear(o)), spots[0])
         c = tip + off; taken.append(SPoint(*c).buffer(rr + .4))
-        sh.leader([tip, c - off / np.linalg.norm(off) * rr])       # arrowhead on the problem (DRAWING-RULES 108)
+        sh.leader(lead(off), name=f'problem flag {i}')       # arrowhead on the problem (DRAWING-RULES 108)
         sh.circle(tuple(c), rr, 'thin'); sh.txt(c[0], c[1], str(i), h=2.6, bold=True)
 
 
@@ -1699,7 +1694,7 @@ def weld_symbol(sh, tip, start, kind='fillet', side='arrow', size=None, length='
     xm = s[0] + direction * max(ref_len * 0.5, room)
     ref_len = max(ref_len, abs(xm - s[0]) + h / 2 + 4 + (_tw(length, 2.3) + 1 if length else 0))
     e = s + [direction * ref_len, 0]
-    sh.leader([tip, s])                  # the arrow line: the one leader arrowhead (DRAWING-RULES 108)
+    sh.leader([tip, s], name=f'weld symbol {tail or sz}', on=e)      # the arrow line: the one leader arrowhead (DRAWING-RULES 108); the reference line is its level part (108a)
     sh.line(s, e, 'vis')
     for sg in {'arrow': [-1], 'other': [1], 'both': [-1, 1]}[side]:
         y = s[1]
@@ -1785,10 +1780,15 @@ def weld_notes(processes=(), quality=None):
             'GENERAL TOLERANCES FOR THE WELDED ASSEMBLY: SEE TOLERANCE BLOCK.']
 
 
+def _circle_lead(tip, c, r):
+    """the leader of a balloon or problem flag: off the part at an angle, then level into the circle's near side (DRAWING-RULES 108a)."""
+    s = 1 if c[0] >= tip[0] else -1
+    return dwg.bent(tip, (c[0] - s * r, c[1]), s)
+
+
 def _balloon(sh, n, c, tip):
-    c = np.asarray(c, float); tip = np.asarray(tip, float); r = 3.6
-    d = tip - c; d /= max(np.linalg.norm(d), 1e-9)
-    sh.circle(c, r, 'vis'); sh.leader([tip, c + d * r])       # arrowhead on the item, never a dot (DRAWING-RULES 108)
+    c = np.asarray(c, float); r = 3.6
+    sh.circle(c, r, 'vis'); sh.leader(_circle_lead(tip, c, r), name=f'balloon {n}')       # arrowhead on the item, never a dot (DRAWING-RULES 108)
     sh.txt(c[0], c[1], str(n), h=3.0, bold=True)
 
 

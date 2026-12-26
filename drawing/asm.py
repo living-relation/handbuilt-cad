@@ -128,52 +128,97 @@ def vis_tree(view):
 def balloon(sh,c,num,anchor,r=4.0,note=None,side=None,th=2.2):
     """balloon with the item number, leader to anchor, optional note (circuit / device it serves) beside the balloon."""
     c=np.asarray(c,float); a=np.asarray(anchor,float)
-    d=a-c; L=np.linalg.norm(d)
     if num is not None:
         sh.circle(c,r,'tb',n=48); sh.txt(c[0],c[1],str(num),h=3.2,bold=True)
         sh.anch['balloon'].setdefault(num,[]).append((c,r))
-        if L>r: sh.leader([a,c+d/L*r])       # tip on the part, the leader's arrowhead there (DRAWING-RULES 108)
+        if np.linalg.norm(a-c)>r: sh.leader(balloon_lead(c,a,r),name=f'balloon {num}')       # tip on the part, the leader's arrowhead there (DRAWING-RULES 108)
     else:
-        sh.leader([a,c])
+        sh.leader(balloon_lead(c,a,0.0),name=note or 'label')
     if note:
         right=(side!='left') if side else (c[0]>=a[0])
         x=c[0]+((r+1.2) if num is not None else 0.8)*(1 if right else -1)
         sh.txt(x,c[1],note,h=th,ha='left' if right else 'right',va='center',bg=True)
 
+def balloon_lead(c,a,r=4.0):
+    """the leader of a balloon at c (r 0: a boxed label whose edge is at c): off the part at `a` at an angle, then level into the
+    circle's near side (DRAWING-RULES 108a)."""
+    s=1 if c[0]>=a[0] else -1
+    return bent(a,(c[0]-s*r,c[1]),s)
+
+def _seg_dist(P,a,b):
+    """distance of each point P to the segment a-b (each may be many)."""
+    P,a,b=np.asarray(P,float),np.asarray(a,float),np.asarray(b,float); d=b-a
+    t=np.clip(np.sum((P-a)*d,-1)/np.maximum(np.sum(d*d,-1),1e-12),0,1)
+    return np.linalg.norm(P-a-d*t[...,None],axis=-1)
+
+def _paths_cross(p,q):
+    return any(_cross(p[i],p[i+1],q[j],q[j+1]) for i in range(len(p)-1) for j in range(len(q)-1))
+
 def over_balloons(C,A,r=4.0,gap=0.3):
     """[(i, j)]: the leader of balloon i runs over balloon j (DRAWING-RULES 27). C: balloon centres, A: leader tips."""
     out=[]
     for i,(c,a) in enumerate(zip(C,A)):
-        d=np.asarray(a,float)-c; L=np.linalg.norm(d)
-        if L<=r: continue
-        for j,q in enumerate(C):
-            if j!=i and np.linalg.norm(q-(c+d*np.clip((q-c)@d/L**2,0,1)))<r+gap: out.append((i,j))
+        if np.linalg.norm(np.asarray(a,float)-c)<=r: continue
+        p=balloon_lead(c,a,r)
+        out+=[(i,j) for j,q in enumerate(C) if j!=i and min(_seg_dist(q,p[k],p[k+1]) for k in (0,1))<r+gap]
     return out
 
-def _clear_leaders(out,r,box=None):
-    """move balloons until no leader runs over another balloon: two trade places, or the one in the way steps aside where there is
-    room (inside `box`). out: [(num, centre, tip)]. What can't be cleared stays and is counted (BalloonLog)."""
-    C=[np.asarray(c,float) for _,c,_ in out]; A=[np.asarray(a,float) for *_,a in out]; n=len(C)
-    cost=lambda C: 2*len(over_balloons(C,A,r))+sum(_cross(C[i],A[i],C[j],A[j]) for i in range(n) for j in range(i+1,n))
-    room=lambda q,j: all(np.linalg.norm(q-C[k])>=2*r+.5 for k in range(n) if k!=j) and (box is None or (box[0]+r<=q[0]<=box[2]-r and box[1]+r<=q[1]<=box[3]-r))
-    for _ in range(4*n):
-        hits=over_balloons(C,A,r)
-        if not hits: break
-        now=cost(C); best=None
-        for i,j in hits:
-            T=list(C); T[i],T[j]=C[j],C[i]; k=cost(T)
-            if k<now and (best is None or k<best[0]): best=(k,T)
-            d=A[i]-C[i]; m=np.array([-d[1],d[0]])/np.linalg.norm(d)
-            for s in (r+1,-r-1,2*r+1,-2*r-1,3*r,-3*r):
-                T=list(C); T[j]=C[j]+m*s
-                if room(T[j],j) and (k:=cost(T))<now and (best is None or k<best[0]): best=(k,T)
-        if best is None: break
-        C=best[1]
-    return [(num,C[i],a) for i,(num,_,a) in enumerate(out)]
+LEAD_STEP=1.5      # a leader is tested for running over another part every this many mm
 
-def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,notes=None):
+def _runs_over(paths,tree,gap=0.8):
+    """how many of the points along each leader lie on the drawn edges in `tree` (other parts)."""
+    if tree is None or not len(paths): return np.zeros(len(paths))
+    pts,own=[],[]
+    for k,p in enumerate(paths):
+        for a,b in zip(p[:-1],p[1:]):
+            n=max(2,int(np.linalg.norm(b-a)/LEAD_STEP)+1); pts.append(np.linspace(a,b,n)); own+=[k]*n
+    d,_=tree.query(np.vstack(pts),distance_upper_bound=gap)
+    return np.bincount(np.array(own),np.isfinite(d),len(paths))
+
+def _clear_leaders(out,r,box=None,spots=None,over=None):
+    """settle the balloons (DRAWING-RULES 27, 108a): each in turn takes the spot where its leader leaves the part at a good angle and ends
+    level, runs over no balloon, crosses no leader, passes few edges of other parts and stays short; again until none moves. out:
+    [(num, centre, tip)]. spots: the places it may take (default: round where it is, inside `box`); over: {num: KD-tree of the
+    other parts' edges}. What can't be cleared stays and is counted (BalloonLog, leaders_not_bent)."""
+    C=[np.asarray(c,float) for _,c,_ in out]; A=[np.asarray(a,float) for *_,a in out]; n=len(C)
+    S=[]; own=[]; paths=[]
+    for i,(num,_,a) in enumerate(out):
+        q=np.array(spots,float).reshape(-1,2) if spots is not None else C[i]+np.array([(x,y) for x in range(-30,31,3) for y in range(-15,16,3)],float)
+        if box is not None: q=q[(q[:,0]>=box[0]+r)&(q[:,0]<=box[2]-r)&(q[:,1]>=box[1]+r)&(q[:,1]<=box[3]-r)]
+        q=np.vstack([C[i],q]); P=[balloon_lead(c,a,r) for c in q]
+        cost=1000.0*np.array([lead_problem(p) is not None for p in P])+np.array([lead_cost(p) for p in P])
+        cost+=0.4*np.array([np.linalg.norm(np.diff(p,axis=0),axis=1).sum() for p in P])+3*_runs_over(P,(over or {}).get(num))+0.1*np.linalg.norm(q-C[i],axis=1)
+        cost+=1000.0*(np.linalg.norm(q-A[i],axis=1)<=r+LEAD_LEG_MIN)
+        S.append(q); own.append(cost); paths.append(np.array(P))
+    at=[0]*n      # which of its spots each balloon has
+    for _ in range(8):
+        moved=False
+        for i in range(n):
+            q,P,k=S[i],paths[i],own[i].copy()
+            for j in range(n):
+                if j==i: continue
+                c,p=S[j][at[j]],paths[j][at[j]]
+                d=np.linalg.norm(q-c,axis=1); k+=5000*(d<2*r+0.5)+40*(d<2*r+BAL_GAP)
+                k+=300*(np.minimum(_seg_dist(c,P[:,0],P[:,1]),_seg_dist(c,P[:,1],P[:,2]))<r+0.5)
+                k+=300*(np.minimum(_seg_dist(q,p[0],p[1]),_seg_dist(q,p[1],p[2]))<r+0.5)
+                k+=100*((np.minimum(_seg_dist(p[1],P[:,0],P[:,1]),_seg_dist(p[1],P[:,1],P[:,2]))<1.0)|(np.minimum(_seg_dist(P[:,1],p[0],p[1]),_seg_dist(P[:,1],p[1],p[2]))<1.0))      # bends that touch
+                k+=30*(np.minimum(_seg_dist(A[j],P[:,0],P[:,1]),_seg_dist(A[j],P[:,1],P[:,2]))<1.5)      # past another leader's tip
+                for a in (0,1):
+                    for b in (0,1): k+=100*_cross_many(P[:,a],P[:,a+1],p[b],p[b+1])
+            best=int(np.argmin(k))
+            if k[best]<k[at[i]]-1e-6: at[i]=best; moved=True
+        if not moved: break
+    return [(num,S[i][at[i]],a) for i,(num,_,a) in enumerate(out)]
+
+def _cross_many(p1,p2,p3,p4):
+    """_cross for many segments p1-p2 against one segment p3-p4."""
+    o=lambda a,b,c:(b[...,0]-a[...,0])*(c[...,1]-a[...,1])-(b[...,1]-a[...,1])*(c[...,0]-a[...,0])
+    return (o(p1,p2,p3)*o(p1,p2,p4)<0)&(o(p3,p4,p1)*o(p3,p4,p2)<0)
+
+def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,notes=None,over=None,free=None):
     """anchors: list of (num, page_pt). Balloons on a ring round the view bbox, pushed apart so no two touch;
-    a second ring takes the overflow when one ring is too short. Returns [(num, center, anchor)]."""
+    a second ring takes the overflow when one ring is too short. Each then moves along the rings to where its leader reads best
+    (_clear_leaders; over: the other parts' edges, free: which places are open). Returns [(num, center, anchor)]."""
     if not anchors: return []
     x0,y0,x1,y1=view.bbox(); x0-=margin;y0-=margin;x1+=margin;y1+=margin
     if bounds:
@@ -227,13 +272,34 @@ def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,note
             o,_=ring(*tier_rect(t),srt[t::tiers]); out+=o
         if not overlaps(out) or tiers>=8: break
         tiers+=1
-    out=_clear_leaders(out,r,bounds)
+    spots=[(x,y) for t in range(tiers) for q in [tier_rect(t)] for x,y in _round(q,2.5) if free is None or free((x,y))]
+    out=_clear_leaders(out,r,bounds,spots,over)
     for num,c,a in out:
         note=(notes or {}).get(num)
         balloon(sh,c,num,a,r,note=note)
         sh.rects.append((c[0]-r,c[1]-r,c[0]+r,c[1]+r))
     if log is not None: log.add(out,r)
     return out
+
+def _round(q,step):
+    """points every `step` mm round the rectangle q."""
+    x0,y0,x1,y1=q; X=np.linspace(x0,x1,max(2,int(abs(x1-x0)/step)+1)); Y=np.linspace(y0,y1,max(2,int(abs(y1-y0)/step)+1))
+    return [(x,y) for y in (y0,y1) for x in X]+[(x,y) for x in (x0,x1) for y in Y]
+
+def _column_ys(want,pitch,lo,hi,up=6.0):
+    """heights for a column of labels, top to bottom: each a little above its tip (want), or below it when the one before leaves no
+    room, never level with it, so its leader can bend (DRAWING-RULES 108a). A column that is too long is squeezed."""
+    least=LEAD_LEG_MIN*0.75; gap=lambda k:(pitch[k]+pitch[k-1])/2; n=len(want)
+    ys=[]
+    for k,a in enumerate(want):
+        y=min(a+up,hi if k==0 else ys[-1]-gap(k))
+        ys.append(a-least if abs(y-a)<least else y)
+    if n and ys[-1]<lo:        # ran off the bottom: from the bottom up instead
+        for k in range(n-1,-1,-1):
+            y=max(ys[k],lo if k==n-1 else ys[k+1]+gap(k+1))
+            ys[k]=want[k]+least if abs(y-want[k])<least else y
+        if ys[0]>hi: k=(hi-lo)/max(ys[0]-ys[-1],1e-6); ys=[lo+(v-ys[-1])*k for v in ys]
+    return ys
 
 def column_labels(sh,view,entries,area,r=4.0,log=None,th=2.2,col_w=112):
     """Label-view layout: every entry gets a balloon (item number) or a boxed wire label in a column left or right of
@@ -250,15 +316,7 @@ def column_labels(sh,view,entries,area,r=4.0,log=None,th=2.2,col_w=112):
         if not es: continue
         es=sorted(es,key=lambda e:-e['anchor'][1])
         pitch=[max(2*r+BAL_GAP if e.get('num') is not None else 0,(e['text'].count('\n')+1)*th*1.6+1.6) for e in es]
-        ys=[]; y=None; pp=None
-        for e,p in zip(es,pitch):   # 1-D: each at its anchor height, pushed down below the one above (half of each one's height)
-            want=e['anchor'][1]; y=want if y is None else min(want,y-(p+pp)/2); ys.append(y); pp=p
-        lo=y0+r+2
-        if ys and ys[-1]<lo:        # ran off the bottom: shift up, then squeeze to fit
-            sh_=lo-ys[-1]; ys=[v+sh_ for v in ys]
-        hi=y1-r-2
-        if ys and ys[0]>hi:
-            k=(hi-lo)/max(ys[0]-ys[-1],1e-6); ys=[lo+(v-ys[-1])*k for v in ys]
+        ys=_column_ys([e['anchor'][1] for e in es],pitch,y0+r+2,y1-r-2)
         bx=(vx0-14 if side=='left' else vx1+14)
         for e,y in zip(es,ys):
             c=np.array([bx,y]); a=np.asarray(e['anchor'],float)
@@ -266,7 +324,7 @@ def column_labels(sh,view,entries,area,r=4.0,log=None,th=2.2,col_w=112):
                 t=e['text']; w=_tw(t,th)+2; h=(t.count('\n')+1)*th*1.6+1.0
                 bx0=c[0]-w if side=='left' else c[0]; sh.pl([(bx0,y-h/2),(bx0+w,y-h/2),(bx0+w,y+h/2),(bx0,y+h/2)],'thin',closed=True)
                 sh.txt(bx0+1,y,t,h=th,ha='left',va='center')
-                sh.leader([a,(c[0],y)])
+                sh.leader(balloon_lead(c,a,0.0),name=t)
                 sh.rects.append((bx0,y-h/2,bx0+w,y+h/2))
                 placed.append((None,c,a))
             else:
@@ -290,7 +348,7 @@ class BalloonLog:
             for j in range(i+1,len(out)):
                 if np.linalg.norm(C[i]-C[j])<2*r+0.5: v['overlaps']+=1
                 if np.linalg.norm(A[i]-A[j])<TIP_MIN_SEP*0.6: v['crowded']+=1
-                if _cross(C[i],A[i],C[j],A[j]): v['crossings']+=1
+                if _paths_cross(balloon_lead(C[i],A[i],r),balloon_lead(C[j],A[j],r)): v['crossings']+=1
     def miss(s,key): s.cur['hidden'].append(key)
 
 def _cross(p1,p2,p3,p4):
@@ -433,7 +491,7 @@ def exploded_shapes(items,st,ctx=()):
     shs=base+[m for _,m in moving]+(list(ctx) if st.get('ctx') else [])
     return shs,moving,pairs
 
-def balloon_view(sh,v,shapes_by_key,log,margin=9,bounds=None,notes=None,am=6,drawn=None):
+def balloon_view(sh,v,shapes_by_key,log,margin=9,bounds=None,notes=None,am=6,drawn=None,free=None):
     """balloon every key of shapes_by_key that is clearly visible in view v; the rest are logged as hidden.
     drawn = the solids drawn in the view (for the ray test)."""
     tree=vis_tree(v); keys=[k for k in shapes_by_key if shapes_by_key[k]]
@@ -447,32 +505,32 @@ def balloon_view(sh,v,shapes_by_key,log,margin=9,bounds=None,notes=None,am=6,dra
         c=visible_candidates(v,shapes_by_key[k][:am],tree,np.vstack(oth) if oth else None,occl)
         if len(c): cands[k]=c
         else: log.miss(k)
-    cands=_clear_leader_cands(v,cands,UV,margin)
+    cands,over=_clear_leader_cands(v,cands,UV,margin,free=free)
     anc=choose_anchors(cands)
-    return place_balloons(sh,v,[(k,anc[k]) for k in keys if k in anc],None,margin=margin,bounds=bounds,log=log,notes=notes)
+    return place_balloons(sh,v,[(k,anc[k]) for k in keys if k in anc],None,margin=margin,bounds=bounds,log=log,notes=notes,over=over,free=free)
 
-def _clear_leader_cands(v,cands,UV,margin,gap=0.8,ncand=80,npts=4000):
+def _clear_leader_cands(v,cands,UV,margin,ncand=80,npts=4000,free=None):
     """keep, for each item, the leader tips whose way out to the balloon ring passes over the fewest drawn points of
-    the other parts (rule 24: a leader that runs across another part is easy to misread). The ring spot is taken
-    along the line from the view's middle through the tip, as place_balloons does."""
-    if len(cands)<2: return cands
-    ctr=np.array([v.cx,v.cy]); x0,y0,x1,y1=v.bbox(); x0-=margin; y0-=margin; x1+=margin; y1+=margin
-    mid=np.array([(v.umin+v.umax)/2,(v.vmin+v.vmax)/2])
+    the other parts (rule 24: a leader that runs across another part is easy to misread): from each tip to the ring spots
+    near it, with the bend the leader will have (108a). Returns (the tips, {item: KD-tree of the other parts' points})."""
+    x0,y0,x1,y1=v.bbox(); ctr=np.array([v.cx,v.cy]); mid=np.array([(v.umin+v.umax)/2,(v.vmin+v.vmax)/2])
     pg={k:ctr+(UV[k]-mid)*v.scale for k in UV if len(UV[k])}
-    out={}
+    ring=np.array([q for q in _round((x0-margin,y0-margin,x1+margin,y1+margin),10.0) if free is None or free(q)]).reshape(-1,2)
+    out={}; over={}
     for k,c in cands.items():
-        oth=[pg[j] for j in pg if j!=k]
-        if not oth: out[k]=c; continue
-        O=np.vstack(oth); O=O[::max(1,len(O)//npts)]
-        C=c[::max(1,len(c)//ncand)]
-        n=[]
-        for p in C:
-            d=p-ctr; L=np.linalg.norm(d)
-            if L<1e-9: n.append(0); continue
-            d/=L; t=min([(b-p[i])/d[i] for i,b in ((0,x0 if d[0]<0 else x1),(1,y0 if d[1]<0 else y1)) if abs(d[i])>1e-9]+[1e9])
-            q=O-p; s_=np.clip(q@d,0,t); n.append(int(np.sum(np.linalg.norm(q-np.outer(s_,d),axis=1)<gap)))
-        n=np.array(n); out[k]=C[n==n.min()]
-    return out
+        oth=[pg[j] for j in pg if j!=k]; out[k]=c
+        if not oth: continue
+        O=np.vstack(oth); over[k]=cKDTree(O[::max(1,len(O)//npts)])
+        if not len(ring): continue
+        C=c[::max(1,len(c)//ncand)]; P=[]; at=[]
+        for i,p in enumerate(C):
+            for q in ring[np.argsort(np.linalg.norm(ring-p,axis=1))[:16]]:
+                w=balloon_lead(q,p)
+                if not lead_problem(w) and not doubles_back(w): P.append(w); at.append(i)
+        n=np.full(len(C),np.inf)
+        if P: np.minimum.at(n,np.array(at),_runs_over(P,over[k]))
+        out[k]=C[n==n.min()]
+    return out,over
 
 def _ortho_balloons(sh,v,vn,sbk,log,drawn,am,margin=16):
     """balloon what a front, top or right view clearly shows (DRAWING-RULES 26). The balloons go on a ring outside the
@@ -483,11 +541,11 @@ def _ortho_balloons(sh,v,vn,sbk,log,drawn,am,margin=16):
     ban=[np.array(tuple(dw.bbox())) for dw in [v]]
     old=[r for r in sh.rects if not np.allclose(r,ban[0])]+[r for _,r in getattr(sh,'keepout',[])]
     log.view(f"{vn.upper()} VIEW")
-    out=balloon_view(sh,v,sbk,log,margin=margin,am=am,drawn=drawn)
     r=4.0; m=FRAME_M
     def bad(c):
         if c[0]-r<m or c[1]-r<m or c[0]+r>PW-m or c[1]+r>PH-m: return True
         return any(c[0]+r>a and c[0]-r<cc and c[1]+r>b and c[1]-r<d for a,b,cc,d in old)
+    out=balloon_view(sh,v,sbk,log,margin=margin,am=am,drawn=drawn,free=lambda c: not bad(c))
     if any(bad(c) for _,c,_ in out) or not out:
         del sh.items[ni:]; del sh.rects[nr:]; del sh.leaders[nl:]; del log.views[nv:]; log.ballooned=done
         for k in list(sh.anch['balloon']):

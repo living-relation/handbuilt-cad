@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-26: Every leader bends
+
+- Every leader now leaves its feature at an angle and ends in a level line to the text or balloon: hole and radius sizes, notes, item balloons, wire labels and note flags, on part, sheet metal, weldment and assembly drawings. Before, hole leaders and balloon lines could run straight in.
+- A hole's leader points at the center of the hole.
+- Balloons move round the view to where their lines bend and stay clear of each other. On a crowded test assembly that also cleared every overlap.
+- A drawing with a straight leader is NOT READY, and the message says which one and how to fix it.
+
 ## 2026-12-26: Every made part needs a drawing, and round cuts get their place
 
 - Filing a new version now fails when a part we make has no drawing, cut-only and bent parts included. Bought parts and fasteners need none. In a personal project, or while no drawing is filed yet, it only warns.

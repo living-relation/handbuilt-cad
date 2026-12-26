@@ -1,5 +1,5 @@
 """2D drawing engine: HLR views (build123d/OCCT) -> 11x17 ANSI B sheets -> PDF (+DXF)."""
-import contextlib, math, datetime, os, re, sys, json, hashlib, numpy as np
+import collections, contextlib, math, datetime, os, re, sys, json, hashlib, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from settings import title_info, company_text, company_row
 import gate
@@ -722,7 +722,7 @@ def size_checks(sheets,tol=None):
     sheet), so the drawing gives them no tolerance; decimals_not_given: sizes whose source does not say how many decimals it shows
     (a bare STEP), printed with no zero added; shown_decimals_fewer: sizes the program shows with fewer decimals than the model or
     the engineer typed; typed_decimals_differ: sizes typed twice with different decimals; added_tolerances: every tolerance beside
-    a size. Each of those must be the engineer's own word (DRAWING-RULES 50a, 58)."""
+    a size. Each of those must be the engineer's own word (DRAWING-RULES 50a, 58). leaders_not_bent: see that function (108a)."""
     texts=[]
     for i,sh in enumerate(sheets,1):
         f0,f1=getattr(sh,'frame_span',(0,0))
@@ -733,16 +733,67 @@ def size_checks(sheets,tol=None):
     no_row=listed(s for s,n in PRINTED.items() if rows and n not in rows)
     added=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if added_tolerance(t) and 'MATERIAL:' not in t and not _STOCK_TOL.search(t)]
     mach=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if _MACH_WORD.search(t)]
-    return dict(two_tolerance_sets=f"({MACH_MARK})" in str(tol),mach_marked=mach,no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
+    return dict(leaders_not_bent=leaders_not_bent(sheets),two_tolerance_sets=f"({MACH_MARK})" in str(tol),mach_marked=mach,no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
                 shown_decimals_fewer=[dict(q,model=SHOWN_LESS[q['size']]) for q in listed(SHOWN_LESS)],typed_decimals_differ=sorted(TYPED_CLASH),added_tolerances=added)
 
 ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
 
+# a leader's shape (DRAWING-RULES 108a; the owner, 2026-12-26): off the feature at an angle, then level into the text or balloon
+LEAD_LEVEL=4.0            # its level part (mm); longer where the angled part would come out too flat
+LEAD_LEVEL_MIN=1.5        # shorter than this does not read as a level end
+LEAD_LEG_MIN=ARROW_L+1.0  # its angled part: the arrowhead and at least 1 mm of line
+LEAD_LEG=8.0              # what the placers give it where there is room
+LEAD_FLAT,LEAD_STEEP=15.0,80.0   # degrees from level: a leg outside these reads as a level or an upright line, not as a bend
+LEAD_GOOD=(30.0,65.0)     # what the placers look for first
+Lead=collections.namedtuple('Lead','tip frm path name')   # one leader of a sheet: its tip, the next point, all its points, what it belongs to
+
+def lead_angle(a,b):
+    """degrees between the line a-b and level, 0 to 90."""
+    return math.degrees(math.atan2(abs(b[1]-a[1]),abs(b[0]-a[0])))
+
+def bent(tip,end,side,r=0.0,level=LEAD_LEVEL):
+    """[tip, knee, end] of a leader (DRAWING-RULES 108a): an angled part off the feature, then a level part that ends at `end`, where
+    the text or balloon starts. side: 1 when that lies right of `end`, -1 left. r: page radius of a hole whose centre is `tip`: the
+    leader then ends on its edge and points at its centre. An angled part flatter than 30 degrees gets its bend moved nearer the feature,
+    so the level part grows. No height between tip and end leaves no angled part: lead_problem says so."""
+    c=np.asarray(tip,float); e=np.asarray(end,float); knee=e-[side*level,0]; dx=(knee[0]-c[0])*side; dy=abs(knee[1]-c[1])
+    if dx>0 and dy>1e-6 and lead_angle(c,knee)<LEAD_GOOD[0]:
+        knee[0]=c[0]+side*dy/math.tan(min(math.radians(45),math.asin(min(1.0,dy/(r+LEAD_LEG_MIN)))))
+        if (e[0]-knee[0])*side<level: knee[0]=e[0]-side*level
+    d=knee-c; L=np.linalg.norm(d)
+    return np.array([c+d/L*min(r,L) if r and L else c,knee,e])
+
+def lead_problem(path):
+    """what is wrong with a leader's shape, in words, or None (DRAWING-RULES 108a)."""
+    p=[np.asarray(q,float) for q in path]; p=[q for i,q in enumerate(p) if i==0 or np.linalg.norm(q-p[i-1])>1e-6]
+    if len(p)<2 or abs(p[-1][1]-p[-2][1])>0.01: return 'no level part at its text or balloon'
+    a=lead_angle(p[0],p[1])
+    if len(p)<3 or a<LEAD_FLAT: return 'no bend: it runs level into the feature'
+    if a>LEAD_STEEP: return 'it runs upright into the feature, not at an angle'
+    if abs(p[-1][0]-p[-2][0])<LEAD_LEVEL_MIN-1e-6: return 'its level part is too short to see'
+    if np.linalg.norm(p[1]-p[0])<LEAD_LEG_MIN-1e-6: return 'its angled part is too short to see'
+    return None
+
+def doubles_back(path):
+    """True when the level part goes back over the angled one, like a hook: allowed, but never the first choice."""
+    return (path[1][0]-path[0][0])*(path[-1][0]-path[1][0])<0
+
+def lead_cost(path):
+    """how far a leader's shape is from what reads best, in mm of extra length a placer trades for it: an angle in LEAD_GOOD, an angled
+    part of LEAD_LEG or more, no doubling back."""
+    a=lead_angle(path[0],path[1]); lo,hi=LEAD_GOOD
+    return 0.5*max(lo-a,a-hi,0)+3*max(0.0,LEAD_LEG-float(np.linalg.norm(path[1]-path[0])))+60*doubles_back(path)
+
+def leaders_not_bent(sheets):
+    """every leader of the drawing that does not leave its feature at an angle and end level (DRAWING-RULES 108a), for the checks report."""
+    return [dict(leader=ld.name or 'leader',sheet=i,at=[round(float(q),1) for q in ld.tip],problem=w)
+            for i,sh in enumerate(sheets,1) for ld in sh.leaders if (w:=lead_problem(ld.path))]
+
 class Sheet:
     def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.table_items=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.anch=dict(balloon={},bom={},note={},view={})
     # anch: where things are, for revmarks; tables: outer rects of tables (BOM, cut list, bend / weld tables) - solid
-    # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33); leaders: (tip, from) of every
-    # annotation leader drawn with Sheet.leader, for the checks (DRAWING-RULES 108)
+    # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33); leaders: a Lead for every
+    # annotation leader drawn with Sheet.leader, for the checks (DRAWING-RULES 108, 108a)
     def pl(s,pts,sty='thin',closed=False): s.items.append(('pl',np.asarray(pts,float),sty,closed))
     def line(s,a,b,sty='thin'): s.pl([a,b],sty)
     def ext(s,a,b):
@@ -767,19 +818,20 @@ class Sheet:
         if n<1e-9: return
         d/=n; p=np.array([-d[1],d[0]]); b=tip-d*L
         s.tri([tip,b+p*W/2,b-p*W/2])
-    def leader(s,pts,sty='dim'):
+    def leader(s,pts,sty='dim',name='',on=None):
         """an annotation leader (DRAWING-RULES 108; the owner, 2026-12-22): the line pts runs from its tip pts[0], on the
         feature, part or point it names, back to the annotation (an item balloon, a note or callout, a note flag, a wire
         label, a problem flag, a weld symbol). The tip always gets the one small closed filled arrowhead (ARROW_L x
         ARROW_W, the same as a dimension arrow), pointing along the leader's first leg: never a dot, a ring or a bare end.
-        Every annotation leader is drawn here, so a new kind of leader gets the arrowhead too; s.leaders keeps
-        (tip, from) for the checks (leader_problems)."""
+        pts is a path from bent(): an angled part, then a level one (108a). Every annotation leader is drawn here, so a new kind
+        of leader gets the arrowhead too; s.leaders keeps it for the checks (leaders_not_bent). name: what it belongs to, for the
+        report. on: where a level line that is already drawn takes the leader on to (a weld symbol's reference line)."""
         p=np.asarray(pts,float)
         if len(p)<2: return
         frm=next((q for q in p[1:] if np.linalg.norm(q-p[0])>1e-9),None)
         if frm is None: return
         s.pl(p,sty); s.arrow(p[0],frm)
-        s.leaders.append((p[0].copy(),np.array(frm,float)))
+        s.leaders.append(Lead(p[0].copy(),np.array(frm,float),np.array([*p,on] if on is not None else p,float),str(name).split('\n')[0]))
 
 _ADV={}   # (bold, char) -> advance width in em, read from the font the sheet is drawn with
 def _adv(c,bold):
@@ -1674,14 +1726,13 @@ def overall_dim(sh,view,orient,text,sides,at_of,report=None):
     if n and report is not None: report.append(dict(view=view.name or view.view,dim=str(text),side=side,crossings=n))
     return side
 
-def leader(sh,tip,txtpos,text,h=TH,dot=False,arrow=True,side=None):
+def leader(sh,tip,txtpos,text,h=TH,dot=False,arrow=True,side=None,r=0.0):
     """a note or callout (hole, thread, radius, diameter, chamfer, fillet, any note) with its leader: from the tip on the
-    feature to a short level shoulder into the text. The tip always gets the one leader arrowhead (Sheet.leader,
+    feature at an angle, then level into the text (bent, DRAWING-RULES 108a). r: page radius of a hole whose centre is `tip`. The tip always gets the one leader arrowhead (Sheet.leader,
     DRAWING-RULES 108). side: 1 puts the words right of txtpos, -1 left of it (None: away from the tip). `dot` and `arrow` no longer change that and stay only so older scripts still run."""
     tip=np.asarray(tip,float); tp=np.asarray(txtpos,float)
     right = tp[0]>=tip[0] if side is None else side>0
-    knee=tp-np.array([4 if right else -4,0])
-    sh.leader([tip,knee,tp])
+    sh.leader(bent(tip,tp,1 if right else -1,r),name=text)
     sh.txt(tp[0]+(1 if right else -1),tp[1],text,h=h,ha='left' if right else 'right',va='center')
 
 CMARK_FRAC,CMARK_MAX=0.6,2.5   # center mark arm: 0.6 x the circle's page radius, 2.5 mm at most (DRAWING-RULES 15)
