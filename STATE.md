@@ -18,6 +18,6 @@ Updated: 2026-12-26 -- Claude (every assembly has an exploded view; parts move a
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 Three more exploded view rules (25b, 25c, 102b); 2026-12-26 No cloud Fusion is a block; 2026-12-26 An exploded view moves the rows of its own BOM (DECISIONS.md)
+- Latest_ADR: 2026-12-26 Three more exploded view rules; 2026-12-26 No cloud Fusion is a block; 2026-12-26 An exploded view moves the rows of its own BOM (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
