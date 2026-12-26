@@ -23,7 +23,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 6cf255a2d531 2026-12-26: Parts move in straight steps along their own axes, never turned or on a diagonal, screws head side first, dotted lines on top of each other are one; every assembly drawing has an exploded view; a sub-assembly is one BOM row (DRAWING-RULES 25a, 25b, 25c, 102b) (PR 257)
+- 08d0b50eab0c 2026-12-26: Parts move in straight steps along their own axes, never turned or on a diagonal, screws head side first, dotted lines on top of each other are one; every assembly drawing has an exploded view; a sub-assembly is one BOM row (DRAWING-RULES 25a, 25b, 25c, 102b) (PR 257)
+- acf4228cba19 2026-12-26: A drawing with an open check item prints NOT READY and is held until the item is fixed or a person accepts it; hole words list extended (DRAWING-RULES 111, 86b)
 - 68355d80b452 2026-12-26: An exploded view or install step moves the rows of its own BOM, never pieces of a row: a sub-assembly listed as one row moves as one piece, and its own drawing explodes it; a click on a part of a sub-assembly picks its whole row (DRAWING-RULES 25a, 31a) (PR 255)
 - e921ecd1da68 2026-12-26: The parts list reads down on every sheet: header on top, item 1 under it, on sheet 1 too; the continued note prints under the last row (DRAWING-RULES 102a) (PR 254)
 - fdb725f308ed 2026-12-25: A table is solid for the layout check: a view, line or text drawn over a BOM, hole, cut, bend or weld table is an overlap (DRAWING-RULES 13a) (PR 253)

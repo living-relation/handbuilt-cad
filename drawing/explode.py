@@ -32,6 +32,21 @@ WHY = {
 }
 
 
+FIX = {     # for the drawing gate (DRAWING-RULES 111): what clears each problem
+    'split': "move the whole BOM row; its parts are exploded on the sub-assembly's own drawing",
+    'not_in_row': 'move a shape under the BOM row it belongs to',
+    'turned': 'slide the part, never turn it',
+    'diagonal': 'move it along its own axis, or give the path in straight steps',
+    'not_along_axis': 'back the fastener out along its own axis first',
+    'wrong_way': 'back the screw out on its head side',
+    'no_exploded_view': "give spec 'exploded', or install steps that move the parts",
+}
+
+
+def _gated(p):
+    return dict(p, rule=re.search(r'DRAWING-RULES (\w+)', WHY[p['problem']]).group(1), fix=FIX[p['problem']])
+
+
 class ExplodedRowError(ValueError):
     """an exploded view breaks DRAWING-RULES 25a to 25c."""
 
@@ -310,7 +325,7 @@ def report(pn, probs, bom=None):
         print(f"WARNING: {pn}: {_bom_words(p)} (DRAWING-RULES 102b)")
     if bom and bom['bom_tree'].startswith('not checked'):
         print(f"NOTE: {pn}: sub-assemblies listed as loose BOM rows: {bom['bom_tree']} (DRAWING-RULES 102b)")
-    return dict(explode_problems=probs, **(bom or {}))
+    return dict(explode_problems=[_gated(p) for p in probs], **(bom or {}))
 
 
 def _bom_words(p):

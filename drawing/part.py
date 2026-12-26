@@ -639,7 +639,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         ov=auxview.section_sheet(t,next(c for c in auxview.LETTERS if c not in labels))
         if ov is None: continue
         try: sh,keep=more(ov,*(('a section along a hole no view shows','21d') if 'far' in t else ('a section along a hole in an angled face',)))
-        except RuntimeError as e: print(f"WARNING: {spec['pn']}: no section along the hole {t['text'].splitlines()[0]}: {e}"); continue
+        except RuntimeError as e: warned('21d',f"no section along the hole {t['text'].splitlines()[0]}: {e}",spec['pn']); continue
         if 'far' in t: sh.holes_done|=t['far']; keep()
         elif sh.aux_noted: sh.aux_noted|=t['ids']; keep()
     for q in far_todo(): spec.setdefault('_holes_hidden',[]).append((VIEW_FOR_AXIS[q['axis']],q['text'].split('\n')[0],len(q['holes'])))
@@ -711,6 +711,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra_ck=dict(process_kind=pkind,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,
                   htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,drafting_warnings=dfw,**edge_ck,**rm,**nf)
+    extra_ck.update(gate.from_spec(spec,'part',len(sheets))); extra_ck['model']=gate.model_print(_load_solid(dict(spec)),spec['file'])
     extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
     if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
@@ -875,7 +876,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         pn_=sec.get('parent') or SECTION_PARENT.get(sec['slot'],'front')
         if pn_ not in V: raise ValueError(f"section {sec['label']}: its parent view {pn_!r} is not on the sheet (DRAWING-RULES 46)")
         if SECTION_PARENT.get(sec['slot'])!=pn_:
-            print(f"WARNING: {spec.get('pn')}: section {sec['label']} in slot {sec['slot']} is not in projection with {pn_} (DRAWING-RULES 46)")
+            warned('46',f"section {sec['label']} in slot {sec['slot']} is not in projection with {pn_}",spec.get('pn'))
         pv=V[pn_]; o=np.array(sec['origin'],float); c,r,u=basis(*VIEWDIR[sec['slot']])
         po=pv.P(o); dn=np.array([c@pv.r,c@pv.u]); bx=pv.bbox()
         if abs(dn[0])>=abs(dn[1]):               # plane seen edge-on as a vertical line
@@ -1061,7 +1062,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     # ordinate hole locations (origin at the view's bottom-left: no minus signs, DRAWING-RULES 65)
     if spec.get('ordinates',proc=='machined'):
         if spec.get('datum_center'):
-            print(f"WARNING: {spec.get('pn')}: datum_center gives negative ordinates; put 0,0 at the bottom-left (DRAWING-RULES 65)")
+            warned('65',"datum_center gives negative ordinates; put 0,0 at the bottom-left",spec.get('pn'))
         for vn in list(dict.fromkeys(list(ordpts)+list(ord_uv)+list(ord_one))):
             v=V[vn]; x0_,y0_,x1_,y1_=v.bbox()
             uvs=np.array([v.uv(p) for p in ordpts.get(vn,[])]+[np.asarray(q,float) for q in ord_uv.get(vn,[])]+[np.asarray(q,float) for _,q in ord_one.get(vn,[])])
@@ -1169,7 +1170,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     frame(sh,info,sheet_no,n_sheets)
     if revrows is not None:
         nb=overlap_warnings(sh,rlr)
-        if nb: print(f"WARNING: {nb} view/dim lines run into the rev log table on {spec['pn']}")
+        if nb: warned('13a',f"{nb} view/dim lines run into the rev log table",spec['pn'])
     notes=list(spec.get('notes',[]))
     if notes: notes_block(sh,14,72,notes,h=2.3,width=128)   # a sheet with no notes has no NOTES block (DRAWING-RULES 56)
     for dt in spec.get('details',[]):

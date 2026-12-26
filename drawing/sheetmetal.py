@@ -31,6 +31,7 @@ from dwg import (Sheet, View, frame, render, dim_lin, leader, dlen, places_text,
                  pick_scale, STD_SCALES, write_checks, layout_problems, notes_block, ordinate, centermark, circle_marks,
                  resolve_revlog, check_tol, source_name, LayoutOverlap, MM_PER_IN, PW, PH, _tw)
 import dwg
+import gate
 
 IN = MM_PER_IN
 
@@ -650,7 +651,7 @@ def cutouts_told(specs, sm):
     sm['_cut_words'] = [(c, words[id(c)]) for c in cuts.cuts if id(c) in words] if cuts else []
     sm['_cut_moved'] = {(id(c), q['text']) for q in notes if cuts and q not in left and cutouts.SIZED.search(q['text']) and (c := cuts.find(q['at']))}
     for q in left:
-        print(f"WARNING: {q['text']!r} on a formed view does not say which cutouts it is for, so the flat pattern gives the model's own size (DRAWING-RULES 81a)")
+        dwg.warned('81a', f"{q['text']!r} on a formed view does not say which cutouts it is for, so the flat pattern gives the model's own size")
 
 
 def formed_callouts(spec, proc, sm, typed):
@@ -1832,6 +1833,18 @@ def weld_table(sh, x0, ytop, rows):
     return y - 5
 
 
+def _text_problems(spec, sh):
+    """text over text, or a line through text, on the weldment sheet (rule 13a), as on every other drawing (rule 109)."""
+    import draftcheck
+    try:
+        out = [dict(w, sheet=1) for w in draftcheck.text_overlaps(sh)]
+    except Exception as e:      # never lose a drawing over the check itself
+        out = [dict(draftcheck.failed(e), sheet=1)]
+    if out:
+        print(f"WARNING: {spec['pn']}: {len(out)} drafting-practice problem(s) (DRAWING-RULES 109): {[(w['problem'], w['dim']) for w in out[:8]]}")
+    return out
+
+
 def make_weldment(spec, out_pdf, png_prefix=None):
     """Weldment drawing; every size prints the model's own number (DRAWING-RULES 50a). See _make_weldment."""
     import typed
@@ -1944,7 +1957,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
                  weld_table=wrows if wt else None, weld_numbers=wnums if wt else None,
                  cut_list=cut_rows(items, units), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
                  layout_overlaps=lay, revlog_date_problems=spec.get('_revlog_date_problems', []), approval=spec.get('_approval'),
-                 company_row=cr['report'], notes_refused=refused, notes_trimmed=trimmed, **dwg.size_checks([sh], info['tol']), **proc_ck)
+                 company_row=cr['report'], notes_refused=refused, notes_trimmed=trimmed, **gate.from_spec(spec, 'weldment'), drafting_warnings=_text_problems(spec, sh), **dwg.size_checks([sh], info['tol']), **proc_ck)
     spec['_checks'] = write_checks(out_pdf, spec['pn'], None, notes, info['tol'], extra)
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border: {lay[:3]}")

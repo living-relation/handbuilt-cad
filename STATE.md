@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: f337d05
+Last_Verified_SHA: c686f9c
 Updated: 2026-12-26 -- Claude (every assembly has an exploded view; parts move along their axes)
 
 ## Current Goal
@@ -13,11 +13,11 @@ Updated: 2026-12-26 -- Claude (every assembly has an exploded view; parts move a
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Take the next job from BACKLOG.md or the owner; no more scan fitting development (DECISIONS.md 2026-12-24).
+- [NEXT] Make DRAWING-RULES and CAD-RULES short, one home per rule, with a script that fails a rule without a check; after the two other drawing rule PRs merge.
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 Three more exploded view rules; 2026-12-26 No cloud Fusion is a block; 2026-12-26 An exploded view moves the rows of its own BOM (DECISIONS.md)
+- Latest_ADR: 2026-12-26 Three more exploded view rules; 2026-12-26 The check report decides whether a drawing goes out; 2026-12-26 No cloud Fusion is a block (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

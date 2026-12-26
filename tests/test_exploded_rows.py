@@ -206,3 +206,12 @@ def test_a_flat_model_or_no_model_says_what_was_checked(tmp_path):
     far = [dict(_loose()[0], shapes=[Pos(500, 0, 0) * Box(1, 1, 1)])]
     assert 'not found among' in explode.bom_rows(far, _step(tmp_path, True))['bom_tree']
     assert explode.bom_rows([dict(item='2.1', desc='BRACKET')])['bom_row_problems'] == [dict(problem='indented_row', item='2.1', sub_assembly='item 2')]
+
+
+def test_the_gate_names_the_rule_and_the_fix_of_each_problem():
+    """an open item sends the reader to the right rule, not always to 25a (DRAWING-RULES 111)."""
+    import gate
+    assert set(explode.FIX) == set(explode.WHY)
+    rep = explode.report('T-1', [dict(view='EXPLODED', item=2, problem='diagonal'), dict(view=None, item=None, problem='no_exploded_view')])
+    got = [(i['rule'], i['fix']) for i in gate.found(rep)]
+    assert got == [('25b', explode.FIX['diagonal']), ('25c', explode.FIX['no_exploded_view'])]

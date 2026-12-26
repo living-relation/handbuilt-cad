@@ -8,6 +8,14 @@
 - A sub-assembly is one row of the parts list. When the assembly's STEP file has a sub-assembly and the list names its parts as loose rows, the drawing is stopped. The check report says when the STEP file could not show it.
 - Not tested yet: whether a part would pass through another one on its way out.
 
+## 2026-12-26: A drawing with an open problem is stopped, not just warned about
+
+- The drawing program already found most mistakes, but only printed warnings that were easy to miss. Now each drawing ends as READY or NOT READY, with every open problem, its rule and how to fix it.
+- Claude can't send you a drawing that is NOT READY as if it were finished, and can't file one. It can still show you one to ask about an open problem, and must say so.
+- A problem can stay only when a person accepts it by name. A tolerance typed beside a size counts too, until the engineer who gave it is named.
+- New checks: words that say what goes in a hole (screw, bolt, pin, press fit), a blank material, a standard named without a link to its text, a sheet number that does not exist, text over text on weldments.
+- Filing checks the drawings too: approved, unchanged since it was made, drawn from the same model that is filed, and a printed parts list where parts are 3D printed.
+
 ## 2026-12-26: Claude can no longer start Fusion in the cloud
 
 - A Fusion session in the cloud wiped the owner's Fusion settings on 2026-12-23. The rule against it was only words. Now the plugin refuses the two tools that start or drive one, in every session, and says why.
