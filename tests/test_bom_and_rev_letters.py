@@ -50,7 +50,7 @@ def _log(tmp_path, *letters):
 
 def _asm(tmp_path, items=None, letters='A', out=None, **k):
     items = items or [R(1, mat='6061-T6', shapes=[Box(80, 60, 4)], primary=True), R(2, mat='A36', shapes=[Box(20, 20, 20).moved(Location((0, 0, 12)))])]
-    spec = dict(title='T-1 FRAME', pn='T-1', items=items, units='mm', revlog=_log(tmp_path, *letters), **k)
+    spec = dict(title='T-1 FRAME', pn='T-1', items=items, exploded=dict(base=[1], move=[(2, (0, 0, 60))]), units='mm', revlog=_log(tmp_path, *letters), **k)
     return asm.make_assembly(spec, str(out or tmp_path / 't.pdf'))
 
 

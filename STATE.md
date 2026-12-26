@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: f337d05
-Updated: 2026-12-26 -- Claude (parts list rows and full rev letters)
+Last_Verified_SHA: 592b0fb
+Updated: 2026-12-26 -- Claude (every assembly has an exploded view; parts move along their axes)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (parts list rows and full rev letters)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 Drawing rules from the Spark drawing project; 2026-12-26 The check report decides whether a drawing goes out; 2026-12-26 No cloud Fusion is a block (DECISIONS.md)
+- Latest_ADR: 2026-12-26 Three more exploded view rules; 2026-12-26 Drawing rules from the Spark drawing project; 2026-12-26 The check report decides whether a drawing goes out (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

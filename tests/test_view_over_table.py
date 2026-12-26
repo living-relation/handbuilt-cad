@@ -44,7 +44,7 @@ def test_text_and_lines_beside_a_table_are_fine_and_over_it_are_not():
 def test_the_engines_own_views_keep_clear_of_the_bom(tmp_path):
     """HB's own placements: sheet 1 views beside the BOM, and the size views on the BOM sheet (ortho_sheet 'bom')."""
     for k, extra in enumerate((dict(), dict(ortho_sheet='bom'))):
-        rep = asm.make_assembly(dict(dict(title='T', pn=f'T-4{k}', items=_items(60)), **extra), str(tmp_path / f'{k}.pdf'))
+        rep = asm.make_assembly(dict(dict(title='T', pn=f'T-4{k}', items=_items(60), exploded=dict(move=[(2, (0, 0, 40))])), **extra), str(tmp_path / f'{k}.pdf'))
         assert rep['layout_overlaps'] == [] and rep['ok'] is True
 
 

@@ -167,7 +167,7 @@ def test_bom_sits_on_the_title_block_away_from_the_rev_log(tmp_path, capture):
     items = [dict(item=1, qty=1, pn='P-1', desc='BASE', shapes=[base], primary=True),
              dict(item=2, qty=1, pn='P-2', desc='COVER', shapes=[cover], primary=True),
              dict(item=3, qty=4, pn='LBL-3', desc='LABEL')]
-    rep = asm.make_assembly(dict(title='T', pn='T-9', items=items), str(tmp_path / 't.pdf'))
+    rep = asm.make_assembly(dict(title='T', pn='T-9', items=items, exploded=dict(move=[(2, (0, 0, 40))])), str(tmp_path / 't.pdf'))
     assert rep['layout_overlaps'] == []
     sh = capture[0]
     rows = sh.anch['bom']
