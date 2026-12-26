@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 4f54138
+Last_Verified_SHA: 7776065
 Updated: 2026-12-26 -- Claude (short rule lists that name their check; a changed drawing look needs the owner's words)
 
 ## Current Goal

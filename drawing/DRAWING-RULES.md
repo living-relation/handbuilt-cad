@@ -131,6 +131,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 62a. **Every ordinate's line runs to the feature it places,** never stops at the part's outline. It starts on the centre mark, or 1 mm off an edge; text moves out of its way first. [build: test_ordinate_lines]
 63. **A leader ends on the feature it names.** [gate: drafting_warnings]
 108. **Every annotation leader ends in one small closed filled arrowhead,** never a dot, a ring or a bare end. [build: test_leader_arrows]
+108a. **Every annotation leader leaves its feature at an angle and ends in a level line** to its text, balloon or flag; never one straight line. A hole's leader points at the hole's centre. [gate: leaders_not_bent] [build: test_leader_arrows]
 64. **Busy parts: dimension the critical features fully and well** (mating, fit, load, inspection); the 3D model gives the rest and a note says so. [gate: drafting_warnings] [look]
 65. **Patterns: dimension every member,** by ordinates or a hole table. No minus signs: 0,0 is bottom-left, and a mirrored view (below, behind, left) keeps its 0 lines on the same edges of the part. Full-round slot ends: `2X R`, no value. [gate: build_warnings] [build: test_open_bores_text_balloons]
 66. **Research before guessing:** see 110. [person]
@@ -138,7 +139,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 68. **Details keep the scale you asked for** and have a clear spot (`at` places one by hand). [gate: detail_scale_changed]
 69. **Hole tables also list pattern datums** (what their 0,0 is). [look]
 70. **Each view names its 0 line;** heights start at the mounting face on every view. [look]
-71. **A detail caption goes under the detail's own ordinates,** and leaders of two details never cross each other's circle or text. [build: test_part_sheets] [look]
+71. **A detail caption goes under the detail's own ordinates,** and the lines from two circles to their details (view links, not leaders) never cross each other's circle or text. [build: test_part_sheets] [look]
 72. **Dimension text inside a small detail keeps clear of the angle text.** [gate: drafting_warnings]
 73. **A detail linear dimension with a negative offset goes below** (`'h'`) or left (`'v'`). [build: test_part_sheets]
 

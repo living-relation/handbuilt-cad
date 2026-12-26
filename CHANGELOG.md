@@ -14,6 +14,13 @@
 - Each rule ends with what holds it: a check that stops the drawing, a check on the filed folder, or "look yourself" where no script can judge.
 - A new check fails when a rule has nothing that holds it, gets too long, stands twice, or lives only in a skill.
 - Filing now also stops when the "Made with" line of the version's summary is still blank.
+## 2026-12-26: Every leader bends
+
+- Every leader now leaves its feature at an angle and ends in a level line to the text or balloon: hole and radius sizes, notes, item balloons, wire labels and note flags, on part, sheet metal, weldment and assembly drawings. Before, hole leaders and balloon lines could run straight in.
+- A hole's leader points at the center of the hole.
+- Balloons move round the view to where their lines bend and stay clear of each other. On a crowded test assembly that also cleared every overlap.
+- A drawing with a straight leader is NOT READY, and the message says which one and how to fix it.
+
 ## 2026-12-26: The parts list reads from the bottom up on every sheet
 
 - On every assembly drawing the lowest item number is at the bottom of the parts list, with the column headings under it. A list that goes on to the next sheet reads the same way there and starts with the next item. This replaces this morning's change, which made the list read down.
