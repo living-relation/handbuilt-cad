@@ -28,6 +28,7 @@ Automated:
   3D-printed part has its printed parts list (DRAWING-RULES 41). Every made part has a drawing (DRAWING-RULES 40); in a
   personal project, or with no drawing filed yet, a missing one is a warning. In a job folder the newest version fails; an older one, and
   a PDF from before the gate, is a warning.
+- SUMMARY.md with its "Made with" line still blank (CAD-RULES 12) fails the newest version.
 
 Not automated (checklist in skills/publish-to-models): the live Fusion browser, linked-component
 opens, and that the one assembly is built from the newest parts.
@@ -242,6 +243,16 @@ def drawing_failures(ver: Path, warns: list[str], made: list[Path] = ()) -> list
     return fails
 
 
+def made_with_failures(summary: str, warns: list[str]) -> list[str]:
+    """CAD-RULES 12: SUMMARY.md names the tool that made the model. The template's own hint left in place fails."""
+    m = re.search(r"Made with:?\**:?[ \t]*(.*)", summary, re.I)
+    if m and (not m[1].strip() or m[1].strip().startswith("(tool and version")):
+        return ['SUMMARY.md: "Made with" is not filled in; name the tool and its version, else "unconfirmed" (CAD-RULES 12)']
+    if summary and not m:
+        warns.append('SUMMARY.md: no "Made with" line (CAD-RULES 12)')
+    return []
+
+
 def check_version(ver: Path, warnings: list[str] | None = None, newest: bool = True) -> list[str]:
     """Failure messages for one version folder. Warnings (multi-solid made parts, an older version's drawings) go to `warnings`."""
     fails = []
@@ -294,7 +305,7 @@ def check_version(ver: Path, warnings: list[str] | None = None, newest: bool = T
     for p in parts:
         if p.resolve() not in referenced:
             fails.append(f"Parts/{p.name}: no assembly references it; link it from the assembly or remove it")
-    dfails = drawing_failures(ver, warns, made_parts)
+    dfails = made_with_failures(summary, warns) + drawing_failures(ver, warns, made_parts)
     if newest:
         fails += dfails
     else:

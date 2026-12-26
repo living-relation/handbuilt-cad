@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-26: Drawings can't change how they look without your own words on record
+
+- Six sample drawings (two parts, an assembly with a long parts list, sheet metal, a bent bar, a weldment) are now drawn before and after every change to the drawing tools. If a sheet comes out different, the change can't be merged until your words about it, with the date, are written in the decisions list.
+- The check also makes before and after pictures, with what went in red and what is new in blue, so you can be asked with something to look at.
+- It would have caught the parts list that was turned over without asking you.
+- Its limit: it sees that your words are there, not that they are true, and only what the six samples show.
+
+## 2026-12-26: The CAD and drawing rules are short, and each one says what checks it
+
+- The drawing rules were as long as a small book, so rules got missed and you had to repeat them. The list is now about a fifth as long: a line or two for each rule. No rule was dropped and no number changed; the background moved to a page of its own.
+- Rules that stood in both the CAD list and the drawing list now stand in one, and the other points to it.
+- Each rule ends with what holds it: a check that stops the drawing, a check on the filed folder, or "look yourself" where no script can judge.
+- A new check fails when a rule has nothing that holds it, gets too long, stands twice, or lives only in a skill.
+- Filing now also stops when the "Made with" line of the version's summary is still blank.
 ## 2026-12-26: The parts list reads from the bottom up on every sheet
 
 - On every assembly drawing the lowest item number is at the bottom of the parts list, with the column headings under it. A list that goes on to the next sheet reads the same way there and starts with the next item. This replaces this morning's change, which made the list read down.
@@ -846,16 +860,13 @@
 
 - `AGENTS.md` item 6 and toolkit-patch-handoff step 9: whoever merges pulls the local clone, updates the installed plugins on that computer and restarts Claude Code; every other computer with the plugin gets a `[BKLG]` "update plugins" line on the PR branch.
 
-
 ## 2026-12-02: multi-solid parts are only flagged
 
 - `tools/checks/release_structure.py` reports a made part with more than one solid as a WARN line and exits 0 when nothing else fails. A part with no solid, an invalid solid, and every other check still fail. `check_release(folder, warnings)` collects the warnings.
 
-
 ## 2026-11-23: retire skill zip tooling
 
 - Removed `scripts/pack-skill-zips.sh` / `.ps1`, `scripts/pack_skill_zips.py`, `scripts/stage-skill-zips.sh`, `.github/workflows/skill-zips.yml`, and committed `skills/*.zip`. Skills install from the handbuilt-cad plugin only. The pre-commit guard now blocks skill zips like any other archive.
-
 
 ## 2026-11-20: keep two assembly versions
 
@@ -893,12 +904,10 @@
 - Skills reach Claude Chat, Cowork and Claude Code through the handbuilt-cad plugin; no zip upload. `setup.ps1` / `setup.sh` no longer link skills into `~/.claude/skills`; `-LinkSkills` / `--link-skills` opt in (and `setup.ps1 -LinkSkills` passes `--link-skills` to WSL). Existing links are left alone.
 - The Windows skill-zip upload popup and `scripts/skill-upload-popup.ps1` are removed. `-NoPopup` / `-Quiet` are accepted and ignored. CI still builds `skills/<name>.zip`.
 
-
 ## 2026-11-15: thread callouts are actual depths; in-repo Xometry guide text
 
 - 1.5×D is the minimum thread engagement (flag if under). The guide's ≤ 2×D shop note is quoted with its page cite; the project never flags deeper threads. `drawing/part.py` no longer invents or caps a thread depth. Blind taps are called out at the actual `thread_depth` (or flagged if missing). When the hole is deeper than the thread, both depths are called out (`M4x0.7-6H ↧6` and `⌀3.3 ↧8`). Through holes, plain or tapped, are `THRU` with no depth.
 - In-repo source for the 38-page Xometry guide: `docs/references/xometry-design-guide-cnc-machining-2025-04-16.md` (text conversion for agents; the PDF stays in the models folder).
-
 
 ## 2026-11-14: CNC rules for agents, cnc_check 1.3× and wall floors
 
@@ -908,7 +917,6 @@
 - Edge breaks are never auto-applied. Default title-block line `BREAK SHARP EDGES 0.2-0.4` removed. If breaks are modeled, dimension them; if not, prompt only for cut-risk sharp edges and add a leader (`BREAK ALL EDGES, STD` or a given length) only after approval. Chamfer tools run only on explicit request; `edge_break.py` defaults to 45° chamfers.
 - Tapped holes: 1.5× screw diameter, matching holes the same depth, flag over 2×D. `drawing/part.py` will not invent a thread callout past 2×D.
 - Inserts stay in the assembly model; the shop STEP omits them. Title-block tolerances stay the project default; the Xometry table is the shop default if silent (not ISO 2768).
-
 
 ## 2026-10-29: setup links skills by default; Windows skill-zip upload popup
 - Setup always links each CAD skill into `~/.claude/skills` (Windows junctions and WSL/Linux symlinks). Cursor reads that folder too, so skills are not also linked into `~/.cursor/skills`; old links this repo made there are removed (the link only). `-LinkSkills` / `--link-skills` stay as no-ops.
