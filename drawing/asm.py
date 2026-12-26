@@ -303,7 +303,7 @@ BOM_COLS=(9,9,36,74,28,32)
 BOM_HEADS=['ITEM','QTY','PART NUMBER','DESCRIPTION','MFR P/N','MATERIAL / FINISH']
 BOM_NOTE_H=2.6               # "BOM CONTINUED ON SHEET N" text height
 BOM_COL_GAP=12.0             # between BOM columns on a continuation sheet: room for a revision triangle left of a row
-BOM_CONT_X0=24.0             # left edge of the first column on a continuation sheet (room for its triangles too)
+BOM_CONT_X0=24.0             # a continuation sheet's columns stay right of this (room for the triangles of the first one)
 
 def bom_rows(items,colw=BOM_COLS,h=2.0):
     """[(item, wrapped cell lines, row height)] and the base row height: the BOM laid out, not drawn."""
@@ -354,7 +354,7 @@ def bom_draw(sh,rows,rh,x1,ybase,colw=BOM_COLS,h=2.0,note=None):
     sh.pl([(x0,ybase),(x1,ybase),(x1,y),(x0,y)],'tb',closed=True)
     sh.rects.append((x0,ybase,x1,y)); sh.tables.append((x0,ybase,x1,y)); sh.table_items.append(((x0,ybase,x1,y),i0_,len(sh.items)))
     if note:
-        sh.txt(x0,y+1.5,note,h=BOM_NOTE_H,ha='left',va='bottom',bold=True)
+        sh.txt(x0 if x0>FRAME_M+1 else x0+1,y+1.5,note,h=BOM_NOTE_H,ha='left',va='bottom',bold=True)      # off the border line
         y+=bom_note_h()
     return y
 
@@ -371,22 +371,26 @@ def bom_table(sh,items,x1,ytop,colw=BOM_COLS,h=2.0):
 
 def bom_plan(rows,rh,ytop1,colw=BOM_COLS,ko1=None,first_cols=None):
     """Splits the BOM: (rows on sheet 1, [continuation sheets: [(x1, ybase, rows) per column]]).
-    Sheet 1: right-aligned under the rev log, down to KEEP_GAP above the title block. Continuation sheets: columns left to
-    right from BOM_CONT_X0, each down to KEEP_GAP above whatever is under it (tolerance block, title block, border).
+    Sheet 1: on the right border, KEEP_GAP above the title block, up to ytop1. Continuation sheets: the list is snapped, with
+    no gap, into the corner where the right border meets the title strip (the owner, 2026-12-26: "Anywhere it fits as long as
+    it's snapped to the border or title block at one corner"); two columns read left to right and the last one is in that corner.
     first_cols: at most this many columns on the first continuation sheet (spec ortho_sheet 'bom' keeps the rest of
-    that sheet free for the front / top / right views)."""
-    W=sum(colw); x1=PW-FRAME_M
+    that sheet free for the front / top / right views); those go against the left border, on the title strip's top line."""
+    W=sum(colw); x1=PW-FRAME_M; step=W+BOM_COL_GAP
     n1=bom_fit(rows,rh,ytop1,floor_under(x1-W,x1,ytop1,ko1))
     rest=rows[n1:]; pages=[]
     ytop=PH-FRAME_M-14.0              # under the sheet title
+    ybase=floor_under(FRAME_M,x1,ytop,gap=0.0)      # every column stands on the title strip's top line
+    most=int((x1-BOM_CONT_X0+BOM_COL_GAP+1e-6)//step)      # columns side by side, with room for a triangle left of the first
+    if rest and not most: raise ValueError(f"BOM columns {W:.0f} mm wide do not fit on a sheet")
     while rest:
-        cols=[]; x0=BOM_CONT_X0
-        while rest and x0+W<=PW-FRAME_M+1e-6 and not (first_cols and not pages and len(cols)>=first_cols):
-            ybase=floor_under(x0,x0+W,ytop); n=bom_fit(rest,rh,ytop,ybase)
+        left=bool(first_cols) and not pages; parts=[]
+        while rest and len(parts)<(min(first_cols,most) if left else most):
+            n=bom_fit(rest,rh,ytop,ybase)
             if n==0: raise ValueError(f"BOM row {rest[0][0]['item']} is taller than a whole BOM column")
-            cols.append((x0+W,ybase,rest[:n])); rest=rest[n:]; x0+=W+BOM_COL_GAP
-        if not cols: raise ValueError(f"BOM columns {W:.0f} mm wide do not fit on a sheet")
-        pages.append(cols)
+            parts.append(rest[:n]); rest=rest[n:]
+        end=FRAME_M+W+step*(len(parts)-1) if left else x1      # right edge of the last column
+        pages.append([(end-step*(len(parts)-1-i),ybase,p) for i,p in enumerate(parts)])
     return rows[:n1],pages
 
 def explode_lines(sh,view,pairs):
@@ -805,7 +809,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
             bom_draw(sh,rs,brh,x1c,ybc,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom:%d}"%(pi+2)) if last else None)
         bsc=info1['scale']   # a sheet of tables alone carries the drawing's own scale, sheet 1's (DRAWING-RULES 44a)
         if ortho_bom and pi==0:   # the size views in the free area right of the BOM column, as large as fit (DRAWING-RULES 13c)
-            A=(cols[-1][0]+BOM_COL_GAP,view_floor(no_),PW-FRAME_M-2,PH-FRAME_M-14)
+            A=(max(cols[-1][0],BOM_CONT_X0+sum(bcol))+BOM_COL_GAP,view_floor(no_),PW-FRAME_M-2,PH-FRAME_M-14)
             sf=min((A[2]-A[0]-gx-26)/(Wf+Wr),(A[3]-A[1]-gy-36)/(Hf+Ht))
             if sf<=0: raise LayoutOverlap(f"{spec['pn']}: ortho_sheet 'bom': no room for the front / top / right views beside the BOM")
             os_=spec.get('scale',pick_scale(sf)); draw_ortho(sh,A,os_,scale_str(os_))   # the title block carries this scale

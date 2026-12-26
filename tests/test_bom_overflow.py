@@ -202,6 +202,10 @@ def test_the_parts_list_reads_up_on_every_sheet(tmp_path, captured, n, pages):
     rows = s1.anch['bom']
     assert min(r[1] for r in rows.values()) < dwg.title_block_rect()[3] + 20      # on the title block
     assert max(r[3] for r in rows.values()) <= dwg.revlog_rect(None)[1] - asm.BOM_REV_ROOM      # still clear of the rev log
+    strip = dwg.cont_block_rect()
+    for sh in sheets[1:]:                                                        # snapped into the corner of the right border and the title strip
+        t = max(sh.tables, key=lambda q: q[2])
+        assert abs(t[2] - (dwg.PW - dwg.FRAME_M)) < 1e-6 and all(abs(q[1] - strip[3]) < 1e-6 for q in sh.tables)
     notes = [it for it in s1.items if it[0] == 'tx' and str(it[3]).startswith('BOM CONTINUED ON')]
     assert len(notes) == bool(pages) and all(t[2] > max(r[3] for r in rows.values()) for t in notes)      # above the top row
 
@@ -218,8 +222,8 @@ def test_headings_on_top_or_a_sheet_that_reads_down_are_found():
     """the check reads the drawn sheets, so a changed table is caught too."""
     rows, rh = asm.bom_rows(_items(6))
 
-    def sheet(rs):
-        sh = dwg.Sheet(); asm.bom_draw(sh, rs, rh, 300.0, 50.0); return sh
+    def sheet(rs, x1=dwg.PW - dwg.FRAME_M):
+        sh = dwg.Sheet(); asm.bom_draw(sh, rs, rh, x1, 50.0); return sh
     good = [sheet(rows[:3]), sheet(rows[3:])]
     assert BC.order_problems(good) == []
     assert [b['sheet'] for b in BC.order_problems([sheet(rows[:3]), sheet(rows[3:][::-1])])] == [2, 2]      # sheet 2 reads down
@@ -227,3 +231,22 @@ def test_headings_on_top_or_a_sheet_that_reads_down_are_found():
     top = sheet(rows)
     top.items = [(it[0], it[1], 200.0, *it[3:]) if it[0] == 'tx' and it[3] == 'ITEM' else it for it in top.items]
     assert 'headings' in BC.order_problems([top])[0]['problem']
+
+
+def test_a_parts_list_that_is_not_snapped_is_found():
+    """the owner, 2026-12-26: "Anywhere it fits as long as it's snapped to the border or title block at one corner"."""
+    rows, rh = asm.bom_rows(_items(6)); W = sum(asm.BOM_COLS); strip = dwg.cont_block_rect()
+
+    def bad(x1, y):
+        sh = dwg.Sheet(); sh.keepout = dwg.keepouts(2); asm.bom_draw(sh, rows, rh, x1, y)
+        return [b['problem'] for b in BC.order_problems([sh])]
+    right = dwg.PW - dwg.FRAME_M
+    assert bad(right, strip[3]) == [] == bad(dwg.FRAME_M + W, 60.0) == bad(300.0, strip[3])      # border and strip, left border, strip
+    assert 'snapped' in bad(right - 3, strip[3] + 3)[0] and 'snapped' in bad(300.0, 60.0)[0]     # a gap all round
+
+
+def test_size_views_sheet_has_its_list_against_the_left_border(tmp_path, captured):
+    rep = asm.make_assembly(dict(title="T", pn="T-7", items=_items(60), exploded=EX, ortho_sheet='bom'), str(tmp_path / 't.pdf'))
+    (t,) = captured['sheets'][1].tables
+    assert abs(t[0] - dwg.FRAME_M) < 1e-6 and abs(t[1] - dwg.cont_block_rect()[3]) < 1e-6
+    assert rep['layout_overlaps'] == [] and rep['bom_order_problems'] == []

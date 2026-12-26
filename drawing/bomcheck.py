@@ -76,7 +76,9 @@ def _number(item):
 def order_problems(sheets):
     """what is wrong with how a drawn parts list reads (DRAWING-RULES 102a), from where its rows and headings really are:
     in every column the numbers go up from the bottom and the headings are under the lowest row; columns go on from left
-    to right and from sheet to sheet. [dict(problem, sheet, item)], [] when it reads right."""
+    to right and from sheet to sheet. The list touches the border or the title block with a corner on every sheet, no gap
+    between them. [dict(problem, sheet, item)], [] when it is right."""
+    import dwg
     out, last = [], None
     for no, sh in enumerate(sheets, 1):
         cols = {}
@@ -94,13 +96,27 @@ def order_problems(sheets):
                 if last is not None and _number(item) < _number(last):
                     out.append(dict(problem=f'does not read from the bottom up: comes after item {last}', sheet=no, item=item))
                 last = item
+        if cols and not _snapped(sh, dwg):
+            out.append(dict(problem='is not snapped to the border or the title block with a corner', sheet=no, item=min(sh.anch['bom'], key=_number)))
     return out
+
+
+def _snapped(sh, dwg, tol=0.05):
+    """True when a corner of the sheet's parts list lies on the border or on an edge of the title block."""
+    m, w, h = dwg.FRAME_M, dwg.PW, dwg.PH
+    solid = [(m, m, w - m, h - m)] + [r for n, r in getattr(sh, 'keepout', []) if n == 'title block']
+    rows = list(sh.anch['bom'].values())
+    lists = [t for t in sh.tables if any(t[0] - tol <= r[0] and r[2] <= t[2] + tol and t[1] - tol <= r[1] and r[3] <= t[3] + tol for r in rows)]
+    on = lambda v, a, b: a - tol <= v <= b + tol      # noqa: E731
+    return any((on(y, r[1], r[3]) and (abs(x - r[0]) <= tol or abs(x - r[2]) <= tol)) or
+               (on(x, r[0], r[2]) and (abs(y - r[1]) <= tol or abs(y - r[3]) <= tol))
+               for t in lists for x in (t[0], t[2]) for y in (t[1], t[3]) for r in solid)
 
 
 def raise_if_order_problems(spec_pn, bad):
     if bad:
         raise BomError(f"{spec_pn}: the parts list reads from the bottom up on every sheet, lowest item number at the bottom "
-                       "(DRAWING-RULES 102a); list the items in number order: " +
+                       "(DRAWING-RULES 102a), snapped to the border or the title block; give the items in number order: " +
                        '; '.join(f"sheet {b['sheet']}, item {b['item']}: {b['problem']}" for b in bad[:5]))
 
 

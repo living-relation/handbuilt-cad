@@ -59,7 +59,7 @@ GATED = {
     'hole_flags': ('21a', 'thread or hole callout is not complete', "give what is missing in spec 'holes' or 'threads'", REVIEW),
     'not_ballooned': ('25', 'part has no balloon in any view', 'show it in an exploded or label view', REVIEW),
     'explode_problems': ('25a', 'exploded view does not follow the parts list', 'explode the rows of the BOM, not their pieces', REVIEW),
-    'bom_order_problems': ('102a', 'parts list does not read from the bottom up', 'list the items in number order, lowest first', REVIEW),
+    'bom_order_problems': ('102a', 'parts list does not read from the bottom up, or is not snapped to a corner', 'give the items in number order, lowest first', REVIEW),
     'bom_row_problems': ('102b', 'sub-assembly is not one BOM row', 'list the sub-assembly as one row', REVIEW),
     'step_problems': ('31a', 'install step does not add up', 'fix that step in stage_sheets', REVIEW),
     'rev_change_problems': ('5', 'changed since the last issue', "take the next full letter, mark the BOM row, or name the change in spec 'rev_same_ok'", REVIEW),
