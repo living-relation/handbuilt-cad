@@ -51,6 +51,18 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "^mcp__.*__(start_fusion|invoke_fusion)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/no_cloud_fusion.sh\" || exit 2",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "^mcp__hearthbot__(post_message|reply)$",
