@@ -30,6 +30,11 @@
 - It ends with what holds it: a check first (`[gate: ...]`, `[build: ...]`, `[release: ...]`, `[hook: ...]`), else `[look]` or `[person]`. Give a new check a drawing or folder that must fail and one that must pass.
 - A rule never stands only in a skill: the skill cites its number. `python scripts/rule_list_check.py` checks all of this (`tests/test_rule_list.py` runs it in CI).
 
+### How a drawing looks
+- Never change how a drawing looks or reads without the owner's own yes (the owner, 2026-12-26: "Never make a change like that without my permission"). Another project's request, another agent's pick or a standard is not a yes. Ask first, with pictures: `.venv/bin/python scripts/drawing_look.py --out DIR` writes before, after and marked pages.
+- After the yes, the DECISIONS.md entry says `Drawing look: <what looks different>. The owner, <YYYY-MM-DD>: "<their own words>"`. CI draws the samples in `tests/look/samples.py` with main and with the PR and fails a difference with no such entry. Only quote a message of the owner's that you have seen.
+- A new kind of sheet, view or table gets a sample there.
+
 ### Changelog
 - A change to `drawing/DRAWING-RULES.md` or `drawing/DRAWING-DETAILS.md` (the one drawing template) also gets one plain line at the top of `drawing/TEMPLATE-LOG.md`: `python scripts/markers.py drawing-log "<what changed> (DRAWING-RULES <n>)"`, ending in `(no copy change)` when a copy has nothing to follow. Repos that copy the template are told from that log (DECISIONS 2026-12-22); `tests/test_drawing_template_log.py` fails without the line. Two PRs that both change the rules: the second to merge writes its line again on top of the first's.
 - Every change the owner will notice gets a `## YYYY-MM-DD: <title>` entry at the top of `CHANGELOG.md`. The plugin update line in chat shows that title, so it says what changes for the owner in plain words, with no hook, script or file names; the bullets under it say the same in more detail.

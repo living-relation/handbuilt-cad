@@ -18,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          fetch-depth: 2      # the main branch it is compared with, for the drawing look step
           persist-credentials: false
       - name: system libraries (Open3D, and a virtual display for the VTK render tests)
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libegl1 xvfb
@@ -32,6 +33,9 @@ jobs:
         run: .tools/uv sync --frozen
       - name: pytest
         run: xvfb-run -a .venv/bin/python -m pytest -q
+      - name: sample drawings look the same, or the owner's words are on record
+        if: github.event_name == 'pull_request'
+        run: .venv/bin/python scripts/drawing_look.py --base HEAD^1
   windows-desktop:
     # Real windows on the runner's desktop: background jobs must open no terminal window. Then the tools that run in
     # Windows Python (a Linux-only import and a Windows text encoding error once got past the Linux tests).

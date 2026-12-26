@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-26: Drawings can't change how they look without your own words on record
+
+- Six sample drawings (two parts, an assembly with a long parts list, sheet metal, a bent bar, a weldment) are now drawn before and after every change to the drawing tools. If a sheet comes out different, the change can't be merged until your words about it, with the date, are written in the decisions list.
+- The check also makes before and after pictures, with what went in red and what is new in blue, so you can be asked with something to look at.
+- It would have caught the parts list that was turned over without asking you.
+- Its limit: it sees that your words are there, not that they are true, and only what the six samples show.
+
 ## 2026-12-26: The CAD and drawing rules are short, and each one says what checks it
 
 - The drawing rules were as long as a small book, so rules got missed and you had to repeat them. The list is now about a fifth as long: a line or two for each rule. No rule was dropped and no number changed; the background moved to a page of its own.
