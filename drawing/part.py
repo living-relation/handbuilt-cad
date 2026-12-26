@@ -293,9 +293,10 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
 
 def place_leaders(sh,occ,pending,ymin=66):
     from shapely.geometry import box as B, LineString as L
-    for (v,tip,t,right,dirv) in pending:
-        best=None
-        R=[B(*q) for q in occ.rects]
+    from shapely.ops import unary_union
+    for (v,tip,t,right,hole) in sorted(pending,key=lambda p:p[4] is not None):      # those with one place to point at first; hole: (centre, page radius) when the leader ends on a hole's edge, pointing at its centre
+        best=None; c,r0=hole or (tip,0.0)
+        R=[B(*q) for q in occ.rects]; have=unary_union([L(ld.path) for ld in sh.leaders])      # no leader over another one
         for dx in range(8,150,5):
             for dy in range(-100,101,4):
                 for rr in (True,False):
@@ -304,13 +305,16 @@ def place_leaders(sh,occ,pending,ymin=66):
                     if r[0]<12 or r[2]>PW-12 or r[3]>PH-12 or r[1]<ymin: continue
                     cost=math.hypot(dx,dy)+(0 if rr==right else 10)+abs(dy)*0.2
                     if best and cost>=best[0]: continue
+                    path=bent(c,(tx,ty),1 if rr else -1,r0)
+                    if lead_problem(path): continue      # an angled part, then a level one (DRAWING-RULES 108a)
+                    cost+=(lead_cost(path) if hole else 0)+2*(dy<0)      # text above its feature where both are clear
                     rb=B(r[0]-1.5,r[1]-1.5,r[2]+1.5,r[3]+1.5)
                     ov=sum(1 for q in R if q.intersects(rb))
-                    seg=L([tip,(tx-(4 if rr else -4),ty)])
+                    seg=L(path)
                     cr=sum(1 for q,qq in zip(R,occ.rects) if not (qq[0]<=tip[0]<=qq[2] and qq[1]<=tip[1]<=qq[3]) and (qq[2]-qq[0])<200 and seg.intersects(q))
-                    cost+=ov*1000+cr*150
-                    if best is None or cost<best[0]: best=(cost,tx,ty,r)
-        occ.add(best[3]); leader(sh,tip,best[1:3],t)
+                    cost+=ov*1000+cr*150+150*(have.intersects(seg)+have.intersects(rb))
+                    if best is None or cost<best[0]: best=(cost,tx,ty,r,1 if rr else -1)
+        occ.add(best[3]); leader(sh,c,best[1:3],t,side=best[4],r=r0)
 
 def seg_hits(a,b,rects):
     from shapely.geometry import LineString, box
@@ -1145,7 +1149,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             first,rest=t.split('\n')[0],t.split('\n')[1:]
             t='\n'.join([f"{nn}X "+first.replace(f"  ({nn}X)",'')]+[l.replace(f"  ({nn}X)",'') for l in rest])
         right = dirv[0]>=0
-        pending.append((v,tip,t,right,dirv))
+        pending.append((v,tip,t,right,(pc,rr)))
     # center marks for every visible hole / arc the feature finder missed (exact B-rep circles, any part orientation)
     if spec.get('center_marks',True):
         for vn,v in V.items():
