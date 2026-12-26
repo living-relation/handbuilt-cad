@@ -680,7 +680,8 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         for p in sm_ck['model_problems']: print(f"WARNING: {spec['pn']}: model problem ({sm_ck['mode']}): {p['text']} (DRAWING-RULES 99)")
     log=None
     if groups:
-        import asm as _A
+        import asm as _A, explode as _EX
+        exp=_EX.check(spec['stage_items'],_EX.views(dict(stage_sheets=groups)))   # DRAWING-RULES 25a
         log=_A.BalloonLog()
         info_s=dict(info,scale=scale_str(s1))
         _A.add_stage_sheets(sheets,spec['stage_items'],groups,spec.get('stage_context',[]),info_s,n,log,
@@ -723,6 +724,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         want=[it['item'] for it in spec['stage_items'] if it.get('shapes') and not it.get('no_balloon')]
         extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]
         import steps as _ST
+        extra_ck.update(_EX.report(spec['pn'],exp))
         extra_ck.update(_ST.report(spec['pn'],groups))      # each step against what earlier steps fitted (DRAWING-RULES 31a)
     notes=list(spec.get('notes',[]))
     import revcompare as _RC
@@ -731,7 +733,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
                             f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")
-    if log is not None: _ST.raise_if_problems(spec['pn'],spec['_checks'])
+    if log is not None: _EX.raise_if_problems(spec['pn'],spec['_checks']); _ST.raise_if_problems(spec['pn'],spec['_checks'])
     _NF.raise_if_problems(spec['pn'],nf)
     _RM.raise_if_problems(spec['pn'],spec['_checks'])
     _RC.raise_if_problems(spec['pn'],spec['_checks'])
