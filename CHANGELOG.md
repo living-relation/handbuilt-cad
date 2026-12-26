@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-26: Every CAD and drawing rule is short, stands once, and says what checks it
+
+- The drawing rules were as long as a small book, so rules got missed and you had to repeat them. The list is now about a fifth as long: a line or two for each rule. No rule was dropped and no number changed; the background moved to a page of its own.
+- Rules that stood in both the CAD list and the drawing list now stand in one, and the other points to it.
+- Each rule ends with what holds it: a check that stops the drawing, a check on the filed folder, or "look yourself" where no script can judge.
+- A new check fails when a rule has nothing that holds it, gets too long, stands twice, or lives only in a skill.
+- Filing now also stops when the "Made with" line of the version's summary is still blank.
+
 ## 2026-12-26: A drawing with an open problem is stopped, not just warned about
 
 - The drawing program already found most mistakes, but only printed warnings that were easy to miss. Now each drawing ends as READY or NOT READY, with every open problem, its rule and how to fix it.

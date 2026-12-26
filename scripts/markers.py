@@ -10,7 +10,7 @@ The SessionStart check compares the two and speaks only when they differ. A test
     python scripts/markers.py write    rewrite SETUP-ID and add it to SETUP-ID-HISTORY
     python scripts/markers.py check    exit 1 when SETUP-ID is stale
 
-The drawing template id is a fingerprint of `drawing/DRAWING-RULES.md` (the one drawing template). It is the newest
+The drawing template id is a fingerprint of `drawing/DRAWING-RULES.md` and `drawing/DRAWING-DETAILS.md` (the one drawing template). It is the newest
 line of `drawing/TEMPLATE-LOG.md`, which repos that keep their own copy of the template compare with their
 `hb-drawing-template.json` stamp (hooks/drawing_copy_check.py). A test fails when the rules changed without a new line.
 
@@ -57,7 +57,7 @@ def setup_id(root: Path = ROOT) -> str:
     return _fingerprint(root, SETUP_FILES)
 
 
-DRAWING_TEMPLATE_FILES = ["drawing/DRAWING-RULES.md"]
+DRAWING_TEMPLATE_FILES = ["drawing/DRAWING-RULES.md", "drawing/DRAWING-DETAILS.md"]
 DRAWING_LOG = "drawing/TEMPLATE-LOG.md"
 LOG_LINE = re.compile(r"^- ([0-9a-f]{12}) (\d{4}-\d{2}-\d{2}): (.+)$")
 NO_COPY_CHANGE = "(no copy change)"
