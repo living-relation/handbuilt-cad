@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-26: Claude can no longer start Fusion in the cloud
+
+- A Fusion session in the cloud wiped the owner's Fusion settings on 2026-12-23. The rule against it was only words. Now the plugin refuses the two tools that start or drive one, in every session, and says why.
+- Fusion on the PC works as before.
+
 ## 2026-12-26: The parts list reads down on every sheet
 
 - On an assembly drawing's first sheet the parts list read upward: header at the bottom, item 1 above it. Its continuation on the next sheet read downward, so one list read two ways. Now every sheet has the header on top and item 1 under it, and the next sheet carries on in order.

@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 865e565
-Updated: 2026-12-26 -- Claude (the parts list reads down on every sheet)
+Last_Verified_SHA: 734fe41
+Updated: 2026-12-26 -- Claude (no cloud Fusion: the plugin refuses it)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-26 -- Claude (the parts list reads down on every sheet)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 The parts list reads down on every sheet; 2026-12-25 The layout check treats every table as solid; 2026-12-25 The tolerance block starts with CAD program numbers (DECISIONS.md)
+- Latest_ADR: 2026-12-26 No cloud Fusion is a block; 2026-12-26 The parts list reads down on every sheet; 2026-12-25 The layout check treats every table as solid (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
