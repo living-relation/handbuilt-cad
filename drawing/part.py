@@ -532,6 +532,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     """Part drawing: sheet 1 (the display sheet), then one sheet per spec['extra_sheets'] entry (overrides of the spec:
     views, hide_views, view_at, section, details, dims, scale, rotate ...), then any install-step sheets (DRAWING-RULES 31),
     in one PDF with one <pdf>.checks.json. Returns sheet 1's scale."""
+    import bomcheck; bomcheck.check_own(spec)      # a part number and a description of its own (DRAWING-RULES 102)
     apply_units(spec,spec['file'])   # units follow the model's STEP file, never assumed (DRAWING-RULES 43); converted only when printed
     projection_key(spec.get('projection'))   # third angle by default, first on request (DRAWING-RULES 46): fail early on a bad value
     for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]: view_mode(k)   # DRAWING-RULES 14
@@ -550,7 +551,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     if spec.get('notes_edit') or spec.get('notes_add'):   # the user's typing on the generated notes (DRAWING-RULES 100)
         spec['notes']=edit_notes(list(spec.get('notes') or []),spec.pop('notes_edit',None),spec.pop('notes_add',None))
     spec['notes'],notes_refused,notes_trimmed=edge_notes(spec)
-    spec['notes']=made_from_note(spec)
+    spec['notes']=made_from_note(spec); spec['notes']=finish_note(spec)      # the finish is a note (DRAWING-RULES 43)
     st_new,r_,t_=trim_step_notes(spec); spec.update(st_new); notes_refused+=r_; notes_trimmed+=t_
     check_tol_sets(spec.get('tol_sets'))
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
@@ -724,6 +725,8 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         import steps as _ST
         extra_ck.update(_ST.report(spec['pn'],groups))      # each step against what earlier steps fitted (DRAWING-RULES 31a)
     notes=list(spec.get('notes',[]))
+    import revcompare as _RC
+    extra_ck.update(_RC.report(out_pdf,spec,rev,info.get('tol'),extra_ck.get('added_tolerances'),notes,revlog=revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
     spec['_checks']=write_checks(out_pdf,spec['pn'],log,notes,info.get('tol'),extra_ck)
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
@@ -731,6 +734,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     if log is not None: _ST.raise_if_problems(spec['pn'],spec['_checks'])
     _NF.raise_if_problems(spec['pn'],nf)
     _RM.raise_if_problems(spec['pn'],spec['_checks'])
+    _RC.raise_if_problems(spec['pn'],spec['_checks'])
     return s1
 
 def _dim_records(dims,kind):

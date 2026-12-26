@@ -413,6 +413,16 @@ def made_from_note(spec):
     line=f"MADE FROM {mf}."
     return notes+[line] if mf and not any(line.rstrip('.') in str(n).upper() for n in notes) else notes
 
+def finish_note(spec):
+    """the notes with 'FINISH: <finish>.' added from spec 'finish', the model's or the engineer's own words (DRAWING-RULES 43: the
+    finish is a note, the title block has no line for it). A FINISH note typed by hand stays; one that says something else stops."""
+    from revcompare import finish_of
+    notes=list(spec.get('notes') or []); fin=' '.join(str(spec.get('finish') or '').split()).rstrip('.')
+    typed=finish_of({},notes)
+    if fin and typed and fin.upper() not in ' '.join(typed.split()).upper():
+        raise ValueError(f"{spec.get('pn')}: the finish is {fin!r} but a note says FINISH: {typed!r}: one of them is wrong (DRAWING-RULES 43)")
+    return notes+[f"FINISH: {fin}."] if fin and not typed else notes
+
 def _in_rows(mm):
     return tuple(math.floor(v/MM_PER_IN*10**d+0.5+1e-9)/10**d for v,d in zip(mm,(1,2,3)))
 
@@ -2253,6 +2263,9 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
         d['ok']=False
         print(f"WARNING: {pn}: revision record (DRAWING-RULES 33, 12): no triangle for rev {d.get('rev_marks_missing')}; "
               f"rev log dates vs release records: {d.get('revlog_date_problems')}")
+    if d.get('rev_change_problems'):
+        d['ok']=False
+        print(f"WARNING: {pn}: changed since the last issue (DRAWING-RULES 4, 5, 33): {d['rev_change_problems'][:5]}")
     if d.get('note_flag_problems'):
         d['ok']=False
         print(f"WARNING: {pn}: note flags (DRAWING-RULES 101): {d['note_flag_problems'][:5]}")
