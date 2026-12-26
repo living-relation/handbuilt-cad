@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26: The parts list reads from the bottom up on every sheet
+
+- On every assembly drawing the lowest item number is at the bottom of the parts list, with the column headings under it. A list that goes on to the next sheet reads the same way there and starts with the next item. This replaces this morning's change, which made the list read down.
+- On sheet 2 and later the list stands in the bottom right corner, touching the border and the title strip with no gap. When the size views share that sheet, it stands in the bottom left instead.
+- A drawing whose parts list reads down, or is not snapped to a corner, is stopped with a message that says which sheet and item.
+
 ## 2026-12-26: Every made part needs a drawing, and round cuts get their place
 
 - Filing a new version now fails when a part we make has no drawing, cut-only and bent parts included. Bought parts and fasteners need none. In a personal project, or while no drawing is filed yet, it only warns.
