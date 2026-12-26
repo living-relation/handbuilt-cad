@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (every leader bends, DRAWING-RULES 108a)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 Every leader bends; 2026-12-26 Every made part needs a drawing; 2026-12-26 Projected views follow the front view and threads draw as the symbol (DECISIONS.md)
+- Latest_ADR: 2026-12-26 Every leader bends; 2026-12-26 A change to how a drawing looks needs the owner's yes first; 2026-12-26 The parts list reads from the bottom up on every sheet (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

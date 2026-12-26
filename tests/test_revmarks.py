@@ -184,7 +184,7 @@ def _bom_sheet(n=20):
     x0 = dwg.PW - dwg.FRAME_M - sum(asm.BOM_COLS)
     for dx in range(1, 15, 2):                                   # a view's lines right next to the table's left edge
         sh.pl([(x0 - dx, ybot), (x0 - dx, 250)], 'vis')
-    return sh, (x0, ybot, dwg.PW - dwg.FRAME_M, 250)
+    return sh, sh.tables[-1]
 
 
 def _tris(sh):

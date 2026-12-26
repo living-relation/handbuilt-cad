@@ -174,7 +174,7 @@ def test_bom_sits_on_the_title_block_away_from_the_rev_log(tmp_path, capture):
     tb = dwg.title_block_rect()
     base_y = min(r[1] for r in rows.values())
     assert base_y >= tb[3] and base_y < tb[3] + 20          # right on top of the title block
-    assert rows[1][1] > rows[2][1] > rows[3][1]              # reads down: item 1 on top, under the header (DRAWING-RULES 102a)
+    assert rows[1][1] < rows[2][1] < rows[3][1]              # item 1 at the bottom, growing up (DRAWING-RULES 102a)
     rl = dwg.revlog_rect(None)
     assert max(r[3] for r in rows.values()) <= rl[1] - asm.BOM_REV_ROOM
 
