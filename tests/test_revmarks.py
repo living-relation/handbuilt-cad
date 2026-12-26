@@ -140,7 +140,7 @@ def test_assembly_drawing_gets_triangles_and_report(tmp_path):
     cover = Box(80, 60, 20).moved(Location((0, 0, 14)))
     items = [dict(item=1, qty=1, pn='P-1', desc='BASE', shapes=[base], primary=True),
              dict(item=2, qty=1, pn='P-2', desc='COVER', shapes=[cover], primary=True)]
-    spec = dict(title='T', pn='T-300', items=items, notes=['ONE NOTE', 'TWO NOTE'], rev='C', rev_marks_exempt_through='C',
+    spec = dict(title='T', pn='T-300', items=items, exploded=dict(move=[(2, (0, 0, 40))]), notes=['ONE NOTE', 'TWO NOTE'], rev='C', rev_marks_exempt_through='C',
                 revs=[('A', 'Initial', '2026-10-19', 'DG'), ('B', 'cover taller', '2026-10-19', 'DG'), ('C', 'base added', '2026-10-19', 'DG')],
                 rev_marks=[M('B', item=2), M('C', item=1), M('C', bom=1), M('C', note=2)])
     out = str(tmp_path / 't.pdf')

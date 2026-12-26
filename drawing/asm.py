@@ -363,10 +363,22 @@ def bom_plan(rows,rh,ytop1,colw=BOM_COLS,ko1=None,first_cols=None):
     return rows[:n1],pages
 
 def explode_lines(sh,view,pairs):
-    """dotted assembly lines: where each moved part came from to where it is drawn."""
+    """dotted assembly lines: where each moved part came from to where it is drawn. Lines on top of each other are drawn once,
+    as one line (DRAWING-RULES 25b)."""
+    segs=[]
     for a,b in pairs:
-        pa=view.P(a); pb=view.P(b)
-        if np.linalg.norm(pb-pa)>3: sh.line(pa,pb,'expl')
+        pa=np.asarray(view.P(a),float); pb=np.asarray(view.P(b),float); L=np.linalg.norm(pb-pa)
+        if L<=3: continue
+        d=(pb-pa)/L
+        if d[0]<-1e-9 or (abs(d[0])<=1e-9 and d[1]<0): pa,pb,d=pb,pa,-d
+        n=np.array([-d[1],d[0]]); lo,hi=pa@d,pb@d
+        while True:      # join every line already there that this one lies on
+            k=next((k for k,(e,m,p,q) in enumerate(segs) if abs(e@n)<0.01 and abs(m-pa@n)<0.3 and p<=hi+0.3 and q>=lo-0.3),None)
+            if k is None: break
+            _,_,p,q=segs.pop(k); lo,hi=min(lo,p),max(hi,q)
+        segs.append((d,pa@n,lo,hi))
+    for d,m,lo,hi in segs:
+        n=np.array([-d[1],d[0]]); sh.line(d*lo+n*m,d*hi+n*m,'expl')
 
 def exploded_shapes(items,st,ctx=()):
     """shapes of one exploded view: st = dict(base=[items left in place], move=[(item, (dx,dy,dz))],
@@ -374,13 +386,17 @@ def exploded_shapes(items,st,ctx=()):
     gone={id(s) for _,s,_ in st.get('custom',[])}      # moved by itself (one screw of four): not drawn in its place as well
     base=[s for i in st.get('base',[]) for s in (byno(items,i).get('shapes') or []) if id(s) not in gone]
     moving=[]; pairs=[]
+    def path(c,vec):       # a dotted line along every straight step of the move (DRAWING-RULES 25b)
+        c=np.array(tuple(c),float)
+        for v in _EX.legs(vec): pairs.append((c,c+v)); c=c+v
     for i,s,vec in st.get('custom',[]):
-        m=s.moved(Location(Vector(*vec))); moving.append((i,m)); _MOVED[id(m)]=(m,s,vec)
-        c0=np.array(tuple(s.center())); pairs.append((c0,c0+np.array(vec)))
+        t=_EX.total(vec); m=s.moved(Location(Vector(*t))); moving.append((i,m)); _MOVED[id(m)]=(m,s,t)
+        path(s.center(),vec)
     for i,vec in st.get('move',[]):
         for copy in _EX.line_shapes(byno(items,i)):     # a BOM row moves as one piece: one dotted line per copy (DRAWING-RULES 25a)
-            for s in copy: m=s.moved(Location(Vector(*vec))); moving.append((i,m)); _MOVED[id(m)]=(m,s,vec)
-            c0=np.array(tuple((copy[0] if len(copy)==1 else Compound(copy)).center())); pairs.append((c0,c0+np.array(vec)))
+            t=_EX.total(vec)
+            for s in copy: m=s.moved(Location(Vector(*t))); moving.append((i,m)); _MOVED[id(m)]=(m,s,t)
+            path((copy[0] if len(copy)==1 else Compound(copy)).center(),vec)
     shs=base+[m for _,m in moving]+(list(ctx) if st.get('ctx') else [])
     return shs,moving,pairs
 
@@ -586,7 +602,8 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     ortho_req=ortho_sheet_key(spec.get('ortho_sheet'))   # where the front / top / right size views go (DRAWING-RULES 13c)
     src=source_name(spec.get('source') or spec.get('file',''))   # SOURCE box: model file name and extension only
     items=spec['items']
-    exp=_EX.check(items,_EX.views(spec))   # exploded views move BOM rows, never pieces of one (DRAWING-RULES 25a)
+    exv=_EX.views(spec); exp=_EX.check(items,exv)+_EX.need_view(items,exv)   # exploded views: BOM rows only, along their axes, one on every assembly (DRAWING-RULES 25a-25c)
+    exb=_EX.bom_rows(items,spec.get('file'))   # a sub-assembly is one BOM row (DRAWING-RULES 102b)
     allsh=[s for it in items for s in (it.get('shapes') or []) if not it.get('hide_in_asm')]
     ctx=spec.get('context',[])  # shapes drawn but not in BOM (phantom-ish)
     comp=Compound(allsh+ctx)
@@ -818,7 +835,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
                          ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**size_checks(sheets,info.get('tol')),
                          asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,
-                         **_ST.report(spec['pn'],spec.get('stage_sheets')),**_EX.report(spec['pn'],exp),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
+                         **_ST.report(spec['pn'],spec.get('stage_sheets')),**_EX.report(spec['pn'],exp,exb),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
                             f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")

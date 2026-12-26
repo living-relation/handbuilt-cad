@@ -2253,7 +2253,7 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
         d['ok']=False
         print(f"WARNING: {pn}: revision record (DRAWING-RULES 33, 12): no triangle for rev {d.get('rev_marks_missing')}; "
               f"rev log dates vs release records: {d.get('revlog_date_problems')}")
-    if d.get('explode_problems'): d['ok']=False     # an exploded view takes a BOM row apart (DRAWING-RULES 25a)
+    if d.get('explode_problems') or d.get('bom_row_problems'): d['ok']=False     # DRAWING-RULES 25a-25c, 102b
     if d.get('note_flag_problems'):
         d['ok']=False
         print(f"WARNING: {pn}: note flags (DRAWING-RULES 101): {d['note_flag_problems'][:5]}")
