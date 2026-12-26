@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-26: The parts list reads down on every sheet
+
+- On an assembly drawing's first sheet the parts list read upward: header at the bottom, item 1 above it. Its continuation on the next sheet read downward, so one list read two ways. Now every sheet has the header on top and item 1 under it, and the next sheet carries on in order.
+- The list still sits on the title block and still keeps clear of the revision table. The line BOM CONTINUED ON SHEET 2 now prints under the last row.
+
 ## 2026-12-25: A view drawn over a parts list is caught
 
 - A view placed over a row of a parts list (or over a hole, cut, bend or weld table) went unnoticed: the check report said no overlaps and ok. The layout check now treats every table as solid. Anything drawn over one that is not the table's own lines and text is listed as an overlap and stops the drawing.

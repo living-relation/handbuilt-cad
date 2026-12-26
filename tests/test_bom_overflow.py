@@ -172,3 +172,20 @@ def test_ortho_sheet_bom_with_a_short_bom_stays_on_sheet_1(tmp_path, captured):
 def test_ortho_sheet_bad_value_fails_early(tmp_path):
     with pytest.raises(ValueError, match='ortho_sheet'):
         asm.make_assembly(dict(title="T", pn="T-9", items=_items(3), ortho_sheet='side'), str(tmp_path / 't.pdf'))
+
+
+def test_the_parts_list_reads_down_on_every_sheet(tmp_path, captured):
+    """DRAWING-RULES 102a (reported 2026-12-26: sheet 1 read upward and its continuation read down): header on top and
+    item 1 under it on sheet 1, the BOM sheets carry on in order, and the note sits under the last row."""
+    rep = asm.make_assembly(dict(title="T", pn="T-8", items=_items(60)), str(tmp_path / 't.pdf'))
+    sheets = captured['sheets']; s1 = sheets[0]; rows = s1.anch['bom']
+    assert rep['layout_overlaps'] == [] and rep['ok'] is True and rep['bom_sheets'] == [2]
+    on1 = sorted(rows); tops = [rows[i][3] for i in on1]
+    assert on1 == list(range(1, len(on1) + 1)) and tops == sorted(tops, reverse=True)          # 1, 2, 3 ... downward
+    head = next(it for it in s1.items if it[0] == 'tx' and it[3] == 'ITEM')
+    assert head[2] > rows[1][3] - 0.01                                                          # header above item 1
+    note = next(it for it in s1.items if it[0] == 'tx' and str(it[3]).startswith('BOM CONTINUED ON'))
+    assert note[2] < rows[on1[-1]][1] + 0.01 and note[2] > dwg.title_block_rect()[3]            # under the last row, above the title block
+    assert max(tops) <= dwg.revlog_rect(None)[1] - asm.BOM_REV_ROOM                             # still clear of the rev log
+    r2 = sheets[1].anch['bom']; first2 = min(r2)
+    assert first2 == on1[-1] + 1 and r2[first2][3] == max(r[3] for r in r2.values())            # sheet 2 starts with the next item, at its top
