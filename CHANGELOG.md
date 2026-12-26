@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-26: Every CAD and drawing rule is short, stands once, and says what checks it
+## 2026-12-26: The CAD and drawing rules are short, and each one says what checks it
 
 - The drawing rules were as long as a small book, so rules got missed and you had to repeat them. The list is now about a fifth as long: a line or two for each rule. No rule was dropped and no number changed; the background moved to a page of its own.
 - Rules that stood in both the CAD list and the drawing list now stand in one, and the other points to it.
