@@ -30,6 +30,8 @@ import re
 
 import numpy as np
 
+from dwg import warned
+
 CLEAR_GAP = 1.2        # page mm: another edge this close to the point reads as the same place
 CLEAR_MIN = 0.3        # page mm: closer than this the two print as one line (a curved face running into the edge)
 DEPTH_TOL = 0.5        # model mm: edges closer than this in depth are the same feature's own edges (a chamfer, a lip step)
@@ -190,7 +192,7 @@ def check(sh, V, solid, records, skip_views=(), spec=None):
             try:
                 geo[vn] = _ViewGeom(solid, v)
             except Exception as e:      # never lose a drawing over the check itself
-                print(f"WARNING: clear-view check skipped in view {vn}: {e}")
+                warned('49', f"clear-view check skipped in view {vn}: {e}")
                 geo[vn] = None
             dashed[vn] = _dashed_lines(v)
         g = geo[vn]
