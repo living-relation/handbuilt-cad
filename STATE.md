@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 1ed9e09
-Updated: 2026-12-26 -- Claude (part drawings, open round cuts, views from below, engraved text)
+Last_Verified_SHA: 4f54138
+Updated: 2026-12-26 -- Claude (every leader bends, DRAWING-RULES 108a)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (part drawings, open round cuts, views from below,
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 Every made part needs a drawing; 2026-12-26 Projected views follow the front view and threads draw as the symbol; 2026-12-26 Three more exploded view rules (DECISIONS.md)
+- Latest_ADR: 2026-12-26 Every leader bends; 2026-12-26 Every made part needs a drawing; 2026-12-26 Projected views follow the front view and threads draw as the symbol (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
