@@ -79,6 +79,7 @@ GATED = {
     'dim_crossings': ('62', 'dimension line is crossed', 'put the dimension on another side', REVIEW),
     'detail_scale_changed': ('68', 'detail is printed at another scale than asked', "give a smaller 'min_pg_r' or 'radius', or ask for the printed scale", REVIEW),
     'added_tolerances': ('58', "tolerance beside a size", 'only the engineer gives one: take it off, or accept it with the initials of the engineer who gave it', REVIEW),
+    'leaders_not_bent': ('108a', 'leader does not leave its feature at an angle and end level', 'move its text or balloon higher or lower, and off to one side', REVIEW),
     'note_flag_problems': ('101', 'note flag', 'fix the flag', REVIEW),
     'fastener_finish_warnings': ('104', 'fastener is not stainless', "use 18-8 SS, or say who asked in the row's 'finish_asked'", REVIEW),
     'naming_warnings': ('105', "name says what goes in or beside a feature, not the feature's shape", 'name it by its shape (HOLE, SLOT, NOTCH ...)', REVIEW),

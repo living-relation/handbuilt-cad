@@ -283,13 +283,15 @@ def _say(tmp, rows, holes, at, sc, body, side):
                         to = c + [s * dx, dy]; x = to[0] + s
                         if hit(box(min(x, x + s * W) - 1, to[1] - H / 2 - 1, max(x, x + s * W) + 1, to[1] + H / 2 + 1)):
                             continue
-                        knee = to - [s * 4, 0]; e = knee - c; e = e / np.linalg.norm(e); run = LineString([c + e * r, knee, to])
-                        if words(run) or any(o.intersects(run) for o in others):
+                        path = dwg.bent(c, to, s, r); run = LineString(path)      # off the hole at an angle, then level (DRAWING-RULES 108a)
+                        if dwg.lead_problem(path) or words(run) or any(o.intersects(run) for o in others):
                             continue
-                        best = (cost, c + e * r, to)
+                        cost += dwg.lead_cost(path)
+                        if not best or cost < best[0]:
+                            best = (cost, c, to, s, r)
         if best is None:
             return False
-        leader(tmp, best[1], best[2], text)
+        leader(tmp, best[1], best[2], text, side=best[3], r=best[4])
     return True
 
 
@@ -314,6 +316,7 @@ def _paste(sh, tmp, at):
         sh.items.append(('tx', it[1] + d[0], it[2] + d[1], *it[3:]) if it[0] == 'tx' else (it[0], it[1] + d, *it[2:]))
         if it[0] == 'tx':
             sh.rects.append(dwg._text_box(sh.items[-1]))
+    sh.leaders += [ld._replace(tip=ld.tip + d, frm=ld.frm + d, path=ld.path + d) for ld in tmp.leaders]
 
 
 class _Hits:

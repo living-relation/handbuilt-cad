@@ -21,6 +21,7 @@ import math
 import numpy as np
 from shapely.geometry import LineString, Polygon
 
+import dwg
 import revmarks as RM
 
 FLAG_H = 5.0       # pentagon height, mm
@@ -41,14 +42,19 @@ def flag_shape(cx, cy, number, point_left=True):
     return [(x0, y0), (x1, y0), (x1 + FLAG_PT, cy), (x1, y1), (x0, y1)]
 
 
+def flag_lead(tip, centre, number):
+    """the flag's leader: off the feature at an angle, then level into the pentagon's point (DRAWING-RULES 108a)."""
+    left = tip[0] < centre[0]
+    return dwg.bent(tip, flag_shape(centre[0], centre[1], number, left)[4 if left else 2], 1 if left else -1)
+
+
 def draw_flag(sh, tip, centre, number):
     """a flag pentagon at `centre` with its leader from the point to `tip` (arrowhead on the tip)."""
     left = tip[0] < centre[0]
     pts = flag_shape(centre[0], centre[1], number, left)
     sh.pl(pts, 'dim', closed=True)
     sh.txt(centre[0], centre[1] - 0.1, str(number), h=TEXT_H, bold=True)
-    start = pts[4] if left else pts[2]
-    sh.leader([tuple(tip), start])          # the one leader arrowhead on the tip (DRAWING-RULES 108)
+    sh.leader(flag_lead(tip, centre, number), name=f'note flag {number}')      # the one leader arrowhead on the tip (DRAWING-RULES 108)
     return pts
 
 
@@ -62,15 +68,18 @@ def _tip(sh, m):
 
 
 def _spot(obs, tip, number, pref):
-    """nearest free flag centre 9..40 mm from the tip, with a leader that crosses no text."""
+    """nearest free flag centre 9..40 mm from the tip whose leader has room for its angled and its level part and does not double back."""
+    best = None
     for d in np.arange(9.0, 40.0, 1.5):
-        for a in RM._dirs(pref):
+        for k, a in enumerate(RM._dirs(pref)):
             ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
             c = (tip[0] + ca * d, tip[1] + sa * d)
             poly = Polygon(flag_shape(c[0], c[1], number, tip[0] < c[0]))
-            if obs.free(poly):
-                return c, poly
-    return None
+            lead = flag_lead(tip, c, number)
+            cost = d + dwg.lead_cost(lead) + .3 * k
+            if not dwg.lead_problem(lead) and (best is None or cost < best[0]) and obs.free(poly):
+                best = (cost, c, poly)
+    return best and best[1:]
 
 
 def apply(spec, sheets, PW=431.8, PH=279.4):
@@ -103,7 +112,7 @@ def apply(spec, sheets, PW=431.8, PH=279.4):
         c, poly = got
         draw_flag(sh, tip, c, int(n))
         obs.placed.append(poly)
-        obs.placed.append(LineString([tuple(tip), c]).buffer(0.3))
+        obs.placed.append(LineString(flag_lead(tip, c, int(n))).buffer(0.3))
         sh.anch.setdefault('flag', {})[i] = (tip, c)
         rep['note_flags'] += 1
     return rep
