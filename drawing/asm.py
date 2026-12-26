@@ -325,32 +325,15 @@ def bom_draw(sh,rows,rh,x1,ytop,colw=BOM_COLS,h=2.0,note=None):
 ISO_LABELS=('TRIMETRIC VIEW','TRIMETRIC - LID REMOVED','EXPLODED VIEW')   # default view names: never printed (rule 44)
 BOM_REV_ROOM=25.0   # sheet 1: the BOM stops this far under the rev log, so both tables can still grow (the owner 2026-12-22)
 
-def bom_draw_up(sh,rows,rh,x1,ybase,colw=BOM_COLS,h=2.0,note=None):
-    """the sheet-1 BOM as a parts list on top of the title block (ASME Y14.34 layout): header row at the bottom on ybase,
-    item 1 just above it, later items stacked upward, so it grows up while the rev log (top right) grows down and the two
-    stay at opposite ends of the sheet (the owner, 2026-12-22: "don't put the bom right under the rev log. both tables
-    need room to expand"). note: printed above the top row. Returns the top y of the table (and note)."""
-    i0_=len(sh.items)
-    W=sum(colw); x0=x1-W; y=ybase
-    xs=np.cumsum([x0]+list(colw))
-    sh.pl([(x0,y),(x1,y),(x1,y+rh*1.2),(x0,y+rh*1.2)],'tb',closed=True)
-    for i,hd in enumerate(BOM_HEADS): sh.txt((xs[i]+xs[i+1])/2,y+rh*0.6,hd,h=h,bold=True)
-    y+=rh*1.2
-    for it,wrapped,hh in rows:
-        sh.pl([(x0,y),(x1,y),(x1,y+hh),(x0,y+hh)],'thin',closed=True)
-        for i,w in enumerate(wrapped):
-            t='\n'.join(w)
-            if i<2: sh.txt((xs[i]+xs[i+1])/2,y+hh/2,t,h=h)
-            else: sh.txt(xs[i]+1,y+hh/2,t,h=h,ha='left')
-        sh.anch['bom'][it['item']]=(x0,y,x1,y+hh)
-        y+=hh
-    for xx in xs[1:-1]: sh.line((xx,ybase),(xx,y),'thin')
-    sh.pl([(x0,ybase),(x1,ybase),(x1,y),(x0,y)],'tb',closed=True)
-    sh.rects.append((x0,ybase,x1,y)); sh.tables.append((x0,ybase,x1,y)); sh.table_items.append(((x0,ybase,x1,y),i0_,len(sh.items)))
-    if note:
-        sh.txt(x0,y+1.5,note,h=BOM_NOTE_H,ha='left',va='bottom',bold=True)
-        y+=bom_note_h()
-    return y
+def bom_draw_on(sh,rows,rh,x1,ybase,colw=BOM_COLS,h=2.0,note=None):
+    """the sheet-1 BOM as a parts list on top of the title block: its last row (or its note) sits on ybase and the table is
+    as tall as its rows, so it takes room upward while the rev log (top right) grows down and the two stay at opposite ends
+    of the sheet (the owner, 2026-12-22: "don't put the bom right under the rev log. both tables need room to expand").
+    It reads like every BOM sheet: header row on top, item 1 under it, later items below, so the list carries on in order
+    on the next sheet (DRAWING-RULES 102a). note: printed under the last row. Returns the top y of the table."""
+    ytop=ybase+rh*1.2+sum(hh for _,_,hh in rows)+(bom_note_h() if note else 0.0)
+    bom_draw(sh,rows,rh,x1,ytop,colw,h,note=note)
+    return ytop
 
 def bom_table(sh,items,x1,ytop,colw=BOM_COLS,h=2.0,title='BILL OF MATERIALS'):
     """draws the whole BOM growing down from ytop, right edge x1, with no height limit. returns bottom y.
@@ -641,7 +624,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     bom_x0=PW-FRAME_M-sum(bcol)
     bbase=floor_under(bom_x0,PW-FRAME_M,bceil,keepouts(1,revrows))
     if rows1:
-        btop=bom_draw_up(sh,rows1,brh,PW-FRAME_M,bbase,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom}") if bpages else None)
+        btop=bom_draw_on(sh,rows1,brh,PW-FRAME_M,bbase,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom}") if bpages else None)
     else:
         sh.txt(bom_x0,bbase,ref("BILL OF MATERIALS: SEE {sheet:bom}"),h=BOM_NOTE_H,ha='left',va='bottom',bold=True)
         btop=bbase+bom_note_h()
