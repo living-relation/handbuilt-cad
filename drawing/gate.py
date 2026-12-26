@@ -54,6 +54,8 @@ GATED = {
     'sheet_ref_problems': ('13b', 'sheet number that is wrong or typed', "use a sheet anchor ({sheet:...})", REVIEW),
     'typed_sheet_numbers': ('13b', 'typed sheet number this drawing does not have', 'correct it or leave it out', REVIEW),
     'covered_lines_unchecked': ('16', 'lines not checked for being behind a nearer face', 'look at that view; accept it when it reads right', REVIEW),
+    'thread_warnings': ('16b', 'modeled thread is drawn tooth by tooth', 'model it as one plain helical cut, or leave it out and give the thread in the callout', REVIEW),
+    'mesh_body_warnings': ('16c', 'body made from a mesh', "use the real solid model, or spec 'real_facets' when the flats are the design", REVIEW),
     'hole_flags': ('21a', 'thread or hole callout is not complete', "give what is missing in spec 'holes' or 'threads'", REVIEW),
     'not_ballooned': ('25', 'part has no balloon in any view', 'show it in an exploded or label view', REVIEW),
     'explode_problems': ('25a', 'exploded view does not follow the parts list', 'explode the rows of the BOM, not their pieces', REVIEW),
@@ -92,6 +94,7 @@ SHEET_METAL = {
     'cutouts_not_sized': ('81a', 'cutout has no full size on the flat pattern', 'draw its curve as arcs, or accept that the 3D model gives it', REVIEW),
 }
 NOT_GATED = {
+    'view_follow_warnings': 'the view is drawn as its parent is; only the setting was not used (14)',
     'rev_changes': 'every change since the last issue; the ones that need a letter or a triangle are in rev_change_problems (5)',
     'rev_changes_accepted': "named in spec 'rev_same_ok' with the reason (5)",
     'limit_problems': 'the ones nobody accepted are in model_problems (99)',

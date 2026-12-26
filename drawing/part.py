@@ -310,12 +310,16 @@ def auto_align_angle(solid,min_share=0.25):
 
 _STEP_CACHE={}
 
-def _load_solid(spec):
+def _load_solid(spec,as_filed=False):
     """the part solid for one sheet: imported once per file, centred on X/Y with its base on Z=0, squared to the views
-    (auto_align) and turned by the sheet's 'rotate' (DRAWING-RULES 46: turn the parent view so a section comes out in line)."""
+    (auto_align) and turned by the sheet's 'rotate' (DRAWING-RULES 46: turn the parent view so a section comes out in line).
+    as_filed: with its modeled threads, to compare with the STEP file."""
     f=spec['file']; st=os.stat(f); key=(os.path.abspath(f),st.st_mtime_ns,st.st_size)
-    if key not in _STEP_CACHE: _STEP_CACHE.clear(); _STEP_CACHE[key]=import_step(f)
-    shp=_STEP_CACHE[key]
+    import threads as _TH
+    if key not in _STEP_CACHE:      # modeled threads are plain from here on: every view, size and check sees a cylinder (DRAWING-RULES 16b)
+        _STEP_CACHE.clear(); _TH.forget(); raw=import_step(f); shp,_,left=_TH.plain(raw,spec.get('pn') or f); _STEP_CACHE[key]=(shp,left,_TH.known(),raw)
+    shp,spec['_threads_left'],kn,raw=_STEP_CACHE[key]; _TH.keep(kn)
+    if as_filed: shp=raw
     sols=shp.solids()
     solid=sols[spec.get('solid_index',0)] if spec.get('single',True) else shp
     bb=solid.bounding_box(); off=Vector(-(bb.min.X+bb.max.X)/2,-(bb.min.Y+bb.max.Y)/2,-bb.min.Z)
@@ -534,6 +538,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     in one PDF with one <pdf>.checks.json. Returns sheet 1's scale."""
     import bomcheck; bomcheck.check_own(spec)      # a part number and a description of its own (DRAWING-RULES 102)
     apply_units(spec,spec['file'])   # units follow the model's STEP file, never assumed (DRAWING-RULES 43); converted only when printed
+    REAL_FACETS[0]=bool(spec.get('real_facets'))
     projection_key(spec.get('projection'))   # third angle by default, first on request (DRAWING-RULES 46): fail early on a bad value
     for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]: view_mode(k)   # DRAWING-RULES 14
     revrows,rev,revsrc=resolve_revlog(spec,spec['file'])   # model drives the letter; drawing must match
@@ -681,10 +686,12 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     log=None
     if groups:
         import asm as _A, explode as _EX
-        exp=_EX.check(spec['stage_items'],_EX.views(dict(stage_sheets=groups)))   # DRAWING-RULES 25a
+        import threads as _TH
+        stg,_,stg_left=_TH.swapped(spec,('stage_items',)); groups=stg['stage_sheets']      # modeled threads on install steps too (DRAWING-RULES 16b)
+        exp=_EX.check(stg['stage_items'],_EX.views(dict(stage_sheets=groups)))   # DRAWING-RULES 25a
         log=_A.BalloonLog()
         info_s=dict(info,scale=scale_str(s1))
-        _A.add_stage_sheets(sheets,spec['stage_items'],groups,spec.get('stage_context',[]),info_s,n,log,
+        _A.add_stage_sheets(sheets,stg['stage_items'],groups,stg.get('stage_context',[]),info_s,n,log,
                             iso=spec.get('iso','iso'),notes=spec.get('stage_notes'))
     import noteflags as _NF
     nf=_NF.apply(spec,sheets)          # numbered note flags, before the triangles so those keep clear (DRAWING-RULES 101)
@@ -712,9 +719,13 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra_ck=dict(process_kind=pkind,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,
                   htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,drafting_warnings=dfw,**edge_ck,**rm,**nf)
-    extra_ck.update(gate.from_spec(spec,'part',len(sheets))); extra_ck['model']=gate.model_print(_load_solid(dict(spec)),spec['file'])
+    extra_ck.update(gate.from_spec(spec,'part',len(sheets))); extra_ck['model']=gate.model_print(_load_solid(dict(spec),as_filed=True),spec['file'])
     extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
+    own=_load_solid(spec1:=dict(spec)); thread_bores(own,spec1)
+    import threads as _TH
+    extra_ck.update(threads=[t.row() for t in _TH.of(own)],thread_warnings=spec1['_threads_left']+(stg_left if groups else []),mesh_body_warnings=mesh_warnings(spec['pn'],[('this part',[own])]),
+                    view_follow_warnings=[w for i,o in enumerate([None]+extra) for w in view_follow_warnings(spec if o is None else _sheet_spec(spec,o,i+1),i+1) if o is None or 'view_modes' in o])
     if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
     rep={k:v for k,v in shown.items() if len(v)>1}
     if rep:
@@ -792,9 +803,31 @@ def sizes_missing(spec,solid,sheets,tol=0.03):
     for r in out: print(f"WARNING: {spec.get('pn')}: {r['text']} (DRAWING-RULES 50b)")
     return out
 
+def bore_threads(holes,spec,world=lambda p:p,near_hi=None):
+    """[threads.Thread] of the plain bores the engineer gave a thread (spec 'threads'), for the thread symbol (DRAWING-RULES 16b): the
+    major diameter from the thread's name, the depth from the spec, else the whole bore, as in its callout."""
+    import threads as _TH
+    out=[]
+    for h in holes if spec.get('threads') else []:
+        thr=given_thread(spec['threads'],h,world)
+        if not thr: continue
+        k='XYZ'.index(h['axis']); r=min(h['segs']); t0,t1=sorted(h['segs'][r]); hi=(_near_hi(h['axis'],spec) if near_hi is None else near_hi) if h['through'] else h['open_hi']
+        dep=thr[1] if thr[1] is not None else _lookup_thread_depth(spec,round(2*r,1),2*r)
+        if dep is not None and not h['through']: t0,t1=(max(t0,h['hi']-dep),t1) if hi else (t0,min(t1,h['lo']+dep))
+        o=np.array(h['base'],float); o[k]=0; d=np.zeros(3); d[k]=1
+        t=_TH.given(o,d,t0,t1,r,thr[0])
+        if t is None: warned('16b',f"no thread symbol on the ⌀{2*r:.2f} bore: a {thr[0]} thread does not fit it",spec.get('pn'))
+        else: out.append(t)
+    return out
+
+def thread_bores(solid,spec):
+    """register the given threads of a part's plain bores along X, Y and Z, once per part."""
+    import threads as _TH
+    if spec.get('threads') and not any(not t.modeled for t in _TH.of(solid)): _TH.register(solid,bore_threads(feat.analyze(solid)[0],spec))
+
 def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     """one part sheet (not rendered): returns (sheet, views, scale, info)."""
-    solid=_load_solid(spec)
+    solid=_load_solid(spec); thread_bores(solid,spec)
     rlr=revlog_rect(revrows) if revrows is not None else (PW-10,PH-10,PW-10,PH-10)
     hidden=False  # hidden lines come only from a view's display mode (DRAWING-RULES 14); spec 'hidden' is ignored
     bb=solid.bounding_box()
@@ -807,7 +840,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         V[nm]=View(solid,nm,1.0,name=nm,mode=mode_for(spec,nm))
     sec=spec.get('section')
     if sec:
-        V[sec['slot']]=section_view(solid,sec['slot'],sec['origin'],1.0,'section')
+        V[sec['slot']]=section_view(solid,sec['slot'],sec['origin'],1.0,'section',mode_for(spec,'front'))
     iso_on=int(spec.get('iso_sheet',1))==sheet_no
     if iso_on: V['iso']=View(solid,spec.get('iso','iso'),1.0,mode=mode_for(spec,'iso'))
     spec.setdefault('_view_modes',{}).update({k:v.mode for k,v in V.items()})
@@ -1212,15 +1245,12 @@ def _detail_body(sh,pv,dt,px,py):
         for g in polys:
             if g.is_empty: continue
             sh.hatch([[T(q) for q in g.exterior.coords]]+[[T(q) for q in i.coords] for i in g.interiors])
-    mode=getattr(pv,'mode','hlr')       # a detail shows its parent view's display mode (DRAWING-RULES 14)
-    groups=[] if mode=='shaded' else [(pv.hid,'vis' if mode=='wire' else 'hid'),(pv.vis,'vis'),(pv.tan,'tan')]
-    for lines,sty in groups:
-        for p in lines:
-            if len(p)<2: continue
-            ls=SLine(p).intersection(circ)
-            geoms=[ls] if ls.geom_type=='LineString' else list(getattr(ls,'geoms',[]))
-            for g in geoms:
-                if g.geom_type=='LineString' and len(g.coords)>1: sh.pl([T(q) for q in g.coords],sty)
+    for p,sty in pv.lines(sc):       # a detail shows its parent view's display mode (DRAWING-RULES 14)
+        if len(p)<2: continue
+        ls=SLine(p).intersection(circ)
+        geoms=[ls] if ls.geom_type=='LineString' else list(getattr(ls,'geoms',[]))
+        for g in geoms:
+            if g.geom_type=='LineString' and len(g.coords)>1: sh.pl([T(q) for q in g.coords],sty)
     sh.circle((px,py),R*sc,'thin')
     UV=lambda q:pv.uv(np.asarray(q,float))
     P=lambda q:np.array(T(UV(q)))

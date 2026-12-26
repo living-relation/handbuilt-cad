@@ -75,7 +75,7 @@ def test_view_modes_like_solidworks():
     xs = sorted({round(float(p[:, 0].mean()), 2) for p in got["hlv"][0].hid if np.ptp(p[:, 0]) < 1e-6})
     assert xs == [-20.0, -4.0, 4.0, 20.0]
     assert dwg.view_mode(None) == "hlr" and dwg.view_mode("Hidden Lines Visible") == "hlv"
-    assert dwg.mode_for({"view_modes": {"top": "wire"}, "view_mode": "shaded"}, "top") == "wire"
+    assert dwg.mode_for({"view_modes": {"front": "wire", "top": "hlv"}, "view_mode": "shaded"}, "top") == "wire"      # as its parent, the front view
     assert dwg.mode_for({"view_mode": "shaded"}, "front") == "shaded"
     with pytest.raises(dwg.BadViewMode):
         dwg.view_mode("sketchy")

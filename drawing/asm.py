@@ -569,6 +569,9 @@ def make_assembly(spec,out_pdf,png_prefix=None):
     with printed_sizes(typed.load(spec),typed.added(spec),typed.shown(spec)): return _make_assembly(spec,out_pdf,png_prefix)
 
 def _make_assembly(spec,out_pdf,png_prefix=None):
+    import threads as _TH
+    REAL_FACETS[0]=bool(spec.get('real_facets')); _TH.forget()
+    spec,thr,thr_left=_TH.swapped(spec)      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
     projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
     # assemblies mix part types, so every assembly gets the same generic block and is never asked its process; a spec
@@ -823,7 +826,8 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
                          ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**szc,**rc,
                          asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,
-                         **gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets')),**_EX.report(spec['pn'],exp),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
+                         **gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets')),**_EX.report(spec['pn'],exp),threads=[t.row() for t in thr],thread_warnings=thr_left,
+                         view_follow_warnings=view_follow_warnings(spec),mesh_body_warnings=mesh_warnings(spec['pn'],[(f"item {it['item']}",it.get('shapes') or []) for it in items]),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
                             f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")

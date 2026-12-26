@@ -174,7 +174,7 @@ def _near(solid, lo, hi):
 class _Aux:
     """one auxiliary view before it is placed: what it shows, and its lines."""
 
-    def __init__(self, f, groups, insts, std):
+    def __init__(self, f, groups, insts, std, spec=None):
         from shapely.geometry import box
         from shapely.ops import unary_union
         self.f = f; self.groups = groups; self.parent = next(iter(_lean(std, f.c)), None)
@@ -186,10 +186,17 @@ class _Aux:
         self.area = unary_union(faces) if self.flat else unary_union([box(*(i['c'][:2] - 2 * r), *(i['c'][:2] + 2 * r)) for i in mine]).envelope
         b = np.array(self.area.bounds); self.mid = (b[:2] + b[2:]) / 2
         self.z = mine[0]['hole']['hi']
-        self.view = View(_near(f.solid, b[:2], b[2:]), 'top', 1.0, defl=.002)
+        self.view = View(_near(f.solid, b[:2], b[2:]), 'top', 1.0, defl=.002, threads=self._threads(f, [i['hole'] for i in mine], spec or {}))
         self.seen = [i for i in mine if _whole(self.view, feat.mouth(i['hole'], True)[0])]
         # the page angle of the face's own up and across, whichever is the more level: its ordinates run along these
         t = math.degrees(math.atan2(self.n[1], self.n[0])) % 90; self.phi = t - 90 if t > 45 else t
+
+    @staticmethod
+    def _threads(f, holes, spec):
+        """the threads of the holes this view looks into: modeled ones, and those the engineer gave (DRAWING-RULES 16b)."""
+        import part
+        import threads as TH
+        return [t for t in TH.of(f.solid) if t.modeled and abs(t.a[2]) > 1 - 1e-4] + part.bore_threads(holes, spec, f.back, True)
 
     def at(self, sc):
         """frame (x, y) -> page mm round the view's own centre."""
@@ -204,14 +211,13 @@ class _Aux:
         from shapely.geometry import LineString
         import part
         at = self.at(sc); tmp = Sheet(); clip = self.area.buffer(.02)
-        for lines, sty in ((self.view.vis, 'vis'), (self.view.tan, 'tan')):
-            for p in lines:
-                if len(p) < 2:
-                    continue
-                g = LineString(p).intersection(clip)
-                for q in getattr(g, 'geoms', [g]):
-                    if q.geom_type == 'LineString' and q.length > .1:
-                        tmp.pl([at(c) for c in q.coords], sty)
+        for p, sty in self.view.lines(sc):
+            if len(p) < 2:
+                continue
+            g = LineString(p).intersection(clip)
+            for q in getattr(g, 'geoms', [g]):
+                if q.geom_type == 'LineString' and q.length > .1:
+                    tmp.pl([at(c) for c in q.coords], sty)
         for i in self.seen:
             centermark(tmp, at(i['c']), i['r'] * sc)
         if ords and self.flat:
@@ -478,7 +484,7 @@ def draw(sh, V, solid, spec, proc, keep, secslot=None, angs=()):
             dirs = [d for d in dirs if d is q[0] or not any(d is e for e in q)]
     turned = set()
     for f, groups, insts in dirs:                        # grows: a through hole covered on this side is read from its other one
-        aux = _Aux(f, groups, insts, std); seen = {i['hole']['id'] for i in aux.seen}; ids = {}
+        aux = _Aux(f, groups, insts, std, spec); seen = {i['hole']['id'] for i in aux.seen}; ids = {}
         for t, ii in groups:
             ids[t] = {i['hole']['id'] for i in ii}
         lost = [(t, ii) for t, ii in groups if not ids[t] & seen]
