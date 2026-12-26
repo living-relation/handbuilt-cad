@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-26: Drawings can't change how they look without your own words on record
+
+- Six sample drawings (two parts, an assembly with a long parts list, sheet metal, a bent bar, a weldment) are now drawn before and after every change to the drawing tools. If a sheet comes out different, the change can't be merged until your words about it, with the date, are written in the decisions list.
+- The check also makes before and after pictures, with what went in red and what is new in blue, so you can be asked with something to look at.
+- It would have caught the parts list that was turned over without asking you.
+- Its limit: it sees that your words are there, not that they are true, and only what the six samples show.
+
+## 2026-12-26: The CAD and drawing rules are short, and each one says what checks it
+
+- The drawing rules were as long as a small book, so rules got missed and you had to repeat them. The list is now about a fifth as long: a line or two for each rule. No rule was dropped and no number changed; the background moved to a page of its own.
+- Rules that stood in both the CAD list and the drawing list now stand in one, and the other points to it.
+- Each rule ends with what holds it: a check that stops the drawing, a check on the filed folder, or "look yourself" where no script can judge.
+- A new check fails when a rule has nothing that holds it, gets too long, stands twice, or lives only in a skill.
+- Filing now also stops when the "Made with" line of the version's summary is still blank.
+
 ## 2026-12-26: Every leader bends
 
 - Every leader now leaves its feature at an angle and ends in a level line to the text or balloon: hole and radius sizes, notes, item balloons, wire labels and note flags, on part, sheet metal, weldment and assembly drawings. Before, hole leaders and balloon lines could run straight in.

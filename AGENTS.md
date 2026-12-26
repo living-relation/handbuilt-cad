@@ -13,7 +13,7 @@ This repo holds the CAD plugin only. No file, rule, check or hook of another plu
 |---|---|---|
 | Router | `AGENTS.md` (this file) | every session, first |
 | Decisions (why) | `DECISIONS.md` | every session, and before changing behavior |
-| Rules (how) | `CONTRIBUTING.md` (working on this plugin), `CAD-RULES.md` and `drawing/DRAWING-RULES.md` (what the plugin gives projects) | before any edit or commit |
+| Rules (how) | `CONTRIBUTING.md` (working on this plugin), `CAD-RULES.md` and `drawing/DRAWING-RULES.md` (what the plugin gives projects; background by number in `docs/CAD-RULES-DETAILS.md` and `drawing/DRAWING-DETAILS.md`) | before any edit or commit |
 | SPEC (done criteria) | `pipelines/fairsolid/docs/SURFACE_FIT_PLAN.md` (Fairsolid pipeline only; the rest of the repo has none) | before changing Fairsolid |
 | Data (values) | `cad-tools.lock.yaml` (tool pins) | before changing a pinned tool |
 | Live state | `STATE.md` (trunk), `STATE-<slug>.md` (committed on its branch), `archives/` | every session; `archives/` only for history |

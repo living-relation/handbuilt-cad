@@ -53,7 +53,7 @@ def test_values_are_locked_to_their_standard():
     assert dwg.TOL_STD == LOCKED_STD, LOCK_MSG
     assert dwg.TOL_CLASS == LOCKED_CLASS, LOCK_MSG
     assert dwg.SOFT_CLASS == dwg.THICK_CUT_CLASS == 'ISO 2768-c' and dwg.ANGLE_TOL == 1.0 and dwg.ANGLE_TOL_LONG == 2.0, LOCK_MSG
-    rules = open(os.path.join(HERE, '..', 'drawing', 'DRAWING-RULES.md'), encoding='utf-8').read()
+    rules = open(os.path.join(HERE, '..', 'drawing', 'DRAWING-DETAILS.md'), encoding='utf-8').read()
     for name, (i, m) in PRINTED_ROWS.items():   # the rules table shows the same standard and the same values
         assert f"| {name} |" in rules and ' / '.join('±' + v for v in i) in rules and ' / '.join('±' + v for v in m) in rules, name
 

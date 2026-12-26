@@ -6,7 +6,7 @@
 - `typed.py` - the decimals the engineer typed, for the printed sizes (DRAWING-RULES 50a). Tests: `tests/test_model_decimals.py`.
 - `redline.py` - the light redline of a PROPOSED change on the old drawing, and (`--compare`) the agent-only old / new overlay (DRAWING-RULES 61).
 - `revs.py` - rev letters (A..Z skipping I, L, O, Q, then AA ...), clerical decimals, and the per-model `REVLOG.md`. Tests: `tests/test_revs.py`.
-- `DRAWING-RULES.md` - the drawing rules this engine enforces (marked "(engine)").
+- `DRAWING-RULES.md` - the drawing rules, a line or two each, with what holds each one; `DRAWING-DETAILS.md` - the numbers, exceptions and history behind them, by the same number.
 - `templates/` - `REVLOG.md`, `DRAWING-REVS.md` (revision register with Made with and Evidence columns), `MADE-WITH.md`.
 - `settings.py` - title-block `project` (spec, then `DRAWING_PROJECT`, then `local.toml` `[drawing]`, then `PROJECT`) and the initials rule (DRAWING-RULES 32): `requester_initials()` reads env `DRAWING_INITIALS` / `~/.drawing-initials`, prompts a human once, stops an agent. Tests: `tests/test_drawing_settings.py`, `tests/test_initials.py`.
 

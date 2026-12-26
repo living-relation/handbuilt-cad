@@ -18,7 +18,7 @@ automations:
     owner: maintainer
   - id: tests
     script: .github/workflows/tests.yml
-    helpers: [scripts/guard-staged.sh, scripts/fetch-gitleaks.sh, scripts/run-gitleaks.sh]
+    helpers: [scripts/drawing_look.py, tests/look/samples.py, scripts/guard-staged.sh, scripts/fetch-gitleaks.sh, scripts/run-gitleaks.sh]
     trigger: pull_request and push to main
     reads: [uv.lock, setup.sh, "tests/**", "**/*.py", .gitleaks.toml, .gitleaks-version]
     writes: []

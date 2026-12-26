@@ -91,7 +91,7 @@ class Pass(Base):
             self.assertEqual((self.dest / name).read_text(encoding="utf-8"), "new " + name)
         self.assertEqual(cr.missing_files(self.dest), [])
         self.assertEqual(sorted(x.name for x in (self.dest / "drawing").iterdir()),
-                         ["DRAWING-RULES.md", "TEMPLATE-LOG.md", "template-copies.json"],
+                         ["DRAWING-DETAILS.md", "DRAWING-RULES.md", "TEMPLATE-LOG.md", "template-copies.json"],
                          "only the named drawing files, never the drawing engine")
 
     def test_current_copy_without_the_files_is_refreshed_once(self):
@@ -231,7 +231,7 @@ class Hook(unittest.TestCase):
     def test_every_hook_cursor_runs_finds_its_files_in_the_copy(self):
         """Each file a Cursor hook reads from the plugin folder is inside what the copy carries."""
         carried = tuple(n + "/" for n in cr.INCLUDE) + cr.FILES
-        for needed in ("CAD-RULES.md", "drawing/DRAWING-RULES.md", "SETUP-ID", "SETUP-ID-HISTORY", "drawing/TEMPLATE-LOG.md",
+        for needed in ("CAD-RULES.md", "drawing/DRAWING-RULES.md", "drawing/DRAWING-DETAILS.md", "docs/CAD-RULES-DETAILS.md", "SETUP-ID", "SETUP-ID-HISTORY", "drawing/TEMPLATE-LOG.md",
                        "scripts/cad-jobs.ps1", "scripts/cad-jobs.sh",
                        "drawing/template-copies.json", "hooks/cad_rules_pointer.py", "hooks/setup_check.py"):
             self.assertTrue(any(needed == c or needed.startswith(c) for c in carried), needed)

@@ -46,7 +46,7 @@ INCLUDE = (".cursor-plugin", "skills", "commands", "hooks")  # the same list as 
 # copy with no commit stamp, so the first Cursor session's pass adds them. (Adding them to install-plugins.ps1
 # would change SETUP-ID and make every PC re-run setup for nothing.)
 FILES = ("CAD-RULES.md", "SETUP-ID", "SETUP-ID-HISTORY", "scripts/cad-jobs.ps1", "scripts/cad-jobs.sh",
-         "drawing/DRAWING-RULES.md", "drawing/TEMPLATE-LOG.md",
+         "drawing/DRAWING-RULES.md", "drawing/DRAWING-DETAILS.md", "docs/CAD-RULES-DETAILS.md", "drawing/TEMPLATE-LOG.md",
          "drawing/template-copies.json")
 STAMP = ".source-commit"
 STATE_NAME = "cursor-copy-refresh.json"

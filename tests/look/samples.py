@@ -1,0 +1,95 @@
+"""The sample drawings that scripts/drawing_look.py compares: one of each kind of sheet the engine makes.
+
+    python tests/look/samples.py ENGINE_ROOT OUT_DIR [NAME ...]
+
+ENGINE_ROOT is the repo tree whose drawing engine is used, so the same samples can be drawn by two versions of it.
+Prints one JSON line: {"built": [names], "failed": {name: why}}. New kinds of sheet get a new sample here.
+"""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SHEETMETAL = os.path.join(HERE, '..', '..', 'examples', 'sheetmetal')
+IN = 25.4
+
+
+def plate(out):
+    """a milled metric plate: screw threads, a counterbore, a slot, an open bore, notes, a section, a detail, ordinates and a hole table."""
+    from build123d import Align, Box, Cylinder, Pos, SlotOverall, export_step, extrude
+    import part
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    p = Box(120, 70, 16, align=up) - Pos(20, 10, 0) * extrude(SlotOverall(36, 10), 16) - Pos(-60, 0, 0) * Cylinder(9, 16, align=up)
+    for x in (-40, 48):
+        for y in (-25, 25): p -= Pos(x, y, 0) * Cylinder(2.5, 16, align=up)
+    p -= Pos(0, -18, 0) * Cylinder(3.3, 16, align=up) + Pos(0, -18, 9) * Cylinder(5.5, 7, align=up)
+    step = os.path.join(out, 'plate.step'); export_step(p.solids()[0], step)
+    part.make_part(dict(file=step, pn='LOOK-1', title='SAMPLE PLATE', material='6061-T6', process='milled', process_confirmed=True, units='mm',
+                        revs=[('A', 'Initial', '', 'TP')], notes=['BREAK SHARP EDGES.', 'BEAD BLAST ALL OVER.'],
+                        section=dict(slot='right', origin=(0, -18, 8), label='A-A'),
+                        details=[dict(parent='front', center=(0, 0, 16), radius=8, scale=2, label='B')],
+                        dims=[('htable', 'top', (-60, -35, 16), [('A1', (-40, -25, 16), None, '⌀5 THRU'), ('A2', (48, -25, 16), None, '⌀5 THRU')],
+                               {'at': (40, 262)})]), os.path.join(out, 'plate.pdf'))
+
+
+def inch_block(out):
+    """a turned and milled inch part with a second sheet: the inch tolerance block, radii, chamfers and the smaller title strip."""
+    from build123d import Align, Axis, Box, Cylinder, Pos, chamfer, export_step, fillet
+    import part
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    b = Box(3 * IN, 2 * IN, .5 * IN, align=up); b = fillet(b.edges().filter_by(Axis.Z), .25 * IN)
+    b = b + Pos(0, 0, .5 * IN) * Cylinder(.625 * IN, .75 * IN, align=up); b = chamfer(b.edges().sort_by(Axis.Z)[-1], .06 * IN)
+    b = b - Cylinder(.25 * IN, 2 * IN, align=up)
+    for x in (-1.125, 1.125): b -= Pos(x * IN, 0, 0) * Cylinder(.133 * IN, IN, align=up)
+    step = os.path.join(out, 'inch_block.step'); export_step(b.solids()[0], step)
+    part.make_part(dict(file=step, pn='LOOK-2', title='SAMPLE HUB', material='1018 STEEL', process='turned, milled', process_confirmed=True, model_units='in',
+                        extra_sheets=[dict(views=['front', 'top', 'right'], hide_views=['right'])]), os.path.join(out, 'inch_block.pdf'))
+
+
+def assembly(out):
+    """an assembly whose parts list runs on to a second sheet, with a rev log, rev triangles, an exploded view and a build step sheet."""
+    from build123d import Align, Box, Cylinder, Pos
+    import asm
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    items = [dict(item=1, qty=1, pn='P-1', desc='BASE', mat='6061-T6', shapes=[Box(100, 70, 5, align=up)]),
+             dict(item=2, qty=1, pn='P-2', desc='COVER', mat='6061-T6', shapes=[Pos(0, 0, 5) * Box(90, 60, 25, align=up)]),
+             dict(item=3, qty=2, pn='P-3', desc='PIN', mat='STEEL', shapes=[Pos(x, 0, 30) * Cylinder(4, 12, align=up) for x in (-30, 30)])]
+    items += [dict(item=i, qty=2, pn=f'HW-{i:03d}', desc=f'HARDWARE ITEM {i}, A LONGER TEXT TO WRAP TWO LINES', mat='STEEL, ZINC PLATED') for i in range(4, 56)]
+    log = os.path.join(out, 'LOOK-3.REVLOG.md')
+    with open(log, 'w', encoding='utf-8') as f:
+        f.write('| Rev | Description | By | Date |\n|---|---|---|---|\n| A | Initial | TP | 01/11/26 |\n| B | Hardware added | TP | 20/11/26 |\n')
+    asm.make_assembly(dict(title='SAMPLE ASSEMBLY', pn='LOOK-3', units='mm', items=items, revlog=log, notes=['TORQUE ALL SCREWS TO 5 N·m.'],
+                           rev_marks=[dict(rev='B', bom=3), dict(rev='B', bom=50)], exploded=dict(move=[(2, (0, 0, 45)), (3, (0, 0, 75))]),
+                           stage_sheets=[[dict(no=1, title='SET THE COVER', base=[1], move=[(2, (0, 0, 40))])]]), os.path.join(out, 'assembly.pdf'))
+
+
+def sheet_metal(out): _example('sm101_spec', out, 'sheet_metal')
+def bent_bar(out): _example('cb102_spec', out, 'bent_bar')
+def weldment(out): _example('wm201_spec', out, 'weldment', weld=True)
+
+
+def _example(spec, out, name, weld=False):
+    """the sheet metal, copper bar and weldment samples of examples/sheetmetal."""
+    import part
+    import sheetmetal
+    keep = list(sys.path); sys.path.insert(0, SHEETMETAL)
+    import make_sample
+    sys.path[:] = keep + [SHEETMETAL]        # make_sample puts its own tree's engine first: the engine under test stays in charge
+    (sheetmetal.make_weldment if weld else part.make_part)(getattr(make_sample, spec)(out), os.path.join(out, name + '.pdf'))
+
+
+SAMPLES = dict(plate=plate, inch_block=inch_block, assembly=assembly, sheet_metal=sheet_metal, bent_bar=bent_bar, weldment=weldment)
+
+
+def main(engine, out, names):
+    os.environ['DRAWING_INITIALS'] = 'TP'
+    sys.path.insert(0, os.path.join(os.path.abspath(engine), 'drawing')); os.makedirs(out, exist_ok=True)
+    built, failed = [], {}
+    for n in names or SAMPLES:
+        try: SAMPLES[n](out); built.append(n)
+        except Exception as e: failed[n] = f'{type(e).__name__}: {e}'
+    print(json.dumps(dict(built=built, failed=failed)))
+
+
+if __name__ == '__main__':
+    main(sys.argv[1], sys.argv[2], sys.argv[3:])

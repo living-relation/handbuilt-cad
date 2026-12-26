@@ -330,6 +330,19 @@ def test_printed_parts_need_their_list(tmp_path):
     assert rs.check_release(tmp_path) == []
 
 
+def test_the_tool_that_made_the_model_is_named(tmp_path):
+    """CAD-RULES 12: the template's hint left in place fails, a named tool or "unconfirmed" passes, no line warns."""
+    v = _job(tmp_path)
+    (v / "SUMMARY.md").write_text(rs.rev.TEMPLATE)
+    assert '"Made with" is not filled in' in rs.check_release(tmp_path)[0]
+    for good in ("build123d 0.13", "unconfirmed"):
+        (v / "SUMMARY.md").write_text(f"# job / revA\n- Made with: {good}\n")
+        assert rs.check_release(tmp_path) == []
+    (v / "SUMMARY.md").write_text("# job / revA\n")
+    warns = []
+    assert rs.check_release(tmp_path, warns) == [] and any("no \"Made with\" line" in w for w in warns)
+
+
 def test_every_made_part_has_a_drawing(tmp_path):
     v = tmp_path / "revA"
     _release(v)      # leg and plate
