@@ -23,6 +23,7 @@ Put `company` (or a `logo` picture) in the spec, or in `local.toml` `[drawing]`,
 
 Assembly spec keys for the balloon, exploded-view and label rules (DRAWING-RULES 24-30): item `primary`, `no_balloon`; spec `iso_balloons`, `exploded`, `label_views` (`labels`, `wires`, `text_h`), `tol`; part specs `stage_sheets`, `stage_items`, `stage_notes` (DRAWING-RULES 31); step keys `hide`, `restart` (DRAWING-RULES 31a). Every run writes `<pdf>.checks.json` beside the PDF. Tests: `tests/test_drawing_rules.py`.
 - `explode.py` - exploded views and install steps move BOM rows, never pieces of one (DRAWING-RULES 25a). Tests: `tests/test_exploded_rows.py`.
+- `bomcheck.py` - parts list rows: part number, description, one row per number (DRAWING-RULES 102). `revcompare.py` - what changed since the last issue and whether it takes a full letter (DRAWING-RULES 4, 5, 33). Tests: `tests/test_bom_and_rev_letters.py`.
 - `revmarks.py` - revision triangles (DRAWING-RULES 33): `apply()` draws them on sheet 1 before render and reports into `<pdf>.checks.json`. Tests: `tests/test_revmarks.py`.
 - `angled.py` - which sizes fix a flange or web that is not square to the view, and which are missing (DRAWING-RULES 80). Tests: `tests/test_angled_flanges.py`.
 - `cutouts.py` - slots and cut-outs on the flat pattern sheet (DRAWING-RULES 81a): what shape each one is, its callout, the places that locate it. Tests: `tests/test_flat_cutouts.py`. Where every ordinate's line starts and on which side it goes: `sheetmetal.flat_ordinates` (rule 62a), `tests/test_ordinate_lines.py`.

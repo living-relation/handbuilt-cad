@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-26: Every parts list row names its part, and a real change can't hide behind a decimal rev
+
+- An assembly drawing stops when a parts list row has no part number, no description, or the same part number as another row. The message names every bad row. Before, such a list was drawn and reported as fine. A placeholder like TBD counts as blank.
+- A part, assembly or weldment drawing with no part number or description of its own stops too, and so does a cut list row with no description.
+- A decimal rev (C.01) is for layout and wording only. Each check report now records the material, finish, tolerances, threads, process, welds and parts list rows. The next build compares itself with the last issue and stops when one of them changed but the letter did not.
+- With a new letter, every parts list row that changed (part number, quantity, material or finish, or a new row) needs its triangle, or the build stops.
+- A finish given for a part prints as the last note: FINISH: and its words. Nothing prints when none is given.
+- The printed parts list and the rules say description, not name.
+
 ## 2026-12-26: A drawing with an open problem is stopped, not just warned about
 
 - The drawing program already found most mistakes, but only printed warnings that were easy to miss. Now each drawing ends as READY or NOT READY, with every open problem, its rule and how to fix it.
