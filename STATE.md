@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 4f54138
-Updated: 2026-12-26 -- Claude (short rule lists, each rule names its check)
+Updated: 2026-12-26 -- Claude (short rule lists that name their check; a changed drawing look needs the owner's words)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (short rule lists, each rule names its check)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 The rule lists are short, stand once and name their check; 2026-12-26 Every made part needs a drawing; 2026-12-26 The check report decides whether a drawing goes out (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A PR that changes how a sample drawing comes out needs the owner's own words; 2026-12-26 The rule lists are short, stand once and name their check; 2026-12-26 A change to how a drawing looks needs the owner's yes first (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

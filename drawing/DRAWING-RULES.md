@@ -205,7 +205,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 ### Note flags and the BOM
 101. **Numbered note flags are flag pentagons,** each pointing at the feature a note on the same sheet is about. Balloons are circles, revision marks triangles. [gate: note_flag_problems]
 102. **BOM columns:** `ITEM | QTY | PART NUMBER | DESCRIPTION | MFR P/N | MATERIAL / FINISH`; MFR P/N only for bought items. Every part has a row, a part number and a real description. One part number is one row. [build: test_owner_template, test_bom_and_rev_letters]
-102a. **The BOM and the rev log sit at opposite ends of the sheet** so both can grow. The list reads down on every sheet. [build: test_bom_overflow]
+102a. **The BOM and the rev log sit at opposite ends of the sheet** so both can grow. **The list reads from the bottom up on every sheet,** lowest item number at the bottom, the column headings under it. On a BOM sheet it is snapped to the border or the title block with a corner, no gap. [gate: bom_order_problems] [build: test_bom_overflow]
 102b. **A sub-assembly is one BOM row;** its parts are listed on its own drawing. A flat STEP can't show it: look. [gate: bom_row_problems, bom_tree]
 
 ### Weld table

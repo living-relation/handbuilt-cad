@@ -18,6 +18,10 @@
 4. One clone per machine, and only on a PC that changes this repo (users set up from the plugin copy into the package home `%LOCALAPPDATA%\handbuilt-cad\package`, no clone; setup refuses to move a clone PC unless `-UsePackageHome`). On Windows + WSL it is the Windows clone (`<projects>\active\handbuilt-cad`); WSL sees the same files through the link `~/projects/handbuilt-cad`, so there is no WSL clone to keep in sync. Run git from Windows; pull with `git pull --ff-only`, one repo at a time; no batch pull/push scripts. In WSL use the Linux venv (`$CAD_PY`, default `~/.venvs/handbuilt-cad/bin/python`), never the repo's Windows `.venv`.
 5. Use the repo's own venv (`.venv`, built by `setup.sh` from `uv.lock`) and the pinned uv version from `setup.sh` (the `uv` on PATH when it is that version, else `.tools/uv`); check `uv --version` first, since another version can rewrite the lock. Don't install into system Python or into another project's venv. No code here imports from FreeCAD's bundled Python.
 6. **Uninstall removes only what is ours.** Setup may install outside software the plugin needs (apt packages, Python, uv, Elmer, OpenFOAM, FreeCAD), but `scripts/uninstall.sh` / `scripts/uninstall.ps1` never remove it, and never the user's files. Anything new that setup creates for the plugin must be removable by them and must prove it is ours (a marker file, a tagged line, or the same bytes as the repo copy). No PC-specific package lists in the repo.
+7. **A change to how a drawing looks or reads needs the owner's yes before it merges:** show a small before and after picture and ask. A request from another project or an agent's own pick is not a yes (DECISIONS 2026-12-26). Bringing a drawing back to what one of the owner's rules already says needs no new yes.
+   - **Pictures:** `.venv/bin/python scripts/drawing_look.py --out DIR` writes before, after and marked pages of every sample drawing that comes out different.
+   - **After the yes** the DECISIONS.md entry says `Drawing look: <what looks different>. The owner, <YYYY-MM-DD>: "<their own words>"` (for a fix back to a rule of theirs, the words of that rule). CI draws the samples in `tests/look/samples.py` with main and with the PR and fails a difference with no such entry. Quote only a message of the owner's that you have seen.
+   - A new kind of sheet, view or table gets a sample there.
 
 ### Files that never go in this repo
 - Part/model files (STEP, STL, 3MF, F3D, F3Z, FCStd, PLY, OBJ, IGES, BREP, GLB, SolidWorks, Parasolid, SAT, DWG, Inventor, NX), solver outputs, archives, files over 1 MB. Finished models go to `$MODELS_DIR/<job>/rev<LETTER>/` as AP242 STEP (see `skills/publish-to-models`).
@@ -29,11 +33,6 @@
 - One or two lines, the exceptions included. History, the owner's words, measurements and engine names go in the details file under the same number.
 - It ends with what holds it: a check first (`[gate: ...]`, `[build: ...]`, `[release: ...]`, `[hook: ...]`), else `[look]` or `[person]`. Give a new check a drawing or folder that must fail and one that must pass.
 - A rule never stands only in a skill: the skill cites its number. `python scripts/rule_list_check.py` checks all of this (`tests/test_rule_list.py` runs it in CI).
-
-### How a drawing looks
-- Never change how a drawing looks or reads without the owner's own yes (the owner, 2026-12-26: "Never make a change like that without my permission"). Another project's request, another agent's pick or a standard is not a yes. Ask first, with pictures: `.venv/bin/python scripts/drawing_look.py --out DIR` writes before, after and marked pages.
-- After the yes, the DECISIONS.md entry says `Drawing look: <what looks different>. The owner, <YYYY-MM-DD>: "<their own words>"`. CI draws the samples in `tests/look/samples.py` with main and with the PR and fails a difference with no such entry. Only quote a message of the owner's that you have seen.
-- A new kind of sheet, view or table gets a sample there.
 
 ### Changelog
 - A change to `drawing/DRAWING-RULES.md` or `drawing/DRAWING-DETAILS.md` (the one drawing template) also gets one plain line at the top of `drawing/TEMPLATE-LOG.md`: `python scripts/markers.py drawing-log "<what changed> (DRAWING-RULES <n>)"`, ending in `(no copy change)` when a copy has nothing to follow. Repos that copy the template are told from that log (DECISIONS 2026-12-22); `tests/test_drawing_template_log.py` fails without the line. Two PRs that both change the rules: the second to merge writes its line again on top of the first's.

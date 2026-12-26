@@ -14,6 +14,11 @@
 - Each rule ends with what holds it: a check that stops the drawing, a check on the filed folder, or "look yourself" where no script can judge.
 - A new check fails when a rule has nothing that holds it, gets too long, stands twice, or lives only in a skill.
 - Filing now also stops when the "Made with" line of the version's summary is still blank.
+## 2026-12-26: The parts list reads from the bottom up on every sheet
+
+- On every assembly drawing the lowest item number is at the bottom of the parts list, with the column headings under it. A list that goes on to the next sheet reads the same way there and starts with the next item. This replaces this morning's change, which made the list read down.
+- On sheet 2 and later the list stands in the bottom right corner, touching the border and the title strip with no gap. When the size views share that sheet, it stands in the bottom left instead.
+- A drawing whose parts list reads down, or is not snapped to a corner, is stopped with a message that says which sheet and item.
 
 ## 2026-12-26: Every made part needs a drawing, and round cuts get their place
 
