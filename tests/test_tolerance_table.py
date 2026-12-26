@@ -18,28 +18,31 @@ PRINTED = ['MJF', 'mjf', 'PROCESS: MJF, PA12', 'HP Multi Jet Fusion', 'multi-jet
 NOT_PRINTED = ['machined', 'CNC 6061-T6', 'milled', None, '', 'assembly', 'purchased', 'MJFX', 'PA120', 'SLAB',
                'FDMS', 'reprinted', 'blueprint', 'imprinted logo', 'SLSA', 'NYLON PA6']
 
-# LOCKED (the owner, 2026-12-22: every block "needs to come from a standard ... and they should never change unless
+# LOCKED. 'CAD' = the owner's pick of 2026-12-25 (R1 a): machined metal and the general block start with the numbers CAD
+# programs ship (.XX ±.01, .XXX ±.005; not a standard). The rest (the owner, 2026-12-22: every block "needs to come from a standard ... and they should never change unless
 # there's a need to reference a different or tighter standard"). The values are the standards' own table values in mm
 # (X = over 2000 up to 4000 mm, X.X = over 30 up to 120 mm, X.XX = over 6 up to 30 mm; ISO 13920: 2 up to 30 mm).
 # A value here changes ONLY together with the standard it is read from, and with a DECISIONS.md line that names the
 # new standard and the owner's yes.
 LOCKED_STD = {
+    'CAD': (2.0, 0.3, 0.13),
     'ISO 2768-m': (2.0, 0.3, 0.2), 'ISO 2768-c': (4.0, 0.8, 0.5), 'ISO 2768-v': (8.0, 1.5, 1.0),
     'ISO 13920-B': (6.0, 2.0, 1.0),
 }
 LOCKED_CLASS = {
-    'generic': 'ISO 2768-m', 'mill': 'ISO 2768-m', 'turn': 'ISO 2768-m', 'saw': 'ISO 2768-m', 'router': 'ISO 2768-m', 'laser': 'ISO 2768-m',
+    'generic': 'CAD', 'mill': 'CAD', 'turn': 'CAD', 'saw': 'CAD', 'router': 'ISO 2768-m', 'laser': 'ISO 2768-m',
     'co2_laser': 'ISO 2768-m', 'punch': 'ISO 2768-m', 'pcb': 'ISO 2768-m',
     'waterjet': 'ISO 2768-c', 'press_brake': 'ISO 2768-c', 'mjf': 'ISO 2768-c', 'sls': 'ISO 2768-c', 'sla': 'ISO 2768-c',
     'printed': 'ISO 2768-c', 'fdm': 'ISO 2768-v', 'plasma': 'ISO 2768-v', 'weldment': 'ISO 13920-B',
 }
 # standard -> inch (.X, .XX, .XXX) and mm (X, X.X, X.XX) as printed
 PRINTED_ROWS = {
+    'CAD': (('.1', '.01', '.005'), ('2', '0.3', '0.13')),
     'ISO 2768-m': (('.1', '.01', '.008'), ('2', '0.3', '0.20')), 'ISO 2768-c': (('.2', '.03', '.020'), ('4', '0.8', '0.50')),
     'ISO 2768-v': (('.3', '.06', '.039'), ('8', '1.5', '1.00')), 'ISO 13920-B': (('.2', '.08', '.039'), ('6', '2.0', '1.00')),
 }
 TABLE = {k: PRINTED_ROWS[c] for k, c in LOCKED_CLASS.items()}
-GENERIC_IN = ("DIMENSIONS ARE IN INCHES\nTOLERANCES:\n  .X    ±.1\n  .XX   ±.01\n  .XXX  ±.008\n  ANGLES ±1°\n"
+GENERIC_IN = ("DIMENSIONS ARE IN INCHES\nTOLERANCES:\n  .X    ±.1\n  .XX   ±.01\n  .XXX  ±.005\n  ANGLES ±1°\n"
               "INTERPRET PER ASME Y14.5-2018")
 LOCK_MSG = ("Tolerance block values are LOCKED to their standard (DRAWING-RULES 58). Change one only when a different "
             "standard is referenced: update the standard's name and table values together, here and in dwg, with a "
@@ -81,7 +84,7 @@ def test_shared_processes_combine_to_the_loosest_row(u):
     assert lb == rows(dwg.tol_block(u, 'press_brake'))
     assert rows(dwg.tol_block(u, 'laser cut, press brake, welded')) == rows(dwg.tol_block(u, 'weldment'))
     assert rows(dwg.tol_block(u, 'plasma cut, welded')) == list(('.3', '.08', '.039') if u == 'in' else ('8', '2.0', '1.00'))
-    assert rows(dwg.tol_block(u, 'laser cut, machined')) == rows(dwg.tol_block(u, 'mill'))
+    assert rows(dwg.tol_block(u, 'laser cut, machined')) == rows(dwg.tol_block(u, 'laser'))   # laser's .XXX ±.008 is looser
     assert rows(dwg.tol_block(u, 'waterjet, press_brake')) == list(
         ('.2', '.03', '.020') if u == 'in' else ('4', '0.8', '0.50'))
 

@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: e6a0665
+Last_Verified_SHA: 865e565
 Updated: 2026-12-25 -- Claude (a view drawn over a parts list is caught)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-25 -- Claude (a view drawn over a parts list is caught)
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-25 The layout check treats every table as solid; 2026-12-25 The SCALE box prints the sheet scale, never AS SHOWN; 2026-12-25 A dimension prints with the decimals the model shows (DECISIONS.md)
+- Latest_ADR: 2026-12-25 The layout check treats every table as solid; 2026-12-25 The tolerance block starts with CAD program numbers; 2026-12-25 A size finer than the block has rows gets no tolerance from it (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

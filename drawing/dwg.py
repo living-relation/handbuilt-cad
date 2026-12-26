@@ -290,11 +290,13 @@ def check_process(spec,template,rev=None):
 # should never change unless there's a need to reference a different or tighter standard"; "they shouldn't be just
 # really tight standards simply just because it's possible. We have to allow some wiggle room for process variation
 # ... Tolerance blocks should be a more general looser tolerance that we can use on average overall for everything".
-# So every row is a value read from a general-tolerance standard's own table (mm), at three sizes of that table:
+# The owner, 2026-12-25 (R1 a): machined metal and the general block start with the numbers CAD programs ship ('CAD').
+# Every other row is a value read from a general-tolerance standard's own table (mm), at three sizes of that table:
 #   X.XX / .XXX = sizes over 6 up to 30 mm (ISO 13920: 2 up to 30), X.X / .XX = over 30 up to 120 mm,
 #   X / .X = over 2000 up to 4000 mm (the largest size the tables list).
-# The mm block prints the standard's values; the inch block prints them converted and rounded to the row's decimals.
+# The mm block prints these values; the inch block prints them converted and rounded to the row's decimals.
 TOL_STD={   # mm: (X, X.X, X.XX)
+    'CAD':(2.0,0.3,0.13),          # CAD program defaults: .XX ±.01, .XXX ±.005 in (Onshape's shipped list); .X as class m. Not a standard
     'ISO 2768-m':(2.0,0.3,0.2),    # ISO 2768-1 table 1, class m (medium)
     'ISO 2768-c':(4.0,0.8,0.5),    # class c (coarse)
     'ISO 2768-v':(8.0,1.5,1.0),    # class v (very coarse)
@@ -303,8 +305,8 @@ TOL_STD={   # mm: (X, X.X, X.XX)
 # Which standard each process takes: the general, looser class with room for process variation, never the tightest the
 # process can hold. Another tolerance is the engineer's to put beside its own dimension, never the program's.
 TOL_CLASS={
-    'generic':'ISO 2768-m',       # assemblies and anything that names no process
-    'mill':'ISO 2768-m','turn':'ISO 2768-m','saw':'ISO 2768-m',
+    'generic':'CAD',              # assemblies and anything that names no process
+    'mill':'CAD','turn':'CAD','saw':'CAD',   # machined metal
     'router':'ISO 2768-m','laser':'ISO 2768-m','co2_laser':'ISO 2768-m','punch':'ISO 2768-m','pcb':'ISO 2768-m',
     'waterjet':'ISO 2768-c','press_brake':'ISO 2768-c',
     'mjf':'ISO 2768-c','sls':'ISO 2768-c','sla':'ISO 2768-c','printed':'ISO 2768-c',
@@ -320,7 +322,7 @@ ANGLE_TOL_LONG=2.0            # sheet metal bends longer than 24 in (spec long_b
 _DEC_SKIP=('laser_engrave','harness')   # marks only / harness block of its own
 
 def tol_classes(process=None,material=None,t_mm=None):
-    """the standards a process note's block is read from (DRAWING-RULES 58), in TOL_STD order: one per named process
+    """the TOL_STD rows a process note's block is made from (DRAWING-RULES 58), in TOL_STD order: one per named process
     (none named: the generic one), ISO 2768-c added for machined plastic or wood and for a metal cut over .13 thick."""
     keys=[k for k in process_keys(process) if k in TOL_CLASS]
     cls={TOL_CLASS[k] for k in keys} or {TOL_CLASS['generic']}
@@ -331,7 +333,7 @@ def tol_classes(process=None,material=None,t_mm=None):
     return tuple(c for c in TOL_STD if c in cls)
 
 def mm_rows(process=None,material=None,t_mm=None):
-    """the mm block's (X, X.X, X.XX) values: the standard's own; several standards: the loosest of each row, so no
+    """the mm block's (X, X.X, X.XX) values, from TOL_STD; several processes: the loosest of each row, so no
     step is held tighter than it can make."""
     rows=[TOL_STD[c] for c in tol_classes(process,material,t_mm)]
     return tuple(max(r[i] for r in rows) for i in range(3))
@@ -431,7 +433,7 @@ def _two_set_lines(k,s):
 
 def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,sets=None):
     """the tolerance block for units u ('in' or 'mm'), the process note, the material and the thickness of a cut
-    part (DRAWING-RULES 58): one simple block, .X / .XX / .XXX (mm: X / X.X / X.XX) with the values of each process's standard
+    part (DRAWING-RULES 58): one simple block, .X / .XX / .XXX (mm: X / X.X / X.XX) with the values of each process
     (mm_rows, dec_rows), ANGLES ±1°, INTERPRET PER ASME Y14.5-2018. Harness: its own length block. Laser engraving adds a
     mark-position line. Units not known: no unit line and no linear rows, only angles and the ASME line.
     A part whose machining holds tighter than its first steps gets both sets, in two columns (tol_sets; DRAWING-RULES 58b),

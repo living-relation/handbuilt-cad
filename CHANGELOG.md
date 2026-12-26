@@ -4,6 +4,11 @@
 
 - A view placed over a row of a parts list (or over a hole, cut, bend or weld table) went unnoticed: the check report said no overlaps and ok. The layout check now treats every table as solid. Anything drawn over one that is not the table's own lines and text is listed as an overlap and stops the drawing.
 - The views the engine places by itself were tested and already keep clear of the tables.
+## 2026-12-25: The tolerance block starts with CAD program numbers on machined metal and assemblies
+
+- Three-decimal inch sizes on machined metal, on assemblies and on parts with no process named now get ±.005. They got ±.008. On mm drawings, two-decimal sizes get ±0.13 where they got ±0.20.
+- The other rows of that block stay: .X ±.1, .XX ±.01, angles ±1°.
+- Laser, router, punch, waterjet, press brake, plasma, weldment, circuit board and 3D printed blocks do not change. Neither do machined plastic and wood.
 
 ## 2026-12-25: The SCALE box always prints a real scale, never AS SHOWN
 
