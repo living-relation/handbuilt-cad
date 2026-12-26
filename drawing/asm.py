@@ -140,6 +140,37 @@ def balloon(sh,c,num,anchor,r=4.0,note=None,side=None,th=2.2):
         x=c[0]+((r+1.2) if num is not None else 0.8)*(1 if right else -1)
         sh.txt(x,c[1],note,h=th,ha='left' if right else 'right',va='center',bg=True)
 
+def over_balloons(C,A,r=4.0,gap=0.3):
+    """[(i, j)]: the leader of balloon i runs over balloon j (DRAWING-RULES 27). C: balloon centres, A: leader tips."""
+    out=[]
+    for i,(c,a) in enumerate(zip(C,A)):
+        d=np.asarray(a,float)-c; L=np.linalg.norm(d)
+        if L<=r: continue
+        for j,q in enumerate(C):
+            if j!=i and np.linalg.norm(q-(c+d*np.clip((q-c)@d/L**2,0,1)))<r+gap: out.append((i,j))
+    return out
+
+def _clear_leaders(out,r,box=None):
+    """move balloons until no leader runs over another balloon: two trade places, or the one in the way steps aside where there is
+    room (inside `box`). out: [(num, centre, tip)]. What can't be cleared stays and is counted (BalloonLog)."""
+    C=[np.asarray(c,float) for _,c,_ in out]; A=[np.asarray(a,float) for *_,a in out]; n=len(C)
+    cost=lambda C: 2*len(over_balloons(C,A,r))+sum(_cross(C[i],A[i],C[j],A[j]) for i in range(n) for j in range(i+1,n))
+    room=lambda q,j: all(np.linalg.norm(q-C[k])>=2*r+.5 for k in range(n) if k!=j) and (box is None or (box[0]+r<=q[0]<=box[2]-r and box[1]+r<=q[1]<=box[3]-r))
+    for _ in range(4*n):
+        hits=over_balloons(C,A,r)
+        if not hits: break
+        now=cost(C); best=None
+        for i,j in hits:
+            T=list(C); T[i],T[j]=C[j],C[i]; k=cost(T)
+            if k<now and (best is None or k<best[0]): best=(k,T)
+            d=A[i]-C[i]; m=np.array([-d[1],d[0]])/np.linalg.norm(d)
+            for s in (r+1,-r-1,2*r+1,-2*r-1,3*r,-3*r):
+                T=list(C); T[j]=C[j]+m*s
+                if room(T[j],j) and (k:=cost(T))<now and (best is None or k<best[0]): best=(k,T)
+        if best is None: break
+        C=best[1]
+    return [(num,C[i],a) for i,(num,_,a) in enumerate(out)]
+
 def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,notes=None):
     """anchors: list of (num, page_pt). Balloons on a ring round the view bbox, pushed apart so no two touch;
     a second ring takes the overflow when one ring is too short. Returns [(num, center, anchor)]."""
@@ -196,6 +227,7 @@ def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,note
             o,_=ring(*tier_rect(t),srt[t::tiers]); out+=o
         if not overlaps(out) or tiers>=8: break
         tiers+=1
+    out=_clear_leaders(out,r,bounds)
     for num,c,a in out:
         note=(notes or {}).get(num)
         balloon(sh,c,num,a,r,note=note)
@@ -248,10 +280,11 @@ def column_labels(sh,view,entries,area,r=4.0,log=None,th=2.2,col_w=112):
 class BalloonLog:
     """what the balloon rules found on one drawing; written to <pdf>.checks.json."""
     def __init__(s): s.views=[]; s.ballooned=set(); s.hidden={}; s.cur=None
-    def view(s,name): s.cur=dict(view=name,placed=0,overlaps=0,crowded=0,crossings=0,hidden=[]); s.views.append(s.cur)
+    def view(s,name): s.cur=dict(view=name,placed=0,overlaps=0,crowded=0,crossings=0,leaders_over=0,hidden=[]); s.views.append(s.cur)
     def add(s,out,r):
         v=s.cur; v['placed']+=len(out)
         C=[np.asarray(c) for _,c,_ in out]; A=[np.asarray(a) for _,_,a in out]
+        v['leaders_over']+=len(over_balloons(C,A,r))
         for i in range(len(out)):
             if out[i][0] is not None: s.ballooned.add(out[i][0])
             for j in range(i+1,len(out)):

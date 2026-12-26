@@ -1433,7 +1433,8 @@ def circle_marks(shape,view_obj,min_sweep_deg=150.0,min_r=0.5):
     view direction and which actually show as visible lines in that view. Exact B-rep circles only.
     Returns [(page_xy, page_radius, 'hole'|'arc')], concentric circles merged (smallest radius kept, for the mark)."""
     from OCP.GeomAbs import GeomAbs_Circle
-    v=view_obj; c=v.c; found={}
+    import feat
+    v=view_obj; c=v.c; found={}; letter=feat.in_text(shape)
     vis_lines=[np.array([v.uv2pg(q) for q in p]) for p in v.vis if len(p)>1]
     if not vis_lines: return []
     from shapely.geometry import LineString as _L, Point as _P
@@ -1443,7 +1444,7 @@ def circle_marks(shape,view_obj,min_sweep_deg=150.0,min_r=0.5):
         a=BRepAdaptor_Curve(e.wrapped)
         if a.GetType()!=GeomAbs_Circle: continue
         ci=a.Circle(); ax=ci.Axis().Direction(); ax=np.array([ax.X(),ax.Y(),ax.Z()])
-        if abs(abs(ax@c)-1)>1e-4: continue
+        if abs(abs(ax@c)-1)>1e-4 or letter(e): continue
         R_=ci.Radius()
         if R_<min_r: continue
         sweep=math.degrees(abs(a.LastParameter()-a.FirstParameter()))
@@ -2348,7 +2349,7 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     if log is not None:
         d['balloon_views']=log.views
         d['not_ballooned']=sorted(map(str,(extra or {}).get('not_ballooned',[])))
-        d['ok']=(not d['not_ballooned'] and all(v['overlaps']==0 and v['crowded']==0 for v in log.views)
+        d['ok']=(not d['not_ballooned'] and all(v['overlaps']==0 and v['crowded']==0 and not v.get('leaders_over') for v in log.views)
                  and all(not v['hidden'] for v in log.views if v['view'].startswith('LABELS')))
     else: d['ok']=True
     d.update({k:v for k,v in (extra or {}).items() if k!='not_ballooned'})
@@ -2417,7 +2418,7 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     gate.add_verdict(d)
     p=os.path.splitext(out_pdf)[0]+'.checks.json'
     json.dump(d,open(p,'w'),indent=1)
-    bad=[] if d['ok'] else [v for v in d.get('balloon_views',[]) if v['overlaps'] or v['crowded'] or (v['view'].startswith('LABELS') and v['hidden'])]
+    bad=[] if d['ok'] else [v for v in d.get('balloon_views',[]) if v['overlaps'] or v['crowded'] or v.get('leaders_over') or (v['view'].startswith('LABELS') and v['hidden'])]
     if not d['ok']:
         print(f"WARNING: {pn}: drawing rule check failed - not ballooned anywhere: {d.get('not_ballooned')}; views: {bad}")
     print(*gate.verdict(d,out_pdf),sep='\n')      # the last word on this drawing: READY or NOT READY (DRAWING-RULES 111)
