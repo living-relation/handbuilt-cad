@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26: Engraved text is fully called out and placed
+
+- Engraved or raised text now stands on a thin line, and that line is dimensioned from the part's edges both ways. The callout gives the letters, the depth, the font and the font size.
+- When the letters have another color than the part, the callout says how they get it and which color: PAINT FILL: WHITE, RAL 9003, or LASER MARK: BLACK.
+- The font, its size and the color come from the CAD sketch or the engineer. A STEP file does not hold them, so a drawing without them is NOT READY and says what is missing. It also asks when the CAD file colors the letters and nobody said why, or when the size can't be right for the letters.
+
 ## 2026-12-26: Drawings can't change how they look without your own words on record
 
 - Six sample drawings (two parts, an assembly with a long parts list, sheet metal, a bent bar, a weldment) are now drawn before and after every change to the drawing tools. If a sheet comes out different, the change can't be merged until your words about it, with the date, are written in the decisions list.
