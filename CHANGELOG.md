@@ -5,6 +5,13 @@
 - A Fusion session in the cloud wiped the owner's Fusion settings on 2026-12-23. The rule against it was only words. Now the plugin refuses the two tools that start or drive one, in every session, and says why.
 - Fusion on the PC works as before.
 
+## 2026-12-26: Exploded views follow the parts list
+
+- An exploded view on an assembly drawing now moves only what its own parts list names. A sub-assembly listed as one row moves as one piece. A drawing that pulls a sub-assembly apart is stopped with a message that names the view and the item.
+- The detail goes on the sub-assembly's own drawing, exploded by its own parts list. Install steps follow the same rule.
+- Four screws on one row may still move in different directions, each screw whole.
+- A sub-assembly that moves gets one dotted line to its place, not one for every part inside it.
+
 ## 2026-12-26: The parts list reads down on every sheet
 
 - On an assembly drawing's first sheet the parts list read upward: header at the bottom, item 1 above it. Its continuation on the next sheet read downward, so one list read two ways. Now every sheet has the header on top and item 1 under it, and the next sheet carries on in order.
