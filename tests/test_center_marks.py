@@ -53,7 +53,7 @@ def test_no_center_mark_reaches_its_circle_on_a_drawn_part(tmp_path, monkeypatch
         n = len(sh.items)
         real(sh, c, r, arc=arc)
         marks.append((np.asarray(c, float), r, arc, sh.items[n:]))
-    monkeypatch.setattr(part, 'centermark', spy)
+    monkeypatch.setattr(part, 'centermark', spy); monkeypatch.setattr(dwg, 'centermark', spy)      # a slot's marks are drawn by dwg.slot_marks
     part.make_part(dict(file=_holes_part(tmp_path), pn='T-400', title='HOLES', material='6061-T6', process='machined', process_confirmed=True),
                    str(tmp_path / 'h.pdf'))
     assert json.load(open(tmp_path / 'h.checks.json'))['ok']

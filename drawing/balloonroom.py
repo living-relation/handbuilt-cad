@@ -25,6 +25,7 @@ CROSS = 100.0
 TOUCH = 1.5           # leaders closer than this read as one line (mm)
 NEAR = 0.4            # what two such leaders count, beside 1 for a crossing
 HEAD = 0.7            # and a leader through another's arrowhead
+FACE = 3.0            # level ends at one height that face each other keep this much between them (mm)
 
 
 class Room:
@@ -87,16 +88,23 @@ def near(P, a, b):
     return np.hypot(x - dx * t, y - dy * t)
 
 
-def _touch(P, p):
-    """which leaders P come so close to the leader p at a tip, a bend or an end that the two read as one line."""
+def _gap(P, p):
+    """how close each leader P comes to the leader p (0 where they cross or meet)."""
     n = np.full(len(P), np.inf)
     for k in (0, 1):
         for e in (0, 1, 2): n = np.minimum(n, np.minimum(near(p[e], P[:, k], P[:, k + 1]), near(P[:, e], p[k], p[k + 1])))
-    return n < TOUCH
+    return n
+
+
+def _touch(P, p):
+    """which leaders P come so close to the leader p at a tip, a bend or an end that the two read as one line."""
+    return _gap(P, p) < TOUCH
 
 
 def _crossed(P, p):
-    return cross(P[:, 0], P[:, 1], p[0], p[1]) | cross(P[:, 0], P[:, 1], p[1], p[2]) | cross(P[:, 1], P[:, 2], p[0], p[1]) | cross(P[:, 1], P[:, 2], p[1], p[2])
+    """which leaders P cross the leader p, touch it or lie on it (dwg.LEAD_GAP)."""
+    return (cross(P[:, 0], P[:, 1], p[0], p[1]) | cross(P[:, 0], P[:, 1], p[1], p[2]) | cross(P[:, 1], P[:, 2], p[0], p[1]) | cross(P[:, 1], P[:, 2], p[1], p[2])
+            | (_gap(P, p) < dwg.LEAD_GAP))
 
 
 def _head(P, p):
@@ -104,9 +112,16 @@ def _head(P, p):
     return np.minimum(np.minimum(near(p[0], P[:, 0], P[:, 1]), near(p[0], P[:, 1], P[:, 2])), np.minimum(near(P[:, 0], p[0], p[1]), near(P[:, 0], p[1], p[2]))) < TOUCH
 
 
+def _facing(P, p):
+    """which leaders P have their level end at the height of p's, the two facing each other with less than FACE between them: they
+    read as one line that joins two balloons."""
+    lo, hi = np.minimum(P[:, 1, 0], P[:, 2, 0]), np.maximum(P[:, 1, 0], P[:, 2, 0]); a, b = min(p[1][0], p[2][0]), max(p[1][0], p[2][0])
+    return (np.abs(P[:, 2, 1] - p[2][1]) < TOUCH) & (np.maximum(lo, a) - np.minimum(hi, b) < FACE)
+
+
 def _beside(P, p):
-    """how bad each leader P is beside the leader p, short of crossing it: HEAD or NEAR."""
-    return np.maximum(HEAD * _head(P, p), NEAR * _touch(P, p))
+    """how bad each leader P is beside the leader p, short of crossing it: 1 for level ends that face each other, HEAD or NEAR."""
+    return np.maximum(1.0 * _facing(P, p), np.maximum(HEAD * _head(P, p), NEAR * _touch(P, p)))
 
 
 def _over(c, P):
@@ -123,9 +138,10 @@ def _pair(q, P, c, p, r, gap):
 
 def tangles(out, r, room, lead, fixed=(), touch=False):
     """{number: {what its leader crosses, or whose leader runs over it: how bad}} for the balloons of `out` that have any: 3 for a
-    leader over a number or a text, 1 for one over another leader. touch: also HEAD for a leader through another's arrowhead and NEAR
-    for leaders so close that they read as one line (not asked when a view is tested for what it has today: only a real crossing sends
-    it here, so the others stay as they are drawn now)."""
+    leader over a number or a text, 1 for one that crosses, touches or lies on another leader. touch: also 1 for level ends that face
+    each other too closely, HEAD for a leader through another's arrowhead and NEAR
+    for leaders so close that they read as one line (not asked when a view is tested for what it has today: only a crossing sends it
+    here, so the others stay as they are drawn now)."""
     al = [*out, *fixed]; bad = {}; new = len(out)
     if not new: return bad
     C = np.array([c for _, c, _ in al], float); P = np.array([lead(c, a, r) for _, c, a in al]); hit = room.hits(P[:new])
@@ -179,15 +195,46 @@ def arrange(items, box, margin, r, gap, room, lead, runs_over, drop=(), fixed=()
         size = round(float(np.ptp(q[:, 0]) + np.ptp(q[:, 1])), 1) if len(q) else 0
         if not len(slots) or size == seen: continue      # the paper ends here
         seen = size
-        here = _settle(items, q, slots, r, gap, room, lead, runs_over, fixed)
+        here = _apart(_settle(items, q, slots, r, gap, room, lead, runs_over, fixed), r, gap, room, lead, fixed)
         s = score(here, m); s = (s[0] + sum(n not in {o[0] for o in here} for n, _ in items), s[1], [*s[2], *(n for n, _ in items if n not in {o[0] for o in here})])
         if any(n not in drop for n in s[2]): continue      # no place for one that has to stay
         if best is None or s[0] < best[0] - 1e-9: best = s; last = (q, slots, m)
     if last and best[1] and best[2]:      # with some left out the others can stand better
         q, slots, m = last
-        again = score(_settle([i for i in items if i[0] not in best[2]], q, slots, r, gap, room, lead, runs_over, fixed), m)
+        again = score(_apart(_settle([i for i in items if i[0] not in best[2]], q, slots, r, gap, room, lead, runs_over, fixed), r, gap, room, lead, fixed), m)
         if again[0] <= m / RING_WORTH and len(again[1]) == len(best[1]): best = again[0], again[1], best[2]
     return (best[1], best[2]) if best else ([], [n for n, _ in items])
+
+
+def _apart(out, r, gap, room, lead, fixed):
+    """balloons side by side whose level ends face each other get FACE between those ends: the balloons on one side of the pair
+    move along their row, or one of the two steps out of the row, where there is room and nothing gets worse."""
+    out = list(out); weight = lambda o: sum(sum(v.values()) for v in tangles(o, r, room, lead, fixed, touch=True).values())
+    def ok(o, moved):
+        C = np.array([c for _, c, _ in o], float); m = np.array(sorted(moved))
+        if not room.free(C[m], r).all(): return False
+        d = np.hypot(C[m, None, 0] - C[None, :, 0], C[m, None, 1] - C[None, :, 1]); d[np.arange(len(m)), m] = np.inf
+        return d.min() >= 2 * r + gap - 1e-6 and all(dwg.lead_problem(lead(o[i][1], o[i][2], r)) is None for i in moved)
+    for _ in range(len(out)):
+        rows = {}
+        for i, (_, c, _) in enumerate(out): rows.setdefault(round(float(c[1]), 1), []).append(i)
+        done = True
+        for row in rows.values():
+            row.sort(key=lambda i: out[i][1][0]); P = {i: lead(out[i][1], out[i][2], r) for i in row}
+            for k in range(len(row) - 1):
+                a, b = row[k], row[k + 1]; short = FACE + 0.1 - (P[b][1][0] - P[a][1][0])
+                if not (P[a][1][0] > out[a][1][0] and P[b][1][0] < out[b][1][0] and short > 0): continue      # not facing, or far enough apart
+                was = weight(out)
+                up = lambda i: math.copysign(2 * TOUCH + 0.5, out[i][1][1] - out[i][2][1])      # away from the view
+                ways = [w for more in (0, 3, 6) for w in ((row[k + 1:], (short + more, 0)), (row[:k + 1], (-short - more, 0)))]      # a little more where a leader would stand upright
+                for side, d in (*ways, ([b], (0, up(b))), ([a], (0, up(a))), ([b], (0, -up(b))), ([a], (0, -up(a)))):
+                    new = list(out)
+                    for i in side: new[i] = (out[i][0], np.asarray(out[i][1], float) + d, out[i][2])
+                    if ok(new, side) and weight(new) < was - 1e-9: out = new; done = False; break
+                if not done: break
+            if not done: break
+        if done: break
+    return out
 
 
 def _settle(items, q, slots, r, gap, room, lead, runs_over, fixed):

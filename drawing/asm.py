@@ -156,9 +156,6 @@ def _seg_dist(P,a,b):
     t=np.clip(np.sum((P-a)*d,-1)/np.maximum(np.sum(d*d,-1),1e-12),0,1)
     return np.linalg.norm(P-a-d*t[...,None],axis=-1)
 
-def _paths_cross(p,q):
-    return any(_cross(p[i],p[i+1],q[j],q[j+1]) for i in range(len(p)-1) for j in range(len(q)-1))
-
 def over_balloons(C,A,r=4.0,gap=0.3):
     """[(i, j)]: the leader of balloon i runs over balloon j (DRAWING-RULES 27). C: balloon centres, A: leader tips."""
     out=[]
@@ -216,7 +213,7 @@ def _clear_leaders(out,r,box=None,spots=None,over=None):
     return [(num,S[i][at[i]],a) for i,(num,_,a) in enumerate(out)]
 
 def _cross_many(p1,p2,p3,p4):
-    """_cross for many segments p1-p2 against one segment p3-p4."""
+    """which of many segments p1-p2 cross the one segment p3-p4."""
     o=lambda a,b,c:(b[...,0]-a[...,0])*(c[...,1]-a[...,1])-(b[...,1]-a[...,1])*(c[...,0]-a[...,0])
     return (o(p1,p2,p3)*o(p1,p2,p4)<0)&(o(p3,p4,p1)*o(p3,p4,p2)<0)
 
@@ -369,12 +366,8 @@ class BalloonLog:
             for j in range(i+1,len(out)):
                 if np.linalg.norm(C[i]-C[j])<2*r+0.5: v['overlaps']+=1
                 if np.linalg.norm(A[i]-A[j])<TIP_MIN_SEP*0.6: v['crowded']+=1
-                if _paths_cross(balloon_lead(C[i],A[i],r),balloon_lead(C[j],A[j],r)): v['crossings']+=1
+                if leaders_meet(balloon_lead(C[i],A[i],r),balloon_lead(C[j],A[j],r)): v['crossings']+=1      # crossing, touching or lying on each other
     def miss(s,key): s.cur['hidden'].append(key)
-
-def _cross(p1,p2,p3,p4):
-    def o(a,b,c): return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
-    return o(p1,p2,p3)*o(p1,p2,p4)<0 and o(p3,p4,p1)*o(p3,p4,p2)<0
 
 # BOM columns (DRAWING-RULES 102; the owner 2026-12-21): MFR P/N is the maker's part number of a bought item (item key
 # 'mfr'); blank for made parts, assemblies and SR Fasteners parts (their own part number says the size)
@@ -778,7 +771,9 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
     REAL_FACETS[0]=bool(spec.get('real_facets')); _TH.forget(); forget_solids()
     _TH.show(spec.get('cosmetic_threads'))      # no thread lines in an assembly drawing unless a person turns them on (DRAWING-RULES 16e)
-    as_modeled=spec['items']; spec,thr,thr_left=_TH.swapped(spec)      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
+    import boards as _BD
+    as_modeled=spec['items']; spec,bds=_BD.swapped(spec); _BD.say(spec['pn'],bds)      # circuit boards draw as a plain board with their main parts (DRAWING-RULES 16f)
+    spec,thr,thr_left=_TH.swapped(spec)      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
     projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
     # assemblies mix part types, so every assembly gets the same generic block and is never asked its process; a spec
@@ -812,7 +807,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     info['tol']=tol_block(info['units'],'assembly')   # the generic block, always (DRAWING-RULES 58)
     # ---- sheet 1
     revrows,rev,revsrc=resolve_revlog(spec,spec.get('file'))
-    info.update(rev=rev or '-',revlog=revrows,drawn=spec['_drawn'],date=spec['_approval']['date'])
+    info.update(rev=rev_box(spec,rev),revlog=revrows,drawn=spec['_drawn'],date=spec['_approval']['date'])
     sh=Sheet(); occ=Occ(); occ.rects=sh.rects
     rlr=revlog_rect(revrows)      # rev log top right; BOM starts below it
     # BOM: as many rows as fit above the title block on sheet 1; the rest on BOM sheets right after sheet 1, header row
@@ -1060,7 +1055,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
                          ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**szc,**rc,
                          asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,
-                         **gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets'),spec.get('items')),**_EX.report(spec['pn'],exp,exb),threads=[t.row() for t in thr],thread_warnings=thr_left,
+                         **gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets'),spec.get('items')),**_EX.report(spec['pn'],exp,exb),circuit_boards=bds,threads=[t.row() for t in thr],thread_warnings=thr_left,
                          view_follow_warnings=view_follow_warnings(spec),mesh_body_warnings=mesh_warnings(spec['pn'],[(f"item {it['item']}",it.get('shapes') or []) for it in items]),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "

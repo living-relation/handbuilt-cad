@@ -782,7 +782,8 @@ def size_checks(sheets,tol=None):
     sheet), so the drawing gives them no tolerance; decimals_not_given: sizes whose source does not say how many decimals it shows
     (a bare STEP), printed with no zero added; shown_decimals_fewer: sizes the program shows with fewer decimals than the model or
     the engineer typed; typed_decimals_differ: sizes typed twice with different decimals; added_tolerances: every tolerance beside
-    a size. Each of those must be the engineer's own word (DRAWING-RULES 50a, 58). leaders_not_bent, leader_crossings: see those functions (108a, 27a)."""
+    a size. Each of those must be the engineer's own word (DRAWING-RULES 50a, 58). leaders_not_bent, leader_crossings: see those functions (108a, 27a).
+    callouts_on_part: the callouts whose words found no room off their view, a warning (108b)."""
     texts=[]
     for i,sh in enumerate(sheets,1):
         f0,f1=getattr(sh,'frame_span',(0,0))
@@ -792,7 +793,7 @@ def size_checks(sheets,tol=None):
     listed=lambda sizes:[dict(sheet=i,size=s) for i,s in sorted((i,s) for s in sizes for i in on(s))]
     no_row=listed(s for s,n in PRINTED.items() if rows and n not in rows)
     added=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if added_tolerance(t) and 'MATERIAL:' not in t and not _STOCK_TOL.search(t)]
-    return dict(leaders_not_bent=leaders_not_bent(sheets),leader_crossings=leader_crossings(sheets),no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
+    return dict(leaders_not_bent=leaders_not_bent(sheets),leader_crossings=leader_crossings(sheets),callouts_on_part=[dict(sheet=i,text=str(t).replace('\n',' ')) for i,sh in enumerate(sheets,1) for t in getattr(sh,'on_part',[])],no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
                 shown_decimals_fewer=[dict(q,model=SHOWN_LESS[q['size']]) for q in listed(SHOWN_LESS)],typed_decimals_differ=sorted(TYPED_CLASH),added_tolerances=added)
 
 ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
@@ -804,6 +805,7 @@ LEAD_LEG_MIN=ARROW_L+1.0  # its angled part: the arrowhead and at least 1 mm of 
 LEAD_LEG=8.0              # what the placers give it where there is room
 LEAD_FLAT,LEAD_STEEP=15.0,80.0   # degrees from level: a leg outside these reads as a level or an upright line, not as a bend
 LEAD_GOOD=(30.0,65.0)     # what the placers look for first
+LEAD_GAP=0.5              # two leaders closer than this touch or lie on each other: counted like a crossing (mm, DRAWING-RULES 27a)
 Lead=collections.namedtuple('Lead','tip frm path name')   # one leader of a sheet: its tip, the next point, all its points, what it belongs to
 
 def lead_angle(a,b):
@@ -854,27 +856,37 @@ def leader_lines(sh):
     own={key(p):ld for ld in sh.leaders for p in (ld.path,ld.path[:-1]) if len(p)>1}      # a weld symbol's last point is on a line of its own
     return {i:own[k] for i,it in enumerate(sh.items) if it[0]=='pl' and not it[3] and (k:=key(it[1])) in own}
 
+def leaders_meet(p,q):
+    """two leader paths cross, touch or lie on each other (closer than LEAD_GAP): on paper they read as one line, so all three count
+    as a crossing (DRAWING-RULES 27a). Not two that start at one tip or end at one text, which meet on purpose."""
+    from shapely.geometry import LineString
+    p,q=np.asarray(p,float),np.asarray(q,float); g,h=LineString(p),LineString(q)
+    return bool(g.crosses(h)) or (not any(np.linalg.norm(p[e]-q[e])<LEAD_GAP for e in (0,-1)) and g.distance(h)<LEAD_GAP)
+
 def leader_crossings(sheets):
     """every place where a leader runs over a balloon, a text or another leader, for the checks report. A warning, never an open item
-    (DRAWING-RULES 27a; the owner, 2026-12-26: "it can't be a blocker")."""
+    (DRAWING-RULES 27a; the owner, 2026-12-26: "it can't be a blocker"). Two leaders that touch or lie on each other count like two
+    that cross (leaders_meet)."""
     from shapely.geometry import LineString,Point
     out=[]
     for no,sh in enumerate(sheets,1):
         f0,f1=getattr(sh,'frame_span',(0,0)); ang=getattr(sh,'ang_texts',[])
-        L=[(ld.name or 'leader',LineString(sh.items[i][1])) for i,ld in leader_lines(sh).items()]
+        L=[(ld.name or 'leader',LineString(sh.items[i][1]),sh.items[i][1]) for i,ld in leader_lines(sh).items()]
         bal=[(f'balloon {n}',Point(*c).buffer(r)) for n,at in sh.anch['balloon'].items() for c,r in at]
         txt=[(f"text {str(it[3]).split(chr(10))[0]}",text_shape(it,.3*it[4],.2)) for i,it in enumerate(sh.items) if it[0]=='tx' and not f0<=i<f1 and len(str(it[3]).strip())>1
              and not (len(it)>9 and it[9]) and not any(it is q for q in ang) and not any(g.contains(Point(it[1],it[2])) for _,g in bal)]      # a balloon's own number is the balloon
-        for k,(n,g) in enumerate(L):
-            over=[b for b,q in bal if b!=n and g.intersection(q).length>0.5]+[t for t,q in txt if g.intersection(q).length>1.0]+[f'leader of {m}' for m,h in L[k+1:] if g.crosses(h)]
+        for k,(n,g,p) in enumerate(L):
+            over=[b for b,q in bal if b!=n and g.intersection(q).length>0.5]+[t for t,q in txt if g.intersection(q).length>1.0]
+            over+=[f'leader of {m}' for m,_,other in L[k+1:] if leaders_meet(p,other)]
             out+=[dict(sheet=no,leader=n,over=o) for o in over]
     return out
 
 class Sheet:
-    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.table_items=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.anch=dict(balloon={},bom={},note={},view={})
+    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.table_items=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.on_part=[]; s.anch=dict(balloon={},bom={},note={},view={})
     # anch: where things are, for revmarks; tables: outer rects of tables (BOM, cut list, bend / weld tables) - solid
     # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33); leaders: a Lead for every
     # annotation leader drawn with Sheet.leader, for the checks (DRAWING-RULES 108, 108a)
+    # on_part: the callouts whose words found no room off their view and stand on the part (DRAWING-RULES 108b)
     def pl(s,pts,sty='thin',closed=False): s.items.append(('pl',np.asarray(pts,float),sty,closed))
     def line(s,a,b,sty='thin'): s.pl([a,b],sty)
     def ext(s,a,b):
@@ -1901,11 +1913,82 @@ def centermark(sh,c,r,arc=False):
     if L<=0: return
     sh.line(c-[L,0],c+[L,0],'thin'); sh.line(c-[0,L],c+[0,L],'thin')
 
+SLOT_STYLES=('radius','center_to_center','overall','separate'); SLOT_MARKS=('all','ends','center')      # the first of each is the default
+SLOT={'style':SLOT_STYLES[0],'marks':SLOT_MARKS[0]}      # how the drawing being built sizes its slots (slot_style)
+
+class BadSlotStyle(ValueError):
+    """spec 'slot_style' or 'slot_marks' is not one of the ways a slot can be sized or marked (DRAWING-RULES 53a)."""
+
+def slot_style(spec=None):
+    """set how this drawing sizes its full-round slots, from spec 'slot_style' and 'slot_marks' (DRAWING-RULES 53a); returns
+    (style, marks). One way for the whole drawing, whatever the part is made by, and the same on a flat pattern:
+    radius            the end radius (`2X R5`; a blind slot adds its depth) and a place for each radius centre (the default: the
+                      way the owner circled as correct, 2026-12-26)
+    center_to_center  one callout, width X the distance between the radius centres, placed by its middle
+    overall           one callout, width X the overall length, with the word OVERALL, placed by its middle
+    separate          the width and the distance between the radius centres as two dimensions on the slot, placed by its middle
+    slot_marks, for the three ways that place a slot by its middle: centre marks on both radius centres and the middle ('all',
+    the default), on the radius centres ('ends') or on the middle only ('center'). The radius way always marks the two radius
+    centres, which it places, and nothing else."""
+    key=lambda v:str(v).strip().lower().replace('-','_').replace(' ','_')
+    st=key((spec or {}).get('slot_style') or SLOT_STYLES[0]); mk=key((spec or {}).get('slot_marks') or SLOT_MARKS[0])
+    st={'centre_to_centre':'center_to_center','combined':'center_to_center'}.get(st,st); mk={'centre':'center'}.get(mk,mk)
+    if st not in SLOT_STYLES: raise BadSlotStyle(f"slot_style {(spec or {}).get('slot_style')!r}: use one of {', '.join(SLOT_STYLES)} (DRAWING-RULES 53a)")
+    if mk not in SLOT_MARKS: raise BadSlotStyle(f"slot_marks {(spec or {}).get('slot_marks')!r}: use one of {', '.join(SLOT_MARKS)} (DRAWING-RULES 53a)")
+    SLOT.update(style=st,marks=mk); return st,mk
+
 def slot_marks(sh,a,b,r):
-    """the centre marks of a slot: its two radius centres (a, b on the page; r its page radius), which its length runs between, and
-    its middle, which places it (DRAWING-RULES 53). A short slot's marks are smaller, so they never touch."""
+    """the centre marks of a slot (a, b: its two radius centres on the page; r its page radius): the two radius centres, which
+    place it (DRAWING-RULES 53). In the three ways that place it by its middle (53a) the middle is marked too, and spec
+    'slot_marks' keeps only the ends or only the middle. A short slot's marks are smaller, so they never touch. Returns the
+    points marked."""
     a,b=np.asarray(a,float),np.asarray(b,float); r=min(r,.2*np.linalg.norm(b-a)/CMARK_FRAC)
-    for q in (a,(a+b)/2,b): centermark(sh,q,r,arc=True)
+    pts={'all':(a,(a+b)/2,b),'ends':(a,b),'center':((a+b)/2,)}['ends' if SLOT['style']=='radius' else SLOT['marks']]
+    for q in pts: centermark(sh,q,r,arc=True)
+    return list(pts)
+
+def dim_aligned(sh,p1,p2,shift,text,start=EXT_GAP,ext_over=EXT_OVER,h=TH,draw=True,tail=4.0):
+    """a size dimension between two page points, measured along the line from p1 to p2 at any lean (a slot's width, the distance
+    between its radius centres): the dimension line is that line moved by `shift`, square to it. Extension lines start `start`
+    from each point and end ext_over past the arrows. The value reads level, in the middle of the line where it fits between
+    the arrows, else `tail` past the line's far end with the arrows outside (DRAWING-RULES 62). Returns the page boxes it fills:
+    [the value, the dimension line]; draw=False only measures."""
+    p1,p2=np.asarray(p1,float),np.asarray(p2,float); L=np.linalg.norm(p2-p1); d=(p2-p1)/max(L,1e-9); n=np.array([-d[1],d[0]])
+    off=float(np.asarray(shift,float)@n); sg=1 if off>=0 else -1; a,b=p1+n*off,p2+n*off; m=(a+b)/2
+    tw,th=dim_text_box(text,h); along=abs(tw*d[0])+abs(th*d[1]); fits=L>=along+2*TEXT_GAP+2*ARROW_L+1.0
+    c=m if fits else b+d*(tail+2*TEXT_GAP+along/2); lo,hi=np.minimum(a,b),np.maximum(a,b)
+    boxes=[(c[0]-tw/2,c[1]-th/2,c[0]+tw/2,c[1]+th/2),(lo[0]-1,lo[1]-1,hi[0]+1,hi[1]+1)]
+    if not draw: return boxes
+    for p in (p1,p2): sh.ext(p+n*sg*start,p+n*(off+sg*ext_over))
+    if fits:
+        g=along/2+TEXT_GAP; sh.line(a,m-d*g,'dim'); sh.line(m+d*g,b,'dim'); sh.arrow(a,b); sh.arrow(b,a)
+    else:
+        sh.line(a-d*7,a,'dim'); sh.line(b,b+d*(tail+TEXT_GAP),'dim'); sh.arrow(a,a-d*3); sh.arrow(b,b+d*3)
+        if L>2*ARROW_L: sh.line(a,b,'dim')
+    sh.txt(c[0],c[1],text,h=h); sh.rects.append(boxes[1])
+    return boxes
+
+def slot_dims(sh,a,b,r,width,length,avoid=(),h=TH,inside=None):
+    """the 'separate' way of sizing a slot (DRAWING-RULES 53a): the distance between its radius centres (a, b on the page; r its
+    page radius) as a dimension beside the slot, and its width as one across it, past an end. Each goes where its value meets no
+    text, no drawn line and none of the `avoid` shapes (lines still to come, other openings), and its lines cross the fewest;
+    inside: the view's box, which the values stay in where they can. Returns the page boxes they fill."""
+    from shapely.geometry import box as B, LineString as LS
+    from shapely.strtree import STRtree
+    a,b=np.asarray(a,float),np.asarray(b,float); d=(b-a)/max(np.linalg.norm(b-a),1e-9); n=np.array([-d[1],d[0]]); out=[]
+    lines=[LS(it[1]) for it in sh.items if it[0]=='pl' and len(it[1])>1 and it[2]!='border']+list(avoid)
+    def cost(boxes):
+        t,l=B(*boxes[0]).buffer(1.0),B(*boxes[1]); tree=STRtree(lines) if lines else None
+        texts=[B(*q) for q in sh.rects if not (q[0]<=a[0]<=q[2] and q[1]<=a[1]<=q[3])]      # not the view's own box
+        hit=lambda g:sum(g.intersects(lines[k]) for k in tree.query(g)) if tree else 0
+        out_=inside is not None and not B(*inside).contains(t)
+        return 20*sum(t.intersects(q) for q in texts)+8*hit(t)+3*sum(l.intersects(q) for q in texts)+hit(l)+4*out_
+    plans=[(length,[((a,b),n*sg*(r+k),4.0) for k in (7,11,15) for sg in (1,-1)],r+EXT_GAP),               # beside it, either side
+           (width,[(p,w*(r+k),t) for t in (4.0,10.0) for e,w in ((b,d),(a,-d)) for k in (6,10) for p in ((e-n*r,e+n*r),(e+n*r,e-n*r))],EXT_GAP)]      # across it, past either end
+    for text,tries,start in plans:
+        p,w,t=min(tries,key=lambda t:cost(dim_aligned(sh,*t[0],t[1],text,start=start,h=h,draw=False,tail=t[2])))
+        out+=dim_aligned(sh,*p,w,text,start=start,h=h,tail=t); lines+=[LS([(q[0],q[1]),(q[2],q[3])]) for q in out[-1:]]
+    return out
 
 def beside(lines,k,c,near,least=1.0):
     """[(from, to), ...] along a straight line at x = c (k 0) or y = c (k 1): where a drawn edge runs along it, no farther off than
@@ -2243,12 +2326,21 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
         box(x,y0,x+w,y1,lab1 if lab=='UNLESS OTHERWISE SPECIFIED' else lab,v,VALUE_H,b); x+=w
 
 # ---------------- rev log (top right, sheet 1) ----------------
-REVLOG_COLS=(9,66,18,15)     # Rev | Description | By | Date  (108 mm wide)
+REVLOG_PAD=1.0               # clear space each side of the longest text in the ECR, REV, BY and DATE columns (the owner,
+                             # 2026-12-26: "The Rev log columns use too much margin on either side of the cell text. That takes up too much space")
+REVLOG_ECR='ECR-999999'      # the longest change request number the first column holds on one line: "ECR-" and six digits
+REVLOG_COLS=(17,8,58,9,16)   # ECR | Rev | Description | By | Date  (108 mm wide). Each of the four short columns is its longest
+                             # text plus REVLOG_PAD each side (ECR-999999, REV, three initials, MM/DD/YYYY); DESCRIPTION takes the rest
+REVLOG_DESC=2                # index of the DESCRIPTION column (left-aligned, its own text height); BY is the next one
 REVLOG_RH=4.2                # minimum row height; a row grows when its text wraps
 REVLOG_H=(1.8,1.7)           # text height: description, other columns
 REVLOG_HMIN=1.3              # smallest text height the wrap may shrink to
 REVLOG_MAX_H=48.0            # table height cap (mm); past it the text shrinks a step before growing into the views
 REVLOG_LP=1.45               # line pitch / text height
+
+def _revs_mod():
+    import revs
+    return revs
 
 def _wrap(t,w,h):
     """wrap t to column width w (mm) at text height h; never truncates."""
@@ -2266,8 +2358,9 @@ def revlog_layout(rows,max_h=REVLOG_MAX_H):
     while True:
         cells=[];hts=[]
         for e in (rows or [None]):
-            c=('-','(NO REV LOG)','','') if e is None else (e.rev,e.desc,e.by,e.date)
-            ls=[_wrap(x,REVLOG_COLS[k],hd if k==1 else ho) if k in (1,2) else [str(x)] for k,x in enumerate(c)]
+            c=('','-','(NO REV LOG)','','') if e is None else (getattr(e,'ecr',''),e.rev,e.desc,e.by,_revs_mod().to_mmddyyyy(e.date))
+            ls=[_wrap(x,REVLOG_COLS[k],hd if k==REVLOG_DESC else ho) if k in (REVLOG_DESC,REVLOG_DESC+1) else [str(x)] for k,x in enumerate(c)]
+            ls[0]=[t for t in re.split(r'[,;\s]+',str(c[0]).strip()) if t] or ['']      # several ECR numbers on a row: one a line, the row grows
             n=max(len(l) for l in ls)
             cells.append(ls); hts.append(max(REVLOG_RH,n*max(hd,ho)*REVLOG_LP+1.4))
         tot=REVLOG_RH*2+sum(hts)
@@ -2297,17 +2390,17 @@ def revlog_table(sh,rows,x1=PW-10,y1=PH-10):
     sh.line((x0,y1-rh),(x1,y1-rh),'thin')
     sh.items.append(('tx',(x0+x1)/2,y1-rh/2,'REVISIONS',2.2,'center','center',0,True,False,'TEXT'))
     yt=y1-rh
-    for k,hdr in enumerate(('REV','DESCRIPTION','BY','DATE')):
+    for k,hdr in enumerate(('ECR','REV','DESCRIPTION','BY','DATE')):
         sh.items.append(('tx',(xs[k]+xs[k+1])/2,yt-rh/2,hdr,1.8,'center','center',0,True,False,'TEXT'))
     yt-=rh; sh.line((x0,yt),(x1,yt),'thin')
     for ls,r in zip(cells,hts):
         for k,lines in enumerate(ls):
-            h=hd if k==1 else ho; lp=max(hd,ho)*REVLOG_LP
+            h=hd if k==REVLOG_DESC else ho; lp=max(hd,ho)*REVLOG_LP
             ytop=yt-r/2+(len(lines)-1)*lp/2
             for i,t in enumerate(lines):
                 y=ytop-i*lp
-                if k==1: sh.items.append(('tx',xs[k]+1,y,t,h,'left','center',0,False,False,'TEXT'))
-                else: sh.items.append(('tx',(xs[k]+xs[k+1])/2,y,t,h,'center','center',0,k==0,False,'TEXT'))
+                if k==REVLOG_DESC: sh.items.append(('tx',xs[k]+1,y,t,h,'left','center',0,False,False,'TEXT'))
+                else: sh.items.append(('tx',(xs[k]+xs[k+1])/2,y,t,h,'center','center',0,k==REVLOG_DESC-1,False,'TEXT'))
         yt-=r
         if yt>y0+1e-6: sh.line((x0,yt),(x1,yt),'thin')
     for a in xs[1:-1]: sh.line((a,y0),(a,y1-rh),'thin')
@@ -2321,13 +2414,34 @@ def _iso_day(v,what):
     try: return datetime.datetime.strptime(_R.to_ddmmyy(v),"%d/%m/%y").date().isoformat()
     except ValueError: raise ValueError(f"{what}: {v!r} is not a date (use YYYY-MM-DD)") from None
 
-def approval_stamp(spec,rows=(),rev=None):
+def approval_process(spec,revlog_path=None):
+    """whether this job has an approval step at all (DRAWING-RULES 57a). Most jobs have none: a personal project, or anyone using
+    the toolkit on their own (the owner, 2026-12-26: "in cases where there is no actual approval process and it's just me, you can
+    just put the rev on there as soon as it's generated"). A job has one when the spec says so ('approval_process': True / False),
+    or when it carries approval records: spec 'approval_dates' or an APPROVALS.json beside the rev log (a part kept in a vault)."""
+    import revs as _R
+    v=spec.get('approval_process')
+    if v is not None: return bool(v)
+    if spec.get('approval_dates'): return True
+    if revlog_path and os.path.isfile(str(revlog_path)):
+        d=os.path.dirname(os.path.abspath(str(revlog_path))); pn=spec.get('pn')
+        return any(os.path.isfile(os.path.join(d,n)) for n in ([f"{pn}.{_R.APPROVALS_NAME}"] if pn else [])+[_R.APPROVALS_NAME])
+    return False
+
+def rev_box(spec,rev):
+    """what the REV box prints: the letter, or nothing while a job with an approval step waits for its approval (DRAWING-RULES 57a).
+    The rev log and the revision triangles show the letter either way."""
+    return '' if (spec.get('_approval') or {}).get('rev_held') else (rev or '-')
+
+def approval_stamp(spec,rows=(),rev=None,process=True):
     """APPROVED BY and DATE are one stamp, filled together from the engineer's approval (the owner, 2026-12-24: "The person that
     approves it there's initials have to appear in that block and that's the date that gets stamped. There is no date for drawn
-    by"; DRAWING-RULES 43, 57). Not approved (no spec 'approved'): both boxes blank, the drawing is for review; a dated rev log row is listed. Approved: the
+    by"; DRAWING-RULES 43, 57). Not approved (no spec 'approved'): both boxes blank. With an approval step (`process`) the drawing is
+    then for review, the REV box stays empty (`rev_held`) and a dated rev log row is listed; with none, blank boxes mean nothing
+    and nothing is listed (DRAWING-RULES 57a). Approved: the
     date is spec 'approved_date', else this letter's sparkCAD approval (spec 'approval_dates'), else this letter's rev log row;
     none of them: ValueError, never today's date. The rev log row of the revision carries the same date; a row that differs is
-    listed. Returns dict(approved, by, date, revlog_date, problems) for the title block and the check report."""
+    listed. Returns dict(approved, process, rev_held, by, date, revlog_date, problems) for the title block and the check report."""
     import revs as _R
     pn=spec.get('pn'); by=initials_only(spec.get('approved'),'APPROVED BY')
     try: letter=_R.parse_rev(rev)[0] if rev not in (None,'','-') else None
@@ -2338,9 +2452,9 @@ def approval_stamp(spec,rows=(),rev=None):
     spark=next((_iso_day(v,f"{pn}: spec 'approval_dates'") for k,v in (spec.get('approval_dates') or {}).items() if letter and str(k).strip().upper()==letter),'')
     if not by:
         probs=["spec 'approved_date' is set but 'approved' (the approver's initials) is not: both boxes stay blank"] if typed else []
-        if row_day: probs.append(f"rev log row {letter} is dated {row_day} but the drawing is not approved: that date is the approval's, so set "
+        if row_day and process: probs.append(f"rev log row {letter} is dated {row_day} but the drawing is not approved: that date is the approval's, so set "
                                  "'approved' to the approver's initials, or leave the row's date blank until then")
-        return dict(approved=False,by='',date='',revlog_date=row_day,problems=probs)
+        return dict(approved=False,process=bool(process),rev_held=bool(process and letter),by='',date='',revlog_date=row_day,problems=probs)
     day=typed or spark or row_day
     if not day:
         raise ValueError(f"{pn}: APPROVED BY is {by} but there is no approval date: set spec 'approved_date' to the day {by} approved "
@@ -2349,7 +2463,7 @@ def approval_stamp(spec,rows=(),rev=None):
     probs=[]
     if typed and spark and typed!=spark: probs.append(f"spec 'approved_date' {typed} differs from the sparkCAD approval {spark} for rev {letter}")
     if row_day and row_day!=day: probs.append(f"rev log row {letter} says {row_day}, the approval is {day}: the row takes the approval date")
-    return dict(approved=True,by=by,date=day,revlog_date=row_day,problems=probs)
+    return dict(approved=True,process=bool(process),rev_held=False,by=by,date=day,revlog_date=row_day,problems=probs)
 
 def resolve_revlog(spec,step_path=None):
     """Rev log rows for a spec: spec['revlog'] path, else REVLOG.md beside the STEP file, else legacy
@@ -2374,7 +2488,7 @@ def resolve_revlog(spec,step_path=None):
     if rev in (None,'','1') and rows: rev=rows[-1].rev
     _R.check_letter_matches(rev,rows)
     if not rows: warned('8',f"no rev log for {spec.get('pn')} (add <model>.{_R.REVLOG_NAME} or {_R.REVLOG_NAME} beside the model)",when='release')
-    spec['_approval']=approval_stamp(spec,rows,rev)   # APPROVED BY and DATE: one stamp, from the approval (DRAWING-RULES 57)
+    spec['_approval']=approval_stamp(spec,rows,rev,approval_process(spec,p))   # APPROVED BY and DATE: one stamp, from the approval (DRAWING-RULES 57, 57a)
     return rows,rev,src
 
 def overlap_warnings(sh,rect,styles=('vis','dim'),pad=0.5):
@@ -2571,9 +2685,9 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     else: d['ok']=True
     d.update({k:v for k,v in (extra or {}).items() if k!='not_ballooned'})
     ap=d.get('approval')
-    if ap is not None and not ap.get('approved'):     # a note only: it can be built for review, it is not finished (DRAWING-RULES 57)
-        print(f"NOTE: {pn}: not approved yet: APPROVED BY and DATE are blank. The drawing is for review and is not finished until the "
-              "engineer approves it (then set spec 'approved' and 'approved_date' and rebuild; DRAWING-RULES 57)")
+    if ap is not None and not ap.get('approved') and ap.get('process'):     # only a job with an approval step (DRAWING-RULES 57a)
+        print(f"NOTE: {pn}: not approved yet: REV, APPROVED BY and DATE are blank. The drawing is for review and is not finished until the "
+              "engineer approves it (then set spec 'approved' and 'approved_date' and rebuild; DRAWING-RULES 57, 57a)")
     if ap and ap.get('problems'): print(f"WARNING: {pn}: approval stamp (DRAWING-RULES 57): {ap['problems']}")
     if d.get('sheet_ref_problems'):
         d['ok']=False

@@ -48,7 +48,7 @@ def test_what_has_no_list_of_its_own_stops_a_drawing_too(kw):
 
 
 def test_what_only_matters_at_release_lets_a_review_drawing_through():
-    ck = _open(approval=dict(approved=False), company_row=dict(problems=["logo not set on this PC"]), release_warnings=[dict(rule="8", text="no rev log")])
+    ck = _open(approval=dict(approved=False, process=True), company_row=dict(problems=["logo not set on this PC"]), release_warnings=[dict(rule="8", text="no rev log")])
     assert ck["ready"] and not ck["release_ready"] and [i["rule"] for i in ck["open_items"]] == ["8", "43", "57"]
 
 
@@ -69,8 +69,8 @@ def test_an_item_is_accepted_by_a_person_word_for_word():
 
 
 def test_an_approval_is_never_accepted_away():
-    ck = _open(approval=dict(approved=False))
-    assert not _open(approval=dict(approved=False), accepted=[dict(item=ck["open_items"][0]["text"], by="TP", why="x")])["release_ready"]
+    ck = _open(approval=dict(approved=False, process=True))
+    assert not _open(approval=dict(approved=False, process=True), accepted=[dict(item=ck["open_items"][0]["text"], by="TP", why="x")])["release_ready"]
 
 
 def test_every_list_the_engine_reports_is_gated_or_left_out_on_purpose():
@@ -96,7 +96,7 @@ def _cli(*a):
 
 
 def test_command_line_on_good_bad_edited_and_reportless_files(tmp_path):
-    f = _pdf(tmp_path, approval=dict(approved=False))
+    f = _pdf(tmp_path, approval=dict(approved=False, process=True))
     assert _cli(tmp_path)[0] == 0 and _cli(tmp_path, "--release")[0] == 1
     f.write_bytes(f.read_bytes() + b" typed over")
     code, out = _cli(f)

@@ -11,6 +11,50 @@
 - New spec field `build_direction` (a model axis such as `+Z`): the block then shows an `XY` and a `Z` column, and sheet 1 shows one arrow marked `Z` with `BUILD DIRECTION` beside a view. The program never picks the direction.
 - With no build direction the block has one column with the height numbers, the looser set.
 - Nothing else on a drawing changes.
+## 2026-12-27: Callout text never sits on the part
+
+- On a flat pattern, a hole, slot or radius callout whose text was written on the blank now stands off it, beside the nearest clear edge, with the leader running out to it. A callout that already stood off the blank stays where it was.
+- Machined part views already kept callout text off the part; that is now a written rule with its own test.
+- When a sheet has no room off the part on any side, the text goes on the part as before and the drawing prints a warning. It never stops the drawing.
+
+## 2026-12-26: Slots are sized by their end radius and placed by both radius centers, on every part
+
+- A slot prints its end radius, 2X R5, with a location line to each of its two radius centers and a cross on each. Nothing is placed or marked at its middle. This is the way the owner circled as correct.
+- Flat patterns now read the same way. Until now they printed SLOT 6 X 14 CENTER TO CENTER THRU with one location to the slot's middle.
+- On machined and cut parts the radius callout's leader leaves the slot's near end and runs outward, instead of crossing the part. A blind slot shows its depth beside the radius.
+- The engineer can pick another style for a drawing: one callout with the distance between the radius centers, one with the overall length, or two dimensions on the slot. The style never depends on how the part is made.
+
+## 2026-12-27: Leader lines that touch now count as crossed
+
+- Two balloons side by side could have the level ends of their leader lines meet in the middle. On paper that looked like one line joining the two balloons, and the drawing counted it as no crossing.
+- Leader lines that touch or lie on top of each other now count the same as lines that cross: in the warning under the READY line, in each view's count, and when the drawing decides whether to re-arrange a view's balloons.
+- Level ends that face each other now keep 3 mm of paper between them. Where a row has no room for that, the balloon moves out of the row or goes to a view with more room.
+- A view with no crossed or touching lines is drawn exactly as before. A very crowded view that must keep all its balloons may show one more warning than before, because touching now counts.
+
+## 2026-12-27: Circuit boards on assembly drawings are drawn as a plain board with a few main parts
+
+- An assembly drawing no longer draws every resistor and chip. A circuit board is a plain rectangle with its screw holes, its connectors, the parts that touch something else, and its tallest parts.
+- The model and the parts list do not change, and a drawing of the board itself still shows everything.
+- An engineer can name the parts to show on one drawing, or have the whole board drawn.
+- Sheets with a full board on them are made much faster: a sample with 144 components took 19 seconds instead of 74, with the speed-up below already in.
+
+## 2026-12-27: Slow drawings really go faster in cloud sessions
+
+- After a yes to "draw it faster", a cloud session with 4 cores still drew one view at a time. It now draws up to 3 at once and keeps one core free. The drawing comes out exactly the same.
+- Other long CAD jobs in a cloud session get the same room.
+- Nothing changes on your own PCs: they keep the same cores and memory free for Fusion and your other programs.
+
+## 2026-12-26: Fewer revision triangles, rev letters without an approval step, an ECR column and month/day/year dates
+
+- Revision triangles: one near each view that changed (off its upper right corner, never on the view) and one beside the parts list, however many things changed there. The revision table's description says what changed. No more triangle on every changed spot and row.
+- A triangle that finds no room at full size is drawn smaller.
+- A drawing in a job with no approval step (the normal case: personal projects, anyone working alone) prints its rev letter as soon as it is made. APPROVED BY and DATE may stay blank, and nothing calls the drawing unfinished because of it.
+- One letter a day there: a model changed again on the day its newest letter was made keeps that letter. The change is added to that letter's row in the rev log.
+- A job that does have an approval step prints no letter in the REV box until it is approved. Its rev log and triangles still show the letter.
+- The revision table has a new first column, ECR, for the change request number (up to ECR-999999 on one line). It is blank where there is none.
+- The revision table prints its dates month/day/year with four-digit years, such as 04/03/2026. The title block date is unchanged, and rev log files are read as before.
+- The ECR, REV, BY and DATE columns are only as wide as their longest text, so DESCRIPTION gets the rest of the same 108 mm table.
+- A date typed into a rev log with slashes and a four-digit year that could be read two ways (03/04/2026) now stops the run and asks for year-month-day. One that reads only one way (25/03/2026, 03/25/2026) is taken that way.
 ## 2026-12-26: No cosmetic threads in assembly drawings
 
 - An assembly drawing no longer draws thread lines (cosmetic threads) in any view, at any size: a screw or a threaded hole there is a plain outline. This is how SolidWorks does it.
