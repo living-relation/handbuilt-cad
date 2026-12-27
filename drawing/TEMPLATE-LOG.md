@@ -23,7 +23,6 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- bf2a6527e3f9 2026-12-27: a flat pattern's location line takes the engineer's own words after its number, a name or a tolerance (spec flat_words); lines with none stay numbers (DRAWING-RULES 81)
 - bb735b89ceef 2026-12-27: a typed tolerance is held however it is written: +0.08/0, 0/+.1, limits, MAX or MIN, a fit; the sheets look the same (DRAWING-RULES 58)
 - c187e4b8b7ab 2026-12-27: 3D prints: one tolerance block per print method, XY and Z columns, build direction arrow (DRAWING-RULES 58c) (PR 297)
 - 7f93d066dbcb 2026-12-27: A slot is its end radius and a place for each radius center, on every part and flat pattern; a callout's words never stand on the part (DRAWING-RULES 53, 53a, 65, 81a, 108b) (PR 279)

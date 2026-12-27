@@ -1,11 +1,5 @@
 # Changelog
 
-## 2026-12-27: An engineer can type a name or a tolerance on a flat pattern's location lines
-
-- A location line on a flat pattern can now carry words after its number, such as 93.2 SLOT LEFT or 103.2 ±0.3. Until now only the bend lines had a name, and there was no way to put a tolerance on one line.
-- A line nobody types on stays a plain number, so drawings made so far look the same.
-- A typed tolerance holds the drawing until it is accepted with the engineer's initials. If the model changes and the place is gone, the drawing stops instead of putting the words on another line.
-
 ## 2026-12-27: A typed tolerance is never missed because of how it is written
 
 - A hole callout such as ⌀5.0 +0.08/0 THRU went out as READY with nobody's initials against it, because the check only knew ±.1 and +.1/-.0. It now also sees a zero with no sign, +.1 on its own, two limits (5.0/5.1), MAX or MIN, and a fit such as H7.
