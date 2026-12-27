@@ -1294,6 +1294,18 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     sh.radii_not_shown=[]
     rlist=[]
     if cuts: rgroups={k:q for k,ii in rgroups.items() if (q:=[i for i in ii if not cuts.arc(i['face'],feat.AX[k[0]])])}      # the corners and round ends of cut-outs
+    bend_in=set()      # bent sheet metal: a bend's two arcs get no leader; note 2 and the bend table give the inside radius (rule 54a)
+    _sm=spec.get('sheet_metal') or {}; t_sm=(_sm.get('_g') or {}).get('t_mm')
+    if process_kind(spec.get('process'))=='bent' and t_sm:
+        off=lambda i,o,ax:np.linalg.norm((d:=np.asarray(i['base'],float)-np.asarray(o['base'],float))-(d@feat.AX[ax])*feat.AX[ax])
+        for (ax,ri),ins_ in list(rgroups.items()):
+            for (ax2,ro),outs_ in list(rgroups.items()):
+                if ax2!=ax or abs(ro-ri-t_sm)>0.02: continue
+                pairs=[(i,o) for i in ins_ if i['face'].get('concave') for o in outs_ if not o['face'].get('concave') and off(i,o,ax)<0.02]
+                gone={id(o) for _,o in pairs}|({id(i) for i,_ in pairs} if _sm.get('_r') is not None and abs(ri-_sm['_r'])<0.02 else set())
+                bend_in|={id(i) for i,_ in pairs}-gone      # a bend that differs from the note: its inside radius, inside the bend
+                rgroups[(ax,ri)]=[i for i in rgroups[(ax,ri)] if id(i) not in gone]; rgroups[(ax,ro)]=[o for o in rgroups[(ax,ro)] if id(o) not in gone]
+        rgroups={k:q for k,q in rgroups.items() if q}
     for (ax,rr),inst in sorted(rgroups.items()):   # an inside and an outside radius of one size are two callouts (DRAWING-RULES 54)
         ins=[i for i in inst if i['face'].get('concave')]; outs=[i for i in inst if not i['face'].get('concave')]
         if ins and outs and rr not in spec.get('radius_text',{}): rlist+=[(ax,rr,ins,' INSIDE'),(ax,rr,outs,' OUTSIDE')]
@@ -1329,7 +1341,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         if ovt and (w:=typed_differs(ovt,[rm],'R')): note_wrong(ovt,'R'+w,own)
         nn=len(inst); t=(f"{nn}X " if nn>1 and not _re.match(r'\d+X ',ovt or '') else '')+(ovt or own+io)      # the count first, as on every callout (rule 54)
         right=tip[0]>v.cx
-        if process_kind(spec.get('process'))=='bent' and pick['face'].get('concave') and not io:      # a bend's inside radius: text and leader in the open side of the bend, off the part (rule 54a)
+        if id(pick) in bend_in:      # a bend's inside radius: text and leader in the open side of the bend, off the part (rule 54a)
             b=pick['base']+pick['t']*feat.AX[ax]; air=v.P(b)-tip
             if np.linalg.norm(air)>1e-6:
                 air=air/np.linalg.norm(air); pending.append((v,tip,t,air[0]>0,None,air)); continue

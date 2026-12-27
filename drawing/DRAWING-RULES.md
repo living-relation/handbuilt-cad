@@ -129,7 +129,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 52. **Hole table** for about 6 or more like features that crowd a view: `TAG | X LOC | Y LOC | SIZE`, a full size on every row, same 0,0 as the ordinates. It never replaces dimensions of other features. [gate: htable_problems]
 53. **A slot is sized by the distance between its two radius centers, never by its overall length,** with its width or its end radius, not both. Flat pattern: 81a. Other parts: the end radius and a place for each radius center. An open notch: width, end radius, that radius's center from the edge, spacing. [gate: drafting_warnings] [build: test_slot_centers]
 54. **Inside and outside radii are separate callouts,** count first (`2X R5 INSIDE`), the leader on an arc that shows in that view. [gate: radii_not_shown]
-54a. **A bend's inside radius is called out from the open side of the bend:** its text and leader stay in the space inside the bend, over no line of the part. [build: test_bend_radius_inside]
+54a. **A bend's radius gets no leader on the folded views of bent sheet metal:** the bend note and the bend table give the inside radius (78, 83). A bend that differs from the note gets its inside radius, called out from the open side of the bend, over no line of the part. Never an outside radius. [build: test_bend_radius_inside]
 55. **Callouts and notes name only what is on that drawing:** see 105, 106. [gate: naming_warnings]
 62. **Each dimension goes on the side of the view nearest its feature.** Extension lines do not cross the view when there is another way; two extension lines may cross. The value sits in a break in its line; extension lines start 1 mm off the feature and end 1 mm past the arrow. [gate: dim_crossings, drafting_warnings]
 62a. **Every ordinate's line runs to the feature it places,** never stops at the part's outline. It starts on the centre mark, or 1 mm off an edge; text moves out of its way first. [build: test_ordinate_lines]
@@ -152,7 +152,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 106. **Notes name only this part.** Faces by place (`TOP FACE`), not by use. Never "check by fitting the mating part". [gate: naming_warnings]
 107. **An ordinate label sits beside its own feature;** no size repeats on another view. See 49. [gate: drafting_warnings]
 109. **Drafting-practice check on every part drawing:** each entry names the rule, the view, the dimension and the fix. [gate: drafting_warnings]
-110. **Look up drawing practice online first** (Machinery's Handbook, CAD help, shop guides, free standards text) and link it. Name a standard only for text you have read (`standards_read`). Where a source differs from these rules, these rules win: say so in one line. [gate: standards_not_read] [person]
+110. **Industry standards first, then accepted shop practice, then the CAD programs; never assume or guess.** Look them up online (free standards text, Machinery's Handbook, shop guides, CAD help) and link each. Name a standard only for text you have read (`standards_read`) and say which you could not read. Where a source differs from these rules, these rules win: say so in one line. [gate: standards_not_read] [person]
 111. **A drawing with an open item is not ready, and does not go out.** Fix it, or a person accepts that one line by name (`accepted`), never an agent. Shown for a decision, it is called NOT READY. [gate: checks_off, build_warnings, release_warnings] [hook: test_drawing_ready_hook] [release: test_release_structure]
 
 ### Sheet and template
