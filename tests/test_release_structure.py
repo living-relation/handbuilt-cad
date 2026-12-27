@@ -355,13 +355,36 @@ def test_every_made_part_has_a_drawing(tmp_path):
     assert [f for f in rs.check_release(tmp_path) if says in f] == []
 
 
-def test_a_missing_drawing_only_warns_in_a_personal_project(tmp_path):
+def test_a_personal_project_needs_no_drawing(tmp_path):
+    """the owner, 2026-12-26: a drawing is required only for what goes into a PDM system; a personal project gets what he asks for."""
     v = tmp_path / "revA"
     _release(v)
     _part_drawing(v, company_row=dict(owner="personal", problems=[]))
     warns = []
     assert [f for f in rs.check_release(tmp_path, warns) if "no drawing" in f] == []
-    assert [w for w in warns if w.startswith("revA/plate") and "no drawing" in w]
+    assert [w for w in warns if "no drawing" in w] == []
+
+
+def test_with_no_drawing_filed_the_repo_mark_says_whose_design_it_is(tmp_path, monkeypatch):
+    v = tmp_path / "job" / "revA"
+    _release(v)
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    monkeypatch.chdir(repo)
+    warns = []
+    assert [f for f in rs.check_release(tmp_path / "job", warns) if "no drawing" in f] == []
+    assert len([w for w in warns if "made part has no drawing" in w]) == 2      # nothing says whose design: leg and plate
+    (repo / "handbuilt-cad.toml").write_text("[drawing]\npersonal = true\n")
+    warns = []
+    assert [f for f in rs.check_release(tmp_path / "job", warns) if "no drawing" in f] == []
+    assert [w for w in warns if "no drawing" in w] == []
+
+
+def test_one_company_drawing_in_a_personal_folder_asks_for_the_rest(tmp_path):
+    v = tmp_path / "revA"
+    _release(v)
+    _part_drawing(v, company_row=dict(owner="spark", problems=[]))
+    assert len([f for f in rs.check_release(tmp_path) if "made part has no drawing" in f]) == 1
 
 
 def test_a_bought_part_needs_no_drawing(tmp_path):
