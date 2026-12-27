@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 4721f40
-Updated: 2026-12-27 -- Claude (a personal project needs no drawing: the release check and the rules now follow it, DRAWING-RULES 40)
+Last_Verified_SHA: 241c7e4
+Updated: 2026-12-27 -- Claude (circuit boards on assembly drawings are a plain board with main parts, DRAWING-RULES 16f)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -19,6 +19,6 @@ Updated: 2026-12-27 -- Claude (a personal project needs no drawing: the release 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-27 A template copy updates without a question; 2026-12-26 A personal project needs no drawing; 2026-12-26 Slots located by their radius centers and callout text off the part (DECISIONS.md)
+- Latest_ADR: 2026-12-27 A circuit board in an assembly drawing is a plain board with its few main parts; 2026-12-27 A template copy updates without a question; 2026-12-26 A personal project needs no drawing (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
