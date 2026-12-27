@@ -1,10 +1,16 @@
 # Changelog
 
-## 2026-12-26: A personal project no longer needs drawings
+## 2026-12-27: A personal project no longer needs drawings
 
 - Drawings are required only for a design that goes into a PDM system, such as sparkCAD. There, filing still fails when a part we make has no drawing.
 - In a personal project Claude makes the drawings you ask for. Filing a version there no longer warns about a part with no drawing, and machined, printed and welded parts no longer need one either.
 - When a folder has no drawing at all and nothing marks the project as personal, filing still warns, because nothing says whose design it is.
+
+## 2026-12-27: A repo's copy of the drawing template updates by itself, with no question
+
+- When the drawing template here changes, a repo that keeps its own copy is brought up to date through that repo's own pull request. Before, Claude asked first, and a question nobody saw left the copy behind.
+- A part that someone changed in that repo stays as it is, and Claude names it.
+- The question about updating the CAD setup on a PC stays as it was.
 
 ## 2026-12-26: The MATERIAL box takes the model's material, and a person may type over it
 

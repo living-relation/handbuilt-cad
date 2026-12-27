@@ -13,8 +13,8 @@ stamp file named `hb-drawing-template.json` next to their copy:
 
 At each session start, and when HB changes during a session, the handbuilt-cad plugin compares the stamp with the
 newest id here. When HB is newer it tells that session what changed since the stamp, and the session brings its copy up
-to date through that repo's own PR and checks, once the user says yes to one question
-(DECISIONS 2026-12-24, one yes/no question, no switch).
+to date through that repo's own PR and checks, without asking
+(DECISIONS 2026-12-27, a template copy updates without a question). A part changed in that repo stays as it is and is named.
 A stamp id the plugin's own log does not have, matched on or after the log's newest day, may simply be newer than the plugin:
 the session is then sent to this log on GitHub to check, never told to go back.
 `kept_differences` lists deliberate differences that repo's own decisions record.
