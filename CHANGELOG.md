@@ -7,6 +7,15 @@
 - A slot or a cut-out is one feature, so a line through a slot's two round ends gets no count.
 - The same on machined parts, flat patterns and auxiliary views. Callouts (`4X ⌀5 THRU`, `2X R5`) did not change.
 
+## 2026-12-26: The MATERIAL box takes the model's material, and a person may type over it
+
+- A part drawing now prints the material the model names. Before, the material was a typed field and the model's own was left out.
+- A person can still type other words for one drawing. They print on that drawing, the model stays as it is, and the check report notes that the words were typed and what the model says.
+- Claude never types a material by itself. When the model names none and nobody typed one, the box stays blank and the drawing is NOT READY. Nothing is guessed.
+- A drawing made the old way, with only a typed material, still prints it. The check report notes that the model names none.
+- A Fusion STEP file carries no material name, so the program that reads the Fusion model passes it along with the file.
+
+
 ## 2026-12-26: Weldment cut lists read from the bottom up
 
 - The cut list on a welded frame drawing now reads like the parts list: its headings are at the bottom, item 1 sits just above them and the numbers go up. The table stays in the same place and has the same size, and its CUT LIST title stays on top.

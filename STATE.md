@@ -13,11 +13,11 @@ Updated: 2026-12-26 -- Claude (a location line stops at the first feature, its v
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Only the model gives a part's material (SR Tools list A6), once the owner answers Z2 (BACKLOG).
+- [NEXT] The owner's answer to Z3 as its own small PR: outside a PDM system no drawing is required; anything filed into one needs a drawing for every made part (CAD-RULES 26, DRAWING-RULES 40).
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A location line stops at the first feature it places; 2026-12-26 A weldment's cut list reads from the bottom up; 2026-12-26 The parts list keeps a little space above the title block (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A location line stops at the first feature it places; 2026-12-26 A part's material is the model's own and a person may type over it; 2026-12-26 A weldment's cut list reads from the bottom up (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
