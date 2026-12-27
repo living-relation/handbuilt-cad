@@ -7,6 +7,7 @@ from part import text_rect, Occ
 import sheetrefs as SR
 import steps as _ST
 import explode as _EX
+import balloonroom as _BR
 
 def load_children(path):
     s=import_step(path); out={}
@@ -98,14 +99,14 @@ def visible_candidates(view,item_shs,tree,others=None,occl=None,maxray=80):
     if max(np.ptp(pg[:,0]),np.ptp(pg[:,1]))<BAL_MIN_SPAN: return np.zeros((0,2))
     return pg
 
-def choose_anchors(cands,min_sep=TIP_MIN_SEP):
+def choose_anchors(cands,min_sep=TIP_MIN_SEP,have=()):
     """one leader tip per item from its candidate points: near the middle of the part's visible edges, spread apart
-    from the tips already chosen so leaders do not bunch on one spot. cands: {key: Nx2 page points}."""
-    chosen={}
+    from the tips already chosen so leaders do not bunch on one spot. cands: {key: Nx2 page points}; have: tips the view has already."""
+    chosen={}; have=[np.asarray(t,float) for t in have]
     for k in sorted(cands,key=lambda k:len(cands[k])):
         c=cands[k]; med=c[np.argmin(np.linalg.norm(c-c.mean(0),axis=1))]
-        if chosen:
-            O=np.array(list(chosen.values()))
+        if chosen or have:
+            O=np.array([*have,*chosen.values()])
             dmin=np.min(np.linalg.norm(c[:,None,:]-O[None,:,:],axis=2),axis=1)
             score=np.minimum(dmin,2*min_sep)-0.15*np.linalg.norm(c-med,axis=1)
             chosen[k]=c[int(np.argmax(score))]
@@ -219,10 +220,12 @@ def _cross_many(p1,p2,p3,p4):
     o=lambda a,b,c:(b[...,0]-a[...,0])*(c[...,1]-a[...,1])-(b[...,1]-a[...,1])*(c[...,0]-a[...,0])
     return (o(p1,p2,p3)*o(p1,p2,p4)<0)&(o(p3,p4,p1)*o(p3,p4,p2)<0)
 
-def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,notes=None,over=None,free=None):
+def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,notes=None,over=None,free=None,room=None,drop=()):
     """anchors: list of (num, page_pt). Balloons on a ring round the view bbox, pushed apart so no two touch;
     a second ring takes the overflow when one ring is too short. Each then moves along the rings to where its leader reads best
-    (_clear_leaders; over: the other parts' edges, free: which places are open). Returns [(num, center, anchor)]."""
+    (_clear_leaders; over: the other parts' edges, free: which places are open). Where a leader still crosses another balloon or leader,
+    or a text of `room`, the leaders get longer, and what still crosses is left to another view if it is in `drop` (DRAWING-RULES 27a,
+    balloonroom.py; room: balloonroom.Room, default: inside `bounds`). Returns [(num, center, anchor)]."""
     if not anchors: return []
     x0,y0,x1,y1=view.bbox(); x0-=margin;y0-=margin;x1+=margin;y1+=margin
     if bounds:
@@ -278,12 +281,22 @@ def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,note
         tiers+=1
     spots=[(x,y) for t in range(tiers) for q in [tier_rect(t)] for x,y in _round(q,2.5) if free is None or free((x,y))]
     out=_clear_leaders(out,r,bounds,spots,over)
-    for num,c,a in out:
-        note=(notes or {}).get(num)
-        balloon(sh,c,num,a,r,note=note)
-        sh.rects.append((c[0]-r,c[1]-r,c[0]+r,c[1]+r))
+    room=room or _BR.Room(bounds or (FRAME_M,FRAME_M,PW-FRAME_M,PH-FRAME_M))
+    if _BR.tangles(out,r,room,balloon_lead):
+        usual=out; out,left=_BR.arrange([(n,a) for n,_,a in usual],view.bbox(),margin,r,BAL_GAP,room,balloon_lead,_other_edges(over),drop,usual=usual)
+        if left and log is not None:      # drawn at the end, when it is known which of them another view took (_second_views)
+            log.held.append(dict(sh=sh,v=view,cur=log.cur,out=out,left=left,usual=usual,edges=_other_edges(over),room=room,margin=margin,notes=notes))
+            sh.rects+=_circles(out,r); log.add(out,r); return out
+    _draw_balloons(sh,out,r,notes); sh.rects+=_circles(out,r)
     if log is not None: log.add(out,r)
     return out
+
+def _circles(out,r): return [(c[0]-r,c[1]-r,c[0]+r,c[1]+r) for _,c,_ in out]
+
+def _other_edges(over): return lambda num,paths: _runs_over(paths,(over or {}).get(num))
+
+def _draw_balloons(sh,out,r,notes=None):
+    for num,c,a in out: balloon(sh,c,num,a,r,note=(notes or {}).get(num))
 
 def _round(q,step):
     """points every `step` mm round the rectangle q."""
@@ -341,10 +354,14 @@ def column_labels(sh,view,entries,area,r=4.0,log=None,th=2.2,col_w=112):
 
 class BalloonLog:
     """what the balloon rules found on one drawing; written to <pdf>.checks.json."""
-    def __init__(s): s.views=[]; s.ballooned=set(); s.hidden={}; s.cur=None
+    def __init__(s): s.views=[]; s.ballooned=set(); s.hidden={}; s.cur=None; s.held=[]; s.at={}      # held: views that left an item to another view, not drawn yet; at: {id(view entry): its balloons} (DRAWING-RULES 27a)
     def view(s,name): s.cur=dict(view=name,placed=0,overlaps=0,crowded=0,crossings=0,leaders_over=0,hidden=[]); s.views.append(s.cur)
-    def add(s,out,r):
-        v=s.cur; v['placed']+=len(out)
+    def add(s,out,r,again=False):
+        v=s.cur; had=s.at.get(id(v),[])
+        if again: s.at[id(v)]=[]
+        s.at[id(v)]=[*s.at.get(id(v),[]),*out]
+        if had: v.update(placed=0,overlaps=0,crowded=0,crossings=0,leaders_over=0); out=s.at[id(v)]      # more balloons in a view: count all of it again
+        v['placed']+=len(out)
         C=[np.asarray(c) for _,c,_ in out]; A=[np.asarray(a) for _,_,a in out]
         v['leaders_over']+=len(over_balloons(C,A,r))
         for i in range(len(out)):
@@ -493,23 +510,29 @@ def exploded_shapes(items,st,ctx=()):
     shs=base+[m for _,m in moving]+(list(ctx) if st.get('ctx') else [])
     return shs,moving,pairs
 
-def balloon_view(sh,v,shapes_by_key,log,margin=9,bounds=None,notes=None,am=6,drawn=None,free=None):
+def balloon_view(sh,v,shapes_by_key,log,margin=9,bounds=None,notes=None,am=6,drawn=None,free=None,room=None,drop=()):
     """balloon every key of shapes_by_key that is clearly visible in view v; the rest are logged as hidden.
-    drawn = the solids drawn in the view (for the ray test)."""
+    drawn = the solids drawn in the view (for the ray test); room, drop: see place_balloons."""
+    anc,over=_view_tips(v,shapes_by_key,log,margin,am,drawn,free)
+    return place_balloons(sh,v,list(anc.items()),None,margin=margin,bounds=bounds,log=log,notes=notes,over=over,free=free,room=room,drop=drop)
+
+def _view_tips(v,shapes_by_key,log,margin,am,drawn,free=None,beside=None,have=()):
+    """({key: leader tip} for what view v clearly shows, {key: KD-tree of the other parts' points}). beside: {key: shapes} of more parts
+    in the view, whose edges a tip keeps off; have: tips of the balloons it has already."""
     tree=vis_tree(v); keys=[k for k in shapes_by_key if shapes_by_key[k]]
     UV={}
-    for k in keys:
-        P=sample_pts3d(shapes_by_key[k][:am],step=0.6); UV[k]=np.c_[P@v.r,P@v.u] if len(P) else np.zeros((0,2))
+    for k,shs in {**(beside or {}),**{k:shapes_by_key[k] for k in keys}}.items():
+        P=sample_pts3d(shs[:am],step=0.6) if shs else np.zeros((0,3)); UV[k]=np.c_[P@v.r,P@v.u] if len(P) else np.zeros((0,2))
     occl=Occluder(drawn) if drawn else None
     cands={}
     for k in keys:
-        oth=[UV[j] for j in keys if j!=k and len(UV[j])]
+        oth=[UV[j] for j in UV if j!=k and len(UV[j])]
         c=visible_candidates(v,shapes_by_key[k][:am],tree,np.vstack(oth) if oth else None,occl)
         if len(c): cands[k]=c
-        else: log.miss(k)
+        elif log is not None: log.miss(k)
     cands,over=_clear_leader_cands(v,cands,UV,margin,free=free)
-    anc=choose_anchors(cands)
-    return place_balloons(sh,v,[(k,anc[k]) for k in keys if k in anc],None,margin=margin,bounds=bounds,log=log,notes=notes,over=over,free=free)
+    anc=choose_anchors(cands,have=have)
+    return {k:anc[k] for k in keys if k in anc},over
 
 def _clear_leader_cands(v,cands,UV,margin,ncand=80,npts=4000,free=None):
     """keep, for each item, the leader tips whose way out to the balloon ring passes over the fewest drawn points of
@@ -534,12 +557,14 @@ def _clear_leader_cands(v,cands,UV,margin,ncand=80,npts=4000,free=None):
         out[k]=C[n==n.min()]
     return out,over
 
-def _ortho_balloons(sh,v,vn,sbk,log,drawn,am,margin=16):
+ORTHO_MARGIN=16.0      # balloons of a front, top or right view stand outside its overall dimensions (mm)
+
+def _ortho_balloons(sh,v,vn,sbk,log,drawn,am,margin=ORTHO_MARGIN):
     """balloon what a front, top or right view clearly shows (DRAWING-RULES 26). The balloons go on a ring outside the
     view's overall dimensions; if any balloon would touch something already on the sheet (another view, a dimension,
     text, the title block or tolerance block) or leave the frame, the whole try is taken back and those items stay
     for the next view."""
-    ni,nr,nl=len(sh.items),len(sh.rects),len(sh.leaders); done=set(log.ballooned); nv=len(log.views)
+    ni,nr,nl=len(sh.items),len(sh.rects),len(sh.leaders); done=set(log.ballooned); nv=len(log.views); nh=len(log.held)
     ban=[np.array(tuple(dw.bbox())) for dw in [v]]
     old=[r for r in sh.rects if not np.allclose(r,ban[0])]+[r for _,r in getattr(sh,'keepout',[])]
     log.view(f"{vn.upper()} VIEW")
@@ -547,14 +572,48 @@ def _ortho_balloons(sh,v,vn,sbk,log,drawn,am,margin=16):
     def bad(c):
         if c[0]-r<m or c[1]-r<m or c[0]+r>PW-m or c[1]+r>PH-m: return True
         return any(c[0]+r>a and c[0]-r<cc and c[1]+r>b and c[1]-r<d for a,b,cc,d in old)
-    out=balloon_view(sh,v,sbk,log,margin=margin,am=am,drawn=drawn,free=lambda c: not bad(c))
+    out=balloon_view(sh,v,sbk,log,margin=margin,am=am,drawn=drawn,free=lambda c: not bad(c),room=_BR.around(sh,v,PAPER),drop=set(sbk))
     if any(bad(c) for _,c,_ in out) or not out:
-        del sh.items[ni:]; del sh.rects[nr:]; del sh.leaders[nl:]; del log.views[nv:]; log.ballooned=done
+        del sh.items[ni:]; del sh.rects[nr:]; del sh.leaders[nl:]; del log.views[nv:]; log.ballooned=done; del log.held[nh:]
         for k in list(sh.anch['balloon']):
             sh.anch['balloon'][k]=[e for e in sh.anch['balloon'][k] if not any(np.allclose(e[0],c) for _,c,_ in out)]
             if not sh.anch['balloon'][k]: del sh.anch['balloon'][k]
         return []
     return out
+
+PAPER=(FRAME_M+3,FRAME_M+3,PW-FRAME_M-3,PH-FRAME_M-3)      # balloons keep 3 mm off the border
+
+def _second_views(log,places,live,drawn,am):
+    """a balloon in another view for each item that was left out of a crowded one (DRAWING-RULES 27a): the view that takes the most
+    without a crossing first; what none can take goes back where it was, with its crossing. places: [(sheet, view, name in the
+    report, margin, bounds, last)]; last: a view used only when the others are done (rule 26). live: the BOM items with shapes."""
+    r=4.0; shs={it['item']:it['shapes'] for it in live}
+    left_out={i for h in log.held for i in h['left']}; todo=lambda:[i for i in shs if i in left_out and i not in log.ballooned]
+    entry=lambda name:next((e for e in log.views if e['view']==name),None)
+    wait=lambda sh,but=None:[(f'balloon {n}',balloon_lead(c,a,r)) for h in log.held if h['sh'] is sh and h is not but for n,c,a in h['out']]      # leaders not drawn yet
+    def offer(sh,v,name,margin,bounds):
+        have=log.at.get(id(entry(name)),[]); room=_BR.around(sh,v,bounds,own=have,more=wait(sh))
+        tips,over=_view_tips(v,{i:shs[i] for i in todo()},None,margin,am,drawn,beside=shs,have=[a for *_,a in have])
+        tips=[(i,a) for i,a in tips.items() if all(np.linalg.norm(a-b)>=TIP_MIN_SEP*0.6 for *_,b in have)]
+        return _BR.arrange(tips,v.bbox(),margin,r,BAL_GAP,room,balloon_lead,_other_edges(over),drop=set(shs),fixed=have)[0] if tips else []
+    for last in (False,True):
+        views=[p[:5] for p in places if p[5]==last]
+        while todo() and views:
+            got=[offer(*p) for p in views]; k=max(range(len(views)),key=lambda k:len(got[k]))
+            if not got[k]: break
+            sh,_,name,*_=views.pop(k); log.cur=entry(name)
+            if log.cur is None: log.view(name)
+            _draw_balloons(sh,got[k],r); sh.rects+=_circles(got[k],r); log.add(got[k],r)
+    for h in log.held:
+        back=[i for i in h['left'] if i not in log.ballooned]
+        if back:      # nothing else shows them: the whole view again, with them in it
+            mine=_circles(h['out'],r); h['sh'].rects[:]=[q for q in h['sh'].rects if not any(np.allclose(q,m) for m in mine)]
+            stay={*back,*(n for n,*_ in h['out'])}; usual=[o for o in h['usual'] if o[0] in stay]
+            room=_BR.around(h['sh'],h['v'],h['room'].bounds,h['room'].later,more=wait(h['sh'],h))
+            h['out'],_=_BR.arrange([(n,a) for n,_,a in usual],h['v'].bbox(),h['margin'],r,BAL_GAP,room,balloon_lead,h['edges'],usual=usual)
+            h['sh'].rects+=_circles(h['out'],r); log.cur=h['cur']; log.add(h['out'],r,again=True)
+        _draw_balloons(h['sh'],h['out'],r,h['notes'])
+    log.held=[]
 
 def _iso_selection(spec,items,which):
     """items ballooned in one sheet-1 trimetric. which: 'assembled' | 'open' | 'exploded'.
@@ -619,10 +678,11 @@ def stage_chunks(groups):
 def stage_sheet_count(groups):
     return len(stage_chunks(groups))
 
-def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=None,scale=None):
+def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=None,scale=None,elsewhere=False):
     """one sheet per group of exploded install steps (2 x n cells), balloons on the parts that move in each step (and the base
     parts not ballooned yet), dotted lines from each part to its place. notes: {item: text} printed beside its balloon.
-    scale: a typed scale for these sheets (spec 'step_scale', DRAWING-RULES 44b)."""
+    scale: a typed scale for these sheets (spec 'step_scale', DRAWING-RULES 44b). elsewhere: a crowded step may leave a part that
+    does not move, and has no note, to another view (DRAWING-RULES 27a)."""
     for stages in stage_chunks(groups):
         sh=Sheet()
         n=len(stages); cols=2 if n>1 else 1; rows=math.ceil(n/cols)
@@ -662,7 +722,8 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
             ids=[i for i in dict.fromkeys(mv_ids+bb_) if not byno(items,i).get('no_balloon')]
             sbk={i:([m for j,m in moving if j==i] or (byno(items,i).get('shapes') or []))[:6] for i in ids}
             log.view(f"STEP {st['no']}")
-            out=balloon_view(sh,v,sbk,log,margin=9,bounds=(cx0+2,cy0+2,cx1-2,cy1-title_h),drawn=shs,notes=notes)
+            out=balloon_view(sh,v,sbk,log,margin=9,bounds=(cx0+2,cy0+2,cx1-2,cy1-title_h),drawn=shs,notes=notes,
+                             drop=[i for i in ids if i not in mv_ids and not (notes or {}).get(i)] if elsewhere else ())
             _done.update(i for i,_,_ in out)
             sh.txt((cx0+cx1)/2,cy1-2,'\n'.join(tl),h=3.2,bold=True,va='top')
             sh.txt((cx0+cx1)/2,cy1-(7.5 if len(tl)==1 else sub_y),'\n'.join(sl),h=2.4,va='top')
@@ -832,9 +893,20 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     # the assembled trimetric is ballooned last (DRAWING-RULES 26, the owner 2026-12-22) unless the spec lists its items
     iso_last=(spec.get('iso_balloons') or {}).get('assembled') is None
     ov_ex=(spec.get('iso_balloons') or {}).get('exploded')
+    def cell_of(k):
+        cw,chh=(B[2]-B[0])/n,(B[3]-B[1])/n
+        return (B[0]+k*cw,B[1],B[0]+(k+1)*cw,B[3]) if horiz else (B[0],B[3]-(k+1)*chh,B[2],B[3]-k*chh)
+    def room1(k,v):
+        """where a crowded trimetric's longer leaders may go on sheet 1: free paper round it, clear of what is still to come: the frame's blocks,
+        the notes, the other trimetrics and a row of balloons round them (DRAWING-RULES 27a)"""
+        later=[q for _,q in keepouts(1,revrows)]+([(FRAME_M,FRAME_M,14+130,ry0)] if spec.get('notes') else [])
+        for j,(_,w,*_) in enumerate(isos):
+            if j<k: a=w.bbox(); later.append((a[0]-20,a[1]-20,a[2]+20,a[3]+20))
+            elif j>k: later.append(cell_of(j))
+        return _BR.around(sh,v,PAPER,later)
+    elsewhere=iso_last      # a crowded view may leave an item to another one, unless the spec says which view has which balloon
     for k,(lbl,v,which,drawn,exd) in enumerate(isos):
-        if horiz: cw=(B[2]-B[0])/n; cell=(B[0]+k*cw,B[1],B[0]+(k+1)*cw,B[3])
-        else: chh=(B[3]-B[1])/n; cell=(B[0],B[3]-(k+1)*chh,B[2],B[3]-k*chh)
+        cell=cell_of(k)
         # at the sheet scale where that fits, else the largest standard scale that does, printed under the view (DRAWING-RULES 44a)
         own=ex_t if which=='exploded' else iso_t
         isc=own or (s if (not ortho_bom and s<=si*0.92+1e-9) else pick_scale(si*0.92))
@@ -862,7 +934,8 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         else:
             sel=_iso_selection(spec,items,which)
             sbk={it['item']:it['shapes'] for it in sel}
-        balloon_view(sh,v,sbk,log,margin=9,bounds=(cell[0]+1,cell[1]+(10 if cap else 1),cell[2]-1,cell[3]-1),am=am,drawn=drawn)
+        free_to=elsewhere and (spec.get('iso_balloons') or {}).get(which) is None and not (exd and 'balloon' in exd[0])
+        balloon_view(sh,v,sbk,log,margin=9,bounds=(cell[0]+1,cell[1]+(10 if cap else 1),cell[2]-1,cell[3]-1),am=am,drawn=drawn,room=room1(k,v),drop=set(sbk) if free_to else ())
     if spec.get('notes'): notes_block(sh,14,ry0-2,spec['notes'],h=2.2,width=130)
     info1=dict(info,scale=scale_str(s if not ortho_bom else isc0))   # 'bom': sheet 1 holds only trimetric views, at one scale unless one is typed
     frame(sh,info1,1,nsheets)
@@ -908,17 +981,20 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         sh.txt(PW/2,PH-20,f"{lv.get('view','top').upper()} VIEW  SCALE {scale_str(sc)}",h=2.6,va='top')
         frame(sh,dict(info,scale=scale_str(sc)),len(sheets)+1,nsheets)
         sheets.append(sh)
-    add_stage_sheets(sheets,items,spec.get('stage_sheets',[]),ctx,info,nsheets,log,iso=spec.get('iso','iso'),notes=spec.get('stage_notes'),scale=spec.get('step_scale'))
+    add_stage_sheets(sheets,items,spec.get('stage_sheets',[]),ctx,info,nsheets,log,iso=spec.get('iso','iso'),notes=spec.get('stage_notes'),scale=spec.get('step_scale'),elsewhere=bool(iso_last))
     if iso_last:   # what the exploded view and install steps could not show: a front, top or right view, then the trimetric
         live=[it for it in items if it.get('shapes') and not it.get('hide_in_asm') and not it.get('no_balloon')]
-        rest=lambda:[it for it in live if it['item'] not in log.ballooned]
+        rest=lambda:[it for it in live if it['item'] not in log.ballooned and not any(it['item'] in h['left'] for h in log.held)]
         if ortho_no is not None:
             for vn in ('front','top','right'):
                 if rest(): _ortho_balloons(sheets[ortho_no-1],V[vn],vn,{it['item']:it['shapes'] for it in rest()},log,list(allsh+ctx),am)
-        if rest() and iso_last is not True:
-            lbl,v,drawn,cell=iso_last; log.view(lbl)
-            balloon_view(sheets[0],v,{it['item']:it['shapes'] for it in rest()},log,margin=9,
-                         bounds=(cell[0]+1,cell[1]+(1 if lbl in ISO_LABELS else 10),cell[2]-1,cell[3]-1),am=am,drawn=drawn)
+        places=[(sheets[ortho_no-1],V[vn],f"{vn.upper()} VIEW",ORTHO_MARGIN,PAPER,False) for vn in ('front','top','right')] if ortho_no is not None else []
+        if iso_last is not True:
+            lbl,v,drawn,cell=iso_last; box=(cell[0]+1,cell[1]+(1 if lbl in ISO_LABELS else 10),cell[2]-1,cell[3]-1); places.append((sheets[0],v,lbl,9,box,True))
+            if rest():
+                log.view(lbl)
+                balloon_view(sheets[0],v,{it['item']:it['shapes'] for it in rest()},log,margin=9,bounds=box,am=am,drawn=drawn,room=_BR.around(sheets[0],v,box),drop={it['item'] for it in rest()} if places[:-1] else ())
+        if log.held: _second_views(log,places,live,list(allsh+ctx),am)
     assert len(sheets)==nsheets and [s.sheet_no for s in sheets]==[o[0] for o in order], "sheet order drifted from the plan"
     import noteflags as _NF
     nf=_NF.apply(spec,sheets,PW=PW,PH=PH)   # numbered note flags (DRAWING-RULES 101), before the triangles
@@ -946,7 +1022,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
                          ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**szc,**rc,
                          asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,
-                         **gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets')),**_EX.report(spec['pn'],exp,exb),threads=[t.row() for t in thr],thread_warnings=thr_left,
+                         **gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets'),spec.get('items')),**_EX.report(spec['pn'],exp,exb),threads=[t.row() for t in thr],thread_warnings=thr_left,
                          view_follow_warnings=view_follow_warnings(spec),mesh_body_warnings=mesh_warnings(spec['pn'],[(f"item {it['item']}",it.get('shapes') or []) for it in items]),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
