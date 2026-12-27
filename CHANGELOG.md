@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-26: Groove angle and root gap now print on the weld symbol
+
+- A butt weld's root gap prints inside its weld symbol, and its groove angle just beyond the symbol's open end. Before, both were only in the weld table.
+- The weld table no longer has the ANGLE and ROOT GAP columns.
+- It works for square, V and bevel welds, on the arrow side, the other side and both sides, with one number or both. On a weld on both sides the angle prints on each side and the gap once.
+- A symbol with a gap is drawn a little larger, so the number never touches its lines. A weld with neither number looks as before.
+- A weldment no longer needs a weld table to carry these numbers.
+- Nothing to do on a PC.
+
 ## 2026-12-26: Sessions waiting for Fusion or harness.design now get the app in order
 
 - A session that asks for the Fusion Desktop or harness.design lock while another one has it is put in a waiting line. Before, whoever asked first after a release got it, so a waiting session could be passed over.

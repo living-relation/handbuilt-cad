@@ -191,6 +191,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 88. **Fillet sizes always carry their letter:** `z` (leg) on inch drawings, `a` (throat) allowed on metric. [build: test_sheetmetal]
 89. **The tail carries the weld process only when the engineer gives it.** [build: test_sheetmetal]
 90. **All-around circle, field-weld flag, intermittent welds** as ISO: `n x l (e)`, e = the gap, not the pitch. [build: test_weldment_sheet]
+90a. **Groove angle and root gap print on the weld symbol only,** never in a table: the gap inside the symbol, once; the angle beyond its open end, on each welded side; neither touches a line or other text. [build: test_weld_groove]
 91. **Weld quality prints only when the engineer gives it.** [build: test_sheetmetal]
 92. **Weldment tolerance block:** see 58. [build: test_tolerance_table]
 93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. [build: test_sheetmetal, test_weldment_sheet]
@@ -212,7 +213,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 102b. **A sub-assembly is one BOM row;** its parts are listed on its own drawing. A flat STEP can't show it: look. [gate: bom_row_problems, bom_tree]
 
 ### Weld table
-103. **A weldment can carry a weld table** (`weld_table: True`): W1, W2 boxed in the symbol's tail; identical welds share one row. [build: test_sheetmetal]
+103. **A weldment can carry a weld table** (`weld_table: True`): W1, W2 boxed in the symbol's tail; identical welds share one row; no groove angle or root gap column (90a). [build: test_sheetmetal, test_weld_groove]
 
 ### Fastener part numbers
 104. **Every fastener row in a BOM carries its SR Fasteners smart part number** (CAD-RULES 22), never a standard code or a store number. Stainless by default; another finish says who asked. A fastener SR Fasteners does not offer is a maker part. [build: test_fastener_pns] [gate: fastener_finish_warnings]
