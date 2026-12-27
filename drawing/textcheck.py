@@ -6,7 +6,7 @@ STANDARD = re.compile(r"(?<![A-Z0-9])((?:ASME|ANSI|ISO|DIN|EN|ASTM|SAE|AMS|AWS|B
                       r"(?:[ /-](?:ISO|EN|IEC|STD|DTL|PRF|A|B|C|D|H|HB|SPEC|TR|TS|QQ|S))*[ -]?[A-Z]{0,2}\d[A-Z0-9.:/-]*)", re.I)
 # keys whose words are the engineer's or the model's own data, not a claim about drawing practice (rules 76, 91, 104)
 DATA_KEYS = {'material', 'mat', 'material_spec', 'weld_quality', 'weld_process', 'process', 'items', 'stage_items', 'item', 'pn', 'desc',
-             'title', 'file', 'source', 'stock', 'tol', 'sheet_metal', 'standards_read', 'accepted', 'finish_asked', 'naming_words_ok'}
+             'title', 'file', 'source', 'stock', 'tol', 'sheet_metal', 'standards_read', 'accepted', 'finish_asked', 'naming_words_ok', 'engraved'}
 SHEET_NO = re.compile(r"\b(?:SHEETS?|SHT\.?|SH\.)\s*(\d+)(?:\s*(?:-|TO|AND|&)\s*(\d+))?", re.I)
 
 
