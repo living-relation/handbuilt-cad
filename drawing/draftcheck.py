@@ -14,6 +14,7 @@ view, dim and fix. A warning, never a failed build: the agent fixes each one bef
     mixed_methods     50  ordinates and linear dimensions on standard views of one sheet
     slot_no_width     53  a slot's width (or end radius) is printed nowhere
     slot_not_located  53  no dimension gives the centre of a slot's end radius
+    slot_overall      53  a typed size gives a slot's overall length, not the distance between its radius centres
     ext_crosses       62  extension lines cross more of the view than they would on its other side
     far_side          62  the dimension sits on the far side of the view from its feature
     runs_on_edge  62, 107 an extension line is drawn along the edge it measures: it starts at the edge's far end
@@ -410,6 +411,9 @@ def _slot_checks(solid, sheets, texts, cuts=None):
     num = lambda s: re.compile(r'(?<![\d.])' + re.escape(s) + r'(?![\d])')
     out = []; bad = {}
     for s in slots(solid):
+        L = float(np.linalg.norm(s['ends'][1] - s['ends'][0])); size = [re.escape(dwg.dlen(v)) for v in (2 * s['r'], L + 2 * s['r'])]
+        if any('SLOT' in t.upper() and re.search(rf'(?<![\d.]){size[0]}(?!\.?[1-9])[^X]*X\s*{size[1]}(?!\.?[1-9])', re.sub(r'\s+', ' ', t), re.I) for t in texts):
+            bad.setdefault(('slot_overall', s['axis'], round(s['r'], 2)), []).append(s)
         if cuts and cuts.find(s['mid'], feat.AX[s['axis']]):
             continue
         r = s['r']; flat = [k for k in 'XYZ' if k != s['axis']]; key = (s['axis'], round(r, 2))
@@ -427,7 +431,7 @@ def _slot_checks(solid, sheets, texts, cuts=None):
         if not (at(mid) or all(at(p) for p in s['ends'])):
             bad.setdefault(('slot_not_located',) + key, []).append(s)
     for (prob, axis, r), ss in sorted(bad.items()):
-        fix = ('give its width and end radius' if prob == 'slot_no_width' else
+        fix = ('give its width or its end radius' if prob == 'slot_no_width' else 'give the distance between its two radius centres' if prob == 'slot_overall' else
                'give the centre of each end radius (ordinates), or its centre and SIZE in a hole table')
         out.append(_entry('53', prob, {'Z': 'top', 'X': 'right', 'Y': 'front'}[axis],
                           f"slot {dwg.dlen(2 * r)} wide", fix, count=len(ss)))
@@ -491,8 +495,10 @@ def drawing(spec, solid, sheets, left_to_model=()):
     for t in texts:
         if OVER_BUMPS.search(t):
             out.append(_entry('47', 'over_bumps', None, t, sheet=None, fix='dimension the bump itself in a detail'))
-    sl = [] if by_model else _slot_checks(solid, sheets, texts, (spec.get('sheet_metal') or {}).get('_cuts'))
-    out += [dict(w, sheet=None) for w in sl]
+    sl = _slot_checks(solid, sheets, texts, (spec.get('sheet_metal') or {}).get('_cuts'))
+    if by_model:                                 # the model gives what is not printed, never a wrong way of printing it
+        sl = [w for w in sl if w['problem'] == 'slot_overall']
+    out += [dict(w, sheet=None) for w in sl]; sl = [w for w in sl if w['problem'] != 'slot_overall']
     out += _duplicates(sheets)
     out += [_entry('21d', 'hole_not_visible', vn, (f"{n}X " if n > 1 else '') + t, sheet=None,
                    fix='no view shows this hole, so it has no callout: give it in a section') for vn, t, n in spec.get('_holes_hidden') or []]
