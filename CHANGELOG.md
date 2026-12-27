@@ -1,10 +1,11 @@
 # Changelog
 
-## 2026-12-26: Slots read the same on every part, and the engineer can pick the style
+## 2026-12-26: Slots are sized by their end radius and placed by both radius centers, on every part
 
-- A slot on a machined or cut part now prints one callout, like a slot on a flat pattern: SLOT 10 X 26 CENTER TO CENTER THRU (width by the distance between the radius centers, then THRU or the depth). It is placed by its middle and has a cross on each radius center and the middle. Before, it printed 2X R5 and a place for each radius center.
-- The engineer can pick another style for a drawing: the overall length (SLOT 10 X 36 OVERALL THRU), the end radius (2X R5 THRU) with a place for each radius center, or the width and the center distance as two dimension lines on the slot. The center marks can be all three, the two ends, or the middle only.
-- The style never depends on how the part is made. These are the choices SolidWorks gives in its drawing settings.
+- A slot prints its end radius, 2X R5, with a location line to each of its two radius centers and a cross on each. Nothing is placed or marked at its middle. This is the way the owner circled as correct.
+- Flat patterns now read the same way. Until now they printed SLOT 6 X 14 CENTER TO CENTER THRU with one location to the slot's middle.
+- On machined and cut parts the radius callout's leader leaves the slot's near end and runs outward, instead of crossing the part. A blind slot shows its depth beside the radius.
+- The engineer can pick another style for a drawing: one callout with the distance between the radius centers, one with the overall length, or two dimensions on the slot. The style never depends on how the part is made.
 
 ## 2026-12-26: The parts list has a little space above the title block again
 

@@ -1760,7 +1760,7 @@ def centermark(sh,c,r,arc=False):
     if L<=0: return
     sh.line(c-[L,0],c+[L,0],'thin'); sh.line(c-[0,L],c+[0,L],'thin')
 
-SLOT_STYLES=('center_to_center','overall','radius','separate'); SLOT_MARKS=('all','ends','center')
+SLOT_STYLES=('radius','center_to_center','overall','separate'); SLOT_MARKS=('all','ends','center')      # the first of each is the default
 SLOT={'style':SLOT_STYLES[0],'marks':SLOT_MARKS[0]}      # how the drawing being built sizes its slots (slot_style)
 
 class BadSlotStyle(ValueError):
@@ -1769,12 +1769,14 @@ class BadSlotStyle(ValueError):
 def slot_style(spec=None):
     """set how this drawing sizes its full-round slots, from spec 'slot_style' and 'slot_marks' (DRAWING-RULES 53a); returns
     (style, marks). One way for the whole drawing, whatever the part is made by, and the same on a flat pattern:
-    center_to_center  one callout, width X the distance between the radius centres (the default; the owner, 2026-12-26)
-    overall           one callout, width X the overall length, with the word OVERALL
-    radius            the end radius with its value and THRU or the depth, and a place for each radius centre (the owner's second way)
-    separate          the width and the distance between the radius centres as two dimensions on the slot
-    slot_marks: centre marks on both radius centres and the middle ('all', the default), on the radius centres ('ends') or on
-    the middle only ('center'). The radius way always marks the two radius centres, which it places."""
+    radius            the end radius (`2X R5`; a blind slot adds its depth) and a place for each radius centre (the default: the
+                      way the owner circled as correct, 2026-12-26)
+    center_to_center  one callout, width X the distance between the radius centres, placed by its middle
+    overall           one callout, width X the overall length, with the word OVERALL, placed by its middle
+    separate          the width and the distance between the radius centres as two dimensions on the slot, placed by its middle
+    slot_marks, for the three ways that place a slot by its middle: centre marks on both radius centres and the middle ('all',
+    the default), on the radius centres ('ends') or on the middle only ('center'). The radius way always marks the two radius
+    centres, which it places, and nothing else."""
     key=lambda v:str(v).strip().lower().replace('-','_').replace(' ','_')
     st=key((spec or {}).get('slot_style') or SLOT_STYLES[0]); mk=key((spec or {}).get('slot_marks') or SLOT_MARKS[0])
     st={'centre_to_centre':'center_to_center','combined':'center_to_center'}.get(st,st); mk={'centre':'center'}.get(mk,mk)
@@ -1783,9 +1785,10 @@ def slot_style(spec=None):
     SLOT.update(style=st,marks=mk); return st,mk
 
 def slot_marks(sh,a,b,r):
-    """the centre marks of a slot: its two radius centres (a, b on the page; r its page radius), which its length runs between, and
-    its middle, which places it (DRAWING-RULES 53); spec 'slot_marks' keeps only the ends or only the middle (53a). A short
-    slot's marks are smaller, so they never touch. Returns the points marked."""
+    """the centre marks of a slot (a, b: its two radius centres on the page; r its page radius): the two radius centres, which
+    place it (DRAWING-RULES 53). In the three ways that place it by its middle (53a) the middle is marked too, and spec
+    'slot_marks' keeps only the ends or only the middle. A short slot's marks are smaller, so they never touch. Returns the
+    points marked."""
     a,b=np.asarray(a,float),np.asarray(b,float); r=min(r,.2*np.linalg.norm(b-a)/CMARK_FRAC)
     pts={'all':(a,(a+b)/2,b),'ends':(a,b),'center':((a+b)/2,)}['ends' if SLOT['style']=='radius' else SLOT['marks']]
     for q in pts: centermark(sh,q,r,arc=True)

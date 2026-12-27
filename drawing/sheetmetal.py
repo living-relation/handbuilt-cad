@@ -1080,9 +1080,9 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         words.update({id(k): t for k in ([q] if q else [k for k in cuts if k.name == c.name and not own_blank])})
     for c in cuts:
         kinds.setdefault(words.get(id(c), c.text), []).append(c)
-        for r, q in c.radii:
+        for r, q in [] if c.kind == 'slot' and id(c) in words else c.radii:      # the engineer's own words size this slot: no radius callout beside them
             with dwg.placed(view='flat pattern', name='cutout'):
-                arcs.setdefault(dlen(r, kind='radius') + c.rsay, []).append(on(q))
+                arcs.setdefault(dlen(r, kind='radius'), []).append(on(q))
     for t, cc in ((t, cc) for t, cc in kinds.items() if t):
         n = len(cc); cut_said.append(dict(text=t, qty=n))
         put_callout([on(q) for c in sorted(cc, key=lambda c: c.poly.centroid.coords[0][::-1]) for q in c.tips()], 0, (f"{n}X " if n > 1 else '') + t, sm.get('callout_off', {}).get(t), (14, 12))
