@@ -190,8 +190,8 @@ def _blank(v):
     return v is None or (isinstance(v, str) and not v.strip())
 
 
-def project_file(spec=None, starts=None):
-    """The working repo's handbuilt-cad.toml, or None. Looked for from the drawing script's folder, the current folder
+def project_file(spec=None, starts=None, name=PROJECT_FILE):
+    """The working repo's handbuilt-cad.toml (or another file of the project, `name`), or None. Looked for from the drawing script's folder, the current folder
     and the STEP file's folder (spec 'project_dir' first when given), walking up to the repo's .git and never above it;
     a folder with no .git above it, and this plugin's own folder, have none."""
     spec = spec or {}
@@ -210,8 +210,8 @@ def project_file(spec=None, starts=None):
         while True:
             if d == plugin:
                 break
-            if found is None and os.path.isfile(os.path.join(d, PROJECT_FILE)):
-                found = os.path.join(d, PROJECT_FILE)
+            if found is None and os.path.isfile(os.path.join(d, name)):
+                found = os.path.join(d, name)
             if os.path.exists(os.path.join(d, '.git')):
                 if found:
                     return found
