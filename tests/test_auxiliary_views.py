@@ -221,7 +221,7 @@ def test_letters_do_not_repeat_a_detail_or_section():
 
 def test_holes_all_round_share_one_view_that_counts_them(tmp_path):
     ck, _ = draw(tmp_path, ring(16))
-    assert views(ck) == [('A', ['8X ⌀6 THRU'], 1)] and problems(ck) == [] and ck['layout_overlaps'] == []
+    assert views(ck) == [('A', ['8X ⌀6 THRU ALL'], 1)] and problems(ck) == [] and ck['layout_overlaps'] == []      # each goes through both walls of the ring
     ck, _ = draw(tmp_path, ring(6))
     assert [v for v, _, _ in views(ck)] == ['A', 'B', 'C'] and problems(ck) == []
 

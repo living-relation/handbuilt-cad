@@ -1,5 +1,6 @@
-"""Counterbores and countersinks print from the end they are cut from, at every countersink angle, and one that cannot be
-printed is listed (DRAWING-RULES 21b; reported from SR Drawing, 2026-12-24)."""
+"""Counterbores and countersinks print from the end they are cut from, with the model's own diameter and angle whatever the angle
+is, and one that cannot be printed is listed (DRAWING-RULES 21b; reported from SR Drawing, 2026-12-24; every angle: the owner,
+2026-12-26, "Look up how solid works does it": its hole callout prints the hole's own countersink diameter and angle)."""
 import json
 import math
 import os
@@ -43,7 +44,7 @@ def read(solid, **spec):
     return ([t for _, t in groups] or [''])[0].split('\n'), [(w, why) for _, w, why, _ in spec['_hole_unread']]
 
 
-@pytest.mark.parametrize('deg', [60, 82, 90, 100, 110, 120])
+@pytest.mark.parametrize('deg', [45, 60, 82, 90, 100, 110, 120, 140, 150])
 def test_every_countersink_angle_prints_on_both_sides(deg):
     base = plate(6) - bore(5, -1, 7)
     assert read(base - sink(9, 5, deg, 6)) == (['⌀5 THRU', f'⌵ ⌀9 X {deg}°'], [])
@@ -95,14 +96,13 @@ def test_drill_points_are_no_countersinks():
 
 
 @pytest.mark.parametrize('up', [True, False])
-def test_a_turned_taper_is_listed_not_printed(up):
+def test_a_narrow_cone_prints_its_own_angle_too(up):
+    """6 degrees was listed as a taper and left off the drawing; the model's own diameter and angle print, whatever the angle."""
     s = Cylinder(15, 20, align=MM) - bore(10, -1, 21) - sink(12, 10, 6, 20 if up else 0, up=up)
-    lines, unread = read(s)
-    assert lines == ['⌀10 THRU'] and unread == [('⌀12 X 6° cone in the ⌀10 hole', 'a taper')]
+    assert read(s) == (['⌀10 THRU', '⌵ ⌀12 X 6°' + ('' if up else ' FAR SIDE')], [])
 
 
 @pytest.mark.parametrize('cut, what, why', [
-    (sink(9, 5, 140, 12), '⌀9 X 140° cone', 'wider than any countersink'),
     (sink(5.5, 5, 90, 12), '⌀5.5 X 90° cone', 'broken edge'),
     (bore(9, 4, 6), '⌀9 bore', 'it is inside the hole, not at either end'),
     (bore(9, 4, 6) + bore(7, 6, 13), '⌀9 bore', 'an undercut: the bore above it is narrower'),
@@ -124,9 +124,9 @@ def test_the_users_own_words_settle_it():
 
 
 def test_the_drawing_warns(tmp_path, capsys):
-    f = str(tmp_path / 'p.step'); export_step(plate(12) - bore(5, -1, 13) - sink(9, 5, 140, 12), f)
+    f = str(tmp_path / 'p.step'); export_step(plate(12) - bore(5, -1, 13) - bore(9, 4, 6), f)
     spec = dict(file=f, pn='T-1', title='PLATE', material='6061-T6 ALUMINUM', process='machined', process_confirmed=True, units='mm', drawn='TT')
     part.make_part(spec, str(tmp_path / 'a.pdf'))
     w = [w for w in json.load(open(tmp_path / 'a.checks.json'))['drafting_warnings'] if w['problem'] == 'hole_step_not_called_out']
-    assert len(w) == 1 and w[0]['view'] == 'top' and '140°' in w[0]['dim'] and w[0]['sheet'] == 1
+    assert len(w) == 1 and w[0]['view'] == 'top' and '⌀9 bore' in w[0]['dim'] and w[0]['sheet'] == 1
     assert 'hole_step_not_called_out' in capsys.readouterr().out

@@ -7,6 +7,39 @@
 - A drawing in a job with no approval step (the normal case: personal projects, anyone working alone) prints its rev letter as soon as it is made. APPROVED BY and DATE may stay blank, and nothing calls the drawing unfinished because of it.
 - One letter a day there: a model changed again on the day its newest letter was made keeps that letter. The change is added to that letter's row in the rev log.
 - A job that does have an approval step prints no letter in the REV box until it is approved. Its rev log and triangles still show the letter.
+## 2026-12-26: The parts list on sheet 1 touches the title block
+
+- On sheet 1 of an assembly drawing the parts list stood 3 mm above the title block. It now stands right on it, against the right border, like the list on sheet 2 ("snapped to the border or title block at one corner").
+- Nothing else moved: the views, the balloons and the number of rows on sheet 1 are the same.
+
+## 2026-12-26: Screws of one parts list row may go in at two build steps
+
+- An assembly drawing is no longer called NOT READY because some screws of one parts list row go in at one step and the rest at a later step. The step check counted item numbers only, so the second step looked like the same part fitted twice.
+- Still listed, and still NOT READY: the same screw fitted twice, a whole row fitted twice, and more screws fitted than the row holds.
+- New: when a later step adds screws of a row but leaves the row out of the parts already in place, the screws fitted before are missing from that view. The drawing is refused, as for any part that vanishes between steps.
+- Nothing on a sheet looks different.
+
+## 2026-12-26: Crowded assembly views sort out their own crossed leader lines
+
+- When balloon leader lines cross in an assembly view, the drawing now fixes it by itself. First it gives the leaders more length: the balloons move to a square farther out round the view, the way SOLIDWORKS arranges them. If lines still cross, those items get their balloon in a front, top or right view that has more room.
+- Every item on the parts list still has exactly one balloon. An item that only one view can show stays there, and its crossing is printed as a warning.
+- A view that had no crossed lines is drawn exactly as before. Views where you list the balloons yourself keep all of them.
+- Test drawings with 25 and 40 small parts on a plate went from 12 and 89 crossings to none. Very crowded drawings take about twice as long to build.
+
+## 2026-12-26: A hole says THRU only when it goes all the way through, and is sized only where you can see it
+
+- THRU prints only when the hole really goes all the way through. Any metal left at the bottom, however thin, prints the depth. Before, a floor of 0.001 mm or less was forgiven as a slip in the model and printed THRU. A floor thinner than 0.01 mm is now listed for the engineer, because it is most likely a modeling mistake.
+- A hole, counterbore or countersink is called out only in a view that shows it. A hole on the back or bottom face gets its callout in a view of that face, and that view is added when the drawing has none.
+- BOTH SIDES and FAR SIDE stay for one case: a through hole that is counterbored or countersunk on both faces. Two blind holes that face each other no longer share one callout marked BOTH SIDES; each has its own, in its own view.
+- When a part has walls in line with a hole (a U-bracket), the callout says which walls the hole goes through: `THRU ALL` for every wall, `THRU NEAR SIDE ONLY` for the near wall alone. A plain plate keeps plain `THRU`.
+- Every countersink prints its own diameter and angle, whatever the angle. Before, only 60° to 120° printed and the rest were listed as a problem.
+- A count such as `2X` covers only the holes its own view shows. Equal holes on the opposite face are counted in their own view.
+- Not changed: on bent sheet metal, holes are still sized on the flat pattern only.
+
+## 2026-12-26: Cursor agents can take the Fusion and harness.design locks
+
+- The plugin's copy in Cursor now holds the app lock script. Before, the session note in Cursor pointed at a script that was not in that copy, so a Cursor agent could not take a lock.
+- Each PC's Cursor copy gets the script by itself within about 30 minutes of the next session start.
 - Nothing to do on a PC.
 
 ## 2026-12-26: Engraved text is fully called out and placed
