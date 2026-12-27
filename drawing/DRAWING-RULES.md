@@ -92,10 +92,10 @@ These are about the model; the full rule is in CAD-RULES.md.
 37. **AP242 STEP, plus .f3d when needed:** CAD-RULES 13, 23. [release: test_release_structure]
 38. **One source-of-truth assembly:** CAD-RULES 24. [person]
 39. **Retention: two versions per assembly:** CAD-RULES 16, 19. [release: test_release_structure]
-40. **Assembly packages and part drawings.** Every assembly (more than one part) gets a package: build order, where each item goes, critical interfaces. Every made part gets its own drawing, cut-only and bent parts, weldments and welded pieces too; in a personal project machined, printed and welded parts do. Bought parts and fasteners need none. No DXF unless asked. [release: test_release_structure] [look]
+40. **Assembly packages and part drawings.** Every assembly (more than one part) gets a package: build order, where each item goes, critical interfaces. Every made part gets its own drawing, cut-only and bent parts, weldments and welded pieces too. Bought parts and fasteners need none. All of this is required for a design that goes into a PDM system (sparkCAD); a personal project gets the drawings the owner asks for. No DXF unless asked. [release: test_release_structure] [look]
 40a. **An open fabrication hold prints as a hold,** and an interface that cannot be made or fitted is never shown as approved. [look]
 41. **Printed parts list.** An assembly with 3D-printed parts gets one page: thumbnail, part number, name, quantity, material. [release: test_release_structure]
-42. **Material on the drawing and BOM:** the real one, never blank: CAD-RULES 27. [gate: blank_materials]
+42. **Material on the drawing and BOM:** the model's own. A person may type over it on one drawing, which is noted; never blank, never guessed: CAD-RULES 27. [gate: blank_materials] [build: test_material_from_model]
 
 ## Title block, units and tolerances
 43. **Units follow the model; the title block follows one template.** [build: test_title_block, test_title_text_fits, test_company_lock] [gate: units_warnings, company_row]
@@ -195,7 +195,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 90. **All-around circle, field-weld flag, intermittent welds** as ISO: `n x l (e)`, e = the gap, not the pitch. [build: test_weldment_sheet]
 91. **Weld quality prints only when the engineer gives it.** [build: test_sheetmetal]
 92. **Weldment tolerance block:** see 58. [build: test_tolerance_table]
-93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. [build: test_sheetmetal, test_weldment_sheet]
+93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. **It reads from the bottom up** like the BOM (102a): headings at the bottom, item 1 just above them, the `CUT LIST` title still on top; spec `cut_list_reads: 'down'` turns it around on that one drawing. [gate: cut_list_order_problems] [build: test_sheetmetal, test_weldment_sheet]
 94. **A weld symbol key** on the weldment sheet; it names no process. [build: test_weldment_sheet]
 95. **Weld symbols go only on the weldment drawing:** see CAD-RULES 31. [look]
 96. **Parts bolted on after welding** are on the parent assembly drawing: see CAD-RULES 31. [look]

@@ -8,6 +8,31 @@
 - A line in the table that can't be read stops the drawing and names the line, so a value you typed is never skipped without a word.
 - Nothing on a drawing looks different when you have no table. With a table, the K in the bend table is yours; the line under it still reads `ASSUMED, NOT FROM THE MODEL` until the owner picks its wording.
 - Not in this change: checking that a bend stays inside the drawing's tolerance block.
+## 2026-12-27: A personal project no longer needs drawings
+
+- Drawings are required only for a design that goes into a PDM system, such as sparkCAD. There, filing still fails when a part we make has no drawing.
+- In a personal project Claude makes the drawings you ask for. Filing a version there no longer warns about a part with no drawing, and machined, printed and welded parts no longer need one either.
+- When a folder has no drawing at all and nothing marks the project as personal, filing still warns, because nothing says whose design it is.
+
+## 2026-12-27: A repo's copy of the drawing template updates by itself, with no question
+
+- When the drawing template here changes, a repo that keeps its own copy is brought up to date through that repo's own pull request. Before, Claude asked first, and a question nobody saw left the copy behind.
+- A part that someone changed in that repo stays as it is, and Claude names it.
+- The question about updating the CAD setup on a PC stays as it was.
+
+## 2026-12-26: The MATERIAL box takes the model's material, and a person may type over it
+
+- A part drawing now prints the material the model names. Before, the material was a typed field and the model's own was left out.
+- A person can still type other words for one drawing. They print on that drawing, the model stays as it is, and the check report notes that the words were typed and what the model says.
+- Claude never types a material by itself. When the model names none and nobody typed one, the box stays blank and the drawing is NOT READY. Nothing is guessed.
+- A drawing made the old way, with only a typed material, still prints it. The check report notes that the model names none.
+- A Fusion STEP file carries no material name, so the program that reads the Fusion model passes it along with the file.
+
+## 2026-12-26: Weldment cut lists read from the bottom up
+
+- The cut list on a welded frame drawing now reads like the parts list: its headings are at the bottom, item 1 sits just above them and the numbers go up. The table stays in the same place and has the same size, and its CUT LIST title stays on top.
+- One drawing can turn its own cut list around (headings on top, reading down) with the setting `cut_list_reads: 'down'`. Parts lists have no such setting: they always read from the bottom up.
+- A cut list that reads the wrong way makes the drawing NOT READY.
 ## 2026-12-26: The parts list has a little space above the title block again
 
 - The parts list stands 3 mm above the title block on sheet 1 again, and now the same 3 mm above the title strip on later sheets. It still stands against the right border and reads bottom to top.

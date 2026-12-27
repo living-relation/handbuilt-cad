@@ -171,9 +171,9 @@ automations:
   - id: update-ask
     script: hooks/update_ask.py
     helpers: [hooks/setup_check.py, hooks/drawing_copy_check.py, scripts/uninstall.ps1, scripts/uninstall.sh, skills/cad-doctor/SKILL.md, skills/cad-setup/SKILL.md, tests/test_update_ask.py]
-    trigger: setup-check and drawing-copy-check ask it which session asks; manual, the agent on the user's own no (not-now); uninstall runs remove
+    trigger: setup-check and drawing-copy-check ask it which session gets the job (asks about the PC setup, updates a template copy); manual, the agent on the user's own no (not-now); uninstall runs remove
     reads: ["the working repo: .handbuilt-cad.json (checkout, else origin's trunk) and its origin URL", "remove only: the user's Claude settings.json (autoMode.allow)"]
-    writes: ["update-asked-*.json next to the setup stamp (LOCALAPPDATA handbuilt-cad or ~/.config/handbuilt-cad): which session asks, or the user's no", "not-now --repo: not_now in the working repo's .handbuilt-cad.json", "remove only: takes the sentence of the old on/off switch out of the user's Claude settings.json; nothing ever adds one"]
+    writes: ["update-asked-*.json next to the setup stamp (LOCALAPPDATA handbuilt-cad or ~/.config/handbuilt-cad): which session has the job, or the user's no", "not-now --repo: not_now in the working repo's .handbuilt-cad.json", "remove only: takes the sentence of the old on/off switch out of the user's Claude settings.json; nothing ever adds one"]
     committed: no
     auto_commit: false
     enabled: true
