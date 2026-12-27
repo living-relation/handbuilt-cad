@@ -898,7 +898,7 @@ def slot_plan(sh,V,solid,spec,recs,dims,ord_uv,secslot):
     for s in feat.slots(solid):
         rr=round(s['r'],2); a,b=s['own']=s['ends']; g=b-a; L=float(np.linalg.norm(g)); d=feat.AX[s['axis']]
         flat=bool(cuts and cuts.find(s['mid'],d)) or any(abs(w-2*s['r'])<.01 and abs(l-L)<.01 for w,l in sm.get('_flat_slots') or [])
-        if not flat and (rr in own or rr in spec.get('skip_radii',[]) or SLOT['style']=='radius'): continue      # the radius way: its end radius and the places of its two ends (53a)
+        if not flat and (rr in own or rr in spec.get('skip_radii',[])): continue      # the engineer's own words for its end radius: that callout and the places of its two ends
         vn=next((k for k in sorted((k for k in V if k not in ('iso',secslot)),key=lambda k:k!=VIEW_FOR_AXIS[s['axis']]) if abs(abs(V[k].c@d)-1)<1e-6
                  and all(any(slot_tip(V[k],f) is not None for f in q) for q in s['faces'])),None)
         if flat: out.append(dict(s,view=vn,text='',place=False,flat=True)); continue      # its size and place are on the flat pattern (rule 81a)
@@ -913,10 +913,11 @@ def slot_plan(sh,V,solid,spec,recs,dims,ord_uv,secslot):
         with placed(view=vn,name='cutout'):
             end='THRU' if s['through'] else f"↧{dlen(s['depth'],kind='depth')}"
             text='' if row or any(cutouts.SIZED.search(q) for q in said) else f"SLOT {dlen(2*s['r'])} WIDE {end}" if given else cutouts.slot_text(s['r'],v.uv(b)-v.uv(a),end)
-            two=None
+            two=None; by_r=SLOT['style']=='radius' and bool(text)
+            if by_r: text=f"R{dlen(s['r'],kind='radius')} {end}"      # the radius way (53a): its end radius with THRU or the depth, and a place for each radius centre
             if SLOT['style']=='separate' and text and not given and '\n' not in text:      # two dimensions on the slot in place of the callout (53a); a turned slot keeps the callout, which gives its angle
                 two=(f"{dlen(2*s['r'])} {end}",dlen(L)); text=''
-        out.append(dict(s,view=vn,ends=ends,centre=mid,text=text,dims=two,place=not row and not given,flat=False))
+        out.append(dict(s,view=vn,ends=ends,centre=mid,text=text,dims=two,by_r=by_r,place=not row and not given,flat=False))
     return out
 
 def slot_tip(v,f):
@@ -1212,9 +1213,10 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     for s_ in slots:
         if s_['flat']: continue
         v=V[s_['view']]
-        if s_['place'] and ord_on: ordpts[s_['view']].append(s_['centre'])
+        if s_['place'] and ord_on: ordpts[s_['view']]+=s_['ends'] if s_['by_r'] else [s_['centre']]
         if s_['place'] and spec.get('center_marks',True):
-            marked[s_['view']]+=slot_marks(sh,*(v.P(e) for e in s_['ends']),s_['r']*v.scale)
+            a_,b_=(v.P(e) for e in s_['ends']); slot_marks(sh,a_,b_,s_['r']*v.scale)
+            marked[s_['view']]+=[a_,b_,(a_+b_)/2]      # spec 'slot_marks' leaves some of the three unmarked (53a): no other mark goes there
         if s_['text']: said[s_['view'],s_['text']].append(s_)
         if (s_['text'] or s_['dims']) and not s_['through']: sh.size_cover[s_['axis']].append(float(s_['t0'] if s_['open_hi'] else s_['t1']))      # its floor: the depth gives it
     for s_ in slots:
@@ -1223,7 +1225,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         with placed(view=s_['view'],name='cutout'): slot_dims(sh,*(v.P(e) for e in s_['ends']),s_['r']*v.scale,*s_['dims'],avoid=runs,inside=v.bbox())
     for (vn,t),ss in said.items():      # one callout for each kind, its leader on a round end that is drawn
         v=V[vn]; mid=np.array([v.cx,v.cy]); tip=max((q for s_ in ss for ff in s_['faces'] for f in ff if (q:=slot_tip(v,f)) is not None),key=lambda q:(q-mid)@np.array([1,.6]))
-        pending.append((v,tip,(f"{len(ss)}X " if len(ss)>1 else '')+t,tip[0]>=v.cx,None))
+        n=len(ss)*(2 if ss[0]['by_r'] else 1); pending.append((v,tip,(f"{n}X " if n>1 else '')+t,tip[0]>=v.cx,None))
     # center marks for every visible hole / arc the feature finder missed (exact B-rep circles, any part orientation)
     if spec.get('center_marks',True):
         for vn,v in V.items():

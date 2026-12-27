@@ -1735,7 +1735,7 @@ def slot_style(spec=None):
     (style, marks). One way for the whole drawing, whatever the part is made by, and the same on a flat pattern:
     center_to_center  one callout, width X the distance between the radius centres (the default; the owner, 2026-12-26)
     overall           one callout, width X the overall length, with the word OVERALL
-    radius            the end radius with its value, and a place for each radius centre (the owner's second way)
+    radius            the end radius with its value and THRU or the depth, and a place for each radius centre (the owner's second way)
     separate          the width and the distance between the radius centres as two dimensions on the slot
     slot_marks: centre marks on both radius centres and the middle ('all', the default), on the radius centres ('ends') or on
     the middle only ('center'). The radius way always marks the two radius centres, which it places."""

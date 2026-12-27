@@ -22,7 +22,7 @@ PLATE = BLOCK - slot(10, 5, 40, 12)      # one slot 12 wide, 28 between its radi
     ('center_to_center', ['SLOT 12 X 28 CENTER TO CENTER THRU'], ['0', '60']),
     ('Centre to Centre', ['SLOT 12 X 28 CENTER TO CENTER THRU'], ['0', '60']),
     ('overall', ['SLOT 12 X 40 OVERALL THRU'], ['0', '60']),
-    ('radius', ['2X R6'], ['0', '46', '74']),                      # the end radius and a place for each radius centre
+    ('radius', ['2X R6 THRU'], ['0', '46', '74']),                 # the end radius and a place for each radius centre
     ('separate', [], ['0', '60']),                                  # two dimensions on the slot, placed by its middle
 ])
 def test_a_machined_slot_in_each_style(draw, style, want, x):  # noqa: F811
@@ -36,9 +36,9 @@ def test_two_dimensions_give_a_blind_slots_depth(draw):  # noqa: F811
     assert '12 ↧6' in words and '28' in words and said(words) == [] and ck['sizes_missing'] == [] and ck['ready']
 
 
-def test_the_radius_way_gives_no_depth_so_a_blind_slot_is_listed(draw):  # noqa: F811
-    ck, _, words = draw(BLOCK - slot(10, 5, 40, 12, z=14), slot_style='radius')
-    assert said(words) == ['2X R6'] and ck['sizes_missing'] and not ck['ready']
+def test_the_radius_way_gives_the_depth_too(draw):  # noqa: F811
+    ck, got, words = draw(BLOCK - slot(10, 5, 40, 12, z=14) - slot(10, -15, 40, 12, z=14), slot_style='radius')
+    assert said(words) == ['4X R6 ↧6'] and got['top', 'x'] == ['0', '46', '74'] and ck['sizes_missing'] == [] and ck['ready']
 
 
 def test_a_leaning_slot_keeps_its_callout_in_the_separate_style(draw):  # noqa: F811
@@ -49,9 +49,12 @@ def test_a_leaning_slot_keeps_its_callout_in_the_separate_style(draw):  # noqa: 
 @pytest.mark.parametrize('how, marks', [(None, 3), ('all', 3), ('ends', 2), ('center', 1), ('centre', 1)])
 def test_which_centres_are_marked(draw, monkeypatch, how, marks):  # noqa: F811
     got = []; real = dwg.slot_marks
+    drawn = []; mark = dwg.centermark; monkeypatch.setattr(dwg, 'centermark', lambda sh, c, *a, **k: (drawn.append(tuple(np.round(c, 3))), mark(sh, c, *a, **k))[1])
+    import part; monkeypatch.setattr(part, 'centermark', dwg.centermark)
     monkeypatch.setattr(dwg, 'slot_marks', lambda *a: (got.append(real(*a)), got[-1])[1])
     import part; monkeypatch.setattr(part, 'slot_marks', dwg.slot_marks)
     ck, _, _ = draw(PLATE, **({'slot_marks': how} if how else {})); assert [len(g) for g in got] == [marks] and ck['ready']
+    assert len(set(drawn)) == marks      # and nothing else marks the centres left out
 
 
 def test_the_radius_way_marks_the_two_centres_it_places():
@@ -77,7 +80,7 @@ def test_a_typed_overall_length_that_says_so_is_not_listed(draw):  # noqa: F811
 
 @pytest.mark.parametrize('style, has, hasnt', [
     ('overall', ['SLOT 6.0 X 20.0 OVERALL THRU'], ['CENTER TO CENTER']),
-    ('radius', ['2X R3.0'], ['SLOT 6', 'CENTER TO CENTER']),
+    ('radius', ['2X R3.0 THRU'], ['SLOT 6', 'CENTER TO CENTER']),
     ('separate', ['6.0 THRU', '14.0'], ['SLOT 6', 'CENTER TO CENTER']),
 ])
 def test_a_flat_pattern_slot_in_each_style(tmp_path, style, has, hasnt):
