@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: fc8d373
+Last_Verified_SHA: 9b3553e
 Updated: 2026-12-26 -- Claude (engraved text: a placed line under it, font, size, depth and color, DRAWING-RULES 50d)
 
 ## Current Goal
@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (engraved text: a placed line under it, font, size
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 Engraved text is called out in full; 2026-12-26 A slot is sized by the distance between its two radius centers; 2026-12-26 A part made by more than one process has one set of tolerances again (DECISIONS.md)
+- Latest_ADR: 2026-12-26 Engraved text is called out in full; 2026-12-26 Scales for an assembly of any size and typed scales; 2026-12-26 A slot is sized by the distance between its two radius centers (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

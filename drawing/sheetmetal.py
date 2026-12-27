@@ -976,7 +976,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     Returns a dict for the check report."""
     bb = flat.bounding_box()
     W, H = bb.size.X, bb.size.Y
-    s = sm.get('flat_scale') or pick_scale(min(200 / max(W, 1), 120 / max(H, 1)))
+    room = min(200 / max(W, 1), 120 / max(H, 1)); s = sm.get('flat_scale') or pick_scale(room)
     frame(sh, dict(info, scale=scale_str(s)), sheet_no, n_sheets)      # its SCALE box is for this sheet's own view (rule 98)
     V = View(flat, 'top', s); across = sm['_model'].across if flat is sm.get('_unfolded') and sm.get('_model') else None
     import cutouts
@@ -987,7 +987,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     off0 = origin_on_part(face, bb); zero = '0,0 (OFF PART)' if off0 else '0,0'
     left_w = max(_tw(zero, 2.2) - 12, *(_tw(r['text'], 2.4) for r in plan[1] if not r['far']))      # the text on the left stays inside the frame
     cx, cy = sm.get('flat_at', (max(30 + 100, dwg.FRAME_M + left_w + 16 + W * s / 2), min(160, PH - dwg.FRAME_M - 8 - head - H * s / 2)))
-    V.place(cx, cy); V.draw(sh)
+    V.place(cx, cy); V.draw(sh); dwg.scales.note(sh, 'FLAT PATTERN', s, [V.bbox()], room)
     x0, y0, x1, y1 = V.bbox()
     P = lambda X, Y: V.P((X, Y, bb.max.Z))
     org = P(bb.min.X, bb.min.Y)
@@ -1866,6 +1866,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     weld_table (True: number the welds W1 ... in the symbol tails and list them in a weld table, rule 103),
     dims [(orient, view, p1, p2, offset_mm, text?)], notes."""
     from build123d import Compound
+    dwg.scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
     units = dwg.apply_units(spec, spec.get('file'))   # follows the model's STEP file, else spec 'units' (DRAWING-RULES 43)
     if units is None:
         raise dwg.UnitsUnknown(f"{spec.get('pn')}: weldment drawing needs the model's units (weld sizes, cut lengths); "
@@ -1898,7 +1899,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     wnums, wrows = weld_rows(welds, process, units) if wt else ([], [])
     wt_top = cut_top + (len(wrows) + 2) * 4.6 + 8 if wt else None
     top = wt_top if wt else cut_top
-    s = spec.get('scale') or pick_scale(min(170 / max(W + D, 1), (262 - 122 - 38) / max(H + D, 1)))
+    room = min(170 / max(W + D, 1), (262 - 122 - 38) / max(H + D, 1)); s = spec.get('scale') or pick_scale(room)
     cr = dwg.company_row(spec)   # whose design (DRAWING-RULES 43)
     info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=rev or '-',
                 revlog=revrows, company=cr['company'], logo=cr['logo'], drawn=spec['_drawn'], approved=spec.get('approved'), date=spec['_approval']['date'],
@@ -1918,10 +1919,12 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
         V['right'] = View(asm, 'right', s).place(fx + W * s / 2 + 70 + D * s / 2, fy)
     iso = View(asm, 'iso', 1.0)
     box_w, box_h = 150, (PH - 10 - 30) - (top + 8)
-    isc = max([q for q in STD_SCALES if q <= min(box_w / iso.w, box_h / iso.h) + 1e-9] or [STD_SCALES[-1]])
+    iroom = min(box_w / iso.w, box_h / iso.h); isc = spec.get('iso_scale') or pick_scale(iroom)
     V['iso'] = View(asm, 'iso', isc).place(345, top + 8 + box_h / 2)
     for v in V.values():
         v.draw(sh)
+    dwg.scales.note(sh, 'SHEET', s, [V[k].bbox() for k in ('front', 'top', 'right')], room, (0, 99 if spec.get('notes') or welds else 0, PW, PH))
+    dwg.scales.note(sh, 'TRIMETRIC', isc, [V['iso'].bbox()], iroom)
     if isc != s:
         x0, y0, x1, y1 = V['iso'].bbox(); sh.txt((x0 + x1) / 2, y0 - 4, f"SCALE {scale_str(isc)}", h=2.6, va='top')
     from part import model_points
@@ -1959,18 +1962,18 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     notes = dwg.finish_note(dict(spec, notes=notes))      # the finish is a note (DRAWING-RULES 43)
     notes_block(sh, 14, 98, notes, h=2.3, width=128)
     weld_key(sh, 15, 45, units)
-    lay = layout_problems(sh, 1)
+    lay = layout_problems(sh, 1); tsc = dwg.typed_scales([sh], lay)
     dwg.check_typed(spec['pn'], [sh])
     render([sh], out_pdf, None, png_prefix)
     extra = dict(sheets=1, projection=proj, weld_system='ISO 2553:2019 system B', welds=len(welds),
                  weld_table=wrows if wt else None, weld_numbers=wnums if wt else None,
                  cut_list=cut_rows(items, units), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
-                 layout_overlaps=lay, revlog_date_problems=spec.get('_revlog_date_problems', []), approval=spec.get('_approval'),
+                 layout_overlaps=lay, **tsc, revlog_date_problems=spec.get('_revlog_date_problems', []), approval=spec.get('_approval'),
                  company_row=cr['report'], notes_refused=refused, notes_trimmed=trimmed, threads=[t.row() for t in thr], thread_warnings=thr_left,
                  mesh_body_warnings=dwg.mesh_warnings(spec['pn'], [(f"item {it['item']}", it.get('shapes') or []) for it in items]), **gate.from_spec(spec, 'weldment'), drafting_warnings=_text_problems(spec, sh), **dwg.size_checks([sh], info['tol']), **proc_ck)
     extra.update(revcompare.report(out_pdf, spec, rev, info['tol'], extra.get('added_tolerances'), notes, items, triangles=False))      # a weldment sheet has no triangles yet
     spec['_checks'] = write_checks(out_pdf, spec['pn'], None, notes, info['tol'], extra)
     if lay:
-        raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border: {lay[:3]}")
+        raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border: {lay[:3]}" + dwg.scales.hint(tsc))
     revcompare.raise_if_problems(spec['pn'], spec['_checks'])
     return s
