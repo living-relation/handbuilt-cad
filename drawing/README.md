@@ -2,6 +2,7 @@
 
 - Drawing engine (build123d + OCCT hidden-line removal): `part.py` (part drawings, one or more sheets), `partdims.py` (named ordinates, hole tables, angle dimensions), `asm.py` (assemblies), `dwg.py` (sheet, title block, rev log table), `feat.py`, `hw.py`.
 - `sheetmetal.py`, `unfold.py` - sheet metal parts and weldments (DRAWING-RULES 74-103); `unfold.py` lays the formed model flat and gives its bend list (86a). Tests: `tests/test_sheetmetal.py`, `tests/test_unfold.py`.
+- `ktable.py` - the user's own K factor table, `k-factors.csv` in their project or models folder (DRAWING-RULES 83a). Tests: `tests/test_k_table.py`.
 - `gate.py` - is this drawing ready? Turns the check report into open items, a READY / NOT READY line and an exit code (DRAWING-RULES 111); `textcheck.py` reads the words typed into a spec (13b, 42, 110). Tests: `tests/test_drawing_gate.py`, `tests/test_drawing_gate_engine.py`.
 - `typed.py` - the decimals the engineer typed, for the printed sizes (DRAWING-RULES 50a). Tests: `tests/test_model_decimals.py`.
 - `scales.py` - the standard scales, and a scale a person types for a sheet or a view (DRAWING-RULES 44a, 44b). Tests: `tests/test_typed_scales.py`.

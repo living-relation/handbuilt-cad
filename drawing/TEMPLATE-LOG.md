@@ -23,7 +23,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- e3d2ecb31ae5 2026-12-27: A circuit board in an assembly drawing is a plain rectangular board with its screw holes, connectors, parts that touch another part and tallest parts, never every component; row keys pcb and pcb_show (DRAWING-RULES 16f)
+- 120703c57dbc 2026-12-27: A circuit board in an assembly drawing is a plain rectangular board with its screw holes, connectors, parts that touch another part and tallest parts, never every component; row keys pcb and pcb_show (DRAWING-RULES 16f)
+- ff3476d84db1 2026-12-27: Which K a bent part is laid flat with: the part's, the model's, the user's own k-factors.csv table, then the usual K; no sheet changes without a table (DRAWING-RULES 83a)
 - dcfed5111fae 2026-12-27: A location line stops at the first feature it places; its value carries the count of the features that share the place, count first (DRAWING-RULES 62b)
 - 3a62217d3641 2026-12-27: A drawing for every made part is required only for a design that goes into a PDM system; a personal project gets the drawings the owner asks for (DRAWING-RULES 40) (PR 292) (no copy change)
 - f8ade9972521 2026-12-26: The MATERIAL box prints the model's own material; words typed over it on one drawing print as typed and the check report notes them; never guessed (DRAWING-RULES 42) (PR 283)
