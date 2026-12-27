@@ -209,7 +209,7 @@ def test_inch_weldment(tmp_path, monkeypatch):
     three = [x for x in t if re.fullmatch(r'\d*\.\d{3}', x)]
     assert three == ['.063'], three                                              # the root gap only
     assert 'z.125' in t and 'z.13' not in t and '3 x 1 (2)' in t
-    assert any('.XX' in x and '±.08' in x for x in t)
+    assert any('.XX' in x and '±.06' in x for x in t)
 
 
 def test_metric_weldment(tmp_path, monkeypatch):
@@ -314,7 +314,7 @@ def _flat_words(tmp_path, units, **sm):
     import make_sample
     s = make_sample.sm101_spec(str(tmp_path)); s.update(model_units=units, add_zeros=sm.pop('add_zeros', [])); s['sheet_metal'].update(sm)
     part.make_part(s, str(tmp_path / 's.pdf'))
-    return fitz.open(str(tmp_path / 's.pdf'))[1].get_text().split('\n')
+    return [re.sub(r'^\d+X (?=[\d.]+$)', '', w) for w in fitz.open(str(tmp_path / 's.pdf'))[1].get_text().split('\n')]      # a place two holes share prints its count first (rule 62b)
 
 
 def test_a_size_across_a_bend_prints_the_normal_decimals(tmp_path):

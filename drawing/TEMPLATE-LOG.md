@@ -13,8 +13,8 @@ stamp file named `hb-drawing-template.json` next to their copy:
 
 At each session start, and when HB changes during a session, the handbuilt-cad plugin compares the stamp with the
 newest id here. When HB is newer it tells that session what changed since the stamp, and the session brings its copy up
-to date through that repo's own PR and checks, once the user says yes to one question
-(DECISIONS 2026-12-24, one yes/no question, no switch).
+to date through that repo's own PR and checks, without asking
+(DECISIONS 2026-12-27, a template copy updates without a question). A part changed in that repo stays as it is and is named.
 A stamp id the plugin's own log does not have, matched on or after the log's newest day, may simply be newer than the plugin:
 the session is then sent to this log on GitHub to check, never told to go back.
 `kept_differences` lists deliberate differences that repo's own decisions record.
@@ -23,7 +23,13 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 201eea9332dc 2026-12-27: One revision triangle near each view a letter changed (off its upper right corner, never on the view) and one beside the parts list, however many things changed; no leader, no bracket; the rev letter prints at once in a job with no approval step, and the REV box stays empty until approval in a job with one; one letter a day where nobody approves; the revision table is ECR, REV, DESCRIPTION, BY, DATE = 17, 8, 58, 9, 16 mm, the ECR cell blank where there is no number and two numbers stacked on two lines, dates printed MM/DD/YYYY (DRAWING-RULES 4a, 8, 33, 57a, 60) (PR 276)
+- e9006ec2c654 2026-12-27: One revision triangle near each view a letter changed (off its upper right corner, never on the view) and one beside the parts list, however many things changed; no leader, no bracket; the rev letter prints at once in a job with no approval step, and the REV box stays empty until approval in a job with one; one letter a day where nobody approves; the revision table is ECR, REV, DESCRIPTION, BY, DATE = 17, 8, 58, 9, 16 mm, the ECR cell blank where there is no number and two numbers stacked on two lines, dates printed MM/DD/YYYY (DRAWING-RULES 4a, 8, 33, 57a, 60) (PR 276)
+- 3592af86a76e 2026-12-27: No cosmetic threads in an assembly drawing, unless a person turns them on: an assembly drawing draws no thread lines in any view, at any size; spec cosmetic_threads turns them on for every view or the views named; part drawings unchanged (DRAWING-RULES 16e)
+- 30969c9195b8 2026-12-27: Groove angle and root gap print on the weld symbol, the weld table loses its ANGLE and ROOT GAP columns (DRAWING-RULES 90a, 103)
+- 91f0370cab3f 2026-12-27: New default tolerance block values by decimal places, from named shop sources instead of ISO classes: router, thin laser and thin punch .1/.01/.005; laser 1/4 in and up, waterjet, machined plastic or wood .1/.02/.010; punch over .13 in .1/.02/.015; bent .1/.03/.020; welded sheet metal, plasma, sawn .1/.06/.030; large weldment .2/.13/.063 (mm: 2/0.3/0.13, 2/0.5/0.25, 2/0.5/0.38, 2/0.8/0.50, 2/1.5/0.76, 5/3.2/1.60). Weldments are two kinds (welded_sheet, large_weldment); welded with no kind stops and asks. 3D print, PCB, harness, engraving and angle rows unchanged (DRAWING-RULES 58, 58a, 58b, 77, 92)
+- ff3476d84db1 2026-12-27: Which K a bent part is laid flat with: the part's, the model's, the user's own k-factors.csv table, then the usual K; no sheet changes without a table (DRAWING-RULES 83a)
+- dcfed5111fae 2026-12-27: A location line stops at the first feature it places; its value carries the count of the features that share the place, count first (DRAWING-RULES 62b)
+- 3a62217d3641 2026-12-27: A drawing for every made part is required only for a design that goes into a PDM system; a personal project gets the drawings the owner asks for (DRAWING-RULES 40) (PR 292) (no copy change)
 - f8ade9972521 2026-12-26: The MATERIAL box prints the model's own material; words typed over it on one drawing print as typed and the check report notes them; never guessed (DRAWING-RULES 42) (PR 283)
 - 61b1a0baa0c4 2026-12-26: A weldment's cut list reads from the bottom up like the BOM: headings at the bottom of the same box, item 1 just above them, the CUT LIST title still on top; spec cut_list_reads 'down' turns one drawing's list around; a list that reads the wrong way is an open item (DRAWING-RULES 93)
 - d3a3a6fcc2f9 2026-12-26: The parts list stands a little space (3 mm) above the title block on sheet 1 again, and the same above the title strip on BOM sheets; an automatic list always goes to that place; a typed place (bom_place) wins (DRAWING-RULES 102a)

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""update_ask: who asks "update it now?", and who already said no (DECISIONS 2026-12-24, one yes/no question, no switch).
+"""update_ask: which session updates or asks, and what the user said no to (DECISIONS 2026-12-24, one yes/no question, no
+switch; 2026-12-27, a template copy updates without a question).
 
     python hooks/update_ask.py not-now                 the user said no to updating this PC's CAD setup
     python hooks/update_ask.py not-now --repo .        the user said no to updating this repo's drawing template copy
     python hooks/update_ask.py remove [--preview]      uninstall: take everything this script and the old switch left off this PC
 
 Two things can go out of date: the CAD setup of this PC, which every repo on it shares, and a repo's own copy of the drawing
-template. For each, one session asks the user one yes/no question per version (claim_ask). Yes: Claude does the update. No:
-nobody asks again until the next version. Notes go next to the setup stamp (%LOCALAPPDATA%\\handbuilt-cad or
+template. For each, one session per version gets the job (claim_ask). The CAD setup: it asks the user one yes/no question. A
+template copy: it updates it through that repo's pull request without asking. A no from the user keeps both quiet until the
+next version. Notes go next to the setup stamp (%LOCALAPPDATA%\\handbuilt-cad or
 ~/.config/handbuilt-cad), update-asked-*.json; a repo's no is also kept in its `.handbuilt-cad.json`, committed.
 
 For part of 2026-12-24 there was an on/off switch instead, and "on" put one sentence under `autoMode.allow` in the user's
@@ -92,9 +94,9 @@ def _note(root: Path | None) -> Path:
 
 
 def claim_ask(session: str, version: str, root: Path | None = None) -> bool:
-    """May this session ask about updating to `version`? The first one that wants to takes the question and the others stay
-    quiet, so ten open sessions ask it once. The same session gets it again after a resume. Not answered for a day: another
-    session may ask. A no holds until the next version."""
+    """May this session ask about (the CAD setup) or do (a template copy) the update to `version`? The first one that wants
+    to takes it and the others stay quiet, so ten open sessions do it once. The same session gets it again after a resume. Not
+    done for a day: another session may. A no holds until the next version."""
     path = _note(root)
     for _ in range(2):
         try:
@@ -158,7 +160,7 @@ def not_now_repo(root: Path) -> int:
     d[KEY] = lines[0][0]
     _write(f, d)
     _write(_note(root), {"version": lines[0][0], "answer": "no"})
-    print("Noted: nobody asks again about this version of the drawing template in this repo. Commit %s with the repo's next "
+    print("Noted: this version of the drawing template is not put in this repo; the next version is. Commit %s with the repo's next "
           "pull request." % REPO_FILE)
     return 0
 
