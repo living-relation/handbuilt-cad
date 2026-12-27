@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 099fcd6
+Last_Verified_SHA: 219d434
 Updated: 2026-12-27 -- Claude (leaders that touch count as a crossing, DRAWING-RULES 27a)
 
 ## Current Goal
@@ -19,6 +19,6 @@ Updated: 2026-12-27 -- Claude (leaders that touch count as a crossing, DRAWING-R
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 Two leaders that touch count as a crossing; 2026-12-27 A cloud machine keeps one core free instead of the PC reserve; 2026-12-27 No radius leaders on a bend of bent sheet metal (DECISIONS.md)
+- Latest_ADR: 2026-12-26 Two leaders that touch count as a crossing; 2026-12-27 A circuit board in an assembly drawing is a plain board with its few main parts; 2026-12-27 A template copy updates without a question (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

@@ -7,6 +7,13 @@
 - Level ends that face each other now keep 3 mm of paper between them. Where a row has no room for that, the balloon moves out of the row or goes to a view with more room.
 - A view with no crossed or touching lines is drawn exactly as before. A very crowded view that must keep all its balloons may show one more warning than before, because touching now counts.
 
+## 2026-12-27: Circuit boards on assembly drawings are drawn as a plain board with a few main parts
+
+- An assembly drawing no longer draws every resistor and chip. A circuit board is a plain rectangle with its screw holes, its connectors, the parts that touch something else, and its tallest parts.
+- The model and the parts list do not change, and a drawing of the board itself still shows everything.
+- An engineer can name the parts to show on one drawing, or have the whole board drawn.
+- Sheets with a full board on them are made much faster: a sample with 144 components took 19 seconds instead of 74, with the speed-up below already in.
+
 ## 2026-12-27: Slow drawings really go faster in cloud sessions
 
 - After a yes to "draw it faster", a cloud session with 4 cores still drew one view at a time. It now draws up to 3 at once and keeps one core free. The drawing comes out exactly the same.

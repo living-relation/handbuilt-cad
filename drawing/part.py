@@ -797,7 +797,9 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     if groups:
         import asm as _A, explode as _EX
         import threads as _TH
-        stg,_,stg_left=_TH.swapped(spec,('stage_items',)); groups=stg['stage_sheets']      # modeled threads on install steps too (DRAWING-RULES 16b)
+        import boards as _BD
+        stg,bds=_BD.swapped(spec,'stage_items'); _BD.say(spec['pn'],bds)      # circuit boards on install steps too (DRAWING-RULES 16f)
+        stg,_,stg_left=_TH.swapped(stg,('stage_items',)); groups=stg['stage_sheets']      # modeled threads on install steps too (DRAWING-RULES 16b)
         exp=_EX.check(stg['stage_items'],_EX.views(dict(stage_sheets=groups)))   # DRAWING-RULES 25a
         log=_A.BalloonLog()
         info_s=dict(info,scale=scale_str(s1))
@@ -850,7 +852,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]
         import steps as _ST
         extra_ck.update(_EX.report(spec['pn'],exp))
-        extra_ck.update(_ST.report(spec['pn'],groups,spec.get('stage_items')))      # each step against what earlier steps fitted (DRAWING-RULES 31a)
+        extra_ck.update(circuit_boards=bds,**_ST.report(spec['pn'],groups,spec.get('stage_items')))      # each step against what earlier steps fitted (DRAWING-RULES 31a)
     notes=list(spec.get('notes',[]))
     import revcompare as _RC
     extra_ck.update(_RC.report(out_pdf,spec,rev,info.get('tol'),extra_ck.get('added_tolerances'),notes,revlog=revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
