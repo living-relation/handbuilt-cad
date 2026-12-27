@@ -2,7 +2,7 @@
 
 ## 2026-12-27: Callout text never sits on the part
 
-- On a flat pattern, the text of every hole, slot and radius callout now stands off the blank, beside its nearest clear edge, with the leader running out to it. Until now it was written on the blank next to its feature.
+- On a flat pattern, a hole, slot or radius callout whose text was written on the blank now stands off it, beside the nearest clear edge, with the leader running out to it. A callout that already stood off the blank stays where it was.
 - Machined part views already kept callout text off the part; that is now a written rule with its own test.
 - When a sheet has no room off the part on any side, the text goes on the part as before and the drawing prints a warning. It never stops the drawing.
 
@@ -12,6 +12,14 @@
 - Flat patterns now read the same way. Until now they printed SLOT 6 X 14 CENTER TO CENTER THRU with one location to the slot's middle.
 - On machined and cut parts the radius callout's leader leaves the slot's near end and runs outward, instead of crossing the part. A blind slot shows its depth beside the radius.
 - The engineer can pick another style for a drawing: one callout with the distance between the radius centers, one with the overall length, or two dimensions on the slot. The style never depends on how the part is made.
+
+## 2026-12-26: The MATERIAL box takes the model's material, and a person may type over it
+
+- A part drawing now prints the material the model names. Before, the material was a typed field and the model's own was left out.
+- A person can still type other words for one drawing. They print on that drawing, the model stays as it is, and the check report notes that the words were typed and what the model says.
+- Claude never types a material by itself. When the model names none and nobody typed one, the box stays blank and the drawing is NOT READY. Nothing is guessed.
+- A drawing made the old way, with only a typed material, still prints it. The check report notes that the model names none.
+- A Fusion STEP file carries no material name, so the program that reads the Fusion model passes it along with the file.
 
 ## 2026-12-26: Weldment cut lists read from the bottom up
 
