@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-26: The parts list on sheet 1 touches the title block
+
+- On sheet 1 of an assembly drawing the parts list stood 3 mm above the title block. It now stands right on it, against the right border, like the list on sheet 2 ("snapped to the border or title block at one corner").
+- Nothing else moved: the views, the balloons and the number of rows on sheet 1 are the same.
+
 ## 2026-12-26: A crossed leader line no longer stops a drawing
 
 - A leader line that runs over a balloon, a text or another leader is now a warning. Before, a line over a balloon or a text made the drawing NOT READY, which a crowded assembly could not always clear.
