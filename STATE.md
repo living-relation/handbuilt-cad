@@ -18,6 +18,6 @@ Updated: 2026-12-26 -- Claude (sheet 1 parts list stands on the title block, DRA
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 The parts list on sheet 1 stands on the title block, with no gap; 2026-12-26 The install step check counts the copies of a BOM row; 2026-12-26 A crowded assembly view clears its own crossed leaders (DECISIONS.md)
+- Latest_ADR: 2026-12-26 The parts list on sheet 1 stands on the title block with no gap; 2026-12-26 The install step check counts the copies of a BOM row; 2026-12-26 A crowded assembly view clears its own crossed leaders (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
