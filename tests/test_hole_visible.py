@@ -115,6 +115,28 @@ def test_a_section_counts_only_the_holes_it_cuts_through(tmp_path, monkeypatch):
     assert all(v in lines for v in ('15', '25', '30', '42'))
 
 
+def test_the_leader_of_a_hole_in_a_section_ends_on_the_edge_its_text_is_on(tmp_path, monkeypatch):
+    """never across the hole to its far edge: the hole is seen from the side, and either edge will do"""
+    import numpy as np
+    two, drawn = [], []; place, lead = part.place_leaders, part.leader
+
+    def spy_place(sh, occ, pending, **k):
+        two.extend((t, np.atleast_2d(tips)) for _, tips, t, _, _ in pending if len(np.atleast_2d(tips)) == 2)
+        return place(sh, occ, pending, **k)
+
+    def spy_lead(sh, c, at, t, **k):
+        drawn.append((t, np.asarray(c, float), np.asarray(at, float)))
+        return lead(sh, c, at, t, **k)
+    monkeypatch.setattr(part, 'place_leaders', spy_place); monkeypatch.setattr(part, 'leader', spy_lead)
+    hole = lambda y, z: Pos(-30, y, z) * Rot(0, 90, 0) * Cylinder(3, 12)
+    draw(tmp_path, Box(80, 60, 40).cut(Pos(0, 0, 5) * Box(60, 40, 40), hole(0, 5), hole(0, -5), hole(12, 5)).solids()[0])
+    assert len(two) >= 2
+    for t, tips in two:
+        c, at = next((c, at) for q, c, at in reversed(drawn) if q == t)
+        near = min(tips, key=lambda q: np.linalg.norm(q - at))
+        assert np.allclose(c, near), (t, c, at, tips)
+
+
 def test_a_hole_a_section_sizes_but_does_not_place_holds_the_drawing(tmp_path, monkeypatch):
     import auxview
     real = auxview.section_sheet

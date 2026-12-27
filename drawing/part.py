@@ -352,27 +352,30 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
 def place_leaders(sh,occ,pending,ymin=66):
     from shapely.geometry import box as B, LineString as L
     from shapely.ops import unary_union
-    for (v,tip,t,right,hole) in sorted(pending,key=lambda p:p[4] is not None):      # those with one place to point at first; hole: (centre, page radius) when the leader ends on a hole's edge, pointing at its centre
-        best=None; c,r0=hole or (tip,0.0)
+    for (v,tips,t,right,hole) in sorted(pending,key=lambda p:p[4] is not None):      # those with one place to point at first; hole: (centre, page radius) when the leader ends on a hole's edge, pointing at its centre
+        best=None; tips=np.atleast_2d(np.asarray(tips,float))      # more than one tip: either edge of a hole seen from the side, the one the text is on
         R=[B(*q) for q in occ.rects]; have=unary_union([L(ld.path) for ld in sh.leaders])      # no leader over another one
-        for dx in range(8,150,5):
-            for dy in range(-100,101,4):
-                for rr in (True,False):
-                    tx=tip[0]+(dx if rr else -dx); ty=tip[1]+dy
-                    r=text_rect(tx+(1 if rr else -1),ty,t,TH,'left' if rr else 'right','center')
-                    if r[0]<12 or r[2]>PW-12 or r[3]>PH-12 or r[1]<ymin: continue
-                    cost=math.hypot(dx,dy)+(0 if rr==right else 10)+abs(dy)*0.2
-                    if best and cost>=best[0]: continue
-                    path=bent(c,(tx,ty),1 if rr else -1,r0)
-                    if lead_problem(path): continue      # an angled part, then a level one (DRAWING-RULES 108a)
-                    cost+=(lead_cost(path) if hole else 0)+2*(dy<0)      # text above its feature where both are clear
-                    rb=B(r[0]-1.5,r[1]-1.5,r[2]+1.5,r[3]+1.5)
-                    ov=sum(1 for q in R if q.intersects(rb))
-                    seg=L(path)
-                    cr=sum(1 for q,qq in zip(R,occ.rects) if not (qq[0]<=tip[0]<=qq[2] and qq[1]<=tip[1]<=qq[3]) and (qq[2]-qq[0])<200 and seg.intersects(q))
-                    cost+=ov*1000+cr*150+150*(have.intersects(seg)+have.intersects(rb))
-                    if best is None or cost<best[0]: best=(cost,tx,ty,r,1 if rr else -1)
-        occ.add(best[3]); leader(sh,c,best[1:3],t,side=best[4],r=r0)
+        for k,tip in enumerate(tips):
+            c,r0=hole or (tip,0.0); away=[tip-q for i,q in enumerate(tips) if i!=k]
+            for dx in range(8,150,5):
+                for dy in range(-100,101,4):
+                    for rr in (True,False):
+                        tx=tip[0]+(dx if rr else -dx); ty=tip[1]+dy
+                        r=text_rect(tx+(1 if rr else -1),ty,t,TH,'left' if rr else 'right','center')
+                        if r[0]<12 or r[2]>PW-12 or r[3]>PH-12 or r[1]<ymin: continue
+                        cost=math.hypot(dx,dy)+(0 if rr==right else 10)+abs(dy)*0.2
+                        if best and cost>=best[0]: continue
+                        path=bent(c,(tx,ty),1 if rr else -1,r0)
+                        if lead_problem(path): continue      # an angled part, then a level one (DRAWING-RULES 108a)
+                        cost+=(lead_cost(path) if hole else 0)+2*(dy<0)      # text above its feature where both are clear
+                        cost+=400*any((np.array([tx,ty])-tip)@a<0 for a in away)      # never across the hole to its far edge
+                        rb=B(r[0]-1.5,r[1]-1.5,r[2]+1.5,r[3]+1.5)
+                        ov=sum(1 for q in R if q.intersects(rb))
+                        seg=L(path)
+                        cr=sum(1 for q,qq in zip(R,occ.rects) if not (qq[0]<=tip[0]<=qq[2] and qq[1]<=tip[1]<=qq[3]) and (qq[2]-qq[0])<200 and seg.intersects(q))
+                        cost+=ov*1000+cr*150+150*(have.intersects(seg)+have.intersects(rb))
+                        if best is None or cost<best[0]: best=(cost,tx,ty,r,1 if rr else -1,c,r0)
+        occ.add(best[3]); leader(sh,best[5],best[1:3],t,side=best[4],r=best[6])
 
 def seg_hits(a,b,rects):
     from shapely.geometry import LineString, box
@@ -1169,7 +1172,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             if hid is not None and hid in angled:      # the size of a hole in an angled face: in a section through it, never on the oval a standard view shows
                 if vn==secslot: sh.aux_noted.add(hid)
                 else: ovals.append((vn,str(text).split('\n')[0],'left off')); continue
-            if dx is None: pending.append((v,tip,text,tip[0]>=v.cx,None)); continue      # placed with the hole callouts
+            if dx is None:      # placed with the hole callouts; 'alt': the other edge of a hole seen from the side
+                alt=(d[6] if len(d)>6 else None) or {}; pending.append((v,[tip,v.P(alt['alt'])] if 'alt' in alt else tip,text,tip[0]>=v.cx,None)); continue
             n1=len(sh.items); leader(sh,tip,tip+np.array([dx,dy]),text)
             recs.append(dict(kind='note',view=vn,name=str(text).split('\n')[0],text=str(text),value='',points=[p],items=sh.items[n1:],opts=d[6] if len(d)>6 else {}))
         elif kind=='text':

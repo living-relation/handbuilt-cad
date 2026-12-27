@@ -607,7 +607,7 @@ def section_sheet(todo, label):
             at = [(slot, 0 if abs(abs(w @ r1) - 1) < 1e-6 else 1, tuple(float(x) for x in mid(q))) for q in todo.get('holes') or []]
             at += [(up, 0 if abs(abs(c @ r2) - 1) < 1e-6 else 1, tuple(float(x) for x in p))] if at else []
             return dict(section=dict(slot=slot, origin=tuple(float(x) for x in p), label=f'{label}-{label}'), hide_views=[k for k in ('front', 'top', 'right') if k not in (slot, up)],
-                        dims=[('note', slot, tuple(float(x) for x in p + r * w), todo['text'], None, None)], aux_views=False, chamfers=False, ord_at=at)
+                        dims=[('note', slot, tuple(float(x) for x in p + r * w), todo['text'], None, None, dict(alt=tuple(float(x) for x in p - r * w)))], aux_views=False, chamfers=False, ord_at=at)
     return None
 
 
