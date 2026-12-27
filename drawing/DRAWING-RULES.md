@@ -95,7 +95,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 40. **Assembly packages and part drawings.** Every assembly (more than one part) gets a package: build order, where each item goes, critical interfaces. Every made part gets its own drawing, cut-only and bent parts, weldments and welded pieces too; in a personal project machined, printed and welded parts do. Bought parts and fasteners need none. No DXF unless asked. [release: test_release_structure] [look]
 40a. **An open fabrication hold prints as a hold,** and an interface that cannot be made or fitted is never shown as approved. [look]
 41. **Printed parts list.** An assembly with 3D-printed parts gets one page: thumbnail, part number, name, quantity, material. [release: test_release_structure]
-42. **Material on the drawing and BOM:** the real one, never blank: CAD-RULES 27. [gate: blank_materials]
+42. **Material on the drawing and BOM:** the model's own. A person may type over it on one drawing, which is noted; never blank, never guessed: CAD-RULES 27. [gate: blank_materials] [build: test_material_from_model]
 
 ## Title block, units and tolerances
 43. **Units follow the model; the title block follows one template.** [build: test_title_block, test_title_text_fits, test_company_lock] [gate: units_warnings, company_row]
