@@ -8,6 +8,12 @@
 - One letter a day there: a model changed again on the day its newest letter was made keeps that letter. The change is added to that letter's row in the rev log.
 - A job that does have an approval step prints no letter in the REV box until it is approved. Its rev log and triangles still show the letter.
 - The revision table prints its dates month/day/year with four-digit years, such as 04/03/2026, in a wider DATE column. The title block date is unchanged, and rev log files are read as before.
+## 2026-12-26: A scan or a mesh no longer gets a part drawing
+
+- A part drawing is not made when the part is a scan file, a mesh file, or a body made of mesh triangles. Before, it was drawn as an outline and dimensioned as well as it could be, with a warning.
+- The message says in plain words that the part is a scan or a mesh, and that it has to be rebuilt as a real model first.
+- Real models are drawn as before, also ones with curves, splines, lofts, many holes or many small faces. A design made of flat triangles on purpose (a die, a pyramid) is not stopped.
+- A bought part that only comes as a mesh, inside an assembly, is unchanged: outline only, listed, and the drawing waits for a person's yes.
 ## 2026-12-26: The parts list on sheet 1 touches the title block
 
 - On sheet 1 of an assembly drawing the parts list stood 3 mm above the title block. It now stands right on it, against the right border, like the list on sheet 2 ("snapped to the border or title block at one corner").
