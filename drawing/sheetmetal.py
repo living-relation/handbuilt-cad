@@ -947,6 +947,23 @@ def flat_ordinates(face, bb, bends, V, s, across=None):
     return out
 
 
+def flat_words(plan, rows):
+    """put the engineer's own words on places of the flat pattern: a feature's name, a tolerance, or both (rules 51, 58, 81). rows:
+    spec sheet_metal['flat_words'], [('X' across or 'Y' up, the place in mm from 0,0, 'SLOT LEFT ±.1'), ...]. The place itself is the
+    model's: one that is not on the sheet stops the drawing, so words never end up on another line after the model changed."""
+    import dimview
+    for axis, at, words in rows or []:
+        k = 'XY'.find(str(axis).upper()); words = ' '.join(str(words).split())
+        r = min(plan[k], key=lambda q: abs(q['v'] - at), default=None) if k >= 0 else None
+        if r is None or not words or abs(r['v'] - at) > .02:
+            near = f"; the nearest is {r['v']:.3f} mm ({r['text']})" if r else ''
+            raise ValueError(f"sheet_metal['flat_words'] {(axis, at, words)!r}: the flat pattern has no place there{near}. Write ('X' or 'Y', the place in mm "
+                             "from 0,0, the words) (DRAWING-RULES 81)")
+        r['text'] += ' ' + words
+        if dimview.name_unclear(words):
+            dwg.warned('51', f"flat pattern: {r['text']!r} does not say which edge: {dimview.name_hint(words, 'uv'[k])}")
+
+
 def _poly_from(pts, low):
     """a shape in the blank, from its 0,0."""
     from shapely.geometry import Polygon
@@ -993,6 +1010,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     import cutouts
     import part as _P
     face = cutouts.top(flat); plan = flat_ordinates(face, bb, bends, V, s, across)
+    flat_words(plan, sm.get('flat_words'))
     top_h, right_w = (max([_tw(r['text'], 2.4) for r in plan[k] if r['far']] or [0]) for k in (0, 1))      # how far the text above and right reaches
     head = max(28, 10 + top_h + 4)                        # the title goes over the ordinates above the blank, and stays inside the frame
     off0 = origin_on_part(face, bb); zero = '0,0 (OFF PART)' if off0 else '0,0'
