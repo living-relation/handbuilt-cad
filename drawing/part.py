@@ -864,7 +864,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]
         import steps as _ST
         extra_ck.update(_EX.report(spec['pn'],exp))
-        extra_ck.update(_ST.report(spec['pn'],groups))      # each step against what earlier steps fitted (DRAWING-RULES 31a)
+        extra_ck.update(_ST.report(spec['pn'],groups,spec.get('stage_items')))      # each step against what earlier steps fitted (DRAWING-RULES 31a)
     notes=list(spec.get('notes',[]))
     import revcompare as _RC
     extra_ck.update(_RC.report(out_pdf,spec,rev,info.get('tol'),extra_ck.get('added_tolerances'),notes,revlog=revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
