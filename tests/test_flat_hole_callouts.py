@@ -62,7 +62,7 @@ def test_threads_print_with_the_size_to_cut(tmp_path):
     assert got == {'⌀3.3 THRU\nM4X0.7 THRU': 1}
 
 
-@pytest.mark.parametrize('inner, text', [(True, '⌀3.4 THRU\n⌵ ⌀6.0 X 90°'), (False, '⌀3.4 THRU\n⌵ ⌀6.0 X 90° FAR SIDE')])
+@pytest.mark.parametrize('inner, text', [(True, '⌀3.4 THRU\n⌵ ⌀6.0 X 90°'), (False, '⌀3.4 THRU\n⌵ ⌀6.0 X 90°, FAR SIDE')])
 def test_a_countersink_is_worded_from_the_side_the_blank_shows(tmp_path, inner, text):
     """the flange's inner face continues the base's top face, so it is the near side of the blank."""
     solid = angle(in_flange(3.4, 6, inner))
@@ -72,7 +72,7 @@ def test_a_countersink_is_worded_from_the_side_the_blank_shows(tmp_path, inner, 
 def test_a_supplied_blank_of_the_other_face_swaps_the_sides(tmp_path):
     solid = angle(in_flange(3.4, 6), hole(20, 15, 5)); flat, bends = TU._other_face(U.unfold(solid, .42))
     got, ck, _ = draw(tmp_path, solid, sm=dict(flat=flat, bends=bends))
-    assert ck['side'] == 'opposite' and got == {'⌀3.4 THRU\n⌵ ⌀6.0 X 90° FAR SIDE': 1, '⌀5.0 THRU': 1}
+    assert ck['side'] == 'opposite' and got == {'⌀3.4 THRU\n⌵ ⌀6.0 X 90°, FAR SIDE': 1, '⌀5.0 THRU': 1}
 
 
 def test_a_supplied_blank_never_guesses_between_two_callouts(tmp_path, capsys):

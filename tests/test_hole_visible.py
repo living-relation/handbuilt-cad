@@ -57,7 +57,7 @@ def test_a_through_hole_stepped_on_the_far_face_only_is_sized_from_the_face_show
     far face or from opposite something like that". It had moved to an added view of that face (same day, earlier)."""
     p = B.cut(Cylinder(3, 60), Pos(0, 0, -13) * Cylinder(6, 4))
     got, bad, words = run(tmp_path, monkeypatch, p)
-    assert got == [(1, 'top', '⌀6 THRU', 1)] and bad == [] and '⌀12 ↧4 FAR SIDE' in words      # one sheet, no view added for it
+    assert got == [(1, 'top', '⌀6 THRU', 1)] and bad == [] and '⌀12 ↧4, FAR SIDE' in words      # one sheet, no view added for it
     got, bad, words = run(tmp_path, monkeypatch, p, views=['front', 'top', 'right', 'bottom'])      # the sheet has the view of that face: sized there, where it is seen
     assert [q[1:] for q in got] == [('bottom', '⌀6 THRU', 1)] and bad == [] and '⌀12 ↧4' in words and 'FAR SIDE' not in words
 
@@ -71,14 +71,14 @@ def test_a_blind_hole_on_a_face_no_view_shows_still_gets_its_own_view(tmp_path, 
 
 def test_different_steps_on_both_faces_stay_one_callout_with_far_side(tmp_path, monkeypatch):
     got, bad, words = run(tmp_path, monkeypatch, B.cut(Cylinder(3, 60), Pos(0, 0, 14) * Cylinder(6, 4), Pos(0, 0, -13) * Cylinder(5, 4)))
-    assert got == [(1, 'top', '⌀6 THRU', 1)] and bad == [] and '⌀12 ↧3\n' in words and '⌀10 ↧4 FAR SIDE' in words
+    assert got == [(1, 'top', '⌀6 THRU', 1)] and bad == [] and '⌀12 ↧3\n' in words and '⌀10 ↧4, FAR SIDE' in words
 
 
 def test_a_far_step_no_view_can_show_keeps_far_side(tmp_path, monkeypatch):
     """the inner face of a U-bracket's wing: the other wing stands in front of it, so the hole's own view says it."""
     u = Box(80, 40, 30).cut(Pos(0, 0, 5) * Box(60, 40, 30), along_x(40, 6, 30), along_x(31, 12, 4))
     got, bad, words = run(tmp_path, monkeypatch, u)
-    assert got == [(1, 'right', '⌀6 THRU NEAR SIDE ONLY', 1)] and bad == [] and '⌀12 ↧3 FAR SIDE' in words
+    assert got == [(1, 'right', '⌀6 THRU NEAR SIDE ONLY', 1)] and bad == [] and '⌀12 ↧3, FAR SIDE' in words
 
 
 def test_a_hole_in_one_wing_of_a_u_bracket_says_so_in_the_view_of_that_wing(tmp_path, monkeypatch):

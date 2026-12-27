@@ -308,7 +308,7 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
           if two:      # the wide one in the near wall is seen, and the small one through it
               lines=[(lines[0].rsplit(' THRU',1)[0] if abs(r_-r0)<1e-6 else size(2*r_))+' THRU '+('NEAR' if nr else 'FAR')+' SIDE ONLY' for r_,nr in two]
           for side in (entry_hi,not entry_hi):     # the near side's steps, then the far side's, each named (DRAWING-RULES 21b)
-              fs='' if side==entry_hi else ' FAR SIDE'
+              fs='' if side==entry_hi else ', FAR SIDE'      # the comma as SOLIDWORKS' callout has it (the owner, 2026-12-27)
               for t in [f"⌴ {size(d)} ↧{dlen(dp,kind='depth')}" for hi,d,dp in bores if hi==side]+[f"⌵ {size(d)} X {dang(a_)}" for hi,d,a_ in sinks if hi==side]:
                   if fs and t in lines: lines[lines.index(t)]=t+' BOTH SIDES'      # the same step on both faces is said once
                   else: lines.append(t+fs)

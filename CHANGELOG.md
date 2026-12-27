@@ -2,8 +2,9 @@
 
 ## 2026-12-26: A through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; a thin wall between two facing holes gets a section and a detail
 
-- A through hole with a counterbore or countersink only on a face the sheet does not show is sized in the view that shows the hole, and that step ends in `FAR SIDE`: `⌀6 THRU` over `⌴ ⌀12 ↧4 FAR SIDE`. Before, a sheet was added with a view of that face. When the sheet already has a view of that face, the callout is there and prints no `FAR SIDE`, as before.
-- The flat pattern of a bent part reads as it did: a countersink cut from the blank's other face prints `⌵ ⌀6.0 X 90° FAR SIDE`.
+- A through hole with a counterbore or countersink only on a face the sheet does not show is sized in the view that shows the hole, and that step ends in `FAR SIDE`: `⌀6 THRU` over `⌴ ⌀12 ↧4, FAR SIDE`. Before, a sheet was added with a view of that face. When the sheet already has a view of that face, the callout is there and prints no `FAR SIDE`, as before.
+- The flat pattern of a bent part reads as it did: a countersink cut from the blank's other face prints `⌵ ⌀6.0 X 90°, FAR SIDE`.
+- Every far-side step now prints a comma before the words, as SOLIDWORKS does: `⌴ ⌀10 ↧3, FAR SIDE`, `⌵ ⌀6.0 X 90°, FAR SIDE`. Before, it printed without the comma. `BOTH SIDES` and `THRU FAR SIDE ONLY` read as they did.
 - A blind hole on a face no view shows still gets the view that looks at it.
 - Machined and printed parts: two blind holes drilled toward each other with a thin wall between their bottoms get an added sheet with a section along both and a detail of the wall, with no sizes. Thin is under 0.8 mm in a machined or cut part and under 1.5 mm in a printed one (our pick, from what CNC shops advise as the least wall).
 - A section that finds no room is listed and holds the drawing.
