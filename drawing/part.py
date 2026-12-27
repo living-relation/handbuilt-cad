@@ -754,7 +754,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         bb=flat.bounding_box()
         sm_ck=dict(res,gauge=g['name'],material=g['material'],nonstandard=bool(g.get('nonstandard')),cut=sm['cut'],
                    stock_warnings=sm.get('_warnings',[]),thickness_in=round(g['t'],4),tol_in=g['tol'] if g['stock_tol'] else None,material_words=g['words'],material_spec=g['spec'] or None,
-                   inside_radius_in=None if sm['_r'] is None else round(sm['_r']/25.4,3),k=g['k'],k_from='engineer' if g['k_given'] else 'assumed',v_die_mm=g['v_die_mm'],
+                   inside_radius_in=None if sm['_r'] is None else round(sm['_r']/25.4,3),k=g['k'],k_from=g.get('k_from') or ('engineer' if g['k_given'] else 'assumed'),k_table=g.get('k_table'),v_die_mm=g['v_die_mm'],
                    stock=sm['_stock'],bar_mm=[round(g['t_mm'],3),round(g['width_mm'],3)] if g.get('bar') else None,
                    stock_sheet=None if g.get('bar') else _SM.stock_fit(bb.size.X,bb.size.Y,info['units']),
                    limit_problems=_SM.flat_problems(flat,bends,g,sm['_r']),
