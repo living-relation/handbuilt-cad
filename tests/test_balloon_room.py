@@ -71,6 +71,36 @@ def test_a_leader_over_a_number_counts_more_than_one_over_a_leader():
     assert _crossed(cross, BR.Room(PAGE))[1][2] == 1.0
 
 
+def _facing():
+    """balloon 1 stands left of its tip and balloon 2 right of its own, side by side with both tips under the gap: their level ends
+    meet between them."""
+    return [(1, np.array([200., 200.]), np.array([203., 190.])), (2, np.array([200. + 2 * R + 2 * dwg.LEAD_LEVEL, 200.]), np.array([213., 190.]))]
+
+
+def _level_gap(out):
+    a, b = (asm.balloon_lead(c, t, R) for _, c, t in sorted(out, key=lambda o: o[1][0]))
+    return b[1][0] - a[1][0]      # from the knee of the left one to the knee of the right one
+
+
+def test_level_ends_that_face_each_other_count_and_get_a_gap():
+    out = _facing(); room = BR.Room(PAGE)
+    assert _level_gap(out) < BR.FACE and all(dwg.lead_problem(asm.balloon_lead(c, t, R)) is None for _, c, t in out)
+    assert BR.tangles(out, R, room, asm.balloon_lead, touch=True)[1][2] == 1.0      # as bad as a crossing
+    apart = BR._apart(out, R, asm.BAL_GAP, room, asm.balloon_lead, ())
+    assert _level_gap(apart) >= BR.FACE and not BR.tangles(apart, R, room, asm.balloon_lead, touch=True)
+    assert all(dwg.lead_problem(asm.balloon_lead(c, t, R)) is None for _, c, t in apart)      # still bent (rule 108a)
+    far = [(1, out[0][1] - (8, 0), out[0][2]), out[1]]      # enough between them already: nothing moves
+    assert _level_gap(far) >= BR.FACE and all(np.allclose(a[1], b[1]) for a, b in zip(BR._apart(far, R, asm.BAL_GAP, room, asm.balloon_lead, ()), far))
+
+
+def test_leaders_that_touch_send_a_view_to_the_placer_like_a_crossing():
+    """the usual places are left only for a crossing, and a leader that lies on another is one now."""
+    out = [(1, np.array([200., 200.]), np.array([225., 170.])), (2, np.array([213.5, 200.]), np.array([195., 170.]))]      # level ends lie on each other
+    assert _crossed(out, BR.Room(PAGE))[1][2] == 1.0
+    side = [(1, np.array([200., 200.]), np.array([225., 170.])), (2, np.array([240., 200.]), np.array([265., 170.]))]      # two that run side by side
+    assert not _crossed(side, BR.Room(PAGE))
+
+
 def test_an_item_left_out_that_no_view_takes_comes_back_once():
     class View:
         def bbox(self): return BOX
@@ -116,7 +146,8 @@ def test_a_view_whose_balloons_the_spec_lists_keeps_them_all(tmp_path, monkeypat
     spec = _crowd(25, 5, 22); spec['iso_balloons'] = dict(exploded=list(range(2, 27)))
     ck, views = _draw(spec, tmp_path, monkeypatch)
     assert views['EXPLODED VIEW']['placed'] == 25 and ck['not_ballooned'] == []
-    assert views['EXPLODED VIEW']['crossings'] == 0      # longer leaders alone clear it
+    assert views['EXPLODED VIEW']['crossings'] <= 1 and views['EXPLODED VIEW']['leaders_over'] == 0      # 12 with the usual places; touching leaders count too
+    assert len(ck['leader_crossings']) == views['EXPLODED VIEW']['crossings']      # the report and the view count the same way
 
 
 def test_an_item_no_other_view_shows_keeps_its_balloon(tmp_path, monkeypatch):

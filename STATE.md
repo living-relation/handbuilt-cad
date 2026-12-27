@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 219d434
+Last_Verified_SHA: 19d2953
 Updated: 2026-12-27 -- Claude (a slot is its end radius and a place for each radius center; a callout's words never stand on the part, DRAWING-RULES 53, 53a, 81a, 108b)
 
 ## Current Goal

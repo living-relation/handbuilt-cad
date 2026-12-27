@@ -13,6 +13,13 @@
 - On machined and cut parts the radius callout's leader leaves the slot's near end and runs outward, instead of crossing the part. A blind slot shows its depth beside the radius.
 - The engineer can pick another style for a drawing: one callout with the distance between the radius centers, one with the overall length, or two dimensions on the slot. The style never depends on how the part is made.
 
+## 2026-12-27: Leader lines that touch now count as crossed
+
+- Two balloons side by side could have the level ends of their leader lines meet in the middle. On paper that looked like one line joining the two balloons, and the drawing counted it as no crossing.
+- Leader lines that touch or lie on top of each other now count the same as lines that cross: in the warning under the READY line, in each view's count, and when the drawing decides whether to re-arrange a view's balloons.
+- Level ends that face each other now keep 3 mm of paper between them. Where a row has no room for that, the balloon moves out of the row or goes to a view with more room.
+- A view with no crossed or touching lines is drawn exactly as before. A very crowded view that must keep all its balloons may show one more warning than before, because touching now counts.
+
 ## 2026-12-27: Circuit boards on assembly drawings are drawn as a plain board with a few main parts
 
 - An assembly drawing no longer draws every resistor and chip. A circuit board is a plain rectangle with its screw holes, its connectors, the parts that touch something else, and its tallest parts.
