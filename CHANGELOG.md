@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-26: Screws of one parts list row may go in at two build steps
+
+- An assembly drawing is no longer called NOT READY because some screws of one parts list row go in at one step and the rest at a later step. The step check counted item numbers only, so the second step looked like the same part fitted twice.
+- Still listed, and still NOT READY: the same screw fitted twice, a whole row fitted twice, and more screws fitted than the row holds.
+- New: when a later step adds screws of a row but leaves the row out of the parts already in place, the screws fitted before are missing from that view. The drawing is refused, as for any part that vanishes between steps.
+- Nothing on a sheet looks different.
+
 ## 2026-12-26: A hole says THRU only when it goes all the way through, and is sized only where you can see it
 
 - THRU prints only when the hole really goes all the way through. Any metal left at the bottom, however thin, prints the depth. Before, a floor of 0.001 mm or less was forgiven as a slip in the model and printed THRU. A floor thinner than 0.01 mm is now listed for the engineer, because it is most likely a modeling mistake.
