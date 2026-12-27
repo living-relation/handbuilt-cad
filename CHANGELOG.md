@@ -1,11 +1,10 @@
 # Changelog
 
-## 2026-12-26: Cosmetic threads show only where they can be seen
+## 2026-12-26: No cosmetic threads in assembly drawings
 
-- Thread lines (cosmetic threads) are now drawn only in a view where the thread is more than 6 mm across on the paper. In an overall view of an assembly a small screw is a plain outline; in an enlarged view of the same screw the thread lines show.
-- Before, thread lines were drawn down to 3.2 mm on the paper, where the eye can't tell them apart.
-- A thread size the engineer wrote on the drawing stays: that is text, not thread lines. The check report still lists every thread.
-- Nothing else on a drawing changes.
+- An assembly drawing no longer draws thread lines (cosmetic threads) in any view, at any size: a screw or a threaded hole there is a plain outline. This is how SolidWorks does it.
+- A person can turn them on for one drawing: for every view, or only for the views named. Turned on, they look as they did before.
+- Part drawings are unchanged. A thread size the engineer wrote on the drawing stays: that is text, not thread lines. The check report still lists every thread.
 
 ## 2026-12-26: Threads in bought parts' models draw as the thread symbol
 

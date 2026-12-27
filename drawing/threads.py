@@ -6,7 +6,7 @@ https://cdn.standards.iteh.ai/samples/12750/07f99becf07a454ab9fece84a0dce861/ISO
   end view                roots a thin circle, about three quarters of it, open in the upper right
   end of the thread       a thick line that stops at the lines of the major diameter
   the gap between them    about the depth of the thread, but never under twice the thick line
-Thread lines are drawn only where the thread is more than 6 mm across on the paper (DRAWING-RULES 16e); a smaller one is a plain outline.
+An assembly drawing shows no thread lines in any view, unless a person turns them on (DRAWING-RULES 16e): a thread there is a plain outline.
 
 `plain(solid)` finds modeled helical threads and gives the solid back with each one as a plain cylinder: the major diameter
 outside, the minor diameter in a hole, chamfers kept. The hidden-line pass then never sees a tooth, and every view, dimension and
@@ -21,8 +21,8 @@ import numpy as np
 MIN_TURNS = 1.5          # a helix shorter than this is no thread (a cam slot, a drill point)
 MAX_LEAD_DEG = 30.0      # steeper is a helical gear, a knurl or a flute
 MIN_GAP = 1.0            # page mm between crest and root line: twice the 0.50 mm thick line
-MIN_PAGE_D = 6.0         # page mm across the thread: at this size or under, the eye can't tell the two lines apart, so the thread is a
-                         # plain outline with no thread lines (ISO/FDIS 6410-3:2020, 4.3: simplified when "the diameter (on the drawing) is <= 6 mm")
+MIN_PAGE_R = 1.6         # a thread drawn smaller than this has no room for two lines: plain cylinder
+SHOW = [True]            # which views get thread lines: True all; False none; a set of view names ('front', 'iso'): those. An assembly drawing sets it (DRAWING-RULES 16e)
 
 
 class Thread:
@@ -357,7 +357,7 @@ _KNOWN = []      # [(shape, [Thread])]: solids of this drawing with threads, in 
 
 
 def forget():
-    _KNOWN.clear()
+    _KNOWN.clear(); SHOW[0] = True
 
 
 def known():
@@ -471,9 +471,9 @@ def given(base, d, z0, z1, bore_r, name):
 
 # ---------------------------------------------------------------- the symbol in one view
 def _root(t, scale):
-    """(crest radius, root radius as drawn) or None when the thread is too small on the page to see its lines (DRAWING-RULES 16e)."""
+    """(crest radius, root radius as drawn) or None when the thread is too small on the page for two lines."""
     rc, rr = (t.rmin, t.rmax) if t.internal else (t.rmax, t.rmin)
-    if 2 * t.rmax * scale <= MIN_PAGE_D + 0.005:      # a fitted crest radius is a hair off the model's
+    if rc * scale < MIN_PAGE_R:
         return None
     gap = max(abs(rc - rr), MIN_GAP / scale)
     return rc, (rc + gap if t.internal else max(rc - gap, 0.4 * rc))
@@ -494,11 +494,21 @@ def _pieces(pts, seen, n):
     return [([pts(k) for k in np.linspace(a, b, max(2, int((b - a) * n) + 1))], v) for a, b, v in zip(cuts, cuts[1:], vis) if b - a > 1e-6]
 
 
+def show(want):
+    """An assembly drawing's choice (spec['cosmetic_threads']): nothing or False = no thread lines in any view; True = every view;
+    a view name or a list of them ('front', 'top', 'right', 'iso') = those views only."""
+    SHOW[0] = bool(want) if want is None or isinstance(want, bool) else frozenset([want] if isinstance(want, str) else map(str, want))
+
+
+def shown(view):
+    return SHOW[0] is True or (SHOW[0] is not False and str(view.view) in SHOW[0])
+
+
 def symbol(view, scale=None):
     """([(view-plane polyline, line style)], [(centre, r0, r1)]): the lines of every thread in a view, and the rings on whose circles
     nothing else is drawn (a chamfer's circle in an end view)."""
     scale = scale or view.scale; out = []; rings = []
-    if not view.threads or view.mode == 'shaded':
+    if not view.threads or view.mode == 'shaded' or not shown(view):
         return out, rings
     c, r, u = view.c, view.r, view.u; uv = lambda p: np.array([p @ r, p @ u])
     hidden = {'hlv': 'hid', 'wire': 'thin'}.get(view.mode)

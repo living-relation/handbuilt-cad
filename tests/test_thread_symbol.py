@@ -157,25 +157,10 @@ def test_moved_and_turned_copies_keep_their_thread(stud):
 
 def test_lines_are_never_closer_than_two_thick_lines(stud):
     p, _, _ = TH.plain(stud, 'S-1')
-    v = dwg.View(p, 'front', .7)
+    v = dwg.View(p, 'front', .5)
     x = max(abs(q[0][0]) for q in _styles(v)['thin'])
-    assert (5 - x) * .7 == pytest.approx(TH.MIN_GAP, abs=.01)
-
-
-def test_thread_lines_only_where_the_thread_is_drawn_large_enough(stud, nut):
-    """the owner, 2026-12-26: thread lines only in a view large enough to see them (DRAWING-RULES 16e): more than 6 mm across on paper."""
-    p, _, _ = TH.plain(stud, 'S-1'); q, _, _ = TH.plain(nut, 'N-1')          # both M10: 6 mm across at 0.6
-    for scale, shown in ((.2, False), (.5, False), (.6, False), (.61, True), (1, True), (5, True)):
-        assert ('thin' in _styles(dwg.View(p, 'front', scale))) is shown                 # from the side
-        assert ('thin' in _styles(dwg.View(p, 'bottom', scale))) is shown                # from the end
-        assert ('thin' in _styles(dwg.View(q, 'top', scale))) is shown                   # a tapped hole
-        sec = _styles(dwg.section_view(q, 'front', (0, 0, 0), scale, 'section'))
-        assert ('thin' in sec) is shown                                                  # in a section
-    small = dwg.View(p, 'front', .5); big = dwg.View(p, 'front', .5 * 4)        # an overall view and its enlarged detail
-    assert 'thin' not in _styles(small) and 'thin' in _styles(big)
-    outline = lambda v: sorted(round(float(np.abs(a[:, 0]).max()), 3) for a in _styles(v)['vis'])
-    assert max(outline(small)) == pytest.approx(5, abs=.01)                              # the plain outline is the real size: the crests
-    assert len(TH.of(p)) == 1                                                            # the thread is still known, for the report and callouts
+    assert (5 - x) * .5 == pytest.approx(TH.MIN_GAP, abs=.01)
+    assert 'thin' not in _styles(dwg.View(p, 'front', .2))                                   # no room for two lines: a plain cylinder
 
 
 def test_what_is_no_thread():
@@ -281,3 +266,27 @@ def test_a_threaded_part_is_still_found_in_the_assembly_step(tmp_path, stud):
     items = [dict(item=1, qty=1, pn='B-1', desc='BASE', mat='6061', shapes=[base], primary=True), dict(item=2, qty=1, pn='S-1', desc='SUB', mat='', shapes=[block, pin])]
     ck = asm.make_assembly(dict(title='TOP', pn='T-1', file=f, items=items, units='mm', exploded={'base': [1], 'move': [(2, (0, 0, 40))]}), str(tmp_path / 't.pdf'))
     assert ck['bom_tree'] == 'checked' and ck['bom_row_problems'] == [] and [t['major'] for t in ck['threads']] == [10.0]
+
+
+def test_an_assembly_drawing_shows_no_thread_lines_unless_turned_on(tmp_path, stud, monkeypatch):
+    """as SolidWorks does it: cosmetic threads are off in every view of an assembly drawing until a person turns them on,
+    for every view or for the views named (DRAWING-RULES 16e); a part drawing is unchanged."""
+    base = Box(80, 80, 10).solids()[0]; pin = stud.moved(Location((0, 0, 5)))
+    for n, s in (('BASE', base), ('PIN', pin)):
+        s.label = n
+    f = str(tmp_path / 'a.step'); export_step(Compound(label='TOP', children=[base, pin]), f)
+    drawn = []; real = TH.symbol
+    monkeypatch.setattr(TH, 'symbol', lambda v, scale=None: (drawn.append((str(v.view), len(real(v, scale)[0]))), real(v, scale))[1])
+
+    def run(**kw):
+        drawn.clear()
+        items = [dict(item=1, qty=1, pn='B-1', desc='BASE', mat='6061', shapes=[base], primary=True), dict(item=2, qty=1, pn='P-1', desc='PIN', mat='303', shapes=[pin])]
+        ck = asm.make_assembly(dict(title='TOP', pn='T-1', file=f, items=items, units='mm', exploded={'base': [1], 'move': [(2, (0, 0, 40))]}, **kw), str(tmp_path / 't.pdf'))
+        assert [t['major'] for t in ck['threads']] == [10.0]      # found and swapped either way: only the lines are left off
+        return {n for n, k in drawn if k}
+    assert run() == set() and drawn
+    assert {'front', 'right'} <= run(cosmetic_threads=True)
+    assert run(cosmetic_threads=['front']) == {'front'}
+    assert run(cosmetic_threads='right') == {'right'}
+    TH.forget(); v = dwg.View(TH.plain(stud)[0], 'front', 2.0)
+    assert TH.symbol(v)[0]      # a part drawing after an assembly: thread lines as before
