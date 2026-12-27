@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: ed324a4
-Updated: 2026-12-27 -- Claude (a repo's template copy updates without a question)
+Last_Verified_SHA: 4721f40
+Updated: 2026-12-27 -- Claude (a personal project needs no drawing: the release check and the rules now follow it, DRAWING-RULES 40)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.

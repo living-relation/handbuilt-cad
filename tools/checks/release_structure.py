@@ -25,8 +25,9 @@ Automated:
 - A script, source file, run, scan, or working note fails.
 - Drawings (DRAWING-RULES 111): each PDF the drawing engine made has its `.checks.json` beside it, is the file the engine
   wrote, has no open item left (approval and logo included), and was drawn from the STEP that is filed. An assembly with a
-  3D-printed part has its printed parts list (DRAWING-RULES 41). Every made part has a drawing (DRAWING-RULES 40); in a
-  personal project, or with no drawing filed yet, a missing one is a warning. In a job folder the newest version fails; an older one, and
+  3D-printed part has its printed parts list (DRAWING-RULES 41). A design that goes into a PDM system has a drawing for every
+  made part (DRAWING-RULES 40): a missing one fails. A personal project needs none, so nothing is said there. With no drawing
+  filed and no personal mark nothing says whose design it is: a warning. In a job folder the newest version fails; an older one, and
   a PDF from before the gate, is a warning.
 - SUMMARY.md with its "Made with" line still blank (CAD-RULES 12) fails the newest version.
 
@@ -45,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "drawing"))
 import fasteners  # noqa: E402
 import gate  # noqa: E402
+import settings  # noqa: E402
 import rev  # noqa: E402
 
 PRODUCT_RE = re.compile(r"PRODUCT\s*\(\s*'([^']*)'", re.I)
@@ -235,11 +237,13 @@ def drawing_failures(ver: Path, warns: list[str], made: list[Path] = ()) -> list
     if printed and any("balloon_views" in ck for ck in reports) and not any(
             re.search(r"print(ed)?[\s_-]*(parts?|list)", p.stem, re.I) for p in pdfs):
         fails.append(f"no printed parts list (a PDF named ...printed-parts...) for {', '.join(printed)} (DRAWING-RULES 41)")
-    # every made part has a drawing (the owner, 2026-12-24). It only warns in a personal project, and where no drawing is filed yet
-    # so nothing says whose design it is
+    # a design that goes into a PDM system has a drawing for every made part; a personal project needs none (the owner, 2026-12-26).
+    # What says which one this is: whose design its drawings are, else the personal mark of the repo the check is run from. Nothing
+    # says: a warning
     owners = {(ck.get("company_row") or {}).get("owner") for ck in reports} - {None}
-    for p in undrawn(list(made), reports, pdfs):
-        (fails if owners and "personal" not in owners else warns).append(f"{p.name}: made part has no drawing in this version (DRAWING-RULES 40)")
+    if owners != {"personal"} and not (not owners and settings.personal_mark({})[0]):
+        for p in undrawn(list(made), reports, pdfs):
+            (fails if owners else warns).append(f"{p.name}: made part has no drawing in this version (DRAWING-RULES 40)")
     return fails
 
 
