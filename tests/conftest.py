@@ -19,3 +19,5 @@ def _drawing_units_reset():
     dwg = sys.modules.get("dwg")
     if dwg is not None and hasattr(dwg, "set_units"):
         dwg.set_units(None)
+    if dwg is not None and hasattr(dwg, "slot_style"):
+        dwg.slot_style()      # and the way slots are sized (dwg.SLOT) goes back to the default

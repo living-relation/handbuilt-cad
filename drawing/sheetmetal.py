@@ -1063,13 +1063,18 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             tip, off = got or find(txt)
         leader(sh, tip, tip + np.asarray(off[:2], float), txt, h=2.5, side=_side(off), r=r)
         taken.append(_callout_box(tip, off, txt, 2.5)); leads.append(list(_callout_lead(tip, off, r).coords))
+    two_dims = []
+    for c in cuts:                                         # the 'separate' way: a slot's width and the distance between its radius centres as two dimensions (rule 53a)
+        if c.dims:
+            boxes = dwg.slot_dims(sh, *map(on, c.ends), c.sizes[0] * s / 2, *c.dims, avoid=openings + [_sline(a, b) for a, b in runs], h=2.5, inside=(x0, y0, x1, y1))
+            taken += [_sbox(*q) for q in boxes]; two_dims.append(dict(text=f"SLOT {c.dims[0]}, {c.dims[1]} CENTER TO CENTER (TWO DIMENSIONS)".replace('\n', ' '), qty=1))
     for i, ((dia, t), pts) in enumerate(sorted(groups.items())):
         pts = sorted(pts, key=lambda p: (p[1], p[0]))
         n = len(pts); txt = (f"{n}X " if n > 1 else '') + t; said.append(dict(text=t, qty=n))
         co = sm.get('callout_off', {}); off = next((co[k] for k in (dlen(dia), dwg.fmt(dia, 2)) if k in co), None)
         put_callout(pts, dia * s / 2, txt, off, (12 + 6 * i, 10 + 5 * i))
     # slots and cut-outs: one callout for each kind, then one for each arc size of the odd shapes (rule 81a)
-    words = {}; cut_said = []; kinds = {}; arcs = {}
+    words = {}; cut_said = two_dims; kinds = {}; arcs = {}
     for c, t in sm.get('_cut_words') or []:
         q = next((k for k in cuts if own_blank and k.poly.centroid.distance(_spt(low + np.array(c.poly.centroid.coords[0]))) < .05), None)
         words.update({id(k): t for k in ([q] if q else [k for k in cuts if k.name == c.name and not own_blank])})
@@ -1161,6 +1166,11 @@ def _callout_box(tip, off, txt, h):
     x, y = np.asarray(tip, float) + np.asarray(off[:2], float); ls = txt.split('\n')
     w = max(_tw(q, h) for q in ls) + 1; up = h / 2 + .5 + .8 * h * (len(ls) - 1)
     return sbox(*((x, y - up, x + w, y + up) if _side(off) > 0 else (x - w, y - up, x, y + up)))
+
+
+def _sline(a, b):
+    from shapely.geometry import LineString
+    return LineString([tuple(a), tuple(b)])
 
 
 def _spt(p):

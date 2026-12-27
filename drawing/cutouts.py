@@ -98,8 +98,9 @@ def _at_angle(a):
 
 def slot_text(r, g, end='THRU', exact=True):
     """a slot's callout (DRAWING-RULES 53): its width, the distance between its two radius centres (g: from one to the other, as the
-    view shows it), THRU or its depth, and how far it leans."""
-    return f"SLOT {dlen(2 * r)} X {dlen(np.linalg.norm(g), exact=exact)} CENTER TO CENTER {end}" + _at_angle(_lean(g))
+    view shows it), THRU or its depth, and how far it leans. The 'overall' way (53a) gives the overall length and says so."""
+    L, word = (np.linalg.norm(g) + 2 * r, 'OVERALL') if dwg.SLOT['style'] == 'overall' else (np.linalg.norm(g), 'CENTER TO CENTER')
+    return f"SLOT {dlen(2 * r)} X {dlen(L, exact=exact)} {word} {end}" + _at_angle(_lean(g))
 
 
 class Cut:
@@ -108,7 +109,7 @@ class Cut:
     radii: [(radius, a point on the arc)] of the arcs called out on their own. sharp: a rounded corner of slanted sides is located as if sharp; meet: the lines that carry its two sides on to that corner. odd: it has a side no size can give."""
     def __init__(self, wire):
         from shapely.geometry import Polygon
-        S = self.segs = _segs(wire); self.poly = Polygon([tuple(p) for s in S for p in s.points()]).buffer(0); self.mark = None; self.radii = []; self.at = []; self.centers = []; self.d = None; self.odd = self.sharp = False; self.meet = []; self.sizes = []; self.corner = None; self.ends = None
+        S = self.segs = _segs(wire); self.poly = Polygon([tuple(p) for s in S for p in s.points()]).buffer(0); self.mark = None; self.radii = []; self.at = []; self.centers = []; self.d = None; self.odd = self.sharp = False; self.meet = []; self.sizes = []; self.corner = None; self.ends = None; self.dims = None
         arcs = [s for s in S if s.kind == 'arc']; lines = [s for s in S if s.kind == 'line']
         if len(S) == 1 and arcs:
             self.kind = 'round'; self.d = 2 * S[0].r; self.mark = S[0].c; self.at = [self.mark]; self.text = self.name = f"⌀{dlen(self.d, kind='diameter')} THRU"
@@ -119,7 +120,11 @@ class Cut:
             self.mark = (arcs[0].c + arcs[1].c) / 2; self.at = [self.mark]
             self.sizes = [2 * r, np.linalg.norm(g), np.linalg.norm(g) + 2 * r]      # between the centres; the engineer may type the overall length
             self.ends = [arcs[0].c, arcs[1].c]
-            self.text = self.name = slot_text(r, g, exact=not any(dwg.across(arcs[0].c, arcs[1].c)))
+            exact = not any(dwg.across(arcs[0].c, arcs[1].c)); self.text = self.name = slot_text(r, g, exact=exact)
+            if dwg.SLOT['style'] == 'radius':                 # the end radius, and a place for each radius centre (rule 53a)
+                self.text = ''; self.mark = None; self.at = list(self.ends); self.radii = [(r, s.mid) for s in arcs]; self.centers = [(s.c, r) for s in arcs]
+            elif dwg.SLOT['style'] == 'separate' and '\n' not in self.text:      # two dimensions on the slot: (width, between the centres); a turned slot keeps the callout, which gives its angle
+                self.text = ''; self.dims = (f"{dlen(2 * r)} THRU", dlen(np.linalg.norm(g), exact=exact))
             return
         corners, fillets = [], []                             # (point, radius: 0 = sharp)
         smooth = lambda a, b: a.way(1) @ b.way(0) > 1 - 1e-5

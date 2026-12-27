@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26: Slots read the same on every part, and the engineer can pick the style
+
+- A slot on a machined or cut part now prints one callout, like a slot on a flat pattern: SLOT 10 X 26 CENTER TO CENTER THRU (width by the distance between the radius centers, then THRU or the depth). It is placed by its middle and has a cross on each radius center and the middle. Before, it printed 2X R5 and a place for each radius center.
+- The engineer can pick another style for a drawing: the overall length (SLOT 10 X 36 OVERALL THRU), the end radius with a place for each radius center, or the width and the center distance as two dimension lines on the slot. The center marks can be all three, the two ends, or the middle only.
+- The style never depends on how the part is made. These are the choices SolidWorks gives in its drawing settings.
+
 ## 2026-12-26: Engraved text is fully called out and placed
 
 - Engraved or raised text now stands on a thin line, and that line is dimensioned from the part's edges both ways. The callout gives the letters, the depth, the font and the font size.
