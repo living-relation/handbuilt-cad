@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27: Big assembly drawings are made faster
+
+- Assembly drawings take much less time and come out exactly the same. A sample enclosure with 10 views went from about 2 minutes to 45 seconds. How much a real drawing gains depends on its parts.
+- When a drawing would still take more than about 10 minutes, Claude asks you first whether to speed it up. Yes: several views are drawn at once, never using more of the computer than it has free, and finished views are kept, so the next time only views with a changed part are drawn. No: it runs as before, and the question does not come back for that drawing.
+
 ## 2026-12-27: A personal project no longer needs drawings
 
 - Drawings are required only for a design that goes into a PDM system, such as sparkCAD. There, filing still fails when a part we make has no drawing.
