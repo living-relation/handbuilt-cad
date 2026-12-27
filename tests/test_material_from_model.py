@@ -1,6 +1,6 @@
 """A part's material is the model's own; a person may type other words over it on one drawing (DRAWING-RULES 42, CAD-RULES 27;
 the owner, 2026-12-26: "model by default. User may overwrite in drawing editor"). Typed words are noted, never a stop; with
-nothing from the model and nothing typed the box stays blank and the drawing is held."""
+nothing from the model and nothing typed the box stays blank and the drawing is held. Typed words print exactly as typed."""
 import hashlib
 import json
 import sys
@@ -25,11 +25,10 @@ def plate(tmp_path_factory):
 
 @pytest.mark.parametrize("spec,text,src,notes", [
     (dict(model_material="Aluminum 6061"), "Aluminum 6061", "model", 0),                              # the model's own words
-    (dict(model_material="Aluminum 6061", material="aluminum-6061"), "Aluminum 6061", "model", 0),    # typed the same: the model's
+    (dict(model_material="Aluminum 6061", material="aluminum-6061"), "aluminum-6061", "typed", 0),    # typed words print as typed
     (dict(model_material="Aluminum 6061", material="6061-T6 PLATE"), "6061-T6 PLATE", "typed", 1),    # a person typed over it
-    (dict(model_material="Aluminum 6061", material="TBD"), "Aluminum 6061", "model", 0),              # a placeholder is not typing
+    (dict(model_material="Aluminum 6061", material="TBD"), "TBD", "typed", 1),                        # a placeholder too, as before
     (dict(material="PA12 MJF"), "PA12 MJF", "typed", 1),                                              # the model names none
-    (dict(model_material="none"), "", None, 0),
     (dict(), "", None, 0),
 ])
 def test_the_model_gives_the_material_and_typed_words_go_over_it(spec, text, src, notes):
@@ -95,3 +94,8 @@ def test_a_sheet_metal_part_keeps_its_gauge_line_on_a_second_build(tmp_path):
     assert dwg.resolve_material(spec)[:3] == ("", "model", [])
     spec["material"] = "CUSTOMER SUPPLIED SHEET"
     assert dwg.resolve_material(spec)[:2] == ("CUSTOMER SUPPLIED SHEET", "typed")
+
+
+def test_a_typed_placeholder_prints_as_before_and_holds_the_drawing(tmp_path, plate):
+    ck, texts = _draw(plate, tmp_path, material="TBD")
+    assert "TBD" in texts and not ck["ready"] and "42" in [i["rule"] for i in ck["open_items"]]

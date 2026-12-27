@@ -110,29 +110,27 @@ def model_material(spec):
     """the material the model itself names (DRAWING-RULES 42): spec 'model_material' (read from the model by the program that made
     or read it: a Fusion body's physical material, a build script's own value), else `material` in the `<step name>.bom.json`
     written with this STEP. The STEP alone is not read for it: Fusion writes no material name into one. '' when nothing says."""
-    import typed, textcheck
+    import typed
     m=spec.get('model_material')
     if m is None: m=typed.beside_material(spec)
-    m=str(m or '').strip()
-    return '' if textcheck.blank(m) else m
+    return str(m or '').strip()
 
 def resolve_material(spec):
     """what the MATERIAL box prints (DRAWING-RULES 42; the owner, 2026-12-26: "model by default. User may overwrite in drawing
-    editor"): the model's own material, unless a person typed other words for this drawing (spec 'material'), which then print.
-    Typed words that differ from the model's, or stand where the model names none, are a note in the check report, never a
-    stop. Nothing from either: '' (the box stays blank and the gate lists it). A sheet metal part's model material is its
-    gauge line (rules 74, 76), written later by sheetmetal.part_setup when nothing is typed.
+    editor"): the model's own material, unless words are typed for this drawing (spec 'material'), which then print exactly as
+    typed, a placeholder such as TBD too. Typed words that differ from the model's, or stand where the model names none, are a
+    note in the check report, never a stop. Nothing from either: '' (the box stays blank). The gate lists a blank or placeholder
+    material (textcheck.blank_materials). A sheet metal part's model material is its gauge line (rules 74, 76), written later
+    by sheetmetal.part_setup when nothing is typed.
     Returns (text, 'model' | 'typed' | None, notes, the model's words)."""
-    import textcheck
     model=model_material(spec); t=str(spec.get('material') or '').strip()
-    if textcheck.blank(t) or t==spec.get('_material_line'): t=''      # a placeholder, or the gauge line an earlier build wrote
+    if t==spec.get('_material_line'): t=''      # the gauge line an earlier build of this spec wrote, not typing
     key=lambda v: re.sub(r'[^A-Z0-9]','',v.upper())
     if spec.get('sheet_metal'):
         return (t,'typed',[f"MATERIAL prints the typed {t!r}, not the gauge line from the model's material"],model) if t else ('','model',[],model)
-    if t and model and key(t)!=key(model): return t,'typed',[f"MATERIAL prints the typed {t!r}; the model says {model!r}"],model
-    if model: return model,'model',[],model
-    if t: return t,'typed',[f"MATERIAL {t!r} was typed; the model names no material: set it on the part in the model"],''
-    return '',None,[],''
+    if t and not model: return t,'typed',[f"MATERIAL {t!r} was typed; the model names no material: set it on the part in the model"],''
+    if t: return t,'typed',([] if key(t)==key(model) else [f"MATERIAL prints the typed {t!r}; the model says {model!r}"]),model
+    return (model,'model',[],model) if model else ('',None,[],'')
 
 def apply_material(spec):
     """resolve the part's material (resolve_material), write what prints back to spec['material'] and remember where it came
