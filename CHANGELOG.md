@@ -11,6 +11,11 @@
 - The revision table prints its dates month/day/year with four-digit years, such as 04/03/2026. The title block date is unchanged, and rev log files are read as before.
 - The ECR, REV, BY and DATE columns are only as wide as their longest text, so DESCRIPTION gets the rest of the same 108 mm table.
 - A date typed into a rev log with slashes and a four-digit year that could be read two ways (03/04/2026) now stops the run and asks for year-month-day. One that reads only one way (25/03/2026, 03/25/2026) is taken that way.
+## 2026-12-26: Weldment cut lists read from the bottom up
+
+- The cut list on a welded frame drawing now reads like the parts list: its headings are at the bottom, item 1 sits just above them and the numbers go up. The table stays in the same place and has the same size, and its CUT LIST title stays on top.
+- One drawing can turn its own cut list around (headings on top, reading down) with the setting `cut_list_reads: 'down'`. Parts lists have no such setting: they always read from the bottom up.
+- A cut list that reads the wrong way makes the drawing NOT READY.
 ## 2026-12-26: The parts list has a little space above the title block again
 
 - The parts list stands 3 mm above the title block on sheet 1 again, and now the same 3 mm above the title strip on later sheets. It still stands against the right border and reads bottom to top.
