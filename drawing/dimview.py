@@ -173,9 +173,26 @@ def _angle(a, b):
     return float(np.degrees(np.arccos(np.clip(a @ b / max(np.linalg.norm(a) * np.linalg.norm(b), 1e-12), -1, 1))))
 
 
+def at_sharp_corner(v, pg, tol=.4):
+    """True where two straight lines the view draws solid would meet if carried on: the sharp point of a bent or a rounded
+    corner. A formed size runs to it, the mold line (DRAWING-RULES 79), and no line is drawn there."""
+    dirs = []
+    for p in v.vis:
+        if len(p) < 2:
+            continue
+        q = np.array([v.uv2pg(x) for x in p], float); d = q[-1] - q[0]; n = float(np.linalg.norm(d))
+        if n < 1.0 or np.abs((q - q[0]) @ np.array([-d[1], d[0]]) / n).max() > .02:      # straight lines only: every point near a circle is on two of its tangents
+            continue
+        d /= n; w = np.asarray(pg, float) - q[0]; along = float(w @ d)
+        if abs(w[0] * d[1] - w[1] * d[0]) < tol and (along < tol or along > n - tol):
+            dirs.append(d)
+    return any(abs(a[0] * b[1] - a[1] * b[0]) > .34 for i, a in enumerate(dirs) for b in dirs[i + 1:])
+
+
 def typed_hidden(V, solid, typed, skip_views=(), spec=None):
     """typed sizes an ordinate drawing turned into ordinate lines (typed: [(view, name, points, options)]), with an end that is on
-    no line the view draws solid and at no hole centre: the floor inside a closed box, say. [{view, dim, point, fix}]. A
+    no line the view draws solid, at no hole centre and not the sharp point of a bent or rounded corner: the floor inside a closed
+    box, say. [{view, dim, point, fix}]. A
     warning in the check report, never an open item, because an engineer typed the size."""
     spec = spec or {}
     if spec.get('clear_view_check') is False:
@@ -187,7 +204,7 @@ def typed_hidden(V, solid, typed, skip_views=(), spec=None):
             continue
         for p in (np.asarray(p, float) for p in pts):
             pg = np.asarray(v.P(p), float)
-            if dwg.on_visible(v, pg):
+            if dwg.on_visible(v, pg) or at_sharp_corner(v, pg):
                 continue
             if vn not in marks:
                 marks[vn] = [np.asarray(c, float) for c, _, _ in dwg.circle_marks(solid, v)]
