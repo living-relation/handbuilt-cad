@@ -1871,11 +1871,17 @@ def ext_runs(lines,k,c,a,e,gap=EXT_GAP):
         at=f
     return out+[(at,e)] if w*(e-at)>0 or not out else out
 
+def counted(n,text):
+    """a size or a place that n equal features share: the count goes first ('2X 60', '4X ⌀5 THRU'), as SolidWorks prints it."""
+    return f"{n}X {text}" if n>1 else text
+
 def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8,lines=(),centers=()):
     """ordinate dims: pts page points, axis 'x' (vertical ext lines to y=at) or 'y'; a value may be given already
     printed (a string). Each line runs from its point, on the feature, out to its value (DRAWING-RULES 62a): from the centre
-    mark itself for a point listed in centers (its index), EXT_GAP off an edge. lines: the view's drawn lines, so an extension
-    line breaks where an edge runs along it."""
+    mark itself for a point listed in centers (its index), EXT_GAP off an edge. Its point is the first feature at that place,
+    the one nearest the value: the line never runs on to the next one or across the view, and the value carries the count of
+    the features that share the place (`counted`, DRAWING-RULES 62b). lines: the view's drawn lines, so an extension line
+    breaks where an edge runs along it."""
     # base_pg: page coordinate of datum, vals: values
     k=0 if axis=='x' else 1; j=1-k
     order=np.argsort([p[k] for p in pts])
