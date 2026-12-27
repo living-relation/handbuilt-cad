@@ -44,8 +44,14 @@ def test_a_bore_open_to_one_side_gets_its_centre_both_ways(draw):
     assert ck['sizes_missing'] == []
 
 
-def test_a_slot_is_placed_by_its_middle(draw):
+def test_a_slot_is_placed_by_its_two_radius_centres(draw):
     ck, got, words = draw(BLOCK - Pos(10, 5, 0) * extrude(SlotOverall(40, 12), 20))
+    assert got['top', 'x'] == ['0', '46', '74'] and got['top', 'y'] == ['0', '35'] and '2X R6' in words      # DRAWING-RULES 53
+    assert ck['sizes_missing'] == []                                            # its sides follow from the two centres and the radius
+
+
+def test_a_slot_sized_as_one_callout_is_placed_by_its_middle(draw):
+    ck, got, words = draw(BLOCK - Pos(10, 5, 0) * extrude(SlotOverall(40, 12), 20), slot_style='center_to_center')      # the engineer's pick (53a)
     assert got['top', 'x'] == ['0', '60'] and got['top', 'y'] == ['0', '35'] and 'SLOT 12 X 28 CENTER TO CENTER THRU' in words
     assert ck['sizes_missing'] == []                                            # its sides follow from the centre line and its width
 

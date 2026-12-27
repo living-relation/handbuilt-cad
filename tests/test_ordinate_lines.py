@@ -42,8 +42,8 @@ HOLE = lambda x, y, d=5: Pos(x, y) * Circle(d / 2)
 def test_every_line_starts_on_its_feature():
     ell = Pos(150, 30) * make_face(Polyline((-14, -10), (14, -10), (14, 0), (0, 0), (0, 12), (-14, 12), close=True))
     tools = HOLE(10, 10), HOLE(10, 90), Pos(40, 70) * SlotOverall(24, 7), Pos(90, 60) * RectangleRounded(36, 40, 3), ell
-    (X, Y), lines = plan(blank(*tools)); P = np.vstack(lines); centres = [(10, 10), (10, 90), (40, 70)]
-    assert set(X) == {'0', '10', '40', '72', '108', '136', '150', '164', '200'}
+    (X, Y), lines = plan(blank(*tools)); P = np.vstack(lines); centres = [(10, 10), (10, 90), (31.5, 70), (48.5, 70)]      # a slot: its two radius centres (rule 53)
+    assert set(X) == {'0', '10', '31.5', '48.5', '72', '108', '136', '150', '164', '200'}
     assert set(Y) == {'0', '10', '90', '70', '40', '80', '20', '30', '42', '100'}
     for k, rows in enumerate((X, Y)):
         for r in rows.values():

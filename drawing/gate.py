@@ -101,6 +101,7 @@ NOT_GATED = {
     'typed_scales': 'the scales a person typed; one that does not fit is in typed_scale_problems (44b)',
     'view_follow_warnings': 'the view is drawn as its parent is; only the setting was not used (14)',
     'leader_crossings': "the owner, 2026-12-26: a leader over another annotation \"can't be a blocker\"; printed as a warning (27a)",
+    'callouts_on_part': 'a callout whose words found no room off its view stands on the part; printed as a warning (108b)',
     'rev_changes': 'every change since the last issue; the ones that need a letter or a triangle are in rev_change_problems (5)',
     'rev_changes_accepted': "named in spec 'rev_same_ok' with the reason (5)",
     'limit_problems': 'the ones nobody accepted are in model_problems (99)',
@@ -243,6 +244,10 @@ def verdict(ck, pdf):
     if over:
         head.append(f"  - warning, not an open item: leaders cross another annotation in {len(over)} place(s) (rule 27a): {'; '.join(over[:8])}" + ('; ...' if len(over) > 8 else '')
                     + ". Give the view more room or call the item out in another view if you can.")
+    on = [f"sheet {c['sheet']}: {c['text']}" for c in ck.get('callouts_on_part') or []]
+    if on:
+        head.append(f"  - warning, not an open item: {len(on)} callout(s) found no room off the part and stand on it (rule 108b): {'; '.join(on[:8])}" + ('; ...' if len(on) > 8 else '')
+                    + ". Give the view more room, or place the callout yourself.")
     return head + [f"  - note: {n}" for n in ck.get('accept_notes') or []]
 
 

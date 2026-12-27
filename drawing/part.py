@@ -329,6 +329,8 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
     return groups,rgroups,flags
 
 def place_leaders(sh,occ,pending,ymin=66):
+    """every callout of the part sheet, its words off the views (each view's outline is in occ) on the nearest clear side: a place over a view or another
+    text costs more than any leader is long, so words stand on the part only where the sheet has no room left (DRAWING-RULES 108b)."""
     from shapely.geometry import box as B, LineString as L
     from shapely.ops import unary_union
     for (v,tip,t,right,hole) in sorted(pending,key=lambda p:p[4] is not None):      # those with one place to point at first; hole: (centre, page radius) when the leader ends on a hole's edge, pointing at its centre
@@ -351,6 +353,8 @@ def place_leaders(sh,occ,pending,ymin=66):
                     cr=sum(1 for q,qq in zip(R,occ.rects) if not (qq[0]<=tip[0]<=qq[2] and qq[1]<=tip[1]<=qq[3]) and (qq[2]-qq[0])<200 and seg.intersects(q))
                     cost+=ov*1000+cr*150+150*(have.intersects(seg)+have.intersects(rb))
                     if best is None or cost<best[0]: best=(cost,tx,ty,r,1 if rr else -1)
+        vb=v.bbox(); q=best[3]
+        if q[0]<vb[2] and q[2]>vb[0] and q[1]<vb[3] and q[3]>vb[1]: sh.on_part.append(t)      # no room off the view: its words stand on the part, a warning (DRAWING-RULES 108b)
         occ.add(best[3]); leader(sh,c,best[1:3],t,side=best[4],r=r0)
 
 def seg_hits(a,b,rects):

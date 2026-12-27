@@ -681,7 +681,8 @@ def size_checks(sheets,tol=None):
     sheet), so the drawing gives them no tolerance; decimals_not_given: sizes whose source does not say how many decimals it shows
     (a bare STEP), printed with no zero added; shown_decimals_fewer: sizes the program shows with fewer decimals than the model or
     the engineer typed; typed_decimals_differ: sizes typed twice with different decimals; added_tolerances: every tolerance beside
-    a size. Each of those must be the engineer's own word (DRAWING-RULES 50a, 58). leaders_not_bent, leader_crossings: see those functions (108a, 27a)."""
+    a size. Each of those must be the engineer's own word (DRAWING-RULES 50a, 58). leaders_not_bent, leader_crossings: see those functions (108a, 27a).
+    callouts_on_part: the callouts whose words found no room off their view, a warning (108b)."""
     texts=[]
     for i,sh in enumerate(sheets,1):
         f0,f1=getattr(sh,'frame_span',(0,0))
@@ -691,7 +692,7 @@ def size_checks(sheets,tol=None):
     listed=lambda sizes:[dict(sheet=i,size=s) for i,s in sorted((i,s) for s in sizes for i in on(s))]
     no_row=listed(s for s,n in PRINTED.items() if rows and n not in rows)
     added=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if added_tolerance(t) and 'MATERIAL:' not in t and not _STOCK_TOL.search(t)]
-    return dict(leaders_not_bent=leaders_not_bent(sheets),leader_crossings=leader_crossings(sheets),no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
+    return dict(leaders_not_bent=leaders_not_bent(sheets),leader_crossings=leader_crossings(sheets),callouts_on_part=[dict(sheet=i,text=str(t).replace('\n',' ')) for i,sh in enumerate(sheets,1) for t in getattr(sh,'on_part',[])],no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
                 shown_decimals_fewer=[dict(q,model=SHOWN_LESS[q['size']]) for q in listed(SHOWN_LESS)],typed_decimals_differ=sorted(TYPED_CLASH),added_tolerances=added)
 
 ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
@@ -770,10 +771,11 @@ def leader_crossings(sheets):
     return out
 
 class Sheet:
-    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.table_items=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.anch=dict(balloon={},bom={},note={},view={})
+    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.table_items=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.on_part=[]; s.anch=dict(balloon={},bom={},note={},view={})
     # anch: where things are, for revmarks; tables: outer rects of tables (BOM, cut list, bend / weld tables) - solid
     # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33); leaders: a Lead for every
     # annotation leader drawn with Sheet.leader, for the checks (DRAWING-RULES 108, 108a)
+    # on_part: the callouts whose words found no room off their view and stand on the part (DRAWING-RULES 108b)
     def pl(s,pts,sty='thin',closed=False): s.items.append(('pl',np.asarray(pts,float),sty,closed))
     def line(s,a,b,sty='thin'): s.pl([a,b],sty)
     def ext(s,a,b):

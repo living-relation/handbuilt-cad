@@ -136,6 +136,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 63. **A leader ends on the feature it names.** [gate: drafting_warnings]
 108. **Every annotation leader ends in one small closed filled arrowhead,** never a dot, a ring or a bare end. [build: test_leader_arrows]
 108a. **Every annotation leader leaves its feature at an angle and ends in a level line** to its text, balloon or flag; never one straight line. A hole's leader points at the hole's centre. [gate: leaders_not_bent] [build: test_leader_arrows]
+108b. **A callout's words never stand on the part:** hole, slot and radius callouts go off the view's outline, on the nearest clear side, the leader running out to them; a leader that has to cross a bend line or a location line counts as longer. Machined parts and flat patterns alike. No room off the view: a warning, never an open item. [build: test_callouts_off_part]
 64. **Busy parts: dimension the critical features fully and well** (mating, fit, load, inspection); the 3D model gives the rest and a note says so. [gate: drafting_warnings] [look]
 65. **Patterns: dimension every member,** by ordinates or a hole table. No minus signs: 0,0 is bottom-left, and a mirrored view (below, behind, left) keeps its 0 lines on the same edges of the part. A slot's end radius prints with its value, `2X R5` (53). [gate: build_warnings] [build: test_open_bores_text_balloons]
 66. **Research before guessing:** see 110. [person]
