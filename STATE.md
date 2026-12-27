@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: bdb64cb
-Updated: 2026-12-26 -- Claude (parts list keeps a little space above the title block, DRAWING-RULES 102a)
+Last_Verified_SHA: e2def4f
+Updated: 2026-12-26 -- Claude (weldment cut lists read from the bottom up, one drawing can flip its own, DRAWING-RULES 93)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-26 -- Claude (parts list keeps a little space above the title b
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 The parts list keeps a little space above the title block; 2026-12-26 A maker's modeled thread is taken out a second way when the first fails; 2026-12-26 A scan or a mesh is never the part on a drawing (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A weldment's cut list reads from the bottom up; 2026-12-26 The parts list keeps a little space above the title block; 2026-12-26 A maker's modeled thread is taken out a second way when the first fails (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
