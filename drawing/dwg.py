@@ -680,7 +680,7 @@ def size_checks(sheets,tol=None):
     sheet), so the drawing gives them no tolerance; decimals_not_given: sizes whose source does not say how many decimals it shows
     (a bare STEP), printed with no zero added; shown_decimals_fewer: sizes the program shows with fewer decimals than the model or
     the engineer typed; typed_decimals_differ: sizes typed twice with different decimals; added_tolerances: every tolerance beside
-    a size. Each of those must be the engineer's own word (DRAWING-RULES 50a, 58). leaders_not_bent: see that function (108a)."""
+    a size. Each of those must be the engineer's own word (DRAWING-RULES 50a, 58). leaders_not_bent, leader_crossings: see those functions (108a, 27a)."""
     texts=[]
     for i,sh in enumerate(sheets,1):
         f0,f1=getattr(sh,'frame_span',(0,0))
@@ -690,7 +690,7 @@ def size_checks(sheets,tol=None):
     listed=lambda sizes:[dict(sheet=i,size=s) for i,s in sorted((i,s) for s in sizes for i in on(s))]
     no_row=listed(s for s,n in PRINTED.items() if rows and n not in rows)
     added=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if added_tolerance(t) and 'MATERIAL:' not in t and not _STOCK_TOL.search(t)]
-    return dict(leaders_not_bent=leaders_not_bent(sheets),no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
+    return dict(leaders_not_bent=leaders_not_bent(sheets),leader_crossings=leader_crossings(sheets),no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
                 shown_decimals_fewer=[dict(q,model=SHOWN_LESS[q['size']]) for q in listed(SHOWN_LESS)],typed_decimals_differ=sorted(TYPED_CLASH),added_tolerances=added)
 
 ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
@@ -745,6 +745,28 @@ def leaders_not_bent(sheets):
     """every leader of the drawing that does not leave its feature at an angle and end level (DRAWING-RULES 108a), for the checks report."""
     return [dict(leader=ld.name or 'leader',sheet=i,at=[round(float(q),1) for q in ld.tip],problem=w)
             for i,sh in enumerate(sheets,1) for ld in sh.leaders if (w:=lead_problem(ld.path))]
+
+def leader_lines(sh):
+    """{number in sh.items: Lead} of the lines that are annotation leaders."""
+    key=lambda p:np.round(np.asarray(p,float),5).tobytes()
+    own={key(p):ld for ld in sh.leaders for p in (ld.path,ld.path[:-1]) if len(p)>1}      # a weld symbol's last point is on a line of its own
+    return {i:own[k] for i,it in enumerate(sh.items) if it[0]=='pl' and not it[3] and (k:=key(it[1])) in own}
+
+def leader_crossings(sheets):
+    """every place where a leader runs over a balloon, a text or another leader, for the checks report. A warning, never an open item
+    (DRAWING-RULES 27a; the owner, 2026-12-26: "it can't be a blocker")."""
+    from shapely.geometry import LineString,Point
+    out=[]
+    for no,sh in enumerate(sheets,1):
+        f0,f1=getattr(sh,'frame_span',(0,0)); ang=getattr(sh,'ang_texts',[])
+        L=[(ld.name or 'leader',LineString(sh.items[i][1])) for i,ld in leader_lines(sh).items()]
+        bal=[(f'balloon {n}',Point(*c).buffer(r)) for n,at in sh.anch['balloon'].items() for c,r in at]
+        txt=[(f"text {str(it[3]).split(chr(10))[0]}",text_shape(it,.3*it[4],.2)) for i,it in enumerate(sh.items) if it[0]=='tx' and not f0<=i<f1 and len(str(it[3]).strip())>1
+             and not (len(it)>9 and it[9]) and not any(it is q for q in ang) and not any(g.contains(Point(it[1],it[2])) for _,g in bal)]      # a balloon's own number is the balloon
+        for k,(n,g) in enumerate(L):
+            over=[b for b,q in bal if b!=n and g.intersection(q).length>0.5]+[t for t,q in txt if g.intersection(q).length>1.0]+[f'leader of {m}' for m,h in L[k+1:] if g.crosses(h)]
+            out+=[dict(sheet=no,leader=n,over=o) for o in over]
+    return out
 
 class Sheet:
     def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.table_items=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.anch=dict(balloon={},bom={},note={},view={})
@@ -2357,7 +2379,7 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     if log is not None:
         d['balloon_views']=log.views
         d['not_ballooned']=sorted(map(str,(extra or {}).get('not_ballooned',[])))
-        d['ok']=(not d['not_ballooned'] and all(v['overlaps']==0 and v['crowded']==0 and not v.get('leaders_over') for v in log.views)
+        d['ok']=(not d['not_ballooned'] and all(v['overlaps']==0 and v['crowded']==0 for v in log.views)
                  and all(not v['hidden'] for v in log.views if v['view'].startswith('LABELS')))
     else: d['ok']=True
     d.update({k:v for k,v in (extra or {}).items() if k!='not_ballooned'})
@@ -2419,7 +2441,7 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     gate.add_verdict(d)
     p=os.path.splitext(out_pdf)[0]+'.checks.json'
     json.dump(d,open(p,'w'),indent=1)
-    bad=[] if d['ok'] else [v for v in d.get('balloon_views',[]) if v['overlaps'] or v['crowded'] or v.get('leaders_over') or (v['view'].startswith('LABELS') and v['hidden'])]
+    bad=[] if d['ok'] else [v for v in d.get('balloon_views',[]) if v['overlaps'] or v['crowded'] or (v['view'].startswith('LABELS') and v['hidden'])]
     if not d['ok']:
         print(f"WARNING: {pn}: drawing rule check failed - not ballooned anywhere: {d.get('not_ballooned')}; views: {bad}")
     print(*gate.verdict(d,out_pdf),sep='\n')      # the last word on this drawing: READY or NOT READY (DRAWING-RULES 111)

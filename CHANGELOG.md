@@ -8,6 +8,12 @@
 - An old drawing file that still marks sizes as machined stops with a message, so a tight size can't turn loose without anyone knowing.
 - Nothing to do on a PC.
 
+## 2026-12-26: A crossed leader line no longer stops a drawing
+
+- A leader line that runs over a balloon, a text or another leader is now a warning. Before, a line over a balloon or a text made the drawing NOT READY, which a crowded assembly could not always clear.
+- The build still says where each crossing is, on every kind of drawing, so it can be fixed where there is room.
+- No drawing looks different. A part line or an extension line through a text still stops the drawing.
+
 ## 2026-12-26: Drawings can't change how they look without your own words on record
 
 - Six sample drawings (two parts, an assembly with a long parts list, sheet metal, a bent bar, a weldment) are now drawn before and after every change to the drawing tools. If a sheet comes out different, the change can't be merged until your words about it, with the date, are written in the decisions list.
