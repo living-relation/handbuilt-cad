@@ -18,6 +18,6 @@ Updated: 2026-12-26 -- Claude (a location line stops at the first feature, its v
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A location line stops at the first feature it places; 2026-12-26 The parts list keeps a little space above the title block; 2026-12-26 A maker's modeled thread is taken out a second way when the first fails
+- Latest_ADR: 2026-12-26 A location line stops at the first feature it places; 2026-12-26 A weldment's cut list reads from the bottom up; 2026-12-26 The parts list keeps a little space above the title block (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
