@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 19d2953
-Updated: 2026-12-27 -- Claude (a slot is its end radius and a place for each radius center; a callout's words never stand on the part, DRAWING-RULES 53, 53a, 81a, 108b)
+Last_Verified_SHA: 037714d
+Updated: 2026-12-27 -- Claude (a typed tolerance such as +0.08/0 holds the drawing until a person accepts it, DRAWING-RULES 58; question P1 on flat pattern names is in BACKLOG.md)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
