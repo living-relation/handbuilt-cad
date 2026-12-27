@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-26: The MATERIAL box takes the model's material, and a person may type over it
+
+- A part drawing now prints the material the model names. Before, the material was a typed field and the model's own was left out.
+- A person can still type other words for one drawing. They print on that drawing, the model stays as it is, and the check report notes that the words were typed and what the model says.
+- Claude never types a material by itself. When the model names none and nobody typed one, the box stays blank and the drawing is NOT READY. Nothing is guessed.
+- A drawing made the old way, with only a typed material, still prints it. The check report notes that the model names none.
+- A Fusion STEP file carries no material name, so the program that reads the Fusion model passes it along with the file.
+
 ## 2026-12-26: Screws of one parts list row may go in at two build steps
 
 - An assembly drawing is no longer called NOT READY because some screws of one parts list row go in at one step and the rest at a later step. The step check counted item numbers only, so the second step looked like the same part fitted twice.

@@ -1338,7 +1338,7 @@ def part_setup(spec):
     sm['_mode'] = mode if sm['_problems'] else None      # a fixed model draws normally, whatever mode was set before
     over = sm['_mode'] == 'override'
     if not spec.get('material'):
-        spec['material'] = material_line(sm['material'], g, spec.get('units'), tol=not over)
+        spec['material'] = spec['_material_line'] = material_line(sm['material'], g, spec.get('units'), tol=not over)
     if over:
         spec['tol'] = dwg.NO_TOL_TEXT
     elif not spec.get('tol'):
