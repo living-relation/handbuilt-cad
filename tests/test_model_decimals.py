@@ -314,7 +314,7 @@ def _flat_words(tmp_path, units, **sm):
     import make_sample
     s = make_sample.sm101_spec(str(tmp_path)); s.update(model_units=units, add_zeros=sm.pop('add_zeros', [])); s['sheet_metal'].update(sm)
     part.make_part(s, str(tmp_path / 's.pdf'))
-    return fitz.open(str(tmp_path / 's.pdf'))[1].get_text().split('\n')
+    return [re.sub(r'^\d+X (?=[\d.]+$)', '', w) for w in fitz.open(str(tmp_path / 's.pdf'))[1].get_text().split('\n')]      # a place two holes share prints its count first (rule 62b)
 
 
 def test_a_size_across_a_bend_prints_the_normal_decimals(tmp_path):

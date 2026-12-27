@@ -749,15 +749,34 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
 
 def make_assembly(spec,out_pdf,png_prefix=None):
     """assembly drawing; sizes print the model's own number, like part drawings (DRAWING-RULES 50a). See _make_assembly."""
-    import typed
+    import typed, viewjobs
     from dwg import old_keys, printed_sizes
     old_keys(spec)
-    with printed_sizes(typed.load(spec),typed.added(spec),typed.shown(spec)): return _make_assembly(spec,out_pdf,png_prefix)
+    with viewjobs.session(), printed_sizes(typed.load(spec),typed.added(spec),typed.shown(spec)): return _make_assembly(spec,out_pdf,png_prefix)
+
+def _views_wanted(spec,items,every,ctx):
+    """[(shape, view, mode)] of every view _make_assembly draws, for viewjobs. One missing here is still drawn, only later."""
+    iso=spec.get('iso','iso'); comp=Compound(every)
+    out=[(comp,n,mode_for(spec,n)) for n in ('front','top','right')]+[(comp,iso,mode_for(spec,'iso'))]
+    def left(hide): return [s for it in items if it['item'] not in hide and not it.get('hide_in_asm') for s in (it.get('shapes') or [])]+list(ctx)
+    if spec.get('open_hide'): out.append((Compound(left(set(spec['open_hide']))),iso,None))
+    if spec.get('exploded'): out.append((Compound(exploded_shapes(items,_exploded(spec,items),ctx)[0]),spec['exploded'].get('view',iso),None))
+    out+=[(Compound(left(set(lv.get('hide',[])))),lv.get('view','top'),None) for lv in spec.get('label_views',[])]
+    for st in (st for g in spec.get('stage_sheets',[]) for st in g):
+        shs=exploded_shapes(items,st,ctx)[0]
+        if shs: out.append((Compound(shs),st.get('view',iso),None))
+    return out
+
+def _exploded(spec,items):
+    """spec 'exploded' with the rows left in place filled in: all that do not move."""
+    ex=dict(spec['exploded']); ex.setdefault('base',[it['item'] for it in items if it.get('shapes') and it['item'] not in {i for i,_ in ex.get('move',[])}])
+    return ex
 
 def _make_assembly(spec,out_pdf,png_prefix=None):
-    import threads as _TH
+    import threads as _TH, viewjobs
+    viewjobs.answer(spec)      # a speed that is no choice is refused before the work starts
     scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
-    REAL_FACETS[0]=bool(spec.get('real_facets')); _TH.forget()
+    REAL_FACETS[0]=bool(spec.get('real_facets')); _TH.forget(); forget_solids()
     as_modeled=spec['items']; spec,thr,thr_left=_TH.swapped(spec)      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
     projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
@@ -830,6 +849,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     ybot=rlr[1]-3                 # the right-hand view region runs from above the BOM up to the rev log
     # views region
     bx0=bom_x0-6
+    viewjobs.start(spec,lambda:_views_wanted(spec,items,allsh+ctx,ctx))      # slow drawing: ask, or several views at once (viewjobs.py)
     V={n:View(comp,n,1.0,name=n,mode=mode_for(spec,n)) for n in ['front','top','right']}   # display modes: DRAWING-RULES 14
     iso=View(comp,spec.get('iso','iso'),1.0,mode=mode_for(spec,'iso'))
     isos=[('TRIMETRIC VIEW',iso,'assembled',list(allsh+ctx),None)]
@@ -838,8 +858,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         osh=[s for it in items if it['item'] not in hid and not it.get('hide_in_asm') for s in (it.get('shapes') or [])]+list(ctx)
         isos.append((spec.get('open_label','TRIMETRIC - LID REMOVED'),View(Compound(osh),spec.get('iso','iso'),1.0),'open',osh,None))
     if spec.get('exploded'):      # an exploded trimetric on sheet 1: hidden parts pulled out, dotted assembly lines
-        ex=dict(spec['exploded']); ex.setdefault('base',[it['item'] for it in items if it.get('shapes') and it['item'] not in {i for i,_ in ex.get('move',[])}])
-        esh,emov,epairs=exploded_shapes(items,ex,ctx)
+        ex=_exploded(spec,items); esh,emov,epairs=exploded_shapes(items,ex,ctx)
         isos.append((ex.get('label','EXPLODED VIEW'),View(Compound(esh),ex.get('view',spec.get('iso','iso')),1.0),'exploded',esh,(ex,emov,epairs)))
     Wf=V['front'].w;Hf=V['front'].h;Ht=V['top'].h;Wr=V['right'].w
     gx=gy=24

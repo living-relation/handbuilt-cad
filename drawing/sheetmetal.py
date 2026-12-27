@@ -181,7 +181,7 @@ def _row(material, name, t, tol):
     fl = round(4 * t, 3)                      # universal 4t minimum flange; no die-based limits (the owner, 2026-12-21)
     return dict(material=mk, name=name, t=t, tol=tol, t_mm=t * IN, v_die=round(v, 3), v_die_mm=v_mm, ri=ri,
                 ri_mm=None if ri is None else ri * IN,
-                min_flange=fl, min_flange_mm=fl * IN, k=m['k'], words=q['words'], spec=q['spec'], stock_tol=q['stock_tol'], k_given=False)
+                min_flange=fl, min_flange_mm=fl * IN, k=m['k'], words=q['words'], spec=q['spec'], stock_tol=q['stock_tol'], k_given=False, k_from='assumed', k_table=None)
 
 
 def gauges(material='steel'):
@@ -903,8 +903,8 @@ def bend_ordinates(bends, x0=0.0, y0=0.0):
 def flat_ordinates(face, bb, bends, V, s, across=None):
     """the ordinates of a blank (rules 62a, 81, 81a): ([across], [up]), each a list of {'v': the place from 0,0; 'text'; 'q': where on
     the other axis its line starts, from 0,0; 'centre': it starts on a centre mark; 'far': its value goes above (across) or
-    right (up) instead of below or left}. A line starts at the feature farthest from its value and runs through every other one
-    that shares it. A place goes below or left, beside the 0,0 corner, unless its line would run farther over the blank or over
+    right (up) instead of below or left; 'n': how many features share the place (the outline is one, a slot or cut-out is one)}. A line
+    stops at the first feature it places, the one nearest its value; the value prints the count for the rest (rule 62b). A place goes below or left, beside the 0,0 corner, unless its line would run farther over the blank or over
     more openings than on the other side. V: the blank's view at scale s. across: Unfolded.across for a blank unfolded here: a place
     that depends on a bend is worked out, so it prints the normal decimals (rule 50a)."""
     from shapely.geometry import LineString as SLine
@@ -937,12 +937,12 @@ def flat_ordinates(face, bb, bends, V, s, across=None):
         got = []
         for v, t, sp in rows:
             qs = sorted((q, m) for _, q, m, _ in sp); own = {i for *_, i in sp}; edge = v <= .05 or v >= size[k] - .05
-            (qa, ma), (qb, mb) = (qs[0], qs[0]) if edge else (qs[-1], qs[0])      # where its line starts: for below / left, for above / right
+            (qa, ma), (qb, mb) = (qs[0], qs[0]) if edge else (qs[0], qs[-1])      # where its line stops, at the first feature: for below / left, for above / right
             far = not edge and cost(v, own, qb, True) + 8 < cost(v, own, qa, False)
-            got.append(dict(v=v, text=t, bent=any(abs(v - q) <= .05 for q in bent), q=qb if far else qa, centre=mb if far else ma, far=int(far)))
+            got.append(dict(v=v, text=t, bent=any(abs(v - q) <= .05 for q in bent), q=qb if far else qa, centre=mb if far else ma, far=int(far), n=1 if edge else len(own)))
         for v, n in bend_ordinates(bends, *low)[k]:            # bend lines: always above and right
             q = max(float(p[1 - k] - low[1 - k]) for b in bends for p in (b['p0'], b['p1']) if abs(p[k] - low[k] - v) <= .06)
-            got.append(dict(v=v, text=f"{dwg.size_at('flat pattern', 'XY'[k], v, n, exact=not across)} {n}", q=q, centre=False, far=1))
+            got.append(dict(v=v, text=f"{dwg.size_at('flat pattern', 'XY'[k], v, n, exact=not across)} {n}", q=q, centre=False, far=1, n=1))
         out.append(got)
     return out
 
@@ -1108,7 +1108,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         for far in (0, 1):
             rr = [r for r in rows[k] if r['far'] == far]
             if rr:
-                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [r['text'] for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']})
+                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [dwg.counted(r['n'], r['text']) for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']})
     dwg.break_at_text(sh)
     sh.txt(x0 - 3, y0 - 3, zero, h=2.2, ha='right', va='top')
     if sm.get('grain'):                                    # only a direction the engineer set (rule 85)
@@ -1320,15 +1320,15 @@ def part_setup(spec):
         g = gauge_from_model(sm['material'], t_mm, sm.get('gauge'))
     else:
         g = gauge(sm['material'], sm.get('gauge'))
-    if sm.get('k') is not None:
-        g.update(k=float(sm['k']), k_given=True)
+    k, src, at = part_k(spec, sm, mk, g['t_mm'])
+    g.update(k=k, k_given=src in ('engineer', 'model'), k_from=src, k_table=at)
     for b in sm.get('bends') or []:
         if b.get('angle') is None:
             raise GaugeError(f"bend {b.get('id', '?')} has no angle: take each bend's angle from the model (rule 78)")
     if sm.get('radius') is None and g['ri_mm'] is None:
         raise GaugeError(f"{MATERIALS[mk]['name']} {sm['_stock']} has no standard inside radius: set sheet_metal['radius'] (mm) from the model (rule 78)")
     if g['k'] is None:
-        raise GaugeError(f"{MATERIALS[mk]['name']} has no default K: set sheet_metal['k'] to the K factor the model's flat pattern was unfolded with (rule 83)")
+        raise GaugeError(f"{MATERIALS[mk]['name']} has no default K: set sheet_metal['k'] to the K factor the model's flat pattern was unfolded with, or add a row for it to your K factor table (rules 83, 83a)")
     sm['_g'] = g
     sm['_r'] = sm.get('radius')                            # None: nobody read it, and none is made up (rule 78)
     sm['_warnings'] = stock_warnings(g)
@@ -1369,6 +1369,32 @@ def part_setup(spec):
     return g
 
 
+# ---------------------------------------------------------------- which K (rules 83, 83a)
+class _NoK(Exception):
+    pass
+
+
+def part_k(spec, sm, mk, t_mm):
+    """(K, where it came from, the table row or None) for one part, first match wins (rule 83a): 'engineer' the K given
+    for this part (sheet_metal['k']); 'model' the model's own K when the job passes it (sheet_metal['model_k'], e.g. the
+    K of the Fusion sheet metal rule or the SOLIDWORKS Sheet-Metal feature); 'table' the user's own K factor table
+    (ktable.py); 'assumed' the usual K of the metal, None for a metal that has none."""
+    import ktable
+    for key, src in (('k', 'engineer'), ('model_k', 'model')):
+        if sm.get(key) is not None:
+            k = float(sm[key])
+            if not 0 < k < 1:
+                raise GaugeError(f"sheet_metal[{key!r}] = {sm[key]!r} is not a K factor: it is a number between 0 and 1 (rule 83)")
+            return k, src, None
+    try:
+        row = ktable.k_for(spec, mk, t_mm)
+    except ktable.KTableError as e:
+        raise GaugeError(f"{e} (rule 83a)") from e
+    if row:
+        return row[0], 'table', f"{row[1]} line {row[2]}"
+    return MATERIALS[mk]['k'], 'assumed', None
+
+
 # ---------------------------------------------------------------- the blank from the formed model (rule 86a)
 def unfold_model(spec, sm, mk):
     """the flat pattern, bend list and inside radius from the formed model (spec 'file'), when the spec supplies no flat
@@ -1383,14 +1409,18 @@ def unfold_model(spec, sm, mk):
         return
     if not supplied and not own and sm.get('bends'):
         raise GaugeError("sheet_metal['bends'] is set without its flat pattern: leave both out to unfold the model, or give both (rule 86a)")
-    k = float(sm['k']) if sm.get('k') is not None else MATERIALS[mk]['k']
-    if k is None:
-        if supplied:
-            return                                        # part_setup asks for K
-        raise GaugeError(f"{MATERIALS[mk]['name']} has no default K: set sheet_metal['k'] to unfold the model (rule 83)")
+    def k(t_mm):                                          # the same K part_setup prints, picked once the thickness is read
+        v = part_k(spec, sm, mk, t_mm)[0]
+        if v is None:
+            raise _NoK
+        return v
     try:
         body = _P._load_solid(dict(spec)); sm['_after'] = after_bend(body, sm.get('after_bend'))
         r = U.unfold(without_holes(body, sm['_after']), k)
+    except _NoK:
+        if supplied:
+            return                                        # part_setup asks for K
+        raise GaugeError(f"{MATERIALS[mk]['name']} has no default K: set sheet_metal['k'] to unfold the model, or add a row for it to your K factor table (rules 83, 83a)") from None
     except U.UnfoldError as e:
         if not supplied:
             raise GaugeError(f"The formed model could not be unfolded: {e}. Fix the model, or supply its flat pattern: sheet_metal['flat'] "
@@ -1908,7 +1938,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     revrows, rev, revsrc = resolve_revlog(spec, spec.get('file'))
     proc_ck = dwg.check_process(spec, 'weldment', rev)   # asked before the first drawing (DRAWING-RULES 58a)
     import threads
-    dwg.REAL_FACETS[0] = bool(spec.get('real_facets')); threads.forget()
+    dwg.REAL_FACETS[0] = bool(spec.get('real_facets')); threads.forget(); dwg.forget_solids()
     items_, thr, thr_left = threads.swapped(dict(items=spec['items']))      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
     shapes = [s for it in items_['items'] for s in (it.get('shapes') or [])]
     asm = Compound(children=shapes)

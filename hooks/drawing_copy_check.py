@@ -10,9 +10,10 @@ sr-tools) commits a stamp, `hb-drawing-template.json`, anywhere in the repo, wit
 This hook, run in that repo:
   - stamp id = HB's newest id: silent;
   - HB is newer: tells the agent what changed since the stamp (the log lines above it) and to bring the copy up to
-    date through that repo's own branch, PR and checks, setting the stamp in the same PR, once the user says yes to one
-    question (DECISIONS 2026-12-24, one yes/no question, no switch). One session asks, once per version, and a no holds until the next
-    version (hooks/update_ask.py). This question has no time limit.
+    date through that repo's own branch, PR and checks, setting the stamp in the same PR, without asking the user
+    (DECISIONS 2026-12-27, a template copy updates without a question). A part changed in that repo that HB's change would
+    overwrite is left alone and named. One session per version is told (hooks/update_ask.py); the user's own no holds until
+    the next version.
     Silent when every newer line says "(no copy change)";
   - stamp id is not in this plugin's log: when the stamp was matched on or after the log's newest day, this plugin may be
     the older one (a session that has not synced yet), so it says it can't tell, names HB's log on GitHub to check, and
@@ -53,7 +54,7 @@ HB_LOG_URL = "https://github.com/living-relation/handbuilt-cad/blob/main/drawing
 MAX_LINES = 12
 KEEP_DAYS = 14
 GIT_TIMEOUT_S = 5
-ASK_LINE = "this repo's copy of the HB drawing template is out of date. Claude will ask you once whether to update it now."
+ASK_LINE = "this repo's copy of the HB drawing template is out of date. Claude updates it through a pull request; parts you changed there stay as they are."
 
 
 def _read(p: Path) -> str:
@@ -143,19 +144,20 @@ def findings(plugin: Path, root: Path) -> tuple[str, str, bool]:
     key = want + "|" + ",".join("%s=%s" % (s, d.get("template_id", "")) for s, d in data.items())
 
     def act(what: str) -> str:
-        return ("Ask the user before you change anything. Do the user's request first, then ask once, on a question card where "
-                "there is a card tool; if this chat, the project or an open pull request already covers it, don't ask. In a "
-                "claude.ai project thread, tell the main chat in one line instead; it asks once. The question: \"This repo's copy "
-                "of the CAD drawing template is out of date. Update it now?\" a) \u2b50 Yes: I update it through this repo's own pull "
-                "request and checks. b) No: I ask again only when the next version is out. No time limit: wait for the answer. "
-                "No: run `python \"%s\" not-now --repo \"%s\"` and leave the copy alone. Yes: %s."
-                % (PLUGIN / "hooks" / "update_ask.py", root, what[0].lower() + what[1:]))
+        return ("%s yourself, without asking the user (DECISIONS 2026-12-27): no card, no question. Do the user's request first. "
+                "Look at this repo's open pull requests: when one already does this update, leave it to that one, and tell it about "
+                "any newer line above. In a claude.ai project thread whose task is something else, tell the main chat in one line "
+                "instead; it starts the update. Only when the user says by themselves not to update: run `python \"%s\" not-now "
+                "--repo \"%s\"` and leave the copy alone."
+                % (what, PLUGIN / "hooks" / "update_ask.py", root))
 
     how = ("on a branch, change the copy to match each item, run this repo's own tests and checks, set `template_id` "
            "to %s and `matched` to today's date in the stamp in the same PR, and open and close out the PR by this "
            "repo's own rules. Tell the owner in one line that the copy is being brought up to HB's template %s. A "
            "deliberate difference stays only if this repo's own decisions record it; list it in the stamp's "
-           "`kept_differences`. Take an `auto_update` line out of `.handbuilt-cad.json` in the same PR if it has one (the old "
+           "`kept_differences`. A part of the copy that someone changed in this repo, that no decision explains and that HB's change "
+           "would overwrite: leave that part as it is, do the rest, list it in `kept_differences` as \"waits for the owner\", and "
+           "name it in the PR and to the user. Take an `auto_update` line out of `.handbuilt-cad.json` in the same PR if it has one (the old "
            "switch; nothing reads it). HB's full rules: %s; the log: %s." % (want, want, rules, log))
     if found:
         parts, unsure = [], []
