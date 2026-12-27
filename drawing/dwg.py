@@ -126,7 +126,10 @@ PROCESSES={
     'waterjet':('Waterjet cut','cut',r'(?:CNC[\s-]+)?WATER[\s-]?JET(?:[\s-]?CUT)?'),
     'punch':('Punched (turret punch)','cut',r'(?:CNC[\s-]+)?PUNCH(?:ED)?'),
     'press_brake':('Press brake (cut and bent sheet metal)','bent',r'PRESS[\s_-]?BRAKE(?:D)?|BRAKE[\s-]?FORMED|BENT'),
-    'weldment':('Weldment: cut, bent and welded, by hand','welded',r'(?:HAND[\s-]?)?WELD(?:ED|MENT|MENTS|ING)?'),
+    'welded_sheet':('Welded sheet metal: cut, bent and welded','welded',r'WELDED[\s_-]?SHEET(?:[\s_-]?METAL)?|SHEET[\s_-]?METAL[\s_-]?WELDMENTS?'),
+    'large_weldment':('Large weldment','welded',r'LARGE[\s_-]?WELDMENTS?'),
+    # welded, kind not said: never a choice and never a block of its own; the user is asked which of the two above
+    'weldment':('Welded, kind not said','welded',r'(?:HAND[\s-]?)?WELD(?:ED|MENT|MENTS|ING)?'),
     'fdm':('3D print, FDM / FFF','printed',r'FDM|FFF'),
     'mjf':('3D print, MJF','printed',r'MJF|(?:HP[\s-]?)?MULTI[\s-]?JET(?:[\s-]?FUSION)?'),
     'sls':('3D print, SLS','printed',r'SLS'),
@@ -138,7 +141,7 @@ PROCESSES={
     'generic':('Generic (assemblies, anything that fits no other)','generic',r'GENERIC|ASSEMBL(?:Y|IES)'),
 }
 _PROC_RE=re.compile('|'.join(f'(?P<{k}>{v[2]})' for k,v in PROCESSES.items()).join(('(?<![A-Za-z0-9])(?:',')(?![A-Za-z0-9])')),re.I)
-# when a note names several, the block follows the strongest kind (a cut, bent and welded part is a weldment)
+# when a note names several, the template follows the strongest kind (a cut, bent and welded part is a weldment)
 _KIND_ORDER=('welded','bent','pcb','harness','printed','cut','machined','generic')
 
 def process_keys(process=None):
@@ -258,7 +261,7 @@ def first_drawing(rev=None):
 def process_choices():
     """the first-drawing question's choices: every PROCESSES key with its label, e.g. 'laser (Fiber laser cut
     (metal))'. The answer saves the key(s) in spec 'process', several allowed ('laser, press_brake')."""
-    return [f"{k} ({v[0]})" for k,v in PROCESSES.items()]
+    return [f"{k} ({v[0]})" for k,v in PROCESSES.items() if k!='weldment']
 
 def check_process(spec,template,rev=None):
     """DRAWING-RULES 58a. Before a part's first drawing the user says how it is made (spec 'process', with
@@ -282,56 +285,76 @@ def check_process(spec,template,rev=None):
     if route not in _ROUTES_FOR[template]:
         raise ProcessMismatch(f"{pn}: the process note {p!r} means {PROCESS_ROUTES[route]}; draw it with "
                               f"{_DRAW_WITH[route]}, not this template (DRAWING-RULES 58a)")
+    q=weld_kind_question(p,pn)   # welded: which of the two kinds picks the block
+    if q: raise q
     if route=='cut' and template=='part' and not _CUT_METHOD.search(str(p)):
         raise ProcessQuestion(f"{pn}: cut only, but the process note {p!r} names no cut method.",CUT_METHODS)
     return dict(process_route=route,process_confirmed=True)
 
 # One simple tolerance block for every process (DRAWING-RULES 58): .X / .XX / .XXX rows (mm: X / X.X / X.XX),
 # ANGLES ±1°, ASME Y14.5; angles in whole degrees only.
-# The owner, 2026-12-22: "Every tolerance block needs to come from a standard of some sort typically ISO ... and they
-# should never change unless there's a need to reference a different or tighter standard"; "they shouldn't be just
-# really tight standards simply just because it's possible. We have to allow some wiggle room for process variation
-# ... Tolerance blocks should be a more general looser tolerance that we can use on average overall for everything".
-# The owner, 2026-12-25 (R1 a): machined metal and the general block start with the numbers CAD programs ship ('CAD').
-# Every other row is a value read from a general-tolerance standard's own table (mm), at three sizes of that table:
-#   X.XX / .XXX = sizes over 6 up to 30 mm (ISO 13920: 2 up to 30), X.X / .XX = over 30 up to 120 mm,
-#   X / .X = over 2000 up to 4000 mm (the largest size the tables list).
-# The mm block prints these values; the inch block prints them converted and rounded to the row's decimals.
-TOL_STD={   # mm: (X, X.X, X.XX)
-    'CAD':(2.0,0.3,0.13),          # CAD program defaults: .XX ±.01, .XXX ±.005 in (Onshape's shipped list); .X as class m. Not a standard
-    'ISO 2768-m':(2.0,0.3,0.2),    # ISO 2768-1 table 1, class m (medium)
-    'ISO 2768-c':(4.0,0.8,0.5),    # class c (coarse)
-    'ISO 2768-v':(8.0,1.5,1.0),    # class v (very coarse)
-    'ISO 13920-B':(6.0,2.0,1.0),   # ISO 13920 table 1, class B (welded constructions)
+# The owner, 2026-12-26: defaults by decimal places, whatever the part size, in the numbers people normally use, looser
+# only where a process cannot hold them. Each row has a named shop or engineering source (the table in DRAWING-DETAILS
+# 58); this replaces the 2026-12-22 rule that every row is a value from an ISO general-tolerance class.
+# How a row was filled from its source: from a range, .XX takes the looser end and .XXX the tighter; from one number,
+# .XXX takes it and .XX is the next looser two-decimal step; .X is the smallest one-decimal value still looser than .XX.
+# The inch values are the defaults; each is kept here as its mm value, and the inch block prints it converted back and
+# rounded to the row's decimals, so both blocks allow the same amount per row.
+TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
+    'CAD':(2.0,0.3,0.13),            # .1 / .01 / .005   machined metal, assemblies, unnamed; router, thin laser, thin punch
+    'PCB':(2.0,0.3,0.2),             # .1 / .01 / .008   circuit boards (not changed 2026-12-26)
+    'CUT .010':(2.0,0.5,0.25),       # .1 / .02 / .010   laser 1/4 in and up, waterjet, machined plastic or wood
+    'PUNCH .015':(2.0,0.5,0.38),     # .1 / .02 / .015   punch over .13 in
+    'BENT':(2.0,0.8,0.5),            # .1 / .03 / .020   bent sheet metal
+    'ROUGH':(2.0,1.5,0.76),          # .1 / .06 / .030   welded sheet metal, plasma, sawn metal
+    'LARGE WELDMENT':(5.0,3.2,1.6),  # .2 / .13 / .063   large weldments
+    # 3D prints only, as they were (ISO 2768-1 classes c and v). On hold: the owner will give one block per print method
+    'ISO 2768-c':(4.0,0.8,0.5),
+    'ISO 2768-v':(8.0,1.5,1.0),
 }
-# Which standard each process takes: the general, looser class with room for process variation, never the tightest the
-# process can hold. Another tolerance is the engineer's to put beside its own dimension, never the program's.
+# Which row each process takes. Another tolerance is the engineer's to put beside its own dimension, never the program's.
 TOL_CLASS={
     'generic':'CAD',              # assemblies and anything that names no process
-    'mill':'CAD','turn':'CAD','saw':'CAD',   # machined metal
-    'router':'ISO 2768-m','laser':'ISO 2768-m','co2_laser':'ISO 2768-m','punch':'ISO 2768-m','pcb':'ISO 2768-m',
-    'waterjet':'ISO 2768-c','press_brake':'ISO 2768-c',
-    'mjf':'ISO 2768-c','sls':'ISO 2768-c','sla':'ISO 2768-c','printed':'ISO 2768-c',
-    'fdm':'ISO 2768-v','plasma':'ISO 2768-v',
-    'weldment':'ISO 13920-B',
+    'mill':'CAD','turn':'CAD',    # machined metal
+    'router':'CAD','laser':'CAD','co2_laser':'CAD','punch':'CAD',   # laser and punch: thin stock, see THICK_CUT
+    'pcb':'PCB',
+    'waterjet':'CUT .010',
+    'press_brake':'BENT',
+    'welded_sheet':'ROUGH','plasma':'ROUGH','saw':'ROUGH',
+    'large_weldment':'LARGE WELDMENT',
+    'mjf':'ISO 2768-c','sls':'ISO 2768-c','sla':'ISO 2768-c','printed':'ISO 2768-c','fdm':'ISO 2768-v',
 }
-SOFT_CLASS='ISO 2768-c'       # machined plastics and wood
-THICK_CUT_CLASS='ISO 2768-c'  # metal cut over .13 thick (a router keeps its class at any thickness)
-THICK_CUT_KEYS=('laser','co2_laser','punch','waterjet','plasma')
-# Angles: ±1° is ISO 2768-1 table 3 (m up to 10 mm, c over 10 up to 50, v over 50 up to 120) and covers ISO 13920-B
-# (±45' up to 400 mm) in whole degrees; long sheet metal bends: ±2° (v over 10 up to 50).
+SOFT_CLASS='CUT .010'         # machined plastics and wood
+# thicker stock: key -> (thickness in inches, True when that thickness itself is already the thicker row, the row).
+# Laser and CO2 laser change at 1/4 in (1/4 itself is thicker); punch changes over .13 in. Waterjet, plasma and a
+# router keep their row at any thickness.
+THICK_CUT={'laser':(0.25,True,'CUT .010'),'co2_laser':(0.25,True,'CUT .010'),'punch':(0.13,False,'PUNCH .015')}
 ANGLE_TOL_LONG=2.0            # sheet metal bends longer than 24 in (spec long_bends)
 _DEC_SKIP=('laser_engrave','harness')   # marks only / harness block of its own
+WELD_KINDS=('welded_sheet','large_weldment')
+
+def weld_kind_question(process=None,pn=None):
+    """a ProcessQuestion when the process note says welded but not which kind (DRAWING-RULES 58a): welded sheet metal and
+    large weldments have different tolerance blocks, and the program never guesses which one a part is. None otherwise."""
+    keys=process_keys(process)
+    if 'weldment' not in keys or any(k in keys for k in WELD_KINDS): return None
+    return ProcessQuestion(f"{pn+': ' if pn else ''}the process note {process!r} says welded, but not which kind: welded sheet metal or a "
+                           "large weldment. They have different tolerance blocks.",[f"{k} ({PROCESSES[k][0]})" for k in WELD_KINDS])
 
 def tol_classes(process=None,material=None,t_mm=None):
     """the TOL_STD rows a process note's block is made from (DRAWING-RULES 58), in TOL_STD order: one per named process
-    (none named: the generic one), ISO 2768-c added for machined plastic or wood and for a metal cut over .13 thick."""
+    (none named: the generic one), one more for machined plastic or wood and for a laser or punch cut in thicker stock.
+    A note that says welded without the kind raises ProcessQuestion."""
+    q=weld_kind_question(process)
+    if q: raise q
     keys=[k for k in process_keys(process) if k in TOL_CLASS]
     cls={TOL_CLASS[k] for k in keys} or {TOL_CLASS['generic']}
     if material_kind(material) in ('plastic','wood') and process_kind(process) in ('machined','generic',''):
         cls.add(SOFT_CLASS)
-    if t_mm is not None and t_mm>0.13*MM_PER_IN+1e-9 and any(k in THICK_CUT_KEYS for k in keys):
-        cls.add(THICK_CUT_CLASS)
+    for k in keys:
+        if t_mm is not None and k in THICK_CUT:
+            lim,incl,row=THICK_CUT[k]; lim*=MM_PER_IN
+            if t_mm>lim+1e-9 or (incl and t_mm>=lim-1e-6): cls.add(row)
     return tuple(c for c in TOL_STD if c in cls)
 
 def mm_rows(process=None,material=None,t_mm=None):

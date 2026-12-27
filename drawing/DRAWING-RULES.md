@@ -193,7 +193,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 89. **The tail carries the weld process only when the engineer gives it.** [build: test_sheetmetal]
 90. **All-around circle, field-weld flag, intermittent welds** as ISO: `n x l (e)`, e = the gap, not the pitch. [build: test_weldment_sheet]
 91. **Weld quality prints only when the engineer gives it.** [build: test_sheetmetal]
-92. **Weldment tolerance block:** see 58. [build: test_tolerance_table]
+92. **Weldment tolerance block:** see 58; the process note says welded sheet metal or large weldment, else the drawing stops and asks. [build: test_tolerance_table]
 93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. [build: test_sheetmetal, test_weldment_sheet]
 94. **A weld symbol key** on the weldment sheet; it names no process. [build: test_weldment_sheet]
 95. **Weld symbols go only on the weldment drawing:** see CAD-RULES 31. [look]

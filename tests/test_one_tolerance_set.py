@@ -19,9 +19,10 @@ STD = dwg.TOL_STD
 
 
 @pytest.mark.parametrize('note,looser', [
-    ('laser, press_brake, mill', 'ISO 2768-c'), ('waterjet, mill', 'ISO 2768-c'), ('plasma, press_brake, turn', 'ISO 2768-v'),
-    ('weldment, laser, press_brake, mill', 'ISO 13920-B'), ('mjf, mill', 'ISO 2768-c'), ('fdm, machined', 'ISO 2768-v'),
-    ('laser, mill', 'ISO 2768-m'), ('laser cut, cnc machined', 'ISO 2768-m')])
+    ('laser, press_brake, mill', 'BENT'), ('waterjet, mill', 'CUT .010'), ('plasma, press_brake, turn', 'ROUGH'),
+    ('welded_sheet, laser, press_brake, mill', 'ROUGH'), ('large_weldment, laser, press_brake, mill', 'LARGE WELDMENT'),
+    ('mjf, mill', 'ISO 2768-c'), ('fdm, machined', 'ISO 2768-v'),
+    ('laser, mill', 'CAD'), ('laser cut, cnc machined', 'CAD')])
 def test_a_part_made_two_ways_has_one_set_the_looser_of_the_two(note, looser):
     a, b, c = STD[looser]
     assert dwg.tol_block('mm', note).split('\n') == ['DIMENSIONS ARE IN MILLIMETERS', 'TOLERANCES:', f'  X     ±{a:.0f}', f'  X.X   ±{b:.1f}',
@@ -33,7 +34,7 @@ def test_a_part_made_two_ways_has_one_set_the_looser_of_the_two(note, looser):
 def test_sheet_metal_and_weldment_blocks_do_not_change_when_the_part_is_also_machined():
     for u in ('in', 'mm'):
         assert SM.sheet_tol_block(u, 1.5, process='mill') == SM.sheet_tol_block(u, 1.5)
-        assert SM.weldment_tol_block(u, 'mill') == SM.weldment_tol_block(u)
+        assert SM.weldment_tol_block(u, 'welded_sheet, mill') == SM.weldment_tol_block(u, 'welded_sheet')
 
 
 def _draw(tmp_path, monkeypatch, **kw):

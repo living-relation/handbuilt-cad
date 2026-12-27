@@ -209,7 +209,7 @@ def test_inch_weldment(tmp_path, monkeypatch):
     three = [x for x in t if re.fullmatch(r'\d*\.\d{3}', x)]
     assert three == ['.063'], three                                              # the root gap only
     assert 'z.125' in t and 'z.13' not in t and '3 x 1 (2)' in t
-    assert any('.XX' in x and '±.08' in x for x in t)
+    assert any('.XX' in x and '±.06' in x for x in t)
 
 
 def test_metric_weldment(tmp_path, monkeypatch):
