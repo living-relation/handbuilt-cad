@@ -195,7 +195,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 90a. **Groove angle and root gap print on the weld symbol only,** never in a table: the gap inside the symbol, once; the angle beyond its open end, on each welded side; neither touches a line or other text. [build: test_weld_groove]
 91. **Weld quality prints only when the engineer gives it.** [build: test_sheetmetal]
 92. **Weldment tolerance block:** see 58. [build: test_tolerance_table]
-93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. [build: test_sheetmetal, test_weldment_sheet]
+93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. **It reads from the bottom up** like the BOM (102a): headings at the bottom, item 1 just above them, the `CUT LIST` title still on top; spec `cut_list_reads: 'down'` turns it around on that one drawing. [gate: cut_list_order_problems] [build: test_sheetmetal, test_weldment_sheet]
 94. **A weld symbol key** on the weldment sheet; it names no process. [build: test_weldment_sheet]
 95. **Weld symbols go only on the weldment drawing:** see CAD-RULES 31. [look]
 96. **Parts bolted on after welding** are on the parent assembly drawing: see CAD-RULES 31. [look]
@@ -210,7 +210,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 ### Note flags and the BOM
 101. **Numbered note flags are flag pentagons,** each pointing at the feature a note on the same sheet is about. Balloons are circles, revision marks triangles. [gate: note_flag_problems]
 102. **BOM columns:** `ITEM | QTY | PART NUMBER | DESCRIPTION | MFR P/N | MATERIAL / FINISH`; MFR P/N only for bought items. Every part has a row, a part number and a real description. One part number is one row. [build: test_owner_template, test_bom_and_rev_letters]
-102a. **The BOM and the rev log sit at opposite ends of the sheet** so both can grow. **The list reads from the bottom up on every sheet,** lowest item number at the bottom, the column headings under it. On every sheet it is snapped to the border or the title block with a corner, no gap. [gate: bom_order_problems] [build: test_bom_overflow]
+102a. **The BOM and the rev log sit at opposite ends of the sheet** so both can grow. **The list reads from the bottom up on every sheet,** lowest item number at the bottom, the column headings under it. An automatic list always goes to the same place: against the right border, a little space above the title block; a place a person types (`bom_place`) wins. [gate: bom_order_problems] [build: test_bom_overflow]
 102b. **A sub-assembly is one BOM row;** its parts are listed on its own drawing. A flat STEP can't show it: look. [gate: bom_row_problems, bom_tree]
 
 ### Weld table

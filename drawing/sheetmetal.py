@@ -772,23 +772,33 @@ def bend_style(units=None):
     return 'thin' if units_key(units or dwg.UNITS) == 'mm' else 'phantom'
 
 
-def table(sh, x0, ytop, cols, header, rows, title=None, h=2.2, rh=4.6):
-    """grid table with an optional title row; cols are widths (mm). Returns the bottom y."""
+def table(sh, x0, ytop, cols, header, rows, title=None, h=2.2, rh=4.6, reads='down', row_at=None):
+    """grid table with an optional title row; cols are widths (mm). Returns the bottom y. reads 'up': the same box, the
+    title row still on top, under it the rows turned around: headings at the bottom, the first row just above them.
+    row_at: a dict that gets each row's box by its first cell."""
     i0_ = len(sh.items)
     W = sum(cols); y = ytop
-    if title:
-        sh.pl([(x0, y), (x0 + W, y), (x0 + W, y - rh), (x0, y - rh)], 'tb', closed=True)
-        sh.txt(x0 + W / 2, y - rh / 2, title, h=2.4, bold=True); y -= rh
+    bands = [('head', header)] + [('row', r) for r in rows]
+    if reads == 'up':
+        bands.reverse()
+    bands = ([('title', None)] if title else []) + bands
     xs = np.cumsum([x0] + list(cols))
-    for i, r in enumerate([header] + list(rows)):
+    grid = []
+    for kind, r in bands:
+        if kind == 'title':
+            sh.pl([(x0, y), (x0 + W, y), (x0 + W, y - rh), (x0, y - rh)], 'tb', closed=True)
+            sh.txt(x0 + W / 2, y - rh / 2, title, h=2.4, bold=True); y -= rh
+            continue
         sh.pl([(x0, y), (x0 + W, y), (x0 + W, y - rh), (x0, y - rh)], 'thin', closed=True)
         for k, c in enumerate(r):
-            hh = h if i else 1.9
+            hh = h if kind == 'row' else 1.9
             hh = min(hh, hh * (cols[k] - 1.5) / max(1e-9, _tw(str(c), hh)))
-            sh.txt((xs[k] + xs[k + 1]) / 2, y - rh / 2, c, h=hh, bold=(i == 0 or k == 0))
-        y -= rh
+            sh.txt((xs[k] + xs[k + 1]) / 2, y - rh / 2, c, h=hh, bold=(kind == 'head' or k == 0))
+        if kind == 'row' and row_at is not None:
+            row_at[str(r[0])] = (x0, y - rh, x0 + W, y)
+        grid += [y, y - rh]; y -= rh
     for a in xs[1:-1]:
-        sh.line((a, ytop - (rh if title else 0)), (a, y), 'thin')
+        sh.line((a, max(grid)), (a, min(grid)), 'thin')
     sh.pl([(x0, ytop), (x0 + W, ytop), (x0 + W, y), (x0, y)], 'tb', closed=True)
     sh.rects.append((x0, y, x0 + W, ytop)); sh.tables.append((x0, y, x0 + W, ytop)); sh.table_items.append(((x0, y, x0 + W, ytop), i0_, len(sh.items)))
     return y
@@ -1812,10 +1822,23 @@ def cut_rows(items, units=None):
     return rows
 
 
-def cut_list(sh, x0, ytop, items, units=None):
-    """ITEM | QTY | DESCRIPTION | MATERIAL / STOCK | LENGTH | ANGLE 1 | ANGLE 2 (rule 93)."""
+CUT_READS = ('up', 'down')
+
+
+def cut_reads(spec):
+    """which way this drawing's cut list reads (rule 93): up unless the drawing's own spec says `cut_list_reads: 'down'`."""
+    r = spec.get('cut_list_reads') or 'up'
+    if r not in CUT_READS:
+        raise ValueError(f"{spec.get('pn')}: cut_list_reads is 'up' (the default) or 'down', not {r!r} (DRAWING-RULES 93)")
+    return r
+
+
+def cut_list(sh, x0, ytop, items, units=None, reads='up'):
+    """ITEM | QTY | DESCRIPTION | MATERIAL / STOCK | LENGTH | ANGLE 1 | ANGLE 2 (rule 93). It reads from the bottom up like
+    the parts list (the owner, 2026-12-26): headings at the bottom, item 1 just above them. reads 'down': one drawing's
+    own setting, headings on top. The box and the CUT LIST title on top of it are the same either way."""
     y = table(sh, x0, ytop, CUT_COLS, ['ITEM', 'QTY', 'DESCRIPTION', 'MATERIAL / STOCK', 'LENGTH', 'ANGLE 1', 'ANGLE 2'],
-              cut_rows(items, units), title='CUT LIST', h=2.0)
+              cut_rows(items, units), title='CUT LIST', h=2.0, reads=reads, row_at=sh.anch.setdefault('cut', {}))
     sh.txt(x0, y - 2.5, 'LENGTH = LONG POINT TO LONG POINT. ANGLE = CUT ANGLE FROM SQUARE (0° = SQUARE).', h=2.0, ha='left', va='top')
     return y - 5
 
@@ -1928,6 +1951,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     src = source_name(spec.get('source') or spec.get('file', ''))
     import bomcheck, revcompare
     bomcheck.check_own(spec); bomcheck.check(spec['pn'], spec['items'], numbers=False)   # every piece has a description (DRAWING-RULES 102)
+    reads = cut_reads(spec)                                # bottom up unless this drawing says 'down' (rule 93)
     process = spec.get('weld_process')                     # the engineer's, for every weld that has none of its own (rule 89)
     revrows, rev, revsrc = resolve_revlog(spec, spec.get('file'))
     proc_ck = dwg.check_process(spec, 'weldment', rev)   # asked before the first drawing (DRAWING-RULES 58a)
@@ -2000,7 +2024,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     for it in items:
         if it.get('balloon') is not None:
             tip = V['iso'].P(it['balloon']); _balloon(sh, it['item'], tip + np.asarray(it.get('balloon_off', (20, 10)), float), tip); nb += 1
-    cut_list(sh, 196, cut_top, items, units)
+    cut_list(sh, 196, cut_top, items, units, reads)
     if wt:
         weld_table(sh, PW - dwg.FRAME_M - sum(WELD_COLS) - 2, wt_top, wrows)
     notes = edit_notes(list(spec.get('notes') or weld_notes([p for p in (w.get('process', process) for w in welds) if p], spec.get('weld_quality'))), spec.get('notes_edit'), spec.get('notes_add'))
@@ -2015,7 +2039,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     render([sh], out_pdf, None, png_prefix)
     extra = dict(sheets=1, projection=proj, weld_system='ISO 2553:2019 system B', welds=len(welds),
                  weld_table=wrows if wt else None, weld_numbers=wnums if wt else None,
-                 cut_list=cut_rows(items, units), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
+                 cut_list=cut_rows(items, units), cut_list_reads=reads, cut_list_order_problems=bomcheck.cut_order_problems(sh, reads), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
                  layout_overlaps=lay, **tsc, revlog_date_problems=spec.get('_revlog_date_problems', []), approval=spec.get('_approval'),
                  company_row=cr['report'], notes_refused=refused, notes_trimmed=trimmed, threads=[t.row() for t in thr], thread_warnings=thr_left,
                  mesh_body_warnings=dwg.mesh_warnings(spec['pn'], [(f"item {it['item']}", it.get('shapes') or []) for it in items]), **gate.from_spec(spec, 'weldment'), drafting_warnings=_text_problems(spec, sh), **dwg.size_checks([sh], info['tol']), **proc_ck)
