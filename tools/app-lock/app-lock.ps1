@@ -13,13 +13,21 @@
 #   app-lock.ps1 -Name harness-design|fusion-desktop release -Holder <name>
 #   app-lock.ps1 -Name harness-design|fusion-desktop check   [-StaleMinutes 15]     # stale check; never clears on time alone
 #   app-lock.ps1 -Name harness-design|fusion-desktop pinger  -Holder <name> -ParentPid N [-IntervalSec 300]
+#   app-lock.ps1 -Name harness-design|fusion-desktop leave   -Holder <name>          # step out of the waiting line
+#
+# Waiting line: an acquire that is refused puts its holder in line (file <name>.queue beside the lock) and each
+# retry keeps the place. When the lock comes free, only the first in line may take it for -TurnSec seconds
+# (default 120); after that it loses its place and the next one gets the same time. A place that is not
+# refreshed for -WaitDropMin minutes (default 15) drops out. acquire -WaitSec N keeps trying for N seconds.
+# A session with the script from before the line is not held back by it; the lock file itself is unchanged.
+# -Name also takes test-<anything>: a made-up lock for trying the script on a PC without touching a real one.
 #
 # Exit codes: 0 ok / free, 1 held by someone (status/check), 2 refused (held by another holder),
 #             3 stale and needs the owner (check), 4 bad usage.
 [CmdletBinding()]
 param(
-    [Parameter(Position = 0)][ValidateSet('status', 'acquire', 'checkin', 'release', 'check', 'pinger')][string]$Command = 'status',
-    [ValidateSet('harness-design', 'fusion-desktop')][string]$Name = 'harness-design',
+    [Parameter(Position = 0)][ValidateSet('status', 'acquire', 'checkin', 'release', 'check', 'pinger', 'leave')][string]$Command = 'status',
+    [ValidatePattern('^(harness-design|fusion-desktop|test-[a-z0-9-]{1,40})$')][string]$Name = 'harness-design',
     [string]$Holder,
     [ValidateSet('claude-code', 'cursor', 'remote')][string]$Kind = 'remote',
     [string]$Repo = '',
@@ -28,6 +36,9 @@ param(
     [int]$ParentPid = 0,
     [int]$IntervalSec = 300,
     [int]$StaleMinutes = 15,
+    [int]$TurnSec = 120,
+    [int]$WaitDropMin = 15,
+    [int]$WaitSec = 0,
     [switch]$Json
 )
 $ErrorActionPreference = 'Stop'
@@ -37,11 +48,17 @@ if ($Name -eq 'fusion-desktop') {
     $LockPath  = Join-Path $LockDir 'fusion-desktop.lock'
     $LogPath   = Join-Path $LockDir 'fusion-desktop-lock.log'
     $MutexName = 'Local\HandbuiltCadFusionDesktopLock'
-} else {
+} elseif ($Name -eq 'harness-design') {
     $LockPath  = Join-Path $LockDir 'harness-design.lock'
     $LogPath   = Join-Path $LockDir 'harness-design-lock.log'
     $MutexName = 'Local\HandbuiltCadHarnessDesignLock'
+} else {
+    # A made-up test lock: its own files and mutex, no app behind it.
+    $LockPath  = Join-Path $LockDir "$Name.lock"
+    $LogPath   = Join-Path $LockDir "$Name-lock.log"
+    $MutexName = "Local\HandbuiltCadTestLock-$Name"
 }
+$QueuePath = Join-Path $LockDir "$Name.queue"
 $Self = $MyInvocation.MyCommand.Path
 # harness document ids are often passed as one comma-separated string ("rBjB, QjYZ").
 if ($Files) {
@@ -81,6 +98,55 @@ function Write-Lock($Obj) {
 function Get-AgeMinutes($L) {
     try { return [math]::Round(((Get-Date).ToUniversalTime() - ([datetime]$L.last_checkin).ToUniversalTime()).TotalMinutes, 1) } catch { return 99999 }
 }
+function Get-AgeSec($Iso) {
+    try { return ((Get-Date).ToUniversalTime() - ([datetime]$Iso).ToUniversalTime()).TotalSeconds } catch { return 1e9 }
+}
+function ConvertTo-Iso($V) { if ($V -is [datetime]) { return $V.ToUniversalTime().ToString('o') }; return [string]$V }
+# The waiting line. Read inside Invoke-Locked when it will be written back. An unreadable file counts as an empty line.
+# Places not refreshed for $WaitDropMin minutes are left out. @{ turn_holder; turn_started; waiting = ArrayList of @{ holder; kind; since; last_seen } }
+function Read-Queue {
+    $q = @{ turn_holder = ''; turn_started = ''; waiting = (New-Object System.Collections.ArrayList) }
+    if (-not (Test-Path -LiteralPath $QueuePath)) { return $q }
+    try {
+        $raw = Get-Content -LiteralPath $QueuePath -Raw | ConvertFrom-Json
+        foreach ($w in @($raw.waiting)) {
+            if (-not $w -or -not $w.holder) { continue }
+            $seen = ConvertTo-Iso $w.last_seen
+            if ((Get-AgeSec $seen) -gt ($WaitDropMin * 60)) { continue }
+            [void]$q.waiting.Add([ordered]@{ holder = [string]$w.holder; kind = [string]$w.kind; since = (ConvertTo-Iso $w.since); last_seen = $seen })
+        }
+        if ($raw.turn_holder) { $q.turn_holder = [string]$raw.turn_holder; $q.turn_started = (ConvertTo-Iso $raw.turn_started) }
+    } catch { $q.waiting.Clear(); $q.turn_holder = ''; $q.turn_started = '' }
+    return $q
+}
+function Write-Queue($Q) {
+    if (-not $Q.waiting.Count) { if (Test-Path -LiteralPath $QueuePath) { Remove-Item -LiteralPath $QueuePath -Force }; return }
+    if (-not (Test-Path -LiteralPath $LockDir)) { New-Item -ItemType Directory -Path $LockDir -Force | Out-Null }
+    $tmp = "$QueuePath.tmp"
+    $obj = [ordered]@{ turn_holder = $Q.turn_holder; turn_started = $Q.turn_started; waiting = @($Q.waiting.ToArray()) }
+    Set-Content -LiteralPath $tmp -Value (ConvertTo-Json -InputObject $obj -Depth 4) -Encoding ASCII
+    Move-Item -LiteralPath $tmp -Destination $QueuePath -Force
+}
+function Find-InLine($Q, [string]$Who) {
+    for ($i = 0; $i -lt $Q.waiting.Count; $i++) { if ($Q.waiting[$i].holder -eq $Who) { return $i } }
+    return -1
+}
+# Puts the holder at the back of the line, or refreshes its place. Returns its place, counted from 1.
+function Join-Line($Q) {
+    $i = Find-InLine $Q $Holder
+    if ($i -ge 0) { $Q.waiting[$i].last_seen = Now; return ($i + 1) }
+    [void]$Q.waiting.Add([ordered]@{ holder = $Holder; kind = $Kind; since = (Now); last_seen = (Now) })
+    Write-Log "WAIT $Holder ($Kind) place $($Q.waiting.Count)"
+    return $Q.waiting.Count
+}
+function Remove-FromLine($Q, [string]$Who) { $i = Find-InLine $Q $Who; if ($i -ge 0) { $Q.waiting.RemoveAt($i) } }
+# The lock just came free: the first in line gets its turn from now.
+function Start-Turn {
+    $Q = Read-Queue
+    if ($Q.waiting.Count) { $Q.turn_holder = $Q.waiting[0].holder; $Q.turn_started = Now } else { $Q.turn_holder = ''; $Q.turn_started = '' }
+    Write-Queue $Q
+}
+function Get-LineText($Q) { return @($Q.waiting | ForEach-Object { "$($_.holder) (waiting since $($_.since))" }) }
 function Test-Pid([int]$P) { if ($P -le 0) { return $false }; return [bool](Get-Process -Id $P -ErrorAction SilentlyContinue) }
 function Test-Pinger([int]$P) {
     if (-not (Test-Pid $P)) { return $false }
@@ -193,25 +259,61 @@ function Get-FusionStaleReason {
     if ($procs.Count) { return 'Fusion360.exe is running; unsaved work cannot be checked' }
     return $null
 }
-function Get-StaleReason { if ($Name -eq 'fusion-desktop') { return Get-FusionStaleReason } else { return Get-HarnessStaleReason } }
+function Get-StaleReason {
+    if ($Name -eq 'fusion-desktop') { return Get-FusionStaleReason }
+    if ($Name -eq 'harness-design') { return Get-HarnessStaleReason }
+    return $null
+}
 
 switch ($Command) {
     'status' {
         $L = Read-Lock
-        if (-not $L) { Out-Result ([ordered]@{ state = 'free'; lock = $LockPath }) 0 }
+        $Q = Read-Queue
+        if (-not $L) {
+            $free = [ordered]@{ state = 'free'; lock = $LockPath }
+            if ($Q.waiting.Count) { $free.next_in_line = $Q.waiting[0].holder; $free.waiting = @(Get-LineText $Q) }
+            Out-Result $free 0
+        }
         if ($L -eq 'corrupt') { Out-Result ([ordered]@{ state = 'corrupt'; lock = $LockPath; next = 'ask the owner' }) 1 }
         $repoShown = ''
         if ($L.PSObject.Properties['repo'] -and $null -ne $L.repo) { $repoShown = [string]$L.repo }
         Out-Result ([ordered]@{ state = 'held'; holder = $L.holder; kind = $L.kind; repo = $repoShown; started = $L.started; last_checkin = $L.last_checkin
-            minutes_since_checkin = (Get-AgeMinutes $L); files = @($L.files); pinger_pid = $L.pinger_pid; pinger_alive = (Test-Pinger ([int]$L.pinger_pid)) }) 1
+            minutes_since_checkin = (Get-AgeMinutes $L); files = @($L.files); pinger_pid = $L.pinger_pid; pinger_alive = (Test-Pinger ([int]$L.pinger_pid)); waiting = @(Get-LineText $Q) }) 1
     }
     'acquire' {
         Need-Holder
+        $deadline = (Get-Date).AddSeconds($WaitSec)
+        while ($true) {
         $out = Invoke-Locked {
             $L = Read-Lock
-            if ($L -eq 'corrupt') { return @{ ok = $false; why = 'lock file is unreadable; ask the owner' } }
+            if ($L -eq 'corrupt') { return @{ ok = $false; final = $true; why = 'lock file is unreadable; ask the owner' } }
+            $Q = Read-Queue
             # -Repo is informational only. A different repo does not take the lock from another holder.
-            if ($L -and $L.holder -ne $Holder) { return @{ ok = $false; why = "held by $($L.holder) ($($L.kind)), last check-in $($L.last_checkin)" } }
+            if ($L -and $L.holder -ne $Holder) {
+                # Held: any turn noted earlier is over (a session with the older script may have taken the lock).
+                $Q.turn_holder = ''; $Q.turn_started = ''
+                $place = Join-Line $Q
+                Write-Queue $Q
+                return @{ ok = $false; why = "held by $($L.holder) ($($L.kind)), last check-in $($L.last_checkin). You are number $place of $($Q.waiting.Count) in line; run acquire again at least every minute to keep your place" }
+            }
+            if (-not $L) {
+                # Free: the first in line has $TurnSec seconds to take it, then the next one does.
+                while ($Q.waiting.Count -and $Q.waiting[0].holder -ne $Holder) {
+                    $head = [string]$Q.waiting[0].holder
+                    if ($Q.turn_holder -ne $head -or -not $Q.turn_started) { $Q.turn_holder = $head; $Q.turn_started = Now }
+                    $left = [int][math]::Ceiling($TurnSec - (Get-AgeSec $Q.turn_started))
+                    if ($left -gt 0) {
+                        $place = Join-Line $Q
+                        Write-Queue $Q
+                        return @{ ok = $false; why = "free, but $head is first in line and has $left more seconds to take it. You are number $place of $($Q.waiting.Count) in line; run acquire again at least every minute to keep your place" }
+                    }
+                    Write-Log "SKIP $head (first in line, did not take the lock within $TurnSec s)"
+                    $Q.waiting.RemoveAt(0); $Q.turn_holder = ''; $Q.turn_started = ''
+                }
+            }
+            Remove-FromLine $Q $Holder
+            if (-not $L) { $Q.turn_holder = ''; $Q.turn_started = '' }
+            Write-Queue $Q
             $repoValue = ''
             if ($Repo) { $repoValue = $Repo }
             elseif ($L -and $L.PSObject.Properties['repo'] -and $null -ne $L.repo) { $repoValue = [string]$L.repo }
@@ -219,6 +321,9 @@ switch ($Command) {
                 files = @($(if ($Files.Count) { $Files } elseif ($L) { @($L.files) } else { @() })); pinger_pid = $(if ($L) { [int]$L.pinger_pid } else { 0 }); parent_pid = 0; computer = $env:COMPUTERNAME }
             Write-Lock $new
             return @{ ok = $true; renewed = [bool]$L; lock = $new }
+        }
+        if ($out.ok -or $out.final -or (Get-Date) -ge $deadline) { break }
+        Start-Sleep -Seconds 5
         }
         if (-not $out.ok) { Write-Host "REFUSED: $($out.why)"; exit 2 }
         if (-not $out.renewed) { Write-Log "ACQUIRE $Holder ($Kind) files=[$($out.lock.files -join '; ')]" }
@@ -277,11 +382,24 @@ switch ($Command) {
         $L = Invoke-Locked {
             $L = Read-Lock
             if (-not $L -or $L -eq 'corrupt' -or $L.holder -ne $Holder) { return $null }
-            Remove-Item -LiteralPath $LockPath -Force; return $L
+            Remove-Item -LiteralPath $LockPath -Force; Start-Turn; return $L
         }
         if (-not $L) { Write-Host "REFUSED: $Holder does not hold the lock (run status)."; exit 2 }
         if (Test-Pinger ([int]$L.pinger_pid)) { Stop-Process -Id ([int]$L.pinger_pid) -Force -ErrorAction SilentlyContinue }
         Write-Log "RELEASE $Holder"; Write-Host "released: $Holder"; exit 0
+    }
+    'leave' {
+        Need-Holder
+        $was = Invoke-Locked {
+            $Q = Read-Queue
+            $i = Find-InLine $Q $Holder
+            if ($i -lt 0) { return $false }
+            $Q.waiting.RemoveAt($i)
+            if ($i -eq 0 -and $Q.turn_holder) { if ($Q.waiting.Count) { $Q.turn_holder = $Q.waiting[0].holder; $Q.turn_started = Now } else { $Q.turn_holder = ''; $Q.turn_started = '' } }
+            Write-Queue $Q; return $true
+        }
+        if ($was) { Write-Log "LEAVE $Holder"; Write-Host "left the line: $Holder" } else { Write-Host "not in line: $Holder" }
+        exit 0
     }
     'pinger' {
         Need-Holder
@@ -310,7 +428,7 @@ switch ($Command) {
             Write-Log "STALE-FLAG $($L.holder) age=${age}m: $why"
             Out-Result ([ordered]@{ state = 'stale-needs-owner'; holder = $L.holder; minutes_since_checkin = $age; reason = $why; next = 'ask the owner before clearing' }) 3
         }
-        $cleared = Invoke-Locked { $C = Read-Lock; if ($C -and $C -ne 'corrupt' -and $C.holder -eq $L.holder -and $C.last_checkin -eq $L.last_checkin) { Remove-Item -LiteralPath $LockPath -Force; return $true }; return $false }
+        $cleared = Invoke-Locked { $C = Read-Lock; if ($C -and $C -ne 'corrupt' -and $C.holder -eq $L.holder -and $C.last_checkin -eq $L.last_checkin) { Remove-Item -LiteralPath $LockPath -Force; Start-Turn; return $true }; return $false }
         if ($cleared) {
             if (Test-Pinger ([int]$L.pinger_pid)) { Stop-Process -Id ([int]$L.pinger_pid) -Force -ErrorAction SilentlyContinue }
             Write-Log "CLEAR $($L.holder) age=${age}m ($(if ($Name -eq 'fusion-desktop') { 'Fusion360.exe not running' } else { 'no harness.design editor open' }))"
