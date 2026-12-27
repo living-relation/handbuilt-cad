@@ -108,6 +108,16 @@ def to_ddmmyy(d):
     raise ValueError(f"unrecognised date {d!r} (use dd/mm/yy)")
 
 
+def to_mmddyyyy(d):
+    """a rev log date as the drawing's revision table prints it: MM/DD/YYYY, always two digits, two digits, four digits
+    (the owner, 2026-12-26: "revision table month day year. Two digits two digits four digits always. So it must include zeros
+    for single digit days and months"; DRAWING-RULES 8). The rev log file itself keeps its dd/mm/yy (or YYYY-MM-DD) dates, read
+    as before, so no old row changes its day. '' stays ''; text that is no date is printed as it stands."""
+    try: s = to_ddmmyy(d)
+    except ValueError: return str(d)
+    return datetime.datetime.strptime(s, "%d/%m/%y").strftime("%m/%d/%Y") if s else ""
+
+
 # ---------------- REVLOG.md ----------------
 HEADER = """# REVLOG{title}
 

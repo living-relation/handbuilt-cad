@@ -27,7 +27,7 @@ A change to the template updates the rule here, its entry in the details, the en
 7a. **A template change does not reissue an approved drawing.** It moves to the current template at its next issue for another reason. [person]
 
 ## Rev log
-8. **Every drawing has a rev log**, top right on sheet 1: Rev, Description, By, Date (dd/mm/yy). By = the person who asked for the change (32). [gate: release_warnings]
+8. **Every drawing has a rev log**, top right on sheet 1: Rev, Description, By, Date. The date prints MM/DD/YYYY, always 2, 2 and 4 digits, on one line; the rev log file keeps dd/mm/yy. By = the person who asked for the change (32). [gate: release_warnings] [build: test_revlog_table]
 9. **One entry per PR or release,** never per edit. [build: test_revs]
 10. **Clerical revs (.01 ...) stay out of the table;** the REV box still shows `D.01`. Rev A's description is always `Initial`. [build: test_revs]
 11. **The table shows the newest 6 rows;** older ones drop off. [build: test_revlog_table]

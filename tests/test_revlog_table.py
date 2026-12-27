@@ -26,3 +26,16 @@ def test_cap_counts_releases_and_font_shrinks_before_growing():
 def test_short_rows_keep_old_height():
     rows = [R.RevEntry("A", "Initial", "DG", "17/10/26")]
     assert D.revlog_rect(rows)[1] == D.PH - 10 - 3 * D.REVLOG_RH
+
+
+def test_table_dates_print_month_day_year_on_one_line():
+    """the owner, 2026-12-26: "revision table month day year. Two digits two digits four digits always. So it must include zeros
+    for single digit days and months. So the column for date on the Rev table has to be an appropriate length so that nothing
+    runs over or wraps" (DRAWING-RULES 8)."""
+    import revs
+    assert revs.to_mmddyyyy('03/04/26') == '04/03/2026'            # the log file's dd/mm/yy is read as before: 3 April
+    assert revs.to_mmddyyyy('2026-04-03') == '04/03/2026' and revs.to_mmddyyyy('') == '' and revs.to_mmddyyyy('TBD') == 'TBD'
+    rows = revs.table_rows(revs.from_spec_revs([('A', 'Initial', '2026-01-05', 'DG'), ('B', 'Longer slot', '2026-12-26', 'DG')]))
+    cells = D.revlog_layout(rows)[0]
+    assert [c[3] for c in cells] == [['01/05/2026'], ['12/26/2026']]                       # one line each, zeros kept
+    assert D._tw('12/28/2028', D.REVLOG_H[1]) < D.REVLOG_COLS[3] - 1.5 and sum(D.REVLOG_COLS) == 108

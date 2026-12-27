@@ -2060,12 +2060,16 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
         box(x,y0,x+w,y1,lab1 if lab=='UNLESS OTHERWISE SPECIFIED' else lab,v,VALUE_H,b); x+=w
 
 # ---------------- rev log (top right, sheet 1) ----------------
-REVLOG_COLS=(9,66,18,15)     # Rev | Description | By | Date  (108 mm wide)
+REVLOG_COLS=(9,63,14,22)     # Rev | Description | By | Date  (108 mm wide; DATE holds MM/DD/YYYY on one line, DRAWING-RULES 8)
 REVLOG_RH=4.2                # minimum row height; a row grows when its text wraps
 REVLOG_H=(1.8,1.7)           # text height: description, other columns
 REVLOG_HMIN=1.3              # smallest text height the wrap may shrink to
 REVLOG_MAX_H=48.0            # table height cap (mm); past it the text shrinks a step before growing into the views
 REVLOG_LP=1.45               # line pitch / text height
+
+def _revs_mod():
+    import revs
+    return revs
 
 def _wrap(t,w,h):
     """wrap t to column width w (mm) at text height h; never truncates."""
@@ -2083,7 +2087,7 @@ def revlog_layout(rows,max_h=REVLOG_MAX_H):
     while True:
         cells=[];hts=[]
         for e in (rows or [None]):
-            c=('-','(NO REV LOG)','','') if e is None else (e.rev,e.desc,e.by,e.date)
+            c=('-','(NO REV LOG)','','') if e is None else (e.rev,e.desc,e.by,_revs_mod().to_mmddyyyy(e.date))
             ls=[_wrap(x,REVLOG_COLS[k],hd if k==1 else ho) if k in (1,2) else [str(x)] for k,x in enumerate(c)]
             n=max(len(l) for l in ls)
             cells.append(ls); hts.append(max(REVLOG_RH,n*max(hd,ho)*REVLOG_LP+1.4))
