@@ -42,6 +42,15 @@ def test_two_equal_holes_facing_each_other_each_get_a_callout_in_their_own_view(
     assert sorted(got) == [(1, 'left', '⌀8 ↧10', 1), (1, 'right', '⌀8 ↧10', 1)] and bad == [] and 'BOTH SIDES' not in words and 'FROM' not in words
 
 
+def test_a_count_covers_only_the_holes_its_view_shows(tmp_path, monkeypatch):
+    """the owner, 2026-12-26: "Anytime you use a 2x or 3x on a dimension call out, everything that it's calling out has to be visible in
+    that view normal to the screen". Five equal blind holes, two from above, two from below, one from the side: never one `5X`."""
+    p = B.cut(*[Pos(x, 0, 10) * Cylinder(4, 10) for x in (-20, 20)], Pos(-20, 10, -10) * Cylinder(4, 10), Pos(20, -10, -10) * Cylinder(4, 10), along_x(40, 8, 20))
+    got, bad, words = run(tmp_path, monkeypatch, p)
+    assert sorted(got) == [(1, 'right', '⌀8 ↧10', 1), (1, 'top', '⌀8 ↧10', 2), (2, 'bottom', '⌀8 ↧10', 2)] and bad == []
+    assert sorted(w for w in words.split('\n') if '⌀' in w) == ['2X ⌀8 ↧10', '2X ⌀8 ↧10', '⌀8 ↧10']
+
+
 def test_a_counterbore_on_the_far_face_only_is_called_out_in_the_view_that_shows_it(tmp_path, monkeypatch):
     """it used to print `⌴ ⌀12 ↧4 FAR SIDE` in the top view, where it is hidden (reported by Spark Robotic Projects too)."""
     got, bad, words = run(tmp_path, monkeypatch, B.cut(Cylinder(3, 60), Pos(0, 0, -13) * Cylinder(6, 4)))
