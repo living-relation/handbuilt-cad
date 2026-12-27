@@ -15,6 +15,11 @@
 - A laser cut now changes to the looser rows at 1/4 in (it was over .13 in). Waterjet and plasma no longer change with thickness.
 - Weldments come in two kinds now: welded sheet metal and large weldment. The "how is it made" question offers both. A drawing whose saved answer only says "weldment" or "welded" stops and asks which one it is. It never guesses.
 - Not changed: 3D prints (their new numbers come separately), circuit boards, harnesses, engraved marks, angles, and how the block looks.
+## 2026-12-26: The parts list has a little space above the title block again
+
+- The parts list stands 3 mm above the title block on sheet 1 again, and now the same 3 mm above the title strip on later sheets. It still stands against the right border and reads bottom to top.
+- A list made automatically always goes to that same place. Rows that don't fit on sheet 1 go on to the next sheet, as before.
+- New: a person can type where sheet 1's list goes (`bom_place`), anywhere on the sheet. The views keep clear of it.
 
 ## 2026-12-26: Threads in bought parts' models draw as the thread symbol
 
