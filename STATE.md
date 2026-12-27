@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: c83f1e8
+Last_Verified_SHA: e2def4f
 Updated: 2026-12-26 -- Claude (a bend's inside radius is called out from inside the bend, DRAWING-RULES 54a)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-26 -- Claude (a bend's inside radius is called out from inside 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A bend's inside radius is called out from the open side of the bend; 2026-12-26 The parts list keeps a little space above the title block; 2026-12-26 A maker's modeled thread is taken out a second way when the first fails (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A bend's inside radius is called out from the open side of the bend; 2026-12-26 A weldment's cut list reads from the bottom up; 2026-12-26 The parts list keeps a little space above the title block (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
