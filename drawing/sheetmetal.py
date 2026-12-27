@@ -650,6 +650,7 @@ def cutouts_told(specs, sm):
     words, left = cutouts.typed(cuts, notes, flat is sm.get('_unfolded')) if cuts else ({}, [])
     sm['_cut_words'] = [(c, words[id(c)]) for c in cuts.cuts if id(c) in words] if cuts else []
     sm['_cut_moved'] = {(id(c), q['text']) for q in notes if cuts and q not in left and cutouts.SIZED.search(q['text']) and (c := cuts.find(q['at']))}
+    sm['_flat_slots'] = [] if cuts else [c.sizes[:2] for c in cutouts.of(cutouts.top(flat)) if c.kind == 'slot']      # no model to match them with: by size
     for q in left:
         dwg.warned('81a', f"{q['text']!r} on a formed view does not say which cutouts it is for, so the flat pattern gives the model's own size")
 
@@ -1008,6 +1009,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     marks = [m for m in marks if not any(np.linalg.norm(m[0] - e) < .05 for e in ends)]      # a cut-out's marks are its own
     marks += [(on(c.mark), c.d * s / 2, 'hole') for c in cuts if c.kind == 'round']; cuts = [c for c in cuts if c.kind != 'round']
     for c in cuts:
+        if c.ends:
+            dwg.slot_marks(sh, *map(on, c.ends), c.segs[[q.kind for q in c.segs].index('arc')].r * s); continue
         for q, r in [(c.mark, min(c.poly.exterior.distance(_spt(c.mark)), 99))] if c.mark is not None else c.centers:
             centermark(sh, on(q), r * s, arc=True)
         for a, b in c.meet:                                # a rounded corner's sharp point, which its sizes are to
@@ -1038,7 +1041,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             d = float(rp * 2 / s); t = say(pc, d)
             groups.setdefault(next((k for k in groups if k[1] == t and abs(k[0] - d) < 1e-3), (d, t)), []).append(pc)
     said = []; taken = []; leads = []; ring = [tuple(P(v.X, v.Y)) for v in _blank_ring(flat)]; cut = list(zip(ring, ring[1:] + ring[:1]))
-    lines_ = [(P(*b['p0']), P(*b['p1'])) for b in bends]; dots = [(pc, rp) for pc, rp, kd in marks if kd == 'hole'] + [(on(q), 2.5) for c in cuts for q, _ in c.centers]      # and the centre marks of arcs
+    lines_ = [(P(*b['p0']), P(*b['p1'])) for b in bends]; dots = [(pc, rp) for pc, rp, kd in marks if kd == 'hole'] + [(on(q), 2.5) for c in cuts for q in [q for q, _ in c.centers] + (c.ends or [])]      # and the centre marks of arcs
     rows = [[dict(r, pt=org + np.array([r['v'], r['q']] if k == 0 else [r['q'], r['v']]) * s) for r in plan[k]] for k in (0, 1)]
     ords = [((r['pt'][0], y1), (r['pt'][0], y1 + 10 + _tw(r['text'], 2.4))) for r in rows[0] if r['far']] + [((x1, r['pt'][1]), (x1 + 12 + _tw(r['text'], 2.4), r['pt'][1])) for r in rows[1] if r['far']]
     runs = [(tuple(r['pt']), (r['pt'][0], y1 if r['far'] else y0) if k == 0 else (x1 if r['far'] else x0, r['pt'][1])) for k in (0, 1) for r in rows[k]]      # the ordinates' lines over the blank
@@ -1055,7 +1058,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         if off is None:
             find = lambda t, **kw: _callout_spot(pts, r, t, usual, (x0, y0, x1, y1), lines_, dots, ords=ords, taken=taken, leads=leads, outline=cut, openings=openings, **kw)
             two = re.sub(r'^(\S.*?\d( WIDE)?) (X \d|X \.\d)', r'\1\n\3', txt, count=1)      # a cut-out's size on two lines, where one line finds no room
-            three = txt.replace(' OVERALL THRU', '\nOVERALL THRU', 1)
+            three = txt.replace(' CENTER TO CENTER', '\nCENTER TO CENTER', 1)
             got, txt = next(((g, t) for kw in (dict(soft=runs), dict(soft=runs, back=True), dict(soft=runs, least=True)) for t in dict.fromkeys((txt, two, three)) if (g := find(t, clear_only=True, **kw))), (None, txt))      # off the ordinates' lines wherever there is room (rule 62a)
             tip, off = got or find(txt)
         leader(sh, tip, tip + np.asarray(off[:2], float), txt, h=2.5, side=_side(off), r=r)

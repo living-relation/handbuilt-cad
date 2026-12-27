@@ -1117,6 +1117,11 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     sh.unclear_dims=dimview.check(sh,V,solid,recs,skip_views=(secslot,) if secslot else (),spec=spec)
     sh.edge_ords={vn:{a:sorted({round(float(q[k]),3) for q in qs}|{round(float(zero_corner(V[vn])[k]),3)}) for k,a in enumerate('xy')}
                   for vn,qs in ord_uv.items()}   # the unnamed ordinates on edges, not holes (draftcheck near_equal)
+    flat_slots=(spec.get('sheet_metal') or {}).get('_flat_slots')      # a blank nobody could match with the model sizes these slots: by size (DRAWING-RULES 81a)
+    if flat_slots:
+        import draftcheck
+        ends=[(s_['axis'],e) for s_ in draftcheck.slots(solid) if any(abs(w-2*s_['r'])<.01 and abs(l-np.linalg.norm(s_['ends'][1]-s_['ends'][0]))<.01 for w,l in flat_slots) for e in s_['ends']]
+        rgroups={k:q for k,ii in rgroups.items() if (q:=[i for i in ii if not any(a==k[0] and np.linalg.norm(i['base']-e)<.02 for a,e in ends)])}
     # holes
     for f in hole_flags:
         if f.get('kind')=='missing_thread_depth':
