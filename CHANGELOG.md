@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-26: Leader lines that touch now count as crossed
+
+- Two balloons side by side could have the level ends of their leader lines meet in the middle. On paper that looked like one line joining the two balloons, and the drawing counted it as no crossing.
+- Leader lines that touch or lie on top of each other now count the same as lines that cross: in the warning under the READY line, in each view's count, and when the drawing decides whether to re-arrange a view's balloons.
+- Level ends that face each other now keep 3 mm of paper between them. Where a row has no room for that, the balloon moves out of the row or goes to a view with more room.
+- A view with no crossed or touching lines is drawn exactly as before. A very crowded view that must keep all its balloons may show one more warning than before, because touching now counts.
+
 ## 2026-12-26: Screws of one parts list row may go in at two build steps
 
 - An assembly drawing is no longer called NOT READY because some screws of one parts list row go in at one step and the rest at a later step. The step check counted item numbers only, so the second step looked like the same part fitted twice.

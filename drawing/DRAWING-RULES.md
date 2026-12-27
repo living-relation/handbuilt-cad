@@ -73,7 +73,7 @@ A change to the template updates the rule here, its entry in the details, the en
 25c. **Every assembly drawing has an exploded view,** as many as it takes to balloon every BOM item and no more; an install step that moves a part counts. Weldments: 97. [gate: explode_problems]
 26. **No balloons on the first (assembled) 3D view when another view can show them.** Order: exploded view or step, then front / top / right, then the assembled view. Weldments: 97. [build: test_dim_style]
 27. **Balloons never overlap or crowd:** 2 mm between circles, 4 mm between tips. [gate: balloon_views] [build: test_open_bores_text_balloons]
-27a. **Leaders stay off other balloons, texts and leaders where they can:** longer leaders first, then the item's balloon goes to a view with more room; every item keeps one balloon. One that still crosses is a warning, never an open item. [build: test_leader_crossings, test_balloon_room]
+27a. **Leaders stay off other balloons, texts and leaders where they can:** longer leaders first, then the item's balloon goes to a view with more room; every item keeps one balloon. Leaders that touch or lie on each other count as a crossing. One that still crosses is a warning, never an open item. [build: test_leader_crossings, test_balloon_room]
 28. **A note label beside a balloon** says what that part serves (`label_views`). [build: test_drawing_rules] [gate: balloon_views]
 29. **Wire labels at connection points** carry the project's own text; the engine never makes one up. [build: test_drawing_rules]
 30. **Every drawing writes a check report,** `<pdf minus .pdf>.checks.json`, filed beside the PDF. [gate: report, ok] [release: test_release_structure]

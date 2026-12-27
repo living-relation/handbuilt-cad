@@ -703,6 +703,7 @@ LEAD_LEG_MIN=ARROW_L+1.0  # its angled part: the arrowhead and at least 1 mm of 
 LEAD_LEG=8.0              # what the placers give it where there is room
 LEAD_FLAT,LEAD_STEEP=15.0,80.0   # degrees from level: a leg outside these reads as a level or an upright line, not as a bend
 LEAD_GOOD=(30.0,65.0)     # what the placers look for first
+LEAD_GAP=0.5              # two leaders closer than this touch or lie on each other: counted like a crossing (mm, DRAWING-RULES 27a)
 Lead=collections.namedtuple('Lead','tip frm path name')   # one leader of a sheet: its tip, the next point, all its points, what it belongs to
 
 def lead_angle(a,b):
@@ -753,19 +754,28 @@ def leader_lines(sh):
     own={key(p):ld for ld in sh.leaders for p in (ld.path,ld.path[:-1]) if len(p)>1}      # a weld symbol's last point is on a line of its own
     return {i:own[k] for i,it in enumerate(sh.items) if it[0]=='pl' and not it[3] and (k:=key(it[1])) in own}
 
+def leaders_meet(p,q):
+    """two leader paths cross, touch or lie on each other (closer than LEAD_GAP): on paper they read as one line, so all three count
+    as a crossing (DRAWING-RULES 27a). Not two that start at one tip or end at one text, which meet on purpose."""
+    from shapely.geometry import LineString
+    p,q=np.asarray(p,float),np.asarray(q,float); g,h=LineString(p),LineString(q)
+    return bool(g.crosses(h)) or (not any(np.linalg.norm(p[e]-q[e])<LEAD_GAP for e in (0,-1)) and g.distance(h)<LEAD_GAP)
+
 def leader_crossings(sheets):
     """every place where a leader runs over a balloon, a text or another leader, for the checks report. A warning, never an open item
-    (DRAWING-RULES 27a; the owner, 2026-12-26: "it can't be a blocker")."""
+    (DRAWING-RULES 27a; the owner, 2026-12-26: "it can't be a blocker"). Two leaders that touch or lie on each other count like two
+    that cross (leaders_meet)."""
     from shapely.geometry import LineString,Point
     out=[]
     for no,sh in enumerate(sheets,1):
         f0,f1=getattr(sh,'frame_span',(0,0)); ang=getattr(sh,'ang_texts',[])
-        L=[(ld.name or 'leader',LineString(sh.items[i][1])) for i,ld in leader_lines(sh).items()]
+        L=[(ld.name or 'leader',LineString(sh.items[i][1]),sh.items[i][1]) for i,ld in leader_lines(sh).items()]
         bal=[(f'balloon {n}',Point(*c).buffer(r)) for n,at in sh.anch['balloon'].items() for c,r in at]
         txt=[(f"text {str(it[3]).split(chr(10))[0]}",text_shape(it,.3*it[4],.2)) for i,it in enumerate(sh.items) if it[0]=='tx' and not f0<=i<f1 and len(str(it[3]).strip())>1
              and not (len(it)>9 and it[9]) and not any(it is q for q in ang) and not any(g.contains(Point(it[1],it[2])) for _,g in bal)]      # a balloon's own number is the balloon
-        for k,(n,g) in enumerate(L):
-            over=[b for b,q in bal if b!=n and g.intersection(q).length>0.5]+[t for t,q in txt if g.intersection(q).length>1.0]+[f'leader of {m}' for m,h in L[k+1:] if g.crosses(h)]
+        for k,(n,g,p) in enumerate(L):
+            over=[b for b,q in bal if b!=n and g.intersection(q).length>0.5]+[t for t,q in txt if g.intersection(q).length>1.0]
+            over+=[f'leader of {m}' for m,_,other in L[k+1:] if leaders_meet(p,other)]
             out+=[dict(sheet=no,leader=n,over=o) for o in over]
     return out
 
