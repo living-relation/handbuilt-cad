@@ -246,3 +246,67 @@ def test_triangle_inside_a_table_fails_the_check():
         RM.raise_if_problems('T', dict(rev_marks_in_table=hit))
     rep = RM.apply(dict(pn='T', rev_marks=[M('B', bom=2)]), [_bom_sheet(4)[0]], 'B')
     assert rep['rev_marks_in_table'] == []
+
+
+def _bom_rows(n):
+    sh = dwg.Sheet(); sh.tables.append((300, 100, 400, 100 + 8 * n))
+    for i in range(1, n + 1):
+        sh.anch['bom'][i] = (300, 100 + 8 * (i - 1), 400, 100 + 8 * i)
+    return sh
+
+
+class _V:
+    def __init__(s, box): s.box = box
+    def bbox(s): return s.box
+    def P(s, p): return (p[0], p[1])
+
+
+def test_one_triangle_per_item_until_they_crowd():
+    """the owner, 2026-12-26: "It's okay to place one triangle per individual changed item until it starts getting crowded and
+    then it's better to use a leader or an extended bracket { with a leader to show a group of items changed. A tall { is what I
+    would use if many adjacent bom items were changed in a single Rev ... a long row of about three or more of them for the
+    same Rev it's probably a good idea to consolidate them into one" (DRAWING-RULES 33)."""
+    sh = _bom_rows(6)                                                   # two changed rows: one triangle each, as before
+    rep = RM.apply(dict(pn='T', rev_marks=[M('B', bom=1), M('B', bom=2)]), [sh], 'B')
+    assert rep['rev_marks'] == {'B': 2} and rep['rev_marks_grouped'] == []
+    sh = _bom_rows(6); n = len(sh.items)                                # three neighbouring rows: one triangle and a tall bracket
+    rep = RM.apply(dict(pn='T', rev_marks=[M('B', bom=i) for i in (2, 3, 4)] + [M('B', bom=6)]), [sh], 'B')
+    assert rep['rev_marks'] == {'B': 2} and rep['rev_marks_grouped'] == [dict(rev='B', marks=3, bracket=True)]
+    assert rep['rev_marks_unplaced'] == [] and rep['rev_marks_in_table'] == []
+    brace = next(it[1] for it in sh.items[n:] if it[0] == 'pl' and not it[3])
+    assert brace[:, 1].min() == pytest.approx(108.4) and brace[:, 1].max() == pytest.approx(131.6)      # over rows 2 to 4, no further
+    assert brace[:, 0].max() < 300 and brace[:, 0].min() > 296                                              # in the margin, never in the table
+    grp = min((p for _, p in sh.revtris), key=lambda p: abs(p.centroid.y - 120))
+    assert grp.bounds[2] < brace[:, 0].min() and abs((grp.bounds[1] + grp.bounds[3]) / 2 - 120) < 0.5         # at the bracket's point
+    assert grp.bounds[2] - grp.bounds[0] == pytest.approx(RM.TRI) and grp.exterior.is_ccw                  # full size, apex up
+    sh = _bom_rows(6)                                                   # rows that are not neighbours stay one each
+    assert RM.apply(dict(pn='T', rev_marks=[M('B', bom=i) for i in (1, 3, 5)]), [sh], 'B')['rev_marks'] == {'B': 3}
+    sh = _bom_rows(6)                                                   # another letter is another group
+    assert RM.apply(dict(pn='T', rev_marks=[M('B', bom=i) for i in (1, 2, 3)] + [M('C', bom=2)]), [sh], 'C')['rev_marks'] == {'B': 1, 'C': 1}
+    sh = dwg.Sheet()                                                    # two close together: one each; three: one for the group
+    assert RM.apply(dict(pn='T', rev_marks=[M('B', page=[100, 100]), M('B', page=[110, 104])]), [sh], 'B')['rev_marks'] == {'B': 2}
+    sh = dwg.Sheet()
+    rep = RM.apply(dict(pn='T', rev_marks=[M('B', page=[100, 100]), M('B', page=[110, 104]), M('B', page=[120, 100]), M('B', page=[250, 200])]), [sh], 'B')
+    assert rep['rev_marks'] == {'B': 2} and rep['rev_marks_grouped'] == [dict(rev='B', marks=3, bracket=False)]
+    sh = dwg.Sheet()                                                    # rev_marks_area 0: never grouped
+    assert RM.apply(dict(pn='T', rev_marks_area=0, rev_marks=[M('B', page=[100 + 5 * i, 100]) for i in range(4)]), [sh], 'B')['rev_marks'] == {'B': 4}
+
+
+def test_a_view_can_carry_one_triangle_for_all_its_changes():
+    """the owner, 2026-12-26: "just put a REV marker on The view tile or whatever envelope it takes up in the drawing sheet rather
+    than trying to Mark every single individual feature on The view itself"."""
+    sh = dwg.Sheet(); sh.pl([(100, 100), (300, 100), (300, 200), (100, 200)], 'vis', closed=True)
+    sh.anch['view']['front'] = _V((100, 100, 300, 200))
+    at = lambda x, y: M('B', view='front', at=[x, y, 0])
+    rep = RM.apply(dict(pn='T', rev_marks=[M('B', view='front'), at(120, 120), at(280, 180)]), [sh], 'B')     # a whole-view mark takes the rest
+    assert rep['rev_marks'] == {'B': 1}
+    (_, poly), = sh.revtris; c = poly.centroid
+    assert not (100 < c.x < 300 and 100 < c.y < 200)                                                         # on the envelope, not on the part
+
+
+def test_a_smaller_triangle_where_the_full_size_has_no_room():
+    """the owner, 2026-12-26: "You can scale them down if they need to be smaller"."""
+    sh = dwg.Sheet()                                                       # a free band only 6.4 mm high across the sheet
+    sh.keepout = [('wall', (0, 0, 500, 146.8)), ('wall', (0, 153.2, 500, 300))]
+    rep = RM.apply(dict(pn='T', rev_marks=[M('B', page=[200, 150])]), [sh], 'B')
+    assert rep['rev_marks'] == {'B': 1} and sh.revtris[0][1].bounds[2] - sh.revtris[0][1].bounds[0] == pytest.approx(RM.SMALL)

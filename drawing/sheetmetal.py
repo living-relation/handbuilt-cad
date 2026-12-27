@@ -1901,7 +1901,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     top = wt_top if wt else cut_top
     room = min(170 / max(W + D, 1), (262 - 122 - 38) / max(H + D, 1)); s = spec.get('scale') or pick_scale(room)
     cr = dwg.company_row(spec)   # whose design (DRAWING-RULES 43)
-    info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=rev or '-',
+    info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=dwg.rev_box(spec, rev),
                 revlog=revrows, company=cr['company'], logo=cr['logo'], drawn=spec['_drawn'], approved=spec.get('approved'), date=spec['_approval']['date'],
                 scale=scale_str(s), tol=spec.get('tol') or weldment_tol_block(units, spec.get('process')), projection=proj)
     sh = Sheet(); frame(sh, info, 1, 1)

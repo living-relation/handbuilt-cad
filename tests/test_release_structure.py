@@ -290,7 +290,7 @@ def test_a_clean_filed_drawing_passes(tmp_path):
 
 
 @pytest.mark.parametrize("kw,says", [(dict(naming_warnings=[dict(sheet=1, word="FUSE", text="FUSE SLOT")]), "FUSE SLOT"),
-                                     (dict(approval=dict(approved=False)), "not approved yet"),
+                                     (dict(approval=dict(approved=False, process=True)), "not approved yet"),
                                      (dict(dx=12.0), "another model than leg.step")])
 def test_a_filed_drawing_with_an_open_item_fails(tmp_path, kw, says):
     _part_drawing(_job(tmp_path), **kw)
@@ -312,11 +312,11 @@ def test_a_filed_drawing_needs_its_report_and_may_not_be_edited(tmp_path):
 
 
 def test_only_the_newest_version_fails(tmp_path):
-    _part_drawing(_job(tmp_path), approval=dict(approved=False))
+    _part_drawing(_job(tmp_path), approval=dict(approved=False, process=True))
     _part_drawing(_job(tmp_path, "revB"))
     warns = []
     assert rs.check_release(tmp_path, warns) == [] and any("not approved yet" in w for w in warns)
-    _part_drawing(tmp_path / "revB.01", approval=dict(approved=False))
+    _part_drawing(tmp_path / "revB.01", approval=dict(approved=False, process=True))
     assert any(f.startswith("revB.01/") for f in rs.check_release(tmp_path))
 
 

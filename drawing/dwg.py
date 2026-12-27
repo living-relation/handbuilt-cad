@@ -2138,13 +2138,34 @@ def _iso_day(v,what):
     try: return datetime.datetime.strptime(_R.to_ddmmyy(v),"%d/%m/%y").date().isoformat()
     except ValueError: raise ValueError(f"{what}: {v!r} is not a date (use YYYY-MM-DD)") from None
 
-def approval_stamp(spec,rows=(),rev=None):
+def approval_process(spec,revlog_path=None):
+    """whether this job has an approval step at all (DRAWING-RULES 57a). Most jobs have none: a personal project, or anyone using
+    the toolkit on their own (the owner, 2026-12-26: "in cases where there is no actual approval process and it's just me, you can
+    just put the rev on there as soon as it's generated"). A job has one when the spec says so ('approval_process': True / False),
+    or when it carries approval records: spec 'approval_dates' or an APPROVALS.json beside the rev log (a part kept in a vault)."""
+    import revs as _R
+    v=spec.get('approval_process')
+    if v is not None: return bool(v)
+    if spec.get('approval_dates'): return True
+    if revlog_path and os.path.isfile(str(revlog_path)):
+        d=os.path.dirname(os.path.abspath(str(revlog_path))); pn=spec.get('pn')
+        return any(os.path.isfile(os.path.join(d,n)) for n in ([f"{pn}.{_R.APPROVALS_NAME}"] if pn else [])+[_R.APPROVALS_NAME])
+    return False
+
+def rev_box(spec,rev):
+    """what the REV box prints: the letter, or nothing while a job with an approval step waits for its approval (DRAWING-RULES 57a).
+    The rev log and the revision triangles show the letter either way."""
+    return '' if (spec.get('_approval') or {}).get('rev_held') else (rev or '-')
+
+def approval_stamp(spec,rows=(),rev=None,process=True):
     """APPROVED BY and DATE are one stamp, filled together from the engineer's approval (the owner, 2026-12-24: "The person that
     approves it there's initials have to appear in that block and that's the date that gets stamped. There is no date for drawn
-    by"; DRAWING-RULES 43, 57). Not approved (no spec 'approved'): both boxes blank, the drawing is for review; a dated rev log row is listed. Approved: the
+    by"; DRAWING-RULES 43, 57). Not approved (no spec 'approved'): both boxes blank. With an approval step (`process`) the drawing is
+    then for review, the REV box stays empty (`rev_held`) and a dated rev log row is listed; with none, blank boxes mean nothing
+    and nothing is listed (DRAWING-RULES 57a). Approved: the
     date is spec 'approved_date', else this letter's sparkCAD approval (spec 'approval_dates'), else this letter's rev log row;
     none of them: ValueError, never today's date. The rev log row of the revision carries the same date; a row that differs is
-    listed. Returns dict(approved, by, date, revlog_date, problems) for the title block and the check report."""
+    listed. Returns dict(approved, process, rev_held, by, date, revlog_date, problems) for the title block and the check report."""
     import revs as _R
     pn=spec.get('pn'); by=initials_only(spec.get('approved'),'APPROVED BY')
     try: letter=_R.parse_rev(rev)[0] if rev not in (None,'','-') else None
@@ -2155,9 +2176,9 @@ def approval_stamp(spec,rows=(),rev=None):
     spark=next((_iso_day(v,f"{pn}: spec 'approval_dates'") for k,v in (spec.get('approval_dates') or {}).items() if letter and str(k).strip().upper()==letter),'')
     if not by:
         probs=["spec 'approved_date' is set but 'approved' (the approver's initials) is not: both boxes stay blank"] if typed else []
-        if row_day: probs.append(f"rev log row {letter} is dated {row_day} but the drawing is not approved: that date is the approval's, so set "
+        if row_day and process: probs.append(f"rev log row {letter} is dated {row_day} but the drawing is not approved: that date is the approval's, so set "
                                  "'approved' to the approver's initials, or leave the row's date blank until then")
-        return dict(approved=False,by='',date='',revlog_date=row_day,problems=probs)
+        return dict(approved=False,process=bool(process),rev_held=bool(process and letter),by='',date='',revlog_date=row_day,problems=probs)
     day=typed or spark or row_day
     if not day:
         raise ValueError(f"{pn}: APPROVED BY is {by} but there is no approval date: set spec 'approved_date' to the day {by} approved "
@@ -2166,7 +2187,7 @@ def approval_stamp(spec,rows=(),rev=None):
     probs=[]
     if typed and spark and typed!=spark: probs.append(f"spec 'approved_date' {typed} differs from the sparkCAD approval {spark} for rev {letter}")
     if row_day and row_day!=day: probs.append(f"rev log row {letter} says {row_day}, the approval is {day}: the row takes the approval date")
-    return dict(approved=True,by=by,date=day,revlog_date=row_day,problems=probs)
+    return dict(approved=True,process=bool(process),rev_held=False,by=by,date=day,revlog_date=row_day,problems=probs)
 
 def resolve_revlog(spec,step_path=None):
     """Rev log rows for a spec: spec['revlog'] path, else REVLOG.md beside the STEP file, else legacy
@@ -2191,7 +2212,7 @@ def resolve_revlog(spec,step_path=None):
     if rev in (None,'','1') and rows: rev=rows[-1].rev
     _R.check_letter_matches(rev,rows)
     if not rows: warned('8',f"no rev log for {spec.get('pn')} (add <model>.{_R.REVLOG_NAME} or {_R.REVLOG_NAME} beside the model)",when='release')
-    spec['_approval']=approval_stamp(spec,rows,rev)   # APPROVED BY and DATE: one stamp, from the approval (DRAWING-RULES 57)
+    spec['_approval']=approval_stamp(spec,rows,rev,approval_process(spec,p))   # APPROVED BY and DATE: one stamp, from the approval (DRAWING-RULES 57, 57a)
     return rows,rev,src
 
 def overlap_warnings(sh,rect,styles=('vis','dim'),pad=0.5):
@@ -2388,9 +2409,9 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     else: d['ok']=True
     d.update({k:v for k,v in (extra or {}).items() if k!='not_ballooned'})
     ap=d.get('approval')
-    if ap is not None and not ap.get('approved'):     # a note only: it can be built for review, it is not finished (DRAWING-RULES 57)
-        print(f"NOTE: {pn}: not approved yet: APPROVED BY and DATE are blank. The drawing is for review and is not finished until the "
-              "engineer approves it (then set spec 'approved' and 'approved_date' and rebuild; DRAWING-RULES 57)")
+    if ap is not None and not ap.get('approved') and ap.get('process'):     # only a job with an approval step (DRAWING-RULES 57a)
+        print(f"NOTE: {pn}: not approved yet: REV, APPROVED BY and DATE are blank. The drawing is for review and is not finished until the "
+              "engineer approves it (then set spec 'approved' and 'approved_date' and rebuild; DRAWING-RULES 57, 57a)")
     if ap and ap.get('problems'): print(f"WARNING: {pn}: approval stamp (DRAWING-RULES 57): {ap['problems']}")
     if d.get('sheet_ref_problems'):
         d['ok']=False

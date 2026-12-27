@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-26: Fewer revision triangles, and rev letters without an approval step
+
+- A changed item still gets its own revision triangle. When 3 or more of the same letter would crowd each other, one triangle stands for the group. For 3 or more neighbouring parts list rows it sits at the point of a tall bracket drawn over those rows.
+- A triangle that finds no room at full size is drawn smaller.
+- A drawing in a job with no approval step (the normal case: personal projects, anyone working alone) prints its rev letter as soon as it is made. APPROVED BY and DATE may stay blank, and nothing calls the drawing unfinished because of it.
+- One letter a day there: a model changed again on the day its newest letter was made keeps that letter. The change is added to that letter's row in the rev log.
+- A job that does have an approval step prints no letter in the REV box until it is approved. Its rev log and triangles still show the letter.
+- Nothing to do on a PC.
+
 ## 2026-12-26: Sessions waiting for Fusion or harness.design now get the app in order
 
 - A session that asks for the Fusion Desktop or harness.design lock while another one has it is put in a waiting line. Before, whoever asked first after a release got it, so a waiting session could be passed over.

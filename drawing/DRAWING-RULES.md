@@ -20,6 +20,7 @@ A change to the template updates the rule here, its entry in the details, the en
 2. **Letters:** A to Z without I, L, O and Q, then AA, AB ... (same skips). [build: test_revs]
 3. **Rev A is for brand-new models only.** An existing model's letter counts its past releases (merged PRs that changed the model; no history: saved versions where it changed). Never convert an old rev number. [person]
 4. **Model change** (fit, form or function): the next letter, decimal reset (C.02 -> D). A changed material, finish, BOM part number or quantity, tolerance, thread, process or weld is one too. Compare the STEP with the last filed one first (CAD-RULES 2). [gate: rev_change_problems] [build: test_step_diff, test_bom_and_rev_letters]
+4a. **One letter a day where nobody approves:** a model changed again on the day its newest letter was made keeps that letter; the change is added to its rev log row and its version folder is filed again. A job with an approval step (57a) takes a letter per release. [build: test_bom_and_rev_letters, test_rev_folders]
 5. **Clerical rev:** layout and wording only, on a released drawing: add a decimal, C -> C.01. Each build is compared with the last issue; one difference may keep the letter when named with its reason (`rev_same_ok`). [gate: rev_change_problems] [build: test_revs, test_bom_and_rev_letters]
 6. **Workflow:** a proposed change is approved on a redline (61), then the model is fixed, then the drawing is made again; the owner gets only the new PDF. Never hand-edit a drawing. [gate: pdf_sha] [release: test_release_structure]
 7. **File names:** each project decides whether they carry rev letters; by default they don't. [person]
@@ -81,7 +82,7 @@ A change to the template updates the rule here, its entry in the details, the en
 31a. **Install steps add up.** A step shows what is fitted, what it fits and nothing else; a part left out is named on the sheet (`hide`). No script tests that a part can travel into place: look. [gate: step_problems] [look]
 31b. **Steps show the real build:** fitting order, true insertion path and tool access, in several restrained steps instead of one crowded explosion. Explode lines run between mating features, never through solid material. [look]
 32. **Initials: DRAWN is Rev A's person, BY is the requester, never an agent.** Missing: ask, never make them up. [build: test_initials]
-33. **Revision triangles** beside each item a full letter changed, and its BOM row when the part number, quantity, material or finish changed or the row is new. None for clerical revs and Rev A. Old ones stay unless `rev_marks_accumulate: false`. [gate: rev_marks_missing, rev_marks_in_table, rev_marks_unplaced, rev_change_problems]
+33. **Revision triangles** beside each item a full letter changed, and its BOM row when the part number, quantity, material or finish changed or the row is new, until they crowd: 3 or more close together share one, and 3 or more neighbouring BOM rows share one behind a tall bracket. None for clerical revs and Rev A. Old ones stay unless `rev_marks_accumulate: false`. [gate: rev_marks_missing, rev_marks_in_table, rev_marks_unplaced, rev_change_problems] [build: test_revmarks]
 
 ## Model structure
 These are about the model; the full rule is in CAD-RULES.md.
@@ -155,14 +156,15 @@ These are about the model; the full rule is in CAD-RULES.md.
 
 ### Sheet and template
 56. **A sheet with no notes has no NOTES block.** [build: test_part_sheets]
-57. **Title block: APPROVED BY and DATE are one stamp, filled together when the engineer approves.** Never the day it was drawn, never filled in by an agent. The rev log row has the same date. Blank = for review only. [gate: approval] [build: test_approval_stamp]
+57. **Title block: APPROVED BY and DATE are one stamp, filled together when the engineer approves.** Never the day it was drawn, never filled in by an agent. The rev log row has the same date. [gate: approval] [build: test_approval_stamp]
+57a. **No approval step, no waiting:** most jobs have none (a personal project, anyone on their own): the letter prints as soon as the drawing is made, APPROVED BY and DATE may stay blank and nothing holds the drawing for it. A job with one (spec `approval_process`, or approval records) prints no letter in the REV box until approved; its rev log and triangles show the letter. [gate: approval] [build: test_approval_stamp]
 58. **One simple tolerance block:** `.X / .XX / .XXX` and `ANGLES ±1°`, from the locked table in the details, by process (machined metal and assemblies: ±.1 / ±.01 / ±.005). It is the loose, general tolerance. A tolerance beside a dimension is only ever the engineer's own. The engineer's own block (`tol`) wins. [build: test_tolerance_table] [gate: added_tolerances]
 58a. **Ask how a part is made before its first drawing,** once, on a card; assemblies are never asked. [build: test_process_question]
 58b. **A part made by more than one process: one set of tolerances, each row the looser of its processes.** No second column and no mark after a size. A size that must be tighter gets the engineer's own tolerance beside it. [build: test_one_tolerance_set, test_tolerance_table]
 59. **Title block SOURCE shows only the model file name:** see 43. [build: test_title_block]
 
 ### Revisions
-60. **A revision triangle sits right next to the changed item:** see 33. [build: test_revmarks]
+60. **A revision triangle sits right next to the changed item, or its group:** see 33. [build: test_revmarks]
 61. **A redline is a markup for approving a PROPOSED change before it is made:** light marks on only what would change. After the change the owner gets only the new PDF. [build: test_part_sheets] [release: test_release_structure] [person]
 
 ## Sheet metal and weldments
