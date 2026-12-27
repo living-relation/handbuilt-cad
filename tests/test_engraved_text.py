@@ -2,6 +2,7 @@
 import os
 import sys
 
+import matplotlib
 import numpy as np
 import pytest
 from build123d import Align, Box, Pos, Rot, Text, export_step, extrude
@@ -15,14 +16,15 @@ import part  # noqa: E402
 BLOCK = Box(100, 60, 20, align=(Align.CENTER, Align.CENTER, Align.MIN))
 BOX = ((-40, -10, 19), (40, 10, 21))
 ROW = dict(text='SPARK', box=BOX, font='Arial', size=16)
+FONT = os.path.join(matplotlib.get_data_path(), 'fonts', 'ttf', 'DejaVuSans.ttf')      # the same letters on every machine
 
 
 def cut(text='SPARK', size=16, turn=0, depth=.5):
-    return BLOCK - Pos(0, 0, 20 - depth) * Rot(0, 0, turn) * extrude(Text(text, font_size=size), depth + 1)
+    return BLOCK - Pos(0, 0, 20 - depth) * Rot(0, 0, turn) * extrude(Text(text, font_size=size, font_path=FONT), depth + 1)
 
 
 def raised():
-    return (BLOCK + Pos(0, 0, 19.9) * extrude(Text('I', font_size=16), .9)).solids()[0]
+    return (BLOCK + Pos(0, 0, 19.9) * extrude(Text('I', font_size=16, font_path=FONT), .9)).solids()[0]
 
 
 @pytest.fixture
@@ -49,8 +51,8 @@ def test_the_callout_and_the_line_under_the_text(draw):
     assert [w for w in words if w.startswith('TEXT "')] == ['TEXT "SPARK" 0.5 DEEP\nFONT: ARIAL, SIZE 16\nPAINT FILL: WHITE, RAL 9003']
     (t,) = ck['engraved_text']; (x0, y0), (x1, y1) = t['line_mm']
     assert t['view'] == 'top' and not t['raised'] and ck['engraved_text_problems'] == [] and ck['ready']
-    assert y0 == y1 == pytest.approx(-4, abs=.01) and x0 < -24 and x1 > 24          # the feet of P, A, R and K; the S reaches a little lower
-    x, y = (next(o for o in ords if o[0] == a and len(o[1]) == 2 and o[1][1] == v) for a, v in (('x', '24.5'), ('y', '26')))
+    assert y0 == y1 == pytest.approx(-5.54, abs=.01) and x0 < -24 and x1 > 24          # the feet of P, A, R and K; the S reaches a little lower
+    x, y = (next(o for o in ords if o[0] == a and len(o[1]) == 2 and o[1][1] == v) for a, v in (('x', '25.4'), ('y', '24.5')))
     assert np.allclose(x[2][1], y[2][1])                                              # both sizes run to the same end of the line
     assert any(np.allclose(a, x[2][1]) and abs(a[1] - b[1]) < 1e-6 and b[0] - a[0] > 40 for a, b in thin)      # and the line is drawn from there
     assert ck['sizes_missing'] == [] and ck['radii_not_shown'] == [] and not [w for w in words if w.startswith('R') and w[1:2].isdigit()]
@@ -70,7 +72,7 @@ def test_font_and_size_are_asked_for_never_guessed(draw):
 
 def test_no_ordinates_gives_plain_sizes_to_the_line(draw):
     ck, _, words, _ = draw(cut(), ROW, process='FDM PLA')
-    assert '(24.5)' in words and '(26)' in words and ck['engraved_text_problems'] == []
+    assert '(25.4)' in words and '(24.5)' in words and ck['engraved_text_problems'] == []
 
 
 def test_text_that_is_not_there_is_an_open_item(draw):
@@ -88,8 +90,8 @@ def _view(solid): return dwg.View(solid, 'top', 1.0, name='top')
 
 
 @pytest.mark.parametrize('text, turn, more, ends', [
-    ('Spy ij-1', 0, {}, ((-25.4, -4), (22.8, -4))),                     # hanging letters and dashes do not move the line
-    ('SPARK', 90, dict(up='-X'), ((4, -25.5), (4, 26.5))),              # reads up the view: the line is on its right
+    ('Spy ij-1', 0, {}, ((-28.8, -5.54), (28.38, -5.54))),                     # hanging letters and dashes do not move the line
+    ('SPARK', 90, dict(up='-X'), ((5.54, -24.61), (5.54, 26))),              # reads up the view: the line is on its right
     ('SPARK', 0, dict(line=((-30, -5, 20), (30, -5, 20))), ((-30, -5), (30, -5)))])      # the engineer's own sketch line
 def test_where_the_line_runs(text, turn, more, ends):
     s = cut(text, 16, turn).solids()[0]; row, = lettering.rows(dict(engraved=[dict(ROW, text=text, box=((-49, -29, 19), (49, 29, 21)), **more)]))

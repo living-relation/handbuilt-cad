@@ -23,7 +23,8 @@ def plate(out):
     for x in (-40, 48):
         for y in (-25, 25): p -= Pos(x, y, 0) * Cylinder(2.5, 16, align=up)
     p -= Pos(0, -18, 0) * Cylinder(3.3, 16, align=up) + Pos(0, -18, 9) * Cylinder(5.5, 7, align=up)
-    p -= Pos(-20, 16.5, 15.5) * extrude(Text('LOOK', font_size=8), 1)
+    import matplotlib      # its own font file: the same letters on every machine
+    p -= Pos(-20, 16.5, 15.5) * extrude(Text('LOOK', font_size=8, font_path=os.path.join(matplotlib.get_data_path(), 'fonts', 'ttf', 'DejaVuSans.ttf')), 1)
     step = os.path.join(out, 'plate.step'); export_step(p.solids()[0], step)
     part.make_part(dict(file=step, pn='LOOK-1', title='SAMPLE PLATE', material='6061-T6', process='milled', process_confirmed=True, units='mm',
                         revs=[('A', 'Initial', '', 'TP')], notes=['BREAK SHARP EDGES.', 'BEAD BLAST ALL OVER.'],
