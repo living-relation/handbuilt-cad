@@ -14,7 +14,8 @@ section views and details are the owner's exceptions and are not tested) and ret
                   viewer, just around the point: every ray meets a face nearer the viewer)
     behind        another model edge, nearer or farther from the viewer, runs right beside the point parallel to the
                   measured edge, offset along the measured direction by `clear_min` to `clear_gap` page mm (defaults
-                  0.3 and 1.2; closer prints as one line): two features line up behind each other and the reader cannot tell which one is meant
+                  0.3 and 1.2; closer prints as one line): two features line up behind each other and the reader cannot tell which one is meant.
+                  Only an edge the view prints counts: one covered by solid counts only where hidden lines are drawn
     along_dashed  a dimension or ordinate line runs along a dashed line (hidden or tangent edge) of the view, closer than
                   `dash_gap` page mm (default 0.8) for `dash_len` page mm or more (default 3.0), so the two read as one
     angle_not_true  an angle whose sides are not parallel to the screen: the view shows another angle than the model has
@@ -37,6 +38,7 @@ CLEAR_MIN = 0.3        # page mm: closer than this the two print as one line (a 
 DEPTH_TOL = 0.5        # model mm: edges closer than this in depth are the same feature's own edges (a chamfer, a lip step)
 HIDE_TOL = 0.2         # model mm: a face this much nearer the viewer than the point covers it
 RAY_EPS = 0.05         # model mm: the rays are cast this far either side of the point
+SEE_LEN = 3.0          # page mm: an edge that shows this close to the point still prints beside it
 DASH_GAP = 0.8         # page mm
 DASH_LEN = 3.0         # page mm
 
@@ -121,10 +123,20 @@ class _ViewGeom:
             runs_across = np.abs(d2[:, axis]) / ln <= np.sin(np.radians(20))
             ok &= runs_across & (along > min_pg) & (along < gap_pg) & (across < 0.5)
             dist = along
-        if not ok.any():
-            return None
-        k = int(np.argmin(np.where(ok, dist, np.inf)))
-        return float(dist[k]), float(depth[k])
+        for k in sorted(np.flatnonzero(ok), key=lambda i: dist[i]):
+            if self.printed(A[k], B[k], A[k] + t[k] * d3[k]):
+                return float(dist[k]), float(depth[k])
+        return None
+
+    def printed(self, a, b, m):
+        """True when the view prints a line for the model edge a-b near its point m. A view with hidden lines (dashed or
+        solid) prints every edge; any other view leaves out an edge that is behind solid at m and SEE_LEN page mm around it."""
+        if self.v.mode in ('hlv', 'wire'):
+            return True
+        d = b - a
+        flat = float(np.hypot(d @ self.v.r, d @ self.v.u)) * self.v.scale      # the edge's length on the page
+        at = float((m - a) @ d / (d @ d))
+        return any(not self.hidden(a + min(max(at + o / flat, 0.0), 1.0) * d) for o in (0, SEE_LEN / 2, -SEE_LEN / 2, SEE_LEN, -SEE_LEN))
 
 
 def _dashed_lines(v):

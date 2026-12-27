@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27: An edge you can't see no longer blocks a dimension
+
+- The check that asks "could a reader mistake this edge for another one?" also counted edges deep inside or behind the part that the view never prints. On the side of a large box base no dimension could pass.
+- It now counts only edges the view prints. An edge seen through an opening, or drawn dashed, is still caught.
+
 ## 2026-12-27: A typed tolerance is never missed because of how it is written
 
 - A hole callout such as ⌀5.0 +0.08/0 THRU went out as READY with nobody's initials against it, because the check only knew ±.1 and +.1/-.0. It now also sees a zero with no sign, +.1 on its own, two limits (5.0/5.1), MAX or MIN, and a fit such as H7.
