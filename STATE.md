@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 8e73517
-Updated: 2026-12-26 -- Claude (the Cursor copy of the plugin carries the app lock script)
+Updated: 2026-12-26 -- Claude (THRU only all the way through; holes sized where they are seen, DRAWING-RULES 21a, 21b, 21d)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (the Cursor copy of the plugin carries the app loc
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 The Cursor copy of the plugin carries the app lock script; 2026-12-26 Engraved text is called out in full; 2026-12-26 The app lock serves waiting sessions in order (DECISIONS.md)
+- Latest_ADR: 2026-12-26 THRU means all the way through and a hole is called out only where it is seen; 2026-12-26 The Cursor copy of the plugin carries the app lock script; 2026-12-26 Engraved text is called out in full (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
