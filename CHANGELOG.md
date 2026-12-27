@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26: Cursor agents can take the Fusion and harness.design locks
+
+- The plugin's copy in Cursor now holds the app lock script. Before, the session note in Cursor pointed at a script that was not in that copy, so a Cursor agent could not take a lock.
+- Each PC's Cursor copy gets the script by itself within about 30 minutes of the next session start.
+- Nothing to do on a PC.
+
 ## 2026-12-26: Engraved text is fully called out and placed
 
 - Engraved or raised text now stands on a thin line, and that line is dimensioned from the part's edges both ways. The callout gives the letters, the depth, the font and the font size.
