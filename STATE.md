@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (flat pattern slots sized between their radius cen
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A slot is sized by the distance between its two radius centers; 2026-12-26 A leader over another annotation is a warning, never a blocker (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A slot is sized by the distance between its two radius centers; 2026-12-26 A part made by more than one process has one set of tolerances again; 2026-12-26 A crossed leader is a warning and never a blocker (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

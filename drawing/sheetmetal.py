@@ -331,20 +331,20 @@ def bar_size(g, units=None):
 
 
 # ---------------------------------------------------------------- tolerance blocks
-def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=True, process=None, sets=None):
+def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=True, process=None):
     """sheet-metal tolerance block (rules 58, 77): the one simple block (dwg.tol_block) with the cutting process and,
     when the part is bent, the press brake combined (each row the looser value); a cut over .13 thick takes
     ISO 2768-c; bends longer than 24 in: angles ±2°. process: the part's own process note, combined too."""
     if cut not in CUT_PROCESSES:
         raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
     note = ', '.join([cut] + (['press_brake'] if bends else []) + ([str(process)] if process else []))
-    return dwg.tol_block(units, note, t_mm=t_mm, angle=dwg.ANGLE_TOL_LONG if long_bends else None, sets=sets)
+    return dwg.tol_block(units, note, t_mm=t_mm, angle=dwg.ANGLE_TOL_LONG if long_bends else None)
 
 
-def weldment_tol_block(units='in', process=None, sets=None):
+def weldment_tol_block(units='in', process=None):
     """weldment tolerance block (rule 92): the one simple block with the weldment values, combined with any other
     process the weldment's note names."""
-    return dwg.tol_block(units, ', '.join(['weldment'] + ([str(process)] if process else [])), sets=sets)
+    return dwg.tol_block(units, ', '.join(['weldment'] + ([str(process)] if process else [])))
 
 
 # ---------------------------------------------------------------- bend math
@@ -1343,7 +1343,7 @@ def part_setup(spec):
         spec['tol'] = dwg.NO_TOL_TEXT
     elif not spec.get('tol'):
         spec['tol'] = sheet_tol_block(spec.get('units'), g['t_mm'], sm.get('long_bends', False), sm['cut'],
-                                      process=spec.get('process'), sets=spec.get('tol_sets'))
+                                      process=spec.get('process'))
     if not spec.get('notes'):
         import cutouts
         spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'), sm.get('bends'), override=over,
@@ -1873,7 +1873,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     proj = dwg.projection_key(spec.get('projection'))   # third (default) or first (DRAWING-RULES 46); raises BadProjection
     dwg.refuse_angled(spec['pn'], [f"a dimension on the {d[1]} view" for d in spec.get('dims') or [] if not dwg.square_view(d[1])]
                       + [f"a weld symbol on the {w['view']} view" for w in spec.get('welds') or [] if not dwg.square_view(w.get('view', 'front'))])
-    dwg.check_tol_sets(spec.get('tol_sets'))
+    dwg.refuse_two_sets(spec)
     check_tol(spec.get('tol'), spec.get('units'))
     src = source_name(spec.get('source') or spec.get('file', ''))
     import bomcheck, revcompare
@@ -1902,7 +1902,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     cr = dwg.company_row(spec)   # whose design (DRAWING-RULES 43)
     info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=rev or '-',
                 revlog=revrows, company=cr['company'], logo=cr['logo'], drawn=spec['_drawn'], approved=spec.get('approved'), date=spec['_approval']['date'],
-                scale=scale_str(s), tol=spec.get('tol') or weldment_tol_block(units, spec.get('process'), spec.get('tol_sets')), projection=proj)
+                scale=scale_str(s), tol=spec.get('tol') or weldment_tol_block(units, spec.get('process')), projection=proj)
     sh = Sheet(); frame(sh, info, 1, 1)
     # same box either way: third angle puts the top view above the front and the right view to its right; first angle
     # puts the top view below the front and the right view to its left (DRAWING-RULES 46)
