@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27: A part with many equal slopes is no longer taken for a scan
+
+- A part with a row of equal small slopes, such as 14 hook arms, was reported as made from a mesh, held as not ready, and drawn without the line at the top of each slope. It now draws with all its lines and no warning.
+- A round shape that really was cut into flats is still found and drawn as before.
+
 ## 2026-12-27: An edge you can't see no longer blocks a dimension
 
 - The check that asks "could a reader mistake this edge for another one?" also counted edges deep inside or behind the part that the view never prints. On the side of a large box base no dimension could pass.
