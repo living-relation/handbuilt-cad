@@ -11,6 +11,11 @@
 - New spec field `build_direction` (a model axis such as `+Z`): the block then shows an `XY` and a `Z` column, and sheet 1 shows one arrow marked `Z` with `BUILD DIRECTION` beside a view. The program never picks the direction.
 - With no build direction the block has one column with the height numbers, the looser set.
 - Nothing else on a drawing changes.
+## 2026-12-26: No cosmetic threads in assembly drawings
+
+- An assembly drawing no longer draws thread lines (cosmetic threads) in any view, at any size: a screw or a threaded hole there is a plain outline. This is how SolidWorks does it.
+- A person can turn them on for one drawing: for every view, or only for the views named. Turned on, they look as they did before.
+- Part drawings are unchanged. A thread size the engineer wrote on the drawing stays: that is text, not thread lines. The check report still lists every thread.
 
 ## 2026-12-26: Groove angle and root gap now print on the weld symbol
 

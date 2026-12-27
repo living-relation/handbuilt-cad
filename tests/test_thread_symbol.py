@@ -266,3 +266,27 @@ def test_a_threaded_part_is_still_found_in_the_assembly_step(tmp_path, stud):
     items = [dict(item=1, qty=1, pn='B-1', desc='BASE', mat='6061', shapes=[base], primary=True), dict(item=2, qty=1, pn='S-1', desc='SUB', mat='', shapes=[block, pin])]
     ck = asm.make_assembly(dict(title='TOP', pn='T-1', file=f, items=items, units='mm', exploded={'base': [1], 'move': [(2, (0, 0, 40))]}), str(tmp_path / 't.pdf'))
     assert ck['bom_tree'] == 'checked' and ck['bom_row_problems'] == [] and [t['major'] for t in ck['threads']] == [10.0]
+
+
+def test_an_assembly_drawing_shows_no_thread_lines_unless_turned_on(tmp_path, stud, monkeypatch):
+    """as SolidWorks does it: cosmetic threads are off in every view of an assembly drawing until a person turns them on,
+    for every view or for the views named (DRAWING-RULES 16e); a part drawing is unchanged."""
+    base = Box(80, 80, 10).solids()[0]; pin = stud.moved(Location((0, 0, 5)))
+    for n, s in (('BASE', base), ('PIN', pin)):
+        s.label = n
+    f = str(tmp_path / 'a.step'); export_step(Compound(label='TOP', children=[base, pin]), f)
+    drawn = []; real = TH.symbol
+    monkeypatch.setattr(TH, 'symbol', lambda v, scale=None: (drawn.append((str(v.view), len(real(v, scale)[0]))), real(v, scale))[1])
+
+    def run(**kw):
+        drawn.clear()
+        items = [dict(item=1, qty=1, pn='B-1', desc='BASE', mat='6061', shapes=[base], primary=True), dict(item=2, qty=1, pn='P-1', desc='PIN', mat='303', shapes=[pin])]
+        ck = asm.make_assembly(dict(title='TOP', pn='T-1', file=f, items=items, units='mm', exploded={'base': [1], 'move': [(2, (0, 0, 40))]}, **kw), str(tmp_path / 't.pdf'))
+        assert [t['major'] for t in ck['threads']] == [10.0]      # found and swapped either way: only the lines are left off
+        return {n for n, k in drawn if k}
+    assert run() == set() and drawn
+    assert {'front', 'right'} <= run(cosmetic_threads=True)
+    assert run(cosmetic_threads=['front']) == {'front'}
+    assert run(cosmetic_threads='right') == {'right'}
+    TH.forget(); v = dwg.View(TH.plain(stud)[0], 'front', 2.0)
+    assert TH.symbol(v)[0]      # a part drawing after an assembly: thread lines as before
