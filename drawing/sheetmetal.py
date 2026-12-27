@@ -102,16 +102,14 @@ SHORT = {'HR': 'HOT ROLLED STEEL', 'HRS': 'HOT ROLLED STEEL', 'HR STEEL': 'HOT R
          'AL': 'ALUMINUM', '5052': 'AL 5052', '5052-H32': 'AL 5052-H32', '6061': 'AL 6061', '6061-T6': 'AL 6061-T6', 'CU': 'COPPER',
          'C110': 'COPPER C110', 'C11000': 'COPPER C11000', 'A1011': 'HOT ROLLED STEEL A1011', 'A1008': 'COLD ROLLED STEEL A1008',
          'A653': 'GALVANIZED STEEL A653'}                  # a bare abbreviation, spelled out; nothing else is ever added
-# how the blank is cut (rule 77): sheet cutting, or 'saw' (sawn to length and drilled) and 'machined' (milled), which take
-# the machined tolerance rows. The rows themselves are dwg.TOL_CLASS.
+# how the blank is cut (rule 77): sheet cutting, 'saw' (sawn to length and drilled, the sawn metal rows) or 'machined' (milled, the
+# machined rows). The rows themselves are dwg.TOL_CLASS.
 CUT_PROCESSES = ('laser', 'punch', 'waterjet', 'plasma', 'co2_laser', 'router', 'saw', 'machined')
 STOCK_KINDS = ('sheet', 'bar')            # what the blank is cut from (rule 75); a sawn blank is bar unless the spec says sheet
 CUT_NAMES = {'co2_laser': 'CO2 LASER'}   # how the cut row names a process (else its key in capitals)
 NONMETAL_CUTS = ('router', 'co2_laser')   # their flat cut parts are often plastic or wood: block named CUT PART
-CUT_NO_THICK_FLOOR = ('router',)   # an end mill holds its tolerance through the thickness: no over-.13 floor
 STOCK_SHEETS_IN = ((48, 96), (48, 120), (60, 120))        # US standard sheets; 60 x 120 only when needed
 STOCK_SHEETS_MM = ((1000, 2000), (1250, 2500), (1500, 3000))
-THIN_LIMIT_IN = 0.13                                       # sheet tolerance rows change above this thickness
 ROUNDING_IN = .00002                                       # number noise only (a thickness kept to .001 mm), never extra tolerance
 BAR_SLOP_IN = .0005                                        # rounding allowed on a blank's width against its bar
 
@@ -333,8 +331,9 @@ def bar_size(g, units=None):
 # ---------------------------------------------------------------- tolerance blocks
 def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=True, process=None):
     """sheet-metal tolerance block (rules 58, 77): the one simple block (dwg.tol_block) with the cutting process and,
-    when the part is bent, the press brake combined (each row the looser value); a cut over .13 thick takes
-    ISO 2768-c; bends longer than 24 in: angles ±2°. process: the part's own process note, combined too."""
+    when the part is bent, the press brake combined (each row the looser value); a laser cut in 1/4 in and thicker and a
+    punch cut over .13 in take their thicker rows (dwg.THICK_CUT); bends longer than 24 in: angles ±2°. process: the part's own
+    process note, combined too."""
     if cut not in CUT_PROCESSES:
         raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
     note = ', '.join([cut] + (['press_brake'] if bends else []) + ([str(process)] if process else []))
@@ -342,9 +341,11 @@ def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=
 
 
 def weldment_tol_block(units='in', process=None):
-    """weldment tolerance block (rule 92): the one simple block with the weldment values, combined with any other
-    process the weldment's note names."""
-    return dwg.tol_block(units, ', '.join(['weldment'] + ([str(process)] if process else [])))
+    """weldment tolerance block (rule 92): the one simple block with the values of the kind the process note names
+    ('welded_sheet' or 'large_weldment'), combined with any other process in the note. A note that names neither kind stops
+    with a question (dwg.ProcessQuestion): the program never guesses which of the two a weldment is."""
+    welded = any(dwg.PROCESSES[k][1] == 'welded' for k in dwg.process_keys(process))
+    return dwg.tol_block(units, ', '.join(([] if welded else ['weldment']) + ([str(process)] if process else [])))
 
 
 # ---------------------------------------------------------------- bend math
@@ -1725,39 +1726,88 @@ def weld_size(size, units=None):
     return txt
 
 
+GROOVE_GAP_H = 2.0        # the root gap inside a butt weld symbol, the groove angle beyond its open end (DRAWING-RULES 90a)
+GROOVE_ANGLE_H = 2.3
+GROOVE_CLEAR = 0.6        # between those numbers and the symbol's own lines, and between the angle and the symbol's open end
+
+
+def weld_groove(kind, side, angle=None, gap=None, other_angle=None, units=None):
+    """the groove angle and root gap a butt weld symbol carries (DRAWING-RULES 90a): ({-1: arrow side angle, 1: other side
+    angle}, gap text or ''). The angle prints on each side that is welded, the root gap once. A fillet has neither and a
+    square butt no angle."""
+    has = [k for k, v in (('angle', angle), ('other_angle', other_angle), ('gap', gap)) if v is not None]
+    if kind == 'fillet' and has:
+        raise WeldSymbolError(f"a fillet weld has no groove angle or root gap ({', '.join(has)}): they belong to a square, V or bevel butt weld (DRAWING-RULES 90a)")
+    if kind == 'square' and (angle is not None or other_angle is not None):
+        raise WeldSymbolError("a square butt weld has no groove angle; it can carry a root gap (DRAWING-RULES 90a)")
+    if other_angle is not None and side != 'both':
+        raise WeldSymbolError("other_angle is the other side's groove angle of a weld on both sides; one side takes angle (DRAWING-RULES 90a)")
+    deg = lambda v: f"{float(v):g}°"
+    sides = {'arrow': [-1], 'other': [1], 'both': [-1, 1]}[side]
+    angs = {sg: deg(other_angle if sg == 1 and other_angle is not None else angle) for sg in sides} if angle is not None else {}
+    if angle is None and other_angle is not None:
+        raise WeldSymbolError("other_angle needs angle, the arrow side's groove angle (DRAWING-RULES 90a)")
+    return angs, (_weld_len(gap, units) if gap is not None else '')
+
+
 def weld_symbol(sh, tip, start, kind='fillet', side='arrow', size=None, length='', all_around=False, field=False,
-                tail='', contour=None, ref_len=28.0, direction=1, other_size=None, units=None, tail_box=False):
+                tail='', contour=None, ref_len=28.0, direction=1, other_size=None, units=None, tail_box=False,
+                angle=None, gap=None, other_angle=None):
     """ISO 2553 system B: one reference line; symbol below = arrow side, above = other side, both = both sides.
     kind: fillet | square | V | bevel. tail_box frames the tail text (the weld number W1 ... of a weld table, rule 103).
-    Returns the bounding box (page mm)."""
+    angle (groove, deg), gap (root, mm), other_angle (a weld on both sides with two angles): on the symbol itself
+    (rule 90a), the gap inside it and the angle beyond its open end. A symbol with a gap is drawn as large as the
+    number inside it needs. Returns the bounding box (page mm)."""
     tip = np.asarray(tip, float); s = np.asarray(start, float)
     h = 3.4
+    if kind not in ('fillet', 'square', 'V', 'bevel'):
+        raise WeldSymbolError(f"weld kind {kind!r}: use fillet, square, V or bevel")
     sz = weld_size(size, units); osz = weld_size(other_size, units) if other_size else sz
-    room = 2.6 + max(_tw(sz, 2.3), _tw(osz, 2.3)) + h / 2 + 1.0     # size text clears the all-around circle and arrow line
+    angs, gp = weld_groove(kind, side, angle, gap, other_angle, units)
+    c = GROOVE_CLEAR; wg = _tw(gp, GROOVE_GAP_H) if gp else 0.0
+    hs = h; half0 = half = {'fillet': h / 2, 'square': 0.8, 'V': h * 0.55, 'bevel': h / 2}[kind]
+    if gp:      # the symbol grows until the gap's number stands inside it clear of its lines
+        if kind == 'square':
+            half = max(half0, wg / 2 + c)
+        elif kind == 'V':
+            hs = max(h, (wg + 2 * c * 1.15) / 1.1 + GROOVE_GAP_H); half = hs * 0.55
+        else:
+            hs = max(h, wg + c + c * 1.42 + GROOVE_GAP_H); half = hs / 2
+    grow = half - half0
+    wa = max((_tw(a, GROOVE_ANGLE_H) for a in angs.values()), default=0.0)
+    room = max(2.6 + max(_tw(sz, 2.3), _tw(osz, 2.3)) + h / 2 + grow + 1.0,     # size text clears the all-around circle and arrow line
+               (wa / 2 + (4.4 if field else 2.4)) if angs else 0.0)             # and the angle the field flag
     xm = s[0] + direction * max(ref_len * 0.5, room)
-    ref_len = max(ref_len, abs(xm - s[0]) + h / 2 + 4 + (_tw(length, 2.3) + 1 if length else 0))
+    ref_len = max(ref_len, abs(xm - s[0]) + h / 2 + grow + 4 + (_tw(length, 2.3) + 1 if length else 0), abs(xm - s[0]) + wa / 2 + 2)
     e = s + [direction * ref_len, 0]
     sh.leader([tip, s], name=f'weld symbol {tail or sz}', on=e)      # the arrow line: the one leader arrowhead (DRAWING-RULES 108); the reference line is its level part (108a)
     sh.line(s, e, 'vis')
-    for sg in {'arrow': [-1], 'other': [1], 'both': [-1, 1]}[side]:
+    sides = {'arrow': [-1], 'other': [1], 'both': [-1, 1]}[side]
+    for sg in sides:
         y = s[1]
         if kind == 'fillet':      # vertical leg always on the left
             sh.pl([(xm - h / 2, y), (xm - h / 2, y + sg * h), (xm + h / 2, y)], 'vis')
         elif kind == 'square':
-            sh.line((xm - 0.8, y), (xm - 0.8, y + sg * h), 'vis'); sh.line((xm + 0.8, y), (xm + 0.8, y + sg * h), 'vis')
+            sh.line((xm - half, y), (xm - half, y + sg * hs), 'vis'); sh.line((xm + half, y), (xm + half, y + sg * hs), 'vis')
         elif kind == 'V':
-            sh.pl([(xm - h * 0.55, y + sg * h), (xm, y), (xm + h * 0.55, y + sg * h)], 'vis')
-        elif kind == 'bevel':
-            sh.pl([(xm - h / 2, y + sg * h), (xm - h / 2, y), (xm + h / 2, y + sg * h)], 'vis')
+            sh.pl([(xm - half, y + sg * hs), (xm, y), (xm + half, y + sg * hs)], 'vis')
         else:
-            raise WeldSymbolError(f"weld kind {kind!r}: use fillet, square, V or bevel")
+            sh.pl([(xm - half, y + sg * hs), (xm - half, y), (xm + half, y + sg * hs)], 'vis')
+        out = hs      # how far this side reaches from the reference line
         if contour == 'flat':
-            sh.line((xm - h * 0.7, y + sg * (h + 1.0)), (xm + h * 0.7, y + sg * (h + 1.0)), 'vis')
+            out = hs + 1.0; sh.line((xm - h * 0.7 - grow, y + sg * out), (xm + h * 0.7 + grow, y + sg * out), 'vis')
+        if gp and sg == sides[-1]:      # once: on the other side of a weld on both sides
+            gx = xm if kind != 'bevel' else xm - half + c + wg / 2
+            gy = hs - GROOVE_GAP_H / 2 if kind != 'square' else c + GROOVE_GAP_H / 2
+            sh.txt(gx, y + sg * gy, gp, h=GROOVE_GAP_H)
+        if sg in angs:
+            sh.txt(xm, y + sg * (out + c + GROOVE_ANGLE_H / 2), angs[sg], h=GROOVE_ANGLE_H)
+            out += c + GROOVE_ANGLE_H
         t = sz if sg == -1 else osz
         if t:
-            sh.txt(xm - h / 2 - 1.0, y + sg * h / 2, t, h=2.3, ha='right')
+            sh.txt(xm - h / 2 - grow - 1.0, y + sg * h / 2, t, h=2.3, ha='right')
         if length:
-            sh.txt(xm + h / 2 + 1.0, y + sg * h / 2, length, h=2.3, ha='left')
+            sh.txt(xm + h / 2 + grow + 1.0, y + sg * h / 2, length, h=2.3, ha='left')
     if all_around:
         sh.circle(s, 1.4, 'vis')
     if field:
@@ -1769,7 +1819,8 @@ def weld_symbol(sh, tip, start, kind='fillet', side='arrow', size=None, length='
             a = e[0] + direction * 2.6; b = e[0] + direction * (3.8 + _tw(tail, 2.2) * 1.2)
             sh.pl([(a, e[1] - 2.0), (b, e[1] - 2.0), (b, e[1] + 2.0), (a, e[1] + 2.0)], 'vis', closed=True)
     xs = [s[0], e[0] + direction * (3.2 + _tw(tail, 2.2) if tail else 0), tip[0]]
-    return (min(xs), min(s[1], tip[1]) - 5, max(xs), max(s[1], tip[1]) + 5)
+    far = max(5.0, hs + (1.0 if contour == 'flat' else 0) + (c + GROOVE_ANGLE_H if angs else 0) + 0.5)
+    return (min(xs), min(s[1], tip[1]) - far, max(xs), max(s[1], tip[1]) + far)
 
 
 def weld_key(sh, x, y, units=None):
@@ -1849,18 +1900,19 @@ def _balloon(sh, n, c, tip):
 
 
 WELD_KINDS = {'fillet': 'FILLET', 'square': 'SQUARE BUTT', 'V': 'SINGLE V', 'bevel': 'SINGLE BEVEL'}
-WELD_COLS = (12, 36, 14, 15, 13, 9, 15, 14, 17)        # 145 mm, right column above the cut list (rule 103)
+WELD_COLS = (12, 36, 14, 15, 13, 9, 15)        # 114 mm, right column above the cut list (rule 103)
 
 
 def _weld_key(w, process=None):
     return (w.get('kind', 'fillet'), w.get('side', 'arrow'), repr(w.get('size')), repr(w.get('other_size')),
-            str(w.get('length', '')), w.get('process', process), w.get('angle'), w.get('gap'), w.get('contour'),
+            str(w.get('length', '')), w.get('process', process), w.get('angle'), w.get('gap'), w.get('other_angle'), w.get('contour'),
             bool(w.get('all_around')), bool(w.get('field')))
 
 
 def weld_rows(welds, process=None, units=None):
     """the weld table (rule 103): identical welds share one number W1, W2 ... (in order of first appearance) and one row;
-    QTY adds up their places; PROCESS is '-' until the engineer gives one. Returns (numbers per weld, rows)."""
+    QTY adds up their places; PROCESS is '-' until the engineer gives one. Groove angle and root gap are on the symbol, not
+    here (rule 90a); welds that differ only in those still get their own number. Returns (numbers per weld, rows)."""
     keys, rows, nums = {}, [], []
     for w in welds:
         k = _weld_key(w, process)
@@ -1872,9 +1924,7 @@ def weld_rows(welds, process=None, units=None):
                 (', ALL AROUND' if w.get('all_around') else '') + (', FIELD' if w.get('field') else '')
             rows.append([f"W{len(rows) + 1}", typ, {'arrow': 'ARROW', 'other': 'OTHER', 'both': 'BOTH'}[side],
                          (f"{sz}/{osz}" if side == 'both' and osz != sz else sz) or '-', str(w.get('length') or 'FULL'), 0,
-                         str(w.get('process', process) or '-'),
-                         f"{float(w['angle']):g}°" if w.get('angle') is not None else '-',
-                         _weld_len(w['gap'], units) if w.get('gap') is not None else '-'])
+                         str(w.get('process', process) or '-')])
         i = keys[k]; rows[i][5] += int(w.get('places') or 1); nums.append(rows[i][0])
     for rw in rows:
         rw[5] = str(rw[5])
@@ -1882,10 +1932,9 @@ def weld_rows(welds, process=None, units=None):
 
 
 def weld_table(sh, x0, ytop, rows):
-    """WELD | TYPE | SIDE | SIZE | LENGTH | QTY | PROCESS | GROOVE ANGLE | ROOT GAP (rule 103). Returns the bottom y."""
-    y = table(sh, x0, ytop, WELD_COLS, ['WELD', 'TYPE', 'SIDE', 'SIZE', 'LENGTH', 'QTY', 'PROCESS', 'ANGLE', 'ROOT GAP'],
-              rows, title='WELD TABLE', h=2.0)
-    sh.txt(x0, y - 2.5, 'WELD NO. IN EACH SYMBOL TAIL. QTY = PLACES. ANGLE = GROOVE ANGLE.', h=2.0, ha='left', va='top')
+    """WELD | TYPE | SIDE | SIZE | LENGTH | QTY | PROCESS (rule 103). Returns the bottom y."""
+    y = table(sh, x0, ytop, WELD_COLS, ['WELD', 'TYPE', 'SIDE', 'SIZE', 'LENGTH', 'QTY', 'PROCESS'], rows, title='WELD TABLE', h=2.0)
+    sh.txt(x0, y - 2.5, 'WELD NO. IN EACH SYMBOL TAIL. QTY = PLACES.', h=2.0, ha='left', va='top')
     return y - 5
 
 
@@ -1915,7 +1964,8 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     spec: pn, title, file (source model name), units, weld_process and weld_quality (the engineer's, e.g. '135' and 'ISO 5817-C'; left out, neither prints),
     items [{item, qty, desc, stock, length (mm), angles (a1, a2), shapes [solids], balloon (x, y, z), balloon_off (dx, dy)}],
     welds [{view, at (x, y, z), ref (dx, dy) page offset of the reference line start from the tip, kind, side, size (('z', mm)),
-    other_size, length, all_around, field, places, process, contour, angle (groove, deg), gap (root, mm)}],
+    other_size, length, all_around, field, places, process, contour, angle (groove, deg), gap (root, mm) and other_angle (the other
+    side's, a weld on both sides with two angles): on the symbol itself, rule 90a}],
     weld_table (True: number the welds W1 ... in the symbol tails and list them in a weld table, rule 103),
     dims [(orient, view, p1, p2, offset_mm, text?)], notes."""
     from build123d import Compound
@@ -1937,7 +1987,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     revrows, rev, revsrc = resolve_revlog(spec, spec.get('file'))
     proc_ck = dwg.check_process(spec, 'weldment', rev)   # asked before the first drawing (DRAWING-RULES 58a)
     import threads
-    dwg.REAL_FACETS[0] = bool(spec.get('real_facets')); threads.forget()
+    dwg.REAL_FACETS[0] = bool(spec.get('real_facets')); threads.forget(); dwg.forget_solids()
     items_, thr, thr_left = threads.swapped(dict(items=spec['items']))      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
     shapes = [s for it in items_['items'] for s in (it.get('shapes') or [])]
     asm = Compound(children=shapes)
@@ -1947,9 +1997,8 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     cut_top = 62 + 3 + 5 + ntab * 4.6 + 4
     welds = list(spec.get('welds', []))
     wt = bool(spec.get('weld_table'))
-    if not wt and any(w.get('angle') is not None or w.get('gap') is not None for w in welds):
-        raise WeldSymbolError("groove angle and root gap go in the weld table (spec weld_table=True, rule 103); "
-                              "the symbol itself does not carry them yet")
+    for w in welds:      # before the heavy work: a fillet with a groove angle, a square butt with one (rule 90a)
+        weld_groove(w.get('kind', 'fillet'), w.get('side', 'arrow'), w.get('angle'), w.get('gap'), w.get('other_angle'), units)
     wnums, wrows = weld_rows(welds, process, units) if wt else ([], [])
     wt_top = cut_top + (len(wrows) + 2) * 4.6 + 8 if wt else None
     top = wt_top if wt else cut_top
@@ -2001,7 +2050,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
         boxes.append(weld_symbol(sh, tip, st, w.get('kind', 'fillet'), w.get('side', 'arrow'), w.get('size'),
                                  w.get('length', ''), w.get('all_around', False), w.get('field', False), tail,
                                  w.get('contour'), w.get('ref_len', 28.0), w.get('direction', 1), w.get('other_size'), units,
-                                 tail_box=wt))
+                                 tail_box=wt, angle=w.get('angle'), gap=w.get('gap'), other_angle=w.get('other_angle')))
     nb = 0
     for it in items:
         if it.get('balloon') is not None:

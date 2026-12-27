@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-12-26: Groove angle and root gap now print on the weld symbol
+
+- A butt weld's root gap prints inside its weld symbol, and its groove angle just beyond the symbol's open end. Before, both were only in the weld table.
+- The weld table no longer has the ANGLE and ROOT GAP columns.
+- It works for square, V and bevel welds, on the arrow side, the other side and both sides, with one number or both. On a weld on both sides the angle prints on each side and the gap once.
+- A symbol with a gap is drawn a little larger, so the number never touches its lines. A weld with neither number looks as before.
+- A weldment no longer needs a weld table to carry these numbers.
+- Nothing to do on a PC.
+## 2026-12-26: New default tolerance blocks
+
+- The default numbers in the tolerance block changed for most ways of making a part. They now go by decimal places, whatever the part's size, and are looser only where a process can't hold them. Each number has a named shop or engineering source; the ISO classes are no longer the basis.
+- Inch `.X / .XX / .XXX`, all plus or minus (the mm block shows the same amounts):
+  - Machined metal, assemblies, nothing named: `.1 / .01 / .005`, as before.
+  - Router, laser under 1/4 in, punch up to .13 in: `.1 / .01 / .005` (the last was `.008`).
+  - Laser 1/4 in and thicker, waterjet, machined plastic or wood: `.1 / .02 / .010` (was `.2 / .03 / .020`).
+  - Punch over .13 in: `.1 / .02 / .015` (was `.2 / .03 / .020`).
+  - Bent sheet metal: `.1 / .03 / .020` (the first was `.2`).
+  - Welded sheet metal: `.1 / .06 / .030` (was `.2 / .08 / .039`). Plasma: the same (was `.3 / .06 / .039`).
+  - Sawn metal: `.1 / .06 / .030` (was `.1 / .01 / .005`, so this one got looser). Holes drilled in a sawn part take these rows too: a hole that matters needs your own tolerance beside it.
+  - Large weldments: `.2 / .13 / .063`.
+- A laser cut now changes to the looser rows at 1/4 in (it was over .13 in). Waterjet and plasma no longer change with thickness.
+- Weldments come in two kinds now: welded sheet metal and large weldment. The "how is it made" question offers both. A drawing whose saved answer only says "weldment" or "welded" stops and asks which one it is. It never guesses.
+- Not changed: 3D prints (their new numbers come separately), circuit boards, harnesses, engraved marks, angles, and how the block looks.
+## 2026-12-27: Big assembly drawings are made faster
+
+- Assembly drawings take much less time and come out exactly the same. A sample enclosure with 10 views went from about 2 minutes to 45 seconds. How much a real drawing gains depends on its parts.
+- When a drawing would still take more than about 10 minutes, Claude asks you first whether to speed it up. Yes: several views are drawn at once, never using more of the computer than it has free, and finished views are kept, so the next time only views with a changed part are drawn. No: it runs as before, and the question does not come back for that drawing.
+
 ## 2026-12-26: Your own K factors for bent parts, in a table you can edit
 
 - A bent part is still laid flat with the usual K factor (.40 steel, .42 aluminum, .45 stainless) when nothing else is set. New: you can keep your own values in a small table, one line per metal and thickness, and edit it in Notepad or Excel.
@@ -8,6 +36,7 @@
 - A line in the table that can't be read stops the drawing and names the line, so a value you typed is never skipped without a word.
 - Nothing on a drawing looks different when you have no table. With a table, the K in the bend table is yours; the line under it still reads `ASSUMED, NOT FROM THE MODEL` until the owner picks its wording.
 - Not in this change: checking that a bend stays inside the drawing's tolerance block.
+
 ## 2026-12-26: A location line stops at the first feature, and its number carries the count
 
 - A location line (the thin line from a number at the side of a view to the hole or slot it places) now stops at the first feature it reaches. Before, it ran on through every hole at that place, from hole to hole across the view.

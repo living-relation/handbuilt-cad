@@ -29,8 +29,9 @@ def test_process_note_picks_the_template(note, route):
 def test_first_drawing_without_an_answer_asks(template, rev):
     with pytest.raises(dwg.ProcessQuestion) as q:
         dwg.check_process(dict(pn='T-1', process='machined'), template, rev)
-    assert q.value.key == 'process' and len(q.value.choices) == len(dwg.PROCESSES)
-    assert all(any(c.startswith(k + ' (') for c in q.value.choices) for k in dwg.PROCESSES)
+    keys = [k for k in dwg.PROCESSES if k != 'weldment']   # welded with no kind is never a choice: the two kinds are
+    assert q.value.key == 'process' and len(q.value.choices) == len(keys)
+    assert all(any(c.startswith(k + ' (') for c in q.value.choices) for k in keys)
     assert any('cut, bent and welded' in c for c in q.value.choices)
 
 
@@ -41,7 +42,8 @@ def test_later_drawing_never_asked_goes_on_with_a_warning(capsys):
 
 
 @pytest.mark.parametrize('note,template', [('machined', 'part'), ('mjf', 'part'), ('plasma', 'part'), ('pcb', 'part'),
-                                           ('laser, press_brake', 'sheet_metal'), ('weldment', 'weldment')])
+                                           ('laser, press_brake', 'sheet_metal'), ('welded_sheet', 'weldment'),
+                                           ('laser cut, large weldment', 'weldment')])
 def test_confirmed_answer_is_saved_and_not_asked_again(note, template):
     ck = dwg.check_process(dict(pn='T-1', process=note, process_confirmed=True), template, 'A')
     assert ck['process_confirmed'] is True and ck['process_route'] == dwg.process_route(note)
@@ -53,6 +55,15 @@ def test_confirmed_answer_is_saved_and_not_asked_again(note, template):
 def test_answer_that_needs_another_template_stops(note, template):
     with pytest.raises(dwg.ProcessMismatch):
         dwg.check_process(dict(pn='T-1', process=note, process_confirmed=True), template, 'A')
+
+
+@pytest.mark.parametrize('note', ['weldment', 'laser cut, welded', 'cut, bent and welded'])
+def test_a_weldment_that_does_not_say_which_kind_is_asked(note):
+    """welded sheet metal and large weldments have different blocks (DRAWING-RULES 58); never guessed, also on a later drawing."""
+    for rev in ('A', 'C'):
+        with pytest.raises(dwg.ProcessQuestion, match='welded sheet metal or a large weldment') as q:
+            dwg.check_process(dict(pn='T-1', process=note, process_confirmed=True), 'weldment', rev)
+        assert q.value.key == 'process' and [c.split(' ')[0] for c in q.value.choices] == ['welded_sheet', 'large_weldment']
 
 
 def test_cut_only_part_must_name_its_cut_method():
