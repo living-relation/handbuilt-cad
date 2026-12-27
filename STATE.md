@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 4aefa93
+Last_Verified_SHA: c47867b
 Updated: 2026-12-26 -- Claude (a scan or a mesh gets no part drawing, DRAWING-RULES 16d)
 
 ## Current Goal
@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (a scan or a mesh gets no part drawing, DRAWING-RU
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A scan or a mesh is never the part on a drawing; 2026-12-26 The app lock serves waiting sessions in order; 2026-12-26 Scales for an assembly of any size and typed scales (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A scan or a mesh is never the part on a drawing; 2026-12-26 Engraved text is called out in full; 2026-12-26 The app lock serves waiting sessions in order (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

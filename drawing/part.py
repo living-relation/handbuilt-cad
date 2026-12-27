@@ -4,7 +4,7 @@ from build123d import *
 from shapely.geometry import LineString as SLine, Polygon as SPoly, Point as SPoint, box as sbox
 from dwg import *
 from dwg import _tw, _text_box
-import feat, auxview
+import dwg, feat, auxview, lettering
 
 VIEW_FOR_AXIS={'Z':'top','X':'right','Y':'front'}
 
@@ -58,39 +58,39 @@ OPPOSITE={'front':'back','back':'front','top':'bottom','bottom':'top','right':'l
 
 TEXT_VIEW={('Z',1):'top',('Z',-1):'bottom',('Y',-1):'front',('Y',1):'back',('X',1):'right',('X',-1):'left'}
 
-def text_boxes(spec):
-    """the spec's `engraved` rows as [(words, (low corner, high corner))] in model mm (DRAWING-RULES 50d)."""
-    out=[]
-    for e in spec.get('engraved') or []:
-        if not isinstance(e,dict) or not str(e.get('text') or '').strip() or np.shape(e.get('box'))!=(2,3):
-            raise ValueError(f"{spec.get('pn')}: engraved {e!r}: give {{'text': the letters, 'box': two opposite corners in mm}} (DRAWING-RULES 50d)")
-        b=np.array(e['box'],float); out.append((str(e['text']).strip(),(b.min(0),b.max(0))))
-    return out
-
 def text_notes(sh,V,solid,spec,skip=None):
-    """one callout per engraved or raised text, in the view that faces it: its letters and the depth the model has. [(view, tip, words,
-    to the right, None)] for the leaders placed with the hole callouts."""
+    """one callout per engraved or raised text, in the view that faces it, and the line the text stands on, drawn under it (DRAWING-RULES 50d).
+    [(view, tip, words, to the right, None)] for the leaders placed with the hole callouts; sh.text_lines keeps the lines, to be placed."""
     out=[]
-    for words,box in text_boxes(spec):
-        got=feat.text_depth(solid,box)
+    for row in lettering.rows(spec):
+        got=feat.text_faces(solid,row['box'])
         if got is None: continue
-        ax,s,d,raised,n=got; vn=TEXT_VIEW[ax,s]; v=V.get(vn)
+        vn=TEXT_VIEW[got['axis'],got['side']]; v=V.get(vn)
         if v is None or vn==skip: continue
-        uv=np.sort(np.array([v.uv(b) for b in box]),axis=0); q=[p for l in v.vis for p in np.asarray(l) if (p>=uv[0]-.01).all() and (p<=uv[1]+.01).all()]
+        uv=np.sort(np.array([v.uv(b) for b in row['box']]),axis=0); q=[p for l in v.vis for p in np.asarray(l) if (p>=uv[0]-.01).all() and (p<=uv[1]+.01).all()]
         if not q: continue
         tip=max((v.uv2pg(p) for p in q),key=lambda p:(p-np.array([v.cx,v.cy]))@np.array([1,.6]))
-        with placed(view=vn,name='text'): t=f'TEXT "{words}" {dlen(d,kind="depth")} '+('HIGH' if raised else 'DEEP')
-        sh.texts.append(dict(text=words,view=vn,depth_mm=round(d,3),raised=raised,faces=n)); out.append((v,tip,t,tip[0]>=v.cx,None))
+        ends=lettering.line(solid,row,v); a,b=(np.asarray(v.uv2pg(e),float) for e in ends); d=(b-a)/np.linalg.norm(b-a)
+        sh.line(a,b+d*EXT_OVER,'dim'); sh.text_lines.append((vn,ends))      # it starts at the point that is placed, and runs on a little past the last letter
+        with placed(view=vn,name='text'): t=lettering.words(row,dlen(got['depth'],kind='depth'),got['raised'],dwg.UNITS)
+        sh.texts.append(dict(text=row['text'],view=vn,depth_mm=round(got['depth'],3),raised=got['raised'],faces=got['faces'],callout=t,line_mm=np.round(ends,3).tolist(),
+                             missing=lettering.missing(solid,row,v))); out.append((v,tip,t,tip[0]>=v.cx,None))
     return out
 
-def text_unshown(spec,shown):
-    """the engraved rows no sheet calls out, each with the reason."""
-    solid=_load_solid(dict(spec)); out=[]
-    for words,box in text_boxes(spec):
-        if any(t['text']==words for t in shown): continue
-        got=feat.text_depth(solid,box)
-        out.append(f'text "{words}": '+('no letter faces of the model lie in its box' if got is None else f"no sheet shows the {TEXT_VIEW[got[0],got[1]]} view that faces it"))
-        print(f"WARNING: {spec.get('pn')}: {out[-1]} (DRAWING-RULES 50d)")
+def text_problems(spec,shown):
+    """the engraved rows no sheet calls out, each with the reason, and what is still missing in the callouts of the others."""
+    solid=_load_solid(dict(spec)); out=[]; rows=lettering.rows(spec)
+    ask=[r for r in rows if r.get('color') is None]      # a color in the CAD file that nobody spoke about
+    own=lettering.cad_colors(spec['file'],_load_solid(dict(spec),as_filed=True),[r['box'] for r in ask],spec.get('solid_index',0)) if ask else []
+    for row in rows:
+        say=lambda why: out.append(f'text "{row["text"]}": {why}')
+        t=next((t for t in shown if t['text']==row['text']),None)
+        if t is None:
+            got=feat.text_faces(solid,row['box'])
+            say('no letter faces of the model lie in its box' if got is None else f"no sheet shows the {TEXT_VIEW[got['axis'],got['side']]} view that faces it"); continue
+        for why in t['missing']: say(why)
+        if any(r is row and c for r,c in zip(ask,own)): say("the CAD file gives the letters another color than the part: say which finish with 'color', or 'color': False when it is only for the screen")
+    for t in out: print(f"WARNING: {spec.get('pn')}: {t} (DRAWING-RULES 50d)")
     return out
 
 def zero_corner(v):
@@ -384,7 +384,7 @@ def _load_solid(spec,as_filed=False):
         for ax,ang in spec['rotate']:
             solid=solid.rotate({'X':Axis.X,'Y':Axis.Y,'Z':Axis.Z}[ax],ang)
         bb=solid.bounding_box(); solid=solid.moved(Location(Vector(-(bb.min.X+bb.max.X)/2,-(bb.min.Y+bb.max.Y)/2,-bb.min.Z)))
-    if spec.get('engraved'): feat.TEXT.append((solid,[b for _,b in text_boxes(spec)]))
+    if spec.get('engraved'): feat.TEXT.append((solid,[r['box'] for r in lettering.rows(spec)]))
     return solid
 
 # Sheets 2+ repeat nothing from sheet 1 unless their overrides ask for it (DRAWING-RULES 45): no overall dims, hole
@@ -590,7 +590,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     apply_units(spec,spec['file'])   # units follow the model's STEP file, never assumed (DRAWING-RULES 43); converted only when printed
     REAL_FACETS[0]=bool(spec.get('real_facets'))
     refuse_mesh(spec['pn'],_load_solid(dict(spec)))      # a part made of mesh triangles is not drawn or dimensioned (DRAWING-RULES 16d)
-    feat.TEXT[:]=[]; text_boxes(spec)
+    feat.TEXT[:]=[]; lettering.rows(spec)
     projection_key(spec.get('projection'))   # third angle by default, first on request (DRAWING-RULES 46): fail early on a bad value
     for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]: view_mode(k)   # DRAWING-RULES 14
     revrows,rev,revsrc=resolve_revlog(spec,spec['file'])   # model drives the letter; drawing must match
@@ -776,7 +776,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
     own=_load_solid(spec1:=dict(spec)); thread_bores(own,spec1)
-    texts=[dict(t,sheet=i+1) for i,q in enumerate(sheets) for t in getattr(q,'texts',[])]; extra_ck.update(engraved_text=texts,engraved_text_problems=text_unshown(spec,texts))
+    texts=[dict(t,sheet=i+1) for i,q in enumerate(sheets) for t in getattr(q,'texts',[])]; extra_ck.update(engraved_text=texts,engraved_text_problems=text_problems(spec,texts))
     import threads as _TH
     extra_ck.update(threads=[t.row() for t in _TH.of(own)],thread_warnings=spec1['_threads_left']+(stg_left if groups else []),mesh_body_warnings=mesh_warnings(spec['pn'],[('this part',[own])]),
                     view_follow_warnings=[w for i,o in enumerate([None]+extra) for w in view_follow_warnings(spec if o is None else _sheet_spec(spec,o,i+1),i+1) if o is None or 'view_modes' in o])
@@ -1029,6 +1029,17 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         else:
             ord_uv['front']+=[edge_uv(V['front'],'u'),edge_uv(V['front'],'v')]
             if 'right' in V: ord_uv['right'].append(edge_uv(V['right'],'u'))
+    # engraved or raised text: the line it stands on is placed both ways from the 0,0 edges, at the line's first end; at both ends
+    # when the text is slanted (DRAWING-RULES 50d). On a drawing without ordinates these sizes come first, inside the overall ones
+    sh.texts=[]; sh.text_lines=[]
+    texts=text_notes(sh,V,solid,spec,secslot) if spec.get('engraved') and spec.get('hole_callouts',True) and spec.get('_far_only') is None else []
+    for vn,(e0,e1) in sh.text_lines:
+        v=V[vn]; z=zero_corner(v)
+        for q in [e0] if min(abs(e1-e0))<1e-3 else [e0,e1]:
+            if ord_on: ord_one[vn]+=[(0,q),(1,q)]; continue
+            for i,(o,side) in enumerate((('h','below'),('v','left'))):
+                edge=v.edge_point(o,'max' if abs(z[i]-(v.umax,v.vmax)[i])<1e-9 else 'min',side)
+                dim_lin(sh,edge,v.uv2pg(q),o,side_pos(v,side),paren(size_at(vn,'XY'[i],abs(q[i]-z[i]),'text')))
     # overall dims
     if not ord_on and spec.get('overall',True) and 'front' in V:
         # from the real edges, on the side whose extension lines cross the fewest lines (DRAWING-RULES 62)
@@ -1210,6 +1221,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                     if any(abs(val-q)<0.005 for q in seen): continue
                     hs=[q[j] for q in HC if abs(q[i]-c)<0.01]; es=[q[j] for q in uvs if abs(q[i]-c)<0.01]
                     if hs: q=far(hs); mid.add(len(PP))
+                    elif (ts:=[e[j] for w,ends in sh.text_lines if w==vn for e in ends if abs(e[i]-c)<1e-4]): q=near(ts); mid.add(len(PP))      # it runs into the line under a text
                     elif es: q=near(es)
                     else: q=None      # the 0 line: the part's own edge, never the corner of the view's box
                     p=np.zeros(2); p[i]=c
@@ -1284,8 +1296,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             if not vis: sh.chamfers[-1]['shown']=False; continue
             c,tip=max(vis,key=lambda cq:(cq[1]-cpg)@np.array([1,1.0]))
             nn=len(inst); pending.append((v,tip,(f"{nn}X " if nn>1 else '')+t,tip[0]>v.cx,None))
-    sh.texts=[]
-    if spec.get('engraved') and spec.get('hole_callouts',True) and only is None: pending+=text_notes(sh,V,solid,spec,secslot)
+    pending+=texts
     place_leaders(sh,occ,pending,ymin=view_floor(sheet_no))
     # section caption: under every dimension below the view, named ordinates included (DRAWING-RULES 67)
     if sec and secslot in V:

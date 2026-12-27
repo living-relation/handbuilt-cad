@@ -72,7 +72,7 @@ GATED = {
     'units_warnings': ('43', 'units', 'check the model units', REVIEW),
     'unclear_dims': ('49', 'dimension in a view that does not show its feature clearly', 'move it to the view that shows the feature, or give it a clear name', REVIEW),
     'typed_decimals_differ': ('50a', 'same size typed with different decimals', 'type it once', REVIEW),
-    'engraved_text_problems': ('50d', 'engraved text is not called out', "fix its 'box', or show the view that faces it", REVIEW),
+    'engraved_text_problems': ('50d', 'engraved text is not fully called out', "give what is missing in its 'engraved' row", REVIEW),
     'sizes_missing': ('50b', 'step or overall size has no dimension', 'dimension it', REVIEW),
     'htable_problems': ('52', 'hole table row has no size', "give the row its size ('size_of')", REVIEW),
     'radii_not_shown': ('54', 'radius has no callout', "add it, or raise it with spec 'radii'", REVIEW),
