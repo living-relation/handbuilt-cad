@@ -21,7 +21,7 @@ STD = dwg.TOL_STD
 @pytest.mark.parametrize('note,looser', [
     ('laser, press_brake, mill', 'BENT'), ('waterjet, mill', 'CUT .010'), ('plasma, press_brake, turn', 'ROUGH'),
     ('welded_sheet, laser, press_brake, mill', 'ROUGH'), ('large_weldment, laser, press_brake, mill', 'LARGE WELDMENT'),
-    ('mjf, mill', 'ISO 2768-c'), ('fdm, machined', 'ISO 2768-v'),
+    ('mjf, mill', 'MJF Z'), ('fdm, machined', 'LAYER Z'),
     ('laser, mill', 'CAD'), ('laser cut, cnc machined', 'CAD')])
 def test_a_part_made_two_ways_has_one_set_the_looser_of_the_two(note, looser):
     a, b, c = STD[looser]

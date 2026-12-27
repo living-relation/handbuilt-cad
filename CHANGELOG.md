@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-27: 3D print tolerance blocks by print method, with height apart from width and length
+
+- A 3D printed part's tolerance block now depends on how it is printed, and height (Z, along the build) has its own numbers, looser than width and length (XY). Inch `.XX / .XXX`, plus or minus; `.X` is `.1` for all (the mm block shows the same amounts):
+  - MJF: XY `.03 / .020`, Z `.04 / .030`.
+  - SLS: XY `.03 / .020`, Z `.04 / .035`.
+  - SLA: XY `.03 / .020`, Z `.03 / .025`.
+  - FDM, and a print that names no method: XY `.03 / .025`, Z `.04 / .035`.
+  - Before: `.2 / .03 / .020` for all but FDM, and `.3 / .06 / .039` for FDM.
+- New spec field `build_direction` (a model axis such as `+Z`): the block then shows an `XY` and a `Z` column, and sheet 1 shows one arrow marked `Z` with `BUILD DIRECTION` beside a view. The program never picks the direction.
+- With no build direction the block has one column with the height numbers, the looser set.
+- Nothing else on a drawing changes.
 ## 2026-12-27: Callout text never sits on the part
 
 - On a flat pattern, a hole, slot or radius callout whose text was written on the blank now stands off it, beside the nearest clear edge, with the leader running out to it. A callout that already stood off the blank stays where it was.
