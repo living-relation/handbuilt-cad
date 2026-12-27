@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Next version folder of a models job, and the keep-two prune. Never edits an existing version.
+"""Next version folder of a models job, and the keep-two prune. Never edits a version of an earlier day.
 
 Layout (the user, 2026-11-20): $MODELS_DIR/<job>/rev<LETTER>/ (clerical: rev<LETTER>.<NN>/).
 Existing job folder names are kept as they are (e.g. `bracket-revB`, `knuckle-rev5`, `bracket_1017`);
@@ -8,6 +8,8 @@ its root, `Parts/` beside it, `drawings/`, `SUMMARY.md` and the drawing `REVLOG.
 
 - Letters A..Z skip I, L, O and Q in every position, then AA, AB ... (drawing/revs.py does the counting).
 - Rev A is only for a brand-new model. A model change takes the next letter after the highest rev<LETTER> folder.
+- One letter a day (DRAWING-RULES 4a): when the highest rev<LETTER> folder was made today, the tool prints that folder again
+  and today's further changes are filed into it. --new-letter takes the next letter anyway (a job with an approval step).
 - A clerical rev (drawing-only change, no fit/form/function change) adds a decimal under the current
   letter: revD -> revD.01. It holds drawings and SUMMARY.md only, never a model file.
 - Old numeric rev<N> folders are never converted. If a job has only those, pass --releases N or --letter X.
@@ -18,11 +20,12 @@ its root, `Parts/` beside it, `drawings/`, `SUMMARY.md` and the drawing `REVLOG.
 
     export MODELS_DIR=~/models
     python tools/rev.py bracket                     # bracket/revA, or the next letter in the existing job folder
+    python tools/rev.py bracket --new-letter        # the next letter, though today already has one
     python tools/rev.py bracket --clerical          # drawing-only: revD -> revD.01
     python tools/rev.py knuckle --releases 7        # only old revN folders and 7 counted releases -> revH
     python tools/rev.py bracket --prune [--apply]   # keep the two newest versions
 
-It prints the new folder. Files inside an existing version folder are never edited; if the target exists the tool stops.
+It prints the folder. Files inside a version folder of an earlier day are never edited; if the target exists the tool stops.
 """
 from __future__ import annotations
 
@@ -178,6 +181,20 @@ def next_rev(job_dir: Path, clerical: bool = False, letter: str | None = None, r
     return "revA"                           # brand-new model
 
 
+def made_today(job_dir: Path, today: _dt.date | None = None) -> Path | None:
+    """The highest rev<LETTER> folder when its SUMMARY.md says it was made today, else None (one letter a day,
+    DRAWING-RULES 4a: today's further changes go into that folder and its rev log row)."""
+    model, _ = versions(job_dir) if job_dir.is_dir() else ([], {})
+    top = next((p for p in reversed(model) if LETTER_RE.match(p.name)), None)
+    if top is None:
+        return None
+    try:
+        m = re.search(r"^\s*-\s*Created:\s*(\S+)", (top / "SUMMARY.md").read_text(encoding="utf-8"), re.M)
+    except OSError:
+        return None
+    return top if m and m.group(1) == (today or _dt.date.today()).isoformat() else None
+
+
 def create(root: Path, job: str, source: str = "", today: _dt.date | None = None,
            clerical: bool = False, letter: str | None = None, releases: int | None = None) -> Path:
     today = today or _dt.date.today()
@@ -217,6 +234,7 @@ def main(argv=None) -> int:
     ap.add_argument("job", help="subject or existing job folder name (kept as it is)")
     ap.add_argument("--source", default="", help="where the files came from (for SUMMARY.md)")
     ap.add_argument("--clerical", action="store_true", help="drawing-only change: next .NN decimal under the current letter")
+    ap.add_argument("--new-letter", action="store_true", help="take the next letter though one was already made today")
     ap.add_argument("--letter", help="use this letter (must be newer than every existing rev folder)")
     ap.add_argument("--releases", type=int, help="number of past releases of the model (old numeric jobs); next letter follows")
     ap.add_argument("--prune", action="store_true", help="list version folders beyond the two newest (never a 3D scan)")
@@ -235,6 +253,13 @@ def main(argv=None) -> int:
             return 0
         if a.apply:
             raise RevError("--apply only goes with --prune")
+        job_dir = find_existing(models_dir(), a.job)
+        same = None if (a.new_letter or a.clerical or a.letter or a.releases is not None or job_dir is None) else made_today(job_dir)
+        if same is not None:
+            print(f"rev.py: {same.name} was made today: today's changes go into it and its rev log row (one letter a day, "
+                  "DRAWING-RULES 4a); --new-letter takes the next letter", file=sys.stderr)
+            print(same)
+            return 0
         print(create(models_dir(), a.job, a.source, clerical=a.clerical, letter=a.letter, releases=a.releases))
     except FileExistsError as e:
         print(f"rev.py: refusing to overwrite {e.filename}", file=sys.stderr)

@@ -111,6 +111,7 @@ NOT_GATED = {
     'decimals_not_given': 'a STEP does not say how many decimals to show; sizes print as modeled (50a)',
     'shown_decimals_fewer': 'the CAD program shows fewer decimals; they print as shown (50a)',
     'repeated_views': 'allowed for a section, a detail or room (45)',
+    'radius_leaders_over_part': 'a bend with no clear room in its open side: the inside radius is placed as any other callout; printed as a note (54a)',
     'notes_refused': 'already left off the drawing (19)', 'notes_trimmed': 'already left off the drawing (19)',
     'chamfers': 'what was called out', 'faceted_edges': 'what was left alone', 'aux_views': 'what was drawn',
     'ortho_warnings': 'the size views fell back to sheet 1 (13c)', 'asm_tol_ignored': 'the generic block was printed (58)',
@@ -152,8 +153,8 @@ def found(ck):
     if ap is not None:
         for p in ap.get('problems') or []:
             add('57', 'approval', f"approval stamp: {p}", 'initials and date go in together')
-        if not ap.get('approved'):
-            add('57', 'approval', 'not approved yet: APPROVED BY and DATE are blank', 'the engineer approves it', RELEASE)
+        if not ap.get('approved') and ap.get('process'):     # a job with no approval step is never held for one (57a)
+            add('57', 'approval', 'not approved yet: REV, APPROVED BY and DATE are blank', 'the engineer approves it', RELEASE)
     if str(ck.get('bom_tree') or '').startswith('not checked') or 'not found among the BOM rows' in str(ck.get('bom_tree') or ''):
         add('102b', 'bom_tree', f"sub-assemblies and BOM rows: {ck['bom_tree']}", 'give the assembly STEP, so its sub-assemblies can be read')
     if ck.get('ok') is False and not out:

@@ -13,6 +13,44 @@
 - On machined and cut parts the radius callout's leader leaves the slot's near end and runs outward, instead of crossing the part. A blind slot shows its depth beside the radius.
 - The engineer can pick another style for a drawing: one callout with the distance between the radius centers, one with the overall length, or two dimensions on the slot. The style never depends on how the part is made.
 
+## 2026-12-27: Circuit boards on assembly drawings are drawn as a plain board with a few main parts
+
+- An assembly drawing no longer draws every resistor and chip. A circuit board is a plain rectangle with its screw holes, its connectors, the parts that touch something else, and its tallest parts.
+- The model and the parts list do not change, and a drawing of the board itself still shows everything.
+- An engineer can name the parts to show on one drawing, or have the whole board drawn.
+- Sheets with a full board on them are made much faster: a sample with 144 components took 19 seconds instead of 74, with the speed-up below already in.
+
+## 2026-12-27: Slow drawings really go faster in cloud sessions
+
+- After a yes to "draw it faster", a cloud session with 4 cores still drew one view at a time. It now draws up to 3 at once and keeps one core free. The drawing comes out exactly the same.
+- Other long CAD jobs in a cloud session get the same room.
+- Nothing changes on your own PCs: they keep the same cores and memory free for Fusion and your other programs.
+
+## 2026-12-26: Fewer revision triangles, rev letters without an approval step, an ECR column and month/day/year dates
+
+- Revision triangles: one near each view that changed (off its upper right corner, never on the view) and one beside the parts list, however many things changed there. The revision table's description says what changed. No more triangle on every changed spot and row.
+- A triangle that finds no room at full size is drawn smaller.
+- A drawing in a job with no approval step (the normal case: personal projects, anyone working alone) prints its rev letter as soon as it is made. APPROVED BY and DATE may stay blank, and nothing calls the drawing unfinished because of it.
+- One letter a day there: a model changed again on the day its newest letter was made keeps that letter. The change is added to that letter's row in the rev log.
+- A job that does have an approval step prints no letter in the REV box until it is approved. Its rev log and triangles still show the letter.
+- The revision table has a new first column, ECR, for the change request number (up to ECR-999999 on one line). It is blank where there is none.
+- The revision table prints its dates month/day/year with four-digit years, such as 04/03/2026. The title block date is unchanged, and rev log files are read as before.
+- The ECR, REV, BY and DATE columns are only as wide as their longest text, so DESCRIPTION gets the rest of the same 108 mm table.
+- A date typed into a rev log with slashes and a four-digit year that could be read two ways (03/04/2026) now stops the run and asks for year-month-day. One that reads only one way (25/03/2026, 03/25/2026) is taken that way.
+## 2026-12-26: No cosmetic threads in assembly drawings
+
+- An assembly drawing no longer draws thread lines (cosmetic threads) in any view, at any size: a screw or a threaded hole there is a plain outline. This is how SolidWorks does it.
+- A person can turn them on for one drawing: for every view, or only for the views named. Turned on, they look as they did before.
+- Part drawings are unchanged. A thread size the engineer wrote on the drawing stays: that is text, not thread lines. The check report still lists every thread.
+
+## 2026-12-26: Groove angle and root gap now print on the weld symbol
+
+- A butt weld's root gap prints inside its weld symbol, and its groove angle just beyond the symbol's open end. Before, both were only in the weld table.
+- The weld table no longer has the ANGLE and ROOT GAP columns.
+- It works for square, V and bevel welds, on the arrow side, the other side and both sides, with one number or both. On a weld on both sides the angle prints on each side and the gap once.
+- A symbol with a gap is drawn a little larger, so the number never touches its lines. A weld with neither number looks as before.
+- A weldment no longer needs a weld table to carry these numbers.
+- Nothing to do on a PC.
 ## 2026-12-26: New default tolerance blocks
 
 - The default numbers in the tolerance block changed for most ways of making a part. They now go by decimal places, whatever the part's size, and are looser only where a process can't hold them. Each number has a named shop or engineering source; the ISO classes are no longer the basis.

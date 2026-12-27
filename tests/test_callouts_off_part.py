@@ -121,6 +121,14 @@ def test_every_machined_part_callout_stands_off_its_view(tmp_path, monkeypatch):
     assert json.load(open(tmp_path / 'p.checks.json'))['callouts_on_part'] == []
 
 
+def test_a_bends_inside_radius_stands_inside_the_bend_on_purpose(tmp_path, monkeypatch):
+    """rule 54a sets a bend's inside radius in the open side of the bend, inside the view's outline: that is no callout left on the part."""
+    import test_bend_radius_inside as BR
+    sh = BR._odd(tmp_path, monkeypatch)
+    assert 'R2.0' in [ld.name for ld in sh.leaders] and sh.on_part == []
+    assert json.load(open(tmp_path / 'b.checks.json'))['callouts_on_part'] == []
+
+
 def test_words_that_find_no_room_off_the_view_are_listed(tmp_path, capsys):
     class V:
         def bbox(self):
