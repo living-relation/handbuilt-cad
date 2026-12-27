@@ -182,6 +182,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 81a. **Slots and cut-outs in bent sheet metal are sized and placed on the flat pattern sheet too:** a slot by `SLOT 6 X 14 CENTER TO CENTER THRU`, width by the distance between its radius centers, at its middle, never on the formed views; a rectangle by an ordinate to each of its four sides and one corner radius, never a note. [build: test_flat_cutouts] [gate: cutouts_not_sized]
 82. **Bend lines** run past the blank, tagged B1, B2: thin phantom on inch sheets, thin continuous on metric. [build: test_sheetmetal]
 83. **Bend table on the flat pattern sheet.** K is the engineer's; the usual K prints as `ASSUMED, NOT FROM THE MODEL`. [build: test_sheetmetal]
+83a. **Which K:** the K given for the part, then the model's own K, then the user's K factor table (`k-factors.csv` in their project or models folder), then the usual K. Only the first two print alone. [build: test_k_table]
 84. **Reliefs, tabs and notches are sized once,** by the flat pattern's ordinates. [look]
 85. **Grain arrow only when the engineer sets a grain direction.** [build: test_sheetmetal]
 86. **Design limits, checked on the flat pattern:** hole size, hole to edge, hole to bend, flange length, bend relief (numbers in the details). Nothing tied to one shop's tooling. [gate: model_problems]
