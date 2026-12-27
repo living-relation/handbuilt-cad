@@ -23,7 +23,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- c9597a30d28f 2026-12-26: Groove angle and root gap print on the weld symbol, the weld table loses its ANGLE and ROOT GAP columns (DRAWING-RULES 90a, 103)
+- 1eeaec972891 2026-12-27: Groove angle and root gap print on the weld symbol, the weld table loses its ANGLE and ROOT GAP columns (DRAWING-RULES 90a, 103)
+- f8ade9972521 2026-12-26: The MATERIAL box prints the model's own material; words typed over it on one drawing print as typed and the check report notes them; never guessed (DRAWING-RULES 42) (PR 283)
 - 61b1a0baa0c4 2026-12-26: A weldment's cut list reads from the bottom up like the BOM: headings at the bottom of the same box, item 1 just above them, the CUT LIST title still on top; spec cut_list_reads 'down' turns one drawing's list around; a list that reads the wrong way is an open item (DRAWING-RULES 93)
 - d3a3a6fcc2f9 2026-12-26: The parts list stands a little space (3 mm) above the title block on sheet 1 again, and the same above the title strip on BOM sheets; an automatic list always goes to that place; a typed place (bom_place) wins (DRAWING-RULES 102a)
 - af47d9949fcb 2026-12-26: a thread in a bought part's model (teeth of spline faces, no cylinder under them) is swapped for the symbol the same way, and the maker's file stays as it is; background text only (DRAWING-RULES 16b) (PR 282) (no copy change)
