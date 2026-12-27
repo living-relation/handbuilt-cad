@@ -111,6 +111,18 @@ def test_a_section_counts_only_the_holes_it_cuts_through(tmp_path, monkeypatch):
     got, bad, words = run(tmp_path, monkeypatch, p)
     assert got == [] and bad == [] and 'SECTION A-A' in words and 'SECTION B-B' in words
     assert words.count('2X ⌀6 ↧6') == 1 and words.count('⌀6 ↧6') == 2 and '3X' not in words
+    lines = words.split('\n')                                               # each section places its holes: their heights, and where it cuts
+    assert all(v in lines for v in ('15', '25', '30', '42'))
+
+
+def test_a_hole_a_section_sizes_but_does_not_place_holds_the_drawing(tmp_path, monkeypatch):
+    import auxview
+    real = auxview.section_sheet
+    monkeypatch.setattr(auxview, 'section_sheet', lambda *a: dict(real(*a), ord_at=[]))
+    p = Box(80, 60, 40).cut(Pos(0, 0, 5) * Box(60, 40, 40), Pos(-30, 12, 5) * Rot(0, 90, 0) * Cylinder(3, 12))
+    ck, _ = draw(tmp_path, p.solids()[0])
+    assert [m['text'].split(' has')[0] for m in ck['sizes_missing'] if 'hole' in m['text']] == [
+        'centre of the hole ⌀6 ↧6 at Y = 42 from the low side', 'centre of the hole ⌀6 ↧6 at Z = 25 from the low side']
 
 
 def test_a_through_hole_covered_on_the_near_side_is_read_from_the_other(tmp_path, monkeypatch):

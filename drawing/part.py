@@ -758,14 +758,17 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
             import draftcheck
             sheets[0].drafting_warnings+=draftcheck.hidden_chamfers([(OPPOSITE[r['want']],r['text'],r['count']) for r in cfar.values()])
     todo=[dict(q,holes=hs) for q in todo for hs in auxview.one_cut(q['holes'])]      # a section counts the holes it cuts through, and no others
-    cuts=[dict(text=(f"{len(q['holes'])}X " if len(q['holes'])>1 and not _re.match(r'\d+X ',q['text']) else '')+q['text'],frame=auxview.straight(q['holes'][0]),hole=q['holes'][0],ids=set(),
+    cuts=[dict(text=(f"{len(q['holes'])}X " if len(q['holes'])>1 and not _re.match(r'\d+X ',q['text']) else '')+q['text'],frame=auxview.straight(q['holes'][0]),hole=q['holes'][0],holes=q['holes'],ids=set(),
                far={h['id'] for h in q['holes']}) for q in todo]
     for t in aux_todo(sheets)+cuts:      # no view can look straight at them: a section along the hole
         ov=auxview.section_sheet(t,next(c for c in auxview.LETTERS if c not in labels))
         if ov is None: continue
+        if 'far' in t: ov['ordinates']=ord_on      # the section places its holes, as sheet 1 places its own
         try: sh,keep=more(ov,*(('a section along a hole no view shows','21d') if 'far' in t else ('a section along a hole in an angled face',)))
         except RuntimeError as e: warned('21d',f"no section along the hole {t['text'].splitlines()[0]}: {e}",spec['pn']); continue
-        if 'far' in t: sh.holes_done|=t['far']; keep()
+        if 'far' in t:
+            sh.holes_done|=t['far']; keep()
+            spec.setdefault('_section_holes',[]).extend((h['axis'],auxview.mid(h),t['text'].split('\n')[0]) for h in t['holes'])      # it places them too (sizes_missing)
         elif sh.aux_noted: sh.aux_noted|=t['ids']; keep()
     for q in far_todo(): spec.setdefault('_holes_hidden',[]).append((VIEW_FOR_AXIS[q['axis']],q['text'].split('\n')[0],len(q['holes'])))
     spec['_revlog_src']=revsrc
@@ -933,6 +936,12 @@ def sizes_missing(spec,solid,sheets,tol=0.03):
             if a==r['axis'] or any(abs(c-q)<=tol for q in cover.get(a,[])) or any(a==oa and abs(c-oc)<=tol for oa,oc in ok): continue
             out.append(dict(axis=a,position_mm=round(c,3),from_low_side=dlen(c-lo[a]),
                             text=f"centre of the R{dlen(min(r['segs']),kind='radius')} open bore at {a} = {dlen(c-lo[a])} from the low side has no dimension"))
+    for a,p,t in spec.get('_section_holes') or []:      # a hole only a section shows: the section sheet says where it is (DRAWING-RULES 21d)
+        for k in 'XYZ':
+            c=float(p['XYZ'.index(k)])
+            if k==a or any(abs(c-q)<=tol for q in cover.get(k,[])) or any(k==oa and abs(c-oc)<=tol for oa,oc in ok): continue
+            out.append(dict(axis=k,position_mm=round(c,3),from_low_side=dlen(c-lo[k]),
+                            text=f"centre of the hole {t} at {k} = {dlen(c-lo[k])} from the low side has no dimension"))
     for r in out: print(f"WARNING: {spec.get('pn')}: {r['text']} (DRAWING-RULES 50b)")
     return out
 
@@ -1080,6 +1089,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     ord_on=bool(spec.get('ordinates',proc=='machined'))
     ord_uv=defaultdict(list); sh.converted_dims=[]
     ord_one=defaultdict(list)      # {view: [(0 across or 1 up, point)]}: ordinates that give one of a point's two places
+    for vn,i,p in spec.get('ord_at') or []:      # a hole sized in a section: where its axis runs in the section, and where the section cuts (DRAWING-RULES 21d)
+        if ord_on and vn in V: ord_one[vn].append((i,V[vn].uv(np.asarray(p,float))))
     sh.size_ord=ord_on
     sh.size_cover=defaultdict(list)   # model positions along X, Y, Z that a dimension on this sheet gives
     def edge_uv(v,axis):
@@ -1281,6 +1292,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             atx=side_pos(v,ax_side); aty=side_pos(v,ay_side)
             HC=np.array([v.uv(p) for p in ordpts.get(vn,[])]).reshape(-1,2); lines=v.drawn_lines()
             for i,at,side,vals_ in ((0,atx,ax_side,[datum[0]]+ux),(1,aty,ay_side,[datum[1]]+uy)):
+                if len(vals_)==1 and spec.get('ord_at'): continue      # a section that places holes one way only: no lone 0 the other way
                 j=1-i; up=side in ('above','right'); near=max if up else min; far=min if up else max
                 seen=[];PP=[];VV=[];mid=set()
                 for c in vals_:      # each line starts at its feature: at the farthest hole centre it places, and through the others (DRAWING-RULES 62a)

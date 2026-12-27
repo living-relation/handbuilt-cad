@@ -6,6 +6,7 @@
 - When another view shows the whole group, the callout goes there (the view from below, in that example) and the drawing gets that view when it has none. When no one view shows them all, each view counts the ones it shows and none is counted twice.
 - Corners no view can show are never counted. They are listed for the engineer and the drawing is held.
 - A section that sizes holes no view can look at counts only the holes it cuts through. Equal holes off its cutting plane get a section of their own. Before, one section said `3X` while it cut through one hole.
+- A hole sized in such a section now gets its location there too: its height in the section, and where the section cuts. Before, it had a size but no location, and the drawing still passed as ready. A hole left without a location now holds the drawing.
 - A covered corner is no longer taken for a shown one at small scales.
 - Not changed: counts on a flat pattern and in the view of an angled face. They already counted only that view's own features.
 
