@@ -94,8 +94,15 @@ def rev_key(rev):
 
 
 # ---------------- dates ----------------
+class AmbiguousDate(Exception):
+    """a slash date with a four-digit year whose first two numbers can each be the day or the month. Not a ValueError on
+    purpose: the places that pass over an unreadable date must not pass over this one, it stops the run."""
+
+
 def to_ddmmyy(d):
-    """date / datetime / 'YYYY-MM-DD' / 'dd/mm/yy' / 'dd/mm/yyyy' -> 'dd/mm/yy'."""
+    """date / datetime / 'YYYY-MM-DD' / 'dd/mm/yy' / 'dd/mm/yyyy' -> 'dd/mm/yy'. A two-digit year is always
+    day/month, as every old log is. A four-digit year is read the one way it can be (25/03/2026, 03/25/2026); when both
+    numbers are 12 or less and differ it raises AmbiguousDate."""
     if d is None or d == "": return ""
     if isinstance(d, (datetime.date, datetime.datetime)): return d.strftime("%d/%m/%y")
     s = str(d).strip()
@@ -104,7 +111,15 @@ def to_ddmmyy(d):
     m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{2}|\d{4})$", s)
     if m:
         y = int(m[3]); y = y + 2000 if y < 100 else y
-        return datetime.date(y, int(m[2]), int(m[1])).strftime("%d/%m/%y")
+        a, b = int(m[1]), int(m[2])
+        if len(m[3]) == 4:
+            # the sheet now prints month first with a four-digit year (to_mmddyyyy), so a typed nn/nn/yyyy may be
+            # either order. One that reads only one way is read that way; one that reads both ways stops.
+            if a <= 12 and b <= 12 and a != b:
+                raise AmbiguousDate(f"the date {s} can be read two ways ({a} is the day or the month): "
+                                    f"write the date as year-month-day, like {y:04d}-{b:02d}-{a:02d} or {y:04d}-{a:02d}-{b:02d}")
+            if b > 12 and a <= 12: a, b = b, a
+        return datetime.date(y, b, a).strftime("%d/%m/%y")
     raise ValueError(f"unrecognised date {d!r} (use dd/mm/yy)")
 
 

@@ -39,3 +39,17 @@ def test_table_dates_print_month_day_year_on_one_line():
     cells = D.revlog_layout(rows)[0]
     assert [c[3] for c in cells] == [['01/05/2026'], ['12/26/2026']]                       # one line each, zeros kept
     assert D._tw('12/28/2028', D.REVLOG_H[1]) < D.REVLOG_COLS[3] - 1.5 and sum(D.REVLOG_COLS) == 108
+
+
+def test_a_four_digit_slash_date_that_reads_two_ways_stops():
+    """old rows keep their reading (two-digit year = day/month); a four-digit slash date is read the one way it can be,
+    and stops with a plain message when it can be read both ways."""
+    import pytest
+    assert R.to_ddmmyy('03/04/26') == '03/04/26' and R.to_mmddyyyy('03/04/26') == '04/03/2026'
+    assert R.to_mmddyyyy('2026-04-03') == '04/03/2026'
+    assert R.to_ddmmyy('25/03/2026') == '25/03/26' and R.to_ddmmyy('03/25/2026') == '25/03/26'
+    assert R.to_ddmmyy('05/05/2026') == '05/05/26'
+    for f in (R.to_ddmmyy, R.to_mmddyyyy):
+        with pytest.raises(R.AmbiguousDate, match='write the date as year-month-day'):
+            f('03/04/2026')
+    assert not issubclass(R.AmbiguousDate, ValueError)

@@ -8,6 +8,7 @@
 - One letter a day there: a model changed again on the day its newest letter was made keeps that letter. The change is added to that letter's row in the rev log.
 - A job that does have an approval step prints no letter in the REV box until it is approved. Its rev log and triangles still show the letter.
 - The revision table prints its dates month/day/year with four-digit years, such as 04/03/2026, in a wider DATE column. The title block date is unchanged, and rev log files are read as before.
+- A date typed into a rev log with slashes and a four-digit year that could be read two ways (03/04/2026) now stops the run and asks for year-month-day. One that reads only one way (25/03/2026, 03/25/2026) is taken that way.
 ## 2026-12-26: A scan or a mesh no longer gets a part drawing
 
 - A part drawing is not made when the part is a scan file, a mesh file, or a body made of mesh triangles. Before, it was drawn as an outline and dimensioned as well as it could be, with a warning.
