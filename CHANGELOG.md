@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-27: Circuit boards on assembly drawings are drawn as a plain board with a few main parts
+
+- An assembly drawing no longer draws every resistor and chip. A circuit board is a plain rectangle with its screw holes, its connectors, the parts that touch something else, and its tallest parts.
+- The model and the parts list do not change, and a drawing of the board itself still shows everything.
+- An engineer can name the parts to show on one drawing, or have the whole board drawn.
+- Sheets with a full board on them are made much faster: a sample with 144 components took 31 seconds instead of 156.
+
 ## 2026-12-27: A personal project no longer needs drawings
 
 - Drawings are required only for a design that goes into a PDM system, such as sparkCAD. There, filing still fails when a part we make has no drawing.
