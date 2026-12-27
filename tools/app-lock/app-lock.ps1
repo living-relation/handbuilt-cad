@@ -16,9 +16,11 @@
 #   app-lock.ps1 -Name harness-design|fusion-desktop leave   -Holder <name>          # step out of the waiting line
 #
 # Waiting line: an acquire that is refused puts its holder in line (file <name>.queue beside the lock) and each
-# retry keeps the place. When the lock comes free, only the first in line may take it for -TurnSec seconds
-# (default 120); after that it loses its place and the next one gets the same time. A place that is not
-# refreshed for -WaitDropMin minutes (default 15) drops out. acquire -WaitSec N keeps trying for N seconds.
+# retry keeps the place. When the lock comes free, only the first in line may take it, for a time that fits
+# how often that session asks: twice its longest gap between tries, at least -TurnSec (default 120) and at most
+# -MaxTurnSec (default 900) seconds; a session that asked only once gets -FirstTurnSec (default 600). After
+# that it loses its place and the next one gets its own time. A place that is not refreshed for -WaitDropMin
+# minutes (default 45) drops out. acquire -WaitSec N keeps trying for N seconds.
 # A session with the script from before the line is not held back by it; the lock file itself is unchanged.
 # -Name also takes test-<anything>: a made-up lock for trying the script on a PC without touching a real one.
 #
@@ -37,7 +39,9 @@ param(
     [int]$IntervalSec = 300,
     [int]$StaleMinutes = 15,
     [int]$TurnSec = 120,
-    [int]$WaitDropMin = 15,
+    [int]$MaxTurnSec = 900,
+    [int]$FirstTurnSec = 600,
+    [int]$WaitDropMin = 45,
     [int]$WaitSec = 0,
     [switch]$Json
 )
@@ -113,7 +117,9 @@ function Read-Queue {
             if (-not $w -or -not $w.holder) { continue }
             $seen = ConvertTo-Iso $w.last_seen
             if ((Get-AgeSec $seen) -gt ($WaitDropMin * 60)) { continue }
-            [void]$q.waiting.Add([ordered]@{ holder = [string]$w.holder; kind = [string]$w.kind; since = (ConvertTo-Iso $w.since); last_seen = $seen })
+            $gap = 0
+            try { if ($w.PSObject.Properties['gap_sec'] -and $null -ne $w.gap_sec) { $gap = [int]$w.gap_sec } } catch { $gap = 0 }
+            [void]$q.waiting.Add([ordered]@{ holder = [string]$w.holder; kind = [string]$w.kind; since = (ConvertTo-Iso $w.since); last_seen = $seen; gap_sec = $gap })
         }
         if ($raw.turn_holder) { $q.turn_holder = [string]$raw.turn_holder; $q.turn_started = (ConvertTo-Iso $raw.turn_started) }
     } catch { $q.waiting.Clear(); $q.turn_holder = ''; $q.turn_started = '' }
@@ -134,10 +140,21 @@ function Find-InLine($Q, [string]$Who) {
 # Puts the holder at the back of the line, or refreshes its place. Returns its place, counted from 1.
 function Join-Line($Q) {
     $i = Find-InLine $Q $Holder
-    if ($i -ge 0) { $Q.waiting[$i].last_seen = Now; return ($i + 1) }
-    [void]$Q.waiting.Add([ordered]@{ holder = $Holder; kind = $Kind; since = (Now); last_seen = (Now) })
+    if ($i -ge 0) {
+        # gap_sec: the longest time this session has let pass between two tries. It sets how long its turn lasts.
+        $gap = [int][math]::Min(86400, [math]::Round((Get-AgeSec $Q.waiting[$i].last_seen)))
+        if ($gap -gt [int]$Q.waiting[$i].gap_sec) { $Q.waiting[$i].gap_sec = $gap }
+        $Q.waiting[$i].last_seen = Now; return ($i + 1)
+    }
+    [void]$Q.waiting.Add([ordered]@{ holder = $Holder; kind = $Kind; since = (Now); last_seen = (Now); gap_sec = 0 })
     Write-Log "WAIT $Holder ($Kind) place $($Q.waiting.Count)"
     return $Q.waiting.Count
+}
+# How long the first in line has to take a free lock: twice its longest gap between tries, within the limits.
+function Get-TurnSec($Entry) {
+    $gap = [int]$Entry.gap_sec
+    if ($gap -le 0) { return [math]::Max($TurnSec, $FirstTurnSec) }
+    return [int][math]::Max($TurnSec, [math]::Min($MaxTurnSec, 2 * $gap))
 }
 function Remove-FromLine($Q, [string]$Who) { $i = Find-InLine $Q $Who; if ($i -ge 0) { $Q.waiting.RemoveAt($i) } }
 # The lock just came free: the first in line gets its turn from now.
@@ -294,20 +311,21 @@ switch ($Command) {
                 $Q.turn_holder = ''; $Q.turn_started = ''
                 $place = Join-Line $Q
                 Write-Queue $Q
-                return @{ ok = $false; why = "held by $($L.holder) ($($L.kind)), last check-in $($L.last_checkin). You are number $place of $($Q.waiting.Count) in line; run acquire again at least every minute to keep your place" }
+                return @{ ok = $false; why = "held by $($L.holder) ($($L.kind)), last check-in $($L.last_checkin). You are number $place of $($Q.waiting.Count) in line; run acquire again every few minutes (at least every $WaitDropMin) to keep your place" }
             }
             if (-not $L) {
-                # Free: the first in line has $TurnSec seconds to take it, then the next one does.
+                # Free: the first in line has its turn time to take it, then the next one does.
                 while ($Q.waiting.Count -and $Q.waiting[0].holder -ne $Holder) {
                     $head = [string]$Q.waiting[0].holder
                     if ($Q.turn_holder -ne $head -or -not $Q.turn_started) { $Q.turn_holder = $head; $Q.turn_started = Now }
-                    $left = [int][math]::Ceiling($TurnSec - (Get-AgeSec $Q.turn_started))
+                    $allow = Get-TurnSec $Q.waiting[0]
+                    $left = [int][math]::Ceiling($allow - (Get-AgeSec $Q.turn_started))
                     if ($left -gt 0) {
                         $place = Join-Line $Q
                         Write-Queue $Q
-                        return @{ ok = $false; why = "free, but $head is first in line and has $left more seconds to take it. You are number $place of $($Q.waiting.Count) in line; run acquire again at least every minute to keep your place" }
+                        return @{ ok = $false; why = "free, but $head is first in line and has $left more seconds to take it. You are number $place of $($Q.waiting.Count) in line; keep running acquire to keep your place" }
                     }
-                    Write-Log "SKIP $head (first in line, did not take the lock within $TurnSec s)"
+                    Write-Log "SKIP $head (first in line, did not take the lock within $allow s)"
                     $Q.waiting.RemoveAt(0); $Q.turn_holder = ''; $Q.turn_started = ''
                 }
             }

@@ -23,6 +23,7 @@ function Age-Queue([string]$Field, [int]$Sec, [string]$Who = '') {
     $q = $j | ConvertFrom-Json
     $old = (Get-Date).ToUniversalTime().AddSeconds(-$Sec).ToString('o')
     if ($Field -eq 'turn_started') { $q.turn_started = $old }
+    elseif ($Field -eq 'gap_sec') { foreach ($w in @($q.waiting)) { if ($w.holder -eq $Who) { $w.gap_sec = $Sec } } }
     else { foreach ($w in @($q.waiting)) { if ($w.holder -eq $Who) { $w.last_seen = $old } } }
     $q.waiting = @($q.waiting)
     Set-Content $queue (ConvertTo-Json -InputObject $q -Depth 4)
@@ -64,6 +65,7 @@ try {
     # The first in line does not come: after the turn time the next one gets it.
     Check 'release B' (Run release -Holder B).code 0
     Check 'D refused during C''s turn' (Run acquire -Holder D -Kind remote).code 2
+    # C asked twice a few seconds apart, so its turn is the shortest one, 2 minutes.
     Age-Queue 'turn_started' 130
     Check 'D takes it after C''s turn ran out' (Run acquire -Holder D -Kind remote).code 0
     Check 'C lost its place' (Line) ''
@@ -75,9 +77,31 @@ try {
     Check 'C leaves' (Run leave -Holder C).code 0
     Check 'line is E' (Line) 'E'
     Check 'leave when not in line is fine' (Run leave -Holder C).code 0
-    Age-Queue 'last_seen' 1000 'E'
+    # A session that looks only now and then: its turn lasts twice its longest gap between tries.
+    Age-Queue 'last_seen' 300 'E'
+    Check 'E asks again after 5 minutes and keeps its place' ((Run acquire -Holder E -Kind remote).out -like '*number 1 of 1 in line*') $true
+    Check 'E''s gap is remembered' ([int](Get-Content $queue -Raw | ConvertFrom-Json).waiting[0].gap_sec -ge 300) $true
     Check 'release D' (Run release -Holder D).code 0
-    Check 'F takes it: E was not refreshed for 15 minutes' (Run acquire -Holder F -Kind remote).code 0
+    Age-Queue 'turn_started' 400
+    Check 'F refused: E has 10 minutes, 400 s are gone' (Run acquire -Holder F -Kind remote).code 2
+    Check 'F leaves' (Run leave -Holder F).code 0
+    Check 'E takes it late' (Run acquire -Holder E -Kind remote).code 0
+    # A session that asked only once gets 10 minutes; the longest turn is 15.
+    Check 'F joins with one try' (Run acquire -Holder F -Kind remote).code 2
+    Check 'release E' (Run release -Holder E).code 0
+    Age-Queue 'turn_started' 500
+    Check 'G refused: F asked once, 500 s of its 600 are gone' (Run acquire -Holder G -Kind remote).code 2
+    Check 'G leaves' (Run leave -Holder G).code 0
+    Age-Queue 'gap_sec' 5000 'F'
+    Age-Queue 'turn_started' 950
+    Check 'G takes it: no turn is longer than 15 minutes' (Run acquire -Holder G -Kind remote).code 0
+    Check 'release G' (Run release -Holder G).code 0
+    # A place that is not refreshed drops out.
+    Check 'D holds again' (Run acquire -Holder D -Kind remote).code 0
+    Check 'E joins' (Run acquire -Holder E -Kind remote).code 2
+    Age-Queue 'last_seen' 2800 'E'
+    Check 'release D' (Run release -Holder D).code 0
+    Check 'F takes it: E was not refreshed for 45 minutes' (Run acquire -Holder F -Kind remote).code 0
     Check 'release F' (Run release -Holder F).code 0
     Check 'no line file left' (Test-Path $queue) $false
 

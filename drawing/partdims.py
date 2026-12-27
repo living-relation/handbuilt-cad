@@ -8,11 +8,11 @@ Spec dims (in a sheet's 'dims' list, beside 'lin', 'note' and 'text'):
         (the view's bottom-left datum faces, so no value is negative); each line starts at its point and carries the
         value and its feature name. Values closer than one text height are jogged apart.
     ('htable', view, origin, [('A1', point[, (dx, dy) or None[, 'SIZE CALLOUT']]), ...],
-        {'at': (x, y) top-left of the table, 'size_of': {'A': '⌀4.0 THRU', 'B3': 'SLOT 2.6 x 14.0 THRU'},
-         'sizes': ['A1 - A24: SLOT 2.6 x 14.0 THRU'], 'datums': ['...'], 'blocks': 2, 'tag_off': (dx, dy), 'title': 'HOLE TABLE'})
+        {'at': (x, y) top-left of the table, 'size_of': {'A': '⌀4.0 THRU', 'B3': 'SLOT 2.6 X 11.4 CENTER TO CENTER THRU'},
+         'sizes': ['A1 - A24: SLOT 2.6 X 11.4 CENTER TO CENTER THRU'], 'datums': ['...'], 'blocks': 2, 'tag_off': (dx, dy), 'title': 'HOLE TABLE'})
         A hole table (ASME Y14.5-2018 4.6.3 tabulated dimensioning): each feature is tagged on the view, the X / Y origin
         arrows sit at the view's 0,0 and the table lists TAG | X LOC | Y LOC | SIZE (the owner, 2026-12-19: "they need more
-        than just location"). SIZE is the row's full callout (diameter or slot W x L, THRU or depth, thread): the row's 4th
+        than just location"). SIZE is the row's full callout (diameter, or a slot's width X the distance between its radius centres, THRU or depth, thread): the row's 4th
         item, else 'size_of' by tag, then by tag letter, else a 'sizes' line 'A1 - A24: <callout>' for that letter (such a
         line then goes into the column, not under the table). Its width follows the longest callout. Lines under the table
         carry only shared notes and the pattern datums. A row with no size prints a WARNING and is listed in

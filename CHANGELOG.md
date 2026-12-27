@@ -3,11 +3,19 @@
 ## 2026-12-26: Sessions waiting for Fusion or harness.design now get the app in order
 
 - A session that asks for the Fusion Desktop or harness.design lock while another one has it is put in a waiting line. Before, whoever asked first after a release got it, so a waiting session could be passed over.
-- When the lock comes free, only the first in line can take it for 2 minutes. If it doesn't, the next one gets its turn.
-- A session that stops asking drops out of the line by itself after 15 minutes, or at once when it says it has left.
+- When the lock comes free, only the first in line can take it. It gets 2 to 15 minutes, by how often it has been asking, so a session that looks only every few minutes keeps its turn. If it doesn't come, the next one gets its turn.
+- A session that stops asking drops out of the line by itself after 45 minutes, or at once when it says it has left.
 - The status readout lists who is waiting, so a session with several jobs can give the app up between them.
 - A session still running the older script is not held back by the line until its copy updates. Locks it holds are respected as before.
 - Nothing to do on a PC.
+
+## 2026-12-26: Slots are sized between their radius centers
+
+- On a flat pattern a slot now reads its width and the distance between its two radius centers, for example `SLOT 6.0 X 14.0 CENTER TO CENTER THRU`. Before, it gave the overall length, which nobody can set a cutter or a punch to.
+- A cross marks each radius center and the middle of the slot. The slot is still placed by its middle.
+- Slots in a bent part are sized on the flat pattern only. A bent part whose blank was supplied and could not be matched with the model used to print the slot's end radius on the formed views; that is gone.
+- If an engineer types a slot size with an overall length, the build lists it so a person can change it.
+- Machined parts are not changed: a slot there keeps its end radius and a place for each radius center.
 
 ## 2026-12-26: A part made two ways has one set of tolerances again, the looser of the two
 

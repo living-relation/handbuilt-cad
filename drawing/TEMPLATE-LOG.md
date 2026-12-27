@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- e0a5d78fa4e1 2026-12-26: A slot is sized by its width and the distance between its two radius centers on the flat pattern, SLOT 6 X 14 CENTER TO CENTER THRU, with a cross on each radius center and the middle; an overall length typed on a slot is listed; a slot's end radius prints with its value where its width is not given (DRAWING-RULES 53, 65, 81a)
 - b27e9bb68da8 2026-12-26: A part made by more than one process has one set of tolerances, each row the looser of its processes: the MACHINED (MACH) column and the MACH mark after a size are gone (replaces the 2026-12-24 line); a tighter size carries the engineer's own tolerance (DRAWING-RULES 58b)
 - 99baebb22610 2026-12-26: a leader over a balloon, a text or another leader is a warning, never an open item, on every kind of drawing; no drawing looks different (DRAWING-RULES 27, 27a)
 - 23298ce4107c 2026-12-26: Rule 108a (every leader bends) and rules 24, 27, 28, 68, 71 and 101 are in the short list form; their full text is in DRAWING-DETAILS.md (no copy change) (PR 262)
