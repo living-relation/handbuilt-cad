@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-26: Threads in bought parts' models draw as the thread symbol
+
+- A thread that a maker modeled tooth by tooth in a bought part (a screw terminal on a circuit board, a connector's coupling thread) now draws as the plain thread symbol, like every other thread. Before, the drawing could not take such a thread out, drew it tooth by tooth and stayed NOT READY.
+- The maker's model file is never changed. The swap happens only inside the drawing.
+- Nothing else on a drawing changes. A thread that already drew as the symbol draws exactly as before.
+- Still to check: the real TE connector model, once the project that reported this sends it. A test shape with the same thread sizes passes.
+
 ## 2026-12-26: Crowded assembly views sort out their own crossed leader lines
 
 - When balloon leader lines cross in an assembly view, the drawing now fixes it by itself. First it gives the leaders more length: the balloons move to a square farther out round the view, the way SOLIDWORKS arranges them. If lines still cross, those items get their balloon in a front, top or right view that has more room.
