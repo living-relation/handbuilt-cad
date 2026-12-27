@@ -2096,7 +2096,10 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
         box(x,y0,x+w,y1,lab1 if lab=='UNLESS OTHERWISE SPECIFIED' else lab,v,VALUE_H,b); x+=w
 
 # ---------------- rev log (top right, sheet 1) ----------------
-REVLOG_COLS=(9,63,14,22)     # Rev | Description | By | Date  (108 mm wide; DATE holds MM/DD/YYYY on one line, DRAWING-RULES 8)
+REVLOG_ECR_CHARS=12          # longest ECR number the first column holds on one line (PLACEHOLDER until the ECR app's format is known)
+REVLOG_ECR_W=round(REVLOG_ECR_CHARS*1.7*0.82+3)      # same per-character allowance as _wrap, plus 1.5 mm each side
+REVLOG_COLS=(REVLOG_ECR_W,9,63,14,22)     # ECR | Rev | Description | By | Date  (DATE holds MM/DD/YYYY on one line, DRAWING-RULES 8)
+REVLOG_DESC=2                # index of the DESCRIPTION column (left-aligned, its own text height); BY is the next one
 REVLOG_RH=4.2                # minimum row height; a row grows when its text wraps
 REVLOG_H=(1.8,1.7)           # text height: description, other columns
 REVLOG_HMIN=1.3              # smallest text height the wrap may shrink to
@@ -2123,8 +2126,8 @@ def revlog_layout(rows,max_h=REVLOG_MAX_H):
     while True:
         cells=[];hts=[]
         for e in (rows or [None]):
-            c=('-','(NO REV LOG)','','') if e is None else (e.rev,e.desc,e.by,_revs_mod().to_mmddyyyy(e.date))
-            ls=[_wrap(x,REVLOG_COLS[k],hd if k==1 else ho) if k in (1,2) else [str(x)] for k,x in enumerate(c)]
+            c=('','-','(NO REV LOG)','','') if e is None else (getattr(e,'ecr',''),e.rev,e.desc,e.by,_revs_mod().to_mmddyyyy(e.date))
+            ls=[_wrap(x,REVLOG_COLS[k],hd if k==REVLOG_DESC else ho) if k in (REVLOG_DESC,REVLOG_DESC+1) else [str(x)] for k,x in enumerate(c)]
             n=max(len(l) for l in ls)
             cells.append(ls); hts.append(max(REVLOG_RH,n*max(hd,ho)*REVLOG_LP+1.4))
         tot=REVLOG_RH*2+sum(hts)
@@ -2154,17 +2157,17 @@ def revlog_table(sh,rows,x1=PW-10,y1=PH-10):
     sh.line((x0,y1-rh),(x1,y1-rh),'thin')
     sh.items.append(('tx',(x0+x1)/2,y1-rh/2,'REVISIONS',2.2,'center','center',0,True,False,'TEXT'))
     yt=y1-rh
-    for k,hdr in enumerate(('REV','DESCRIPTION','BY','DATE')):
+    for k,hdr in enumerate(('ECR','REV','DESCRIPTION','BY','DATE')):
         sh.items.append(('tx',(xs[k]+xs[k+1])/2,yt-rh/2,hdr,1.8,'center','center',0,True,False,'TEXT'))
     yt-=rh; sh.line((x0,yt),(x1,yt),'thin')
     for ls,r in zip(cells,hts):
         for k,lines in enumerate(ls):
-            h=hd if k==1 else ho; lp=max(hd,ho)*REVLOG_LP
+            h=hd if k==REVLOG_DESC else ho; lp=max(hd,ho)*REVLOG_LP
             ytop=yt-r/2+(len(lines)-1)*lp/2
             for i,t in enumerate(lines):
                 y=ytop-i*lp
-                if k==1: sh.items.append(('tx',xs[k]+1,y,t,h,'left','center',0,False,False,'TEXT'))
-                else: sh.items.append(('tx',(xs[k]+xs[k+1])/2,y,t,h,'center','center',0,k==0,False,'TEXT'))
+                if k==REVLOG_DESC: sh.items.append(('tx',xs[k]+1,y,t,h,'left','center',0,False,False,'TEXT'))
+                else: sh.items.append(('tx',(xs[k]+xs[k+1])/2,y,t,h,'center','center',0,k==REVLOG_DESC-1,False,'TEXT'))
         yt-=r
         if yt>y0+1e-6: sh.line((x0,yt),(x1,yt),'thin')
     for a in xs[1:-1]: sh.line((a,y0),(a,y1-rh),'thin')

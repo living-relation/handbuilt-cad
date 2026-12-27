@@ -14,7 +14,9 @@ LETTERS = [c for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if c not in "ILOQ"]   # 22 us
 _IDX = {c: i for i, c in enumerate(LETTERS)}
 N = len(LETTERS)
 
-RevEntry = namedtuple("RevEntry", "rev desc by date")
+RevEntry = namedtuple("RevEntry", "rev desc by date ecr", defaults=("",))
+# ecr: the engineering change request number that asked for this letter (the owner, 2026-12-26: "Add to the Rev table in
+# the drawing template. First column ECR number"). '' where there is none (a personal project): the cell stays blank.
 REVLOG_NAME = "REVLOG.md"
 REVLOG_MAX_ROWS = 6          # rows shown on the drawing; oldest dropped first
 
@@ -140,8 +142,8 @@ Rev log for this model and its drawing. One row per PR or release, never per edi
 Clerical revs (C.01, C.02 ...) are not listed. Rev A is always "Initial". Date is dd/mm/yy.
 The drawing's rev log table (sheet 1, top right) is generated from this file.
 
-| Rev | Description | By | Date |
-|-----|-------------|----|------|
+| Rev | Description | By | Date | ECR |
+|-----|-------------|----|------|-----|
 """
 
 def revlog_candidates(step_path, pn=None):
@@ -172,14 +174,14 @@ def read_revlog(path):
             cells = [c.strip() for c in s.strip("|").split("|")]
             if len(cells) < 4: continue
             if cells[0].lower() == "rev" or set(cells[0]) <= set("-: "): continue
-            out.append(RevEntry(cells[0].upper(), cells[1], cells[2], cells[3]))
+            out.append(RevEntry(cells[0].upper(), cells[1], cells[2], cells[3], cells[4] if len(cells) > 4 else ""))
     return out
 
 def write_revlog(path, entries, title=""):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(HEADER.format(title=f" - {title}" if title else ""))
         for e in entries:
-            f.write(f"| {e.rev} | {e.desc.replace('|', '/')} | {e.by} | {to_ddmmyy(e.date)} |\n")
+            f.write(f"| {e.rev} | {e.desc.replace('|', '/')} | {e.by} | {to_ddmmyy(e.date)} | {e.ecr} |\n")
 
 # ---------------- release records (where a letter's date comes from) ----------------
 class ReleaseDateError(ValueError):
@@ -268,14 +270,15 @@ def date_problems(entries, records):
             out.append(f"rev {l}: rev log says {got or 'no date'}, release record says {want} ({src})")
     return out
 
-def add_release(path, rev, desc, by=None, date=None, title="", records=None):
+def add_release(path, rev, desc, by=None, date=None, title="", records=None, ecr=None):
     """Record one release. Clerical revs are refused (not logged). If the letter is already logged
     (several edits in one PR / session), the existing row is updated instead of adding a new one.
     `by` = the initials of the person who REQUESTED the change (never an agent or tool name); None = the
     requester's initials from settings (env DRAWING_INITIALS / ~/.drawing-initials; prompts a human, stops an agent).
     Date: the letter's release record (`release_records`, or `records` = {letter: date}) when it has one, and a typed
     `date` that differs from it raises ReleaseDateError; with no record, the typed date or today. Older rows whose
-    dates differ from their records raise too, so one date can never be stamped on a run of letters."""
+    dates differ from their records raise too, so one date can never be stamped on a run of letters.
+    `ecr`: the change request number for this letter; None keeps the number the letter's row already has."""
     import settings as _S
     by = _S.check_initials(by) if by else _S.requester_initials()
     l, c = parse_rev(rev)
@@ -297,7 +300,8 @@ def add_release(path, rev, desc, by=None, date=None, title="", records=None):
     if bad:
         raise ReleaseDateError(f"{path}: rev log dates must come from each letter's release record: " + "; ".join(bad))
     date = to_ddmmyy(date or datetime.date.today())
-    e = RevEntry(l, desc, by, date)
+    if ecr is None: ecr = next((x.ecr for x in reversed(entries) if x.rev == l), "")
+    e = RevEntry(l, desc, by, date, str(ecr).strip())
     logged = [x.rev for x in entries if not is_clerical(x.rev)]
     latest = max(logged, key=letter_to_index) if logged else None
     if latest and letter_to_index(l) < letter_to_index(latest):
@@ -317,7 +321,7 @@ def table_rows(entries, max_rows=REVLOG_MAX_ROWS):
         try: l, c = parse_rev(e.rev)
         except ValueError: continue
         if c: continue
-        by_letter[l] = RevEntry(l, "Initial" if l == "A" else e.desc, e.by, to_ddmmyy(e.date))
+        by_letter[l] = RevEntry(l, "Initial" if l == "A" else e.desc, e.by, to_ddmmyy(e.date), e.ecr)
     rows = sorted(by_letter.values(), key=lambda e: letter_to_index(e.rev))
     return rows[-max_rows:] if max_rows else rows
 
