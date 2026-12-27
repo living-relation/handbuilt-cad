@@ -6,6 +6,12 @@
 - The maker's model file is never changed. The swap happens only inside the drawing.
 - Nothing else on a drawing changes. A thread that already drew as the symbol draws exactly as before.
 - Still to check: the real TE connector model, once the project that reported this sends it. A test shape with the same thread sizes passes.
+## 2026-12-26: Screws of one parts list row may go in at two build steps
+
+- An assembly drawing is no longer called NOT READY because some screws of one parts list row go in at one step and the rest at a later step. The step check counted item numbers only, so the second step looked like the same part fitted twice.
+- Still listed, and still NOT READY: the same screw fitted twice, a whole row fitted twice, and more screws fitted than the row holds.
+- New: when a later step adds screws of a row but leaves the row out of the parts already in place, the screws fitted before are missing from that view. The drawing is refused, as for any part that vanishes between steps.
+- Nothing on a sheet looks different.
 
 ## 2026-12-26: Crowded assembly views sort out their own crossed leader lines
 
