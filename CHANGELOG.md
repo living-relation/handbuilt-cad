@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26: Weldment cut lists read from the bottom up
+
+- The cut list on a welded frame drawing now reads like the parts list: its title and headings are at the bottom, item 1 sits just above them and the numbers go up. The table stays in the same place and has the same size.
+- One drawing can turn its own cut list around (headings on top, reading down) with the setting `cut_list_reads: 'down'`. Parts lists have no such setting: they always read from the bottom up.
+- A cut list that reads the wrong way makes the drawing NOT READY.
+
 ## 2026-12-26: Engraved text is fully called out and placed
 
 - Engraved or raised text now stands on a thin line, and that line is dimensioned from the part's edges both ways. The callout gives the letters, the depth, the font and the font size.
