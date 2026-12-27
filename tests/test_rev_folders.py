@@ -151,3 +151,18 @@ def test_prune_cli_lists_then_applies(tmp_path, monkeypatch, capsys):
     assert "would drop" in capsys.readouterr().out and (job / "revA").is_dir()
     assert rev.main(["spacer-revC", "--prune", "--apply"]) == 0
     assert not (job / "revA").exists() and (job / "revB").is_dir()
+
+
+def test_one_letter_a_day(tmp_path, monkeypatch, capsys):
+    """the owner, 2026-12-26: "we can make it so we can only create one letter revision per day or per session" (DRAWING-RULES 4a)."""
+    import datetime
+    monkeypatch.setenv("MODELS_DIR", str(tmp_path))
+    assert rev.main(["plate"]) == 0 and capsys.readouterr().out.strip().endswith("revA")
+    assert rev.made_today(tmp_path / "plate") == tmp_path / "plate" / "revA"
+    assert rev.main(["plate"]) == 0                                   # a second change today: the same folder, no new letter
+    io = capsys.readouterr(); assert io.out.strip().endswith("revA") and "one letter a day" in io.err
+    assert sorted(p.name for p in (tmp_path / "plate").iterdir()) == ["revA"]
+    assert rev.main(["plate", "--new-letter"]) == 0 and capsys.readouterr().out.strip().endswith("revB")
+    old = tmp_path / "old"; rev.create(tmp_path, "old", today=datetime.date.today() - datetime.timedelta(days=1))
+    assert rev.made_today(old) is None                                # yesterday's letter is closed
+    assert rev.main(["old"]) == 0 and capsys.readouterr().out.strip().endswith("revB")

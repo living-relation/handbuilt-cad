@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 7a5ebbc
+Last_Verified_SHA: 099fcd6
 Updated: 2026-12-27 -- Claude (circuit boards on assembly drawings are a plain board with main parts, DRAWING-RULES 16f)
 
 ## Current Goal
@@ -13,8 +13,8 @@ Updated: 2026-12-27 -- Claude (circuit boards on assembly drawings are a plain b
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Merge the open drawing PRs in the order written in BACKLOG.md under "Merge order", each on the main chat's turn (next 276).
-- [NEXT] Ask the owner the questions in BACKLOG.md under "Open questions" in the order written there, one card at a time (T2 is open).
+- [NEXT] Merge the open drawing PRs in the order written in BACKLOG.md under "Merge order", each on the main chat's turn.
+- [NEXT] Ask the owner the questions in BACKLOG.md under "Open questions" in the order written there, one card at a time.
 
 ## Pointers
 - Branch_States: none

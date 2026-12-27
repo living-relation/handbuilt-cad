@@ -7,6 +7,23 @@
 - An engineer can name the parts to show on one drawing, or have the whole board drawn.
 - Sheets with a full board on them are made much faster: a sample with 144 components took 19 seconds instead of 74, with the speed-up below already in.
 
+## 2026-12-27: Slow drawings really go faster in cloud sessions
+
+- After a yes to "draw it faster", a cloud session with 4 cores still drew one view at a time. It now draws up to 3 at once and keeps one core free. The drawing comes out exactly the same.
+- Other long CAD jobs in a cloud session get the same room.
+- Nothing changes on your own PCs: they keep the same cores and memory free for Fusion and your other programs.
+
+## 2026-12-26: Fewer revision triangles, rev letters without an approval step, an ECR column and month/day/year dates
+
+- Revision triangles: one near each view that changed (off its upper right corner, never on the view) and one beside the parts list, however many things changed there. The revision table's description says what changed. No more triangle on every changed spot and row.
+- A triangle that finds no room at full size is drawn smaller.
+- A drawing in a job with no approval step (the normal case: personal projects, anyone working alone) prints its rev letter as soon as it is made. APPROVED BY and DATE may stay blank, and nothing calls the drawing unfinished because of it.
+- One letter a day there: a model changed again on the day its newest letter was made keeps that letter. The change is added to that letter's row in the rev log.
+- A job that does have an approval step prints no letter in the REV box until it is approved. Its rev log and triangles still show the letter.
+- The revision table has a new first column, ECR, for the change request number (up to ECR-999999 on one line). It is blank where there is none.
+- The revision table prints its dates month/day/year with four-digit years, such as 04/03/2026. The title block date is unchanged, and rev log files are read as before.
+- The ECR, REV, BY and DATE columns are only as wide as their longest text, so DESCRIPTION gets the rest of the same 108 mm table.
+- A date typed into a rev log with slashes and a four-digit year that could be read two ways (03/04/2026) now stops the run and asks for year-month-day. One that reads only one way (25/03/2026, 03/25/2026) is taken that way.
 ## 2026-12-26: No cosmetic threads in assembly drawings
 
 - An assembly drawing no longer draws thread lines (cosmetic threads) in any view, at any size: a screw or a threaded hole there is a plain outline. This is how SolidWorks does it.
