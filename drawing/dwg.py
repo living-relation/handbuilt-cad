@@ -342,9 +342,13 @@ TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
     'BENT':(2.0,0.8,0.5),            # .1 / .03 / .020   bent sheet metal
     'ROUGH':(2.0,1.5,0.76),          # .1 / .06 / .030   welded sheet metal, plasma, sawn metal
     'LARGE WELDMENT':(5.0,3.2,1.6),  # .2 / .13 / .063   large weldments
-    # 3D prints only, as they were (ISO 2768-1 classes c and v). On hold: the owner will give one block per print method
-    'ISO 2768-c':(4.0,0.8,0.5),
-    'ISO 2768-v':(8.0,1.5,1.0),
+    # 3D prints, one block per print method (the owner, 2026-12-26): width and length (XY, within a layer) and height
+    # (Z, across the layers, the build direction) hold differently. PRINT_Z gives each method's height row.
+    'PRINT XY':(2.0,0.8,0.5),        # .1 / .03 / .020   MJF, SLS, SLA: width and length
+    'FDM XY':(2.0,0.8,0.64),         # .1 / .03 / .025   FDM and a print whose method is not named: width and length
+    'SLA Z':(2.0,0.8,0.64),          # .1 / .03 / .025   SLA: height
+    'MJF Z':(2.0,1.0,0.76),          # .1 / .04 / .030   MJF: height
+    'LAYER Z':(2.0,1.0,0.89),        # .1 / .04 / .035   SLS, FDM and unnamed: height (FDM's is an estimate, no source)
 }
 # Which row each process takes. Another tolerance is the engineer's to put beside its own dimension, never the program's.
 TOL_CLASS={
@@ -356,8 +360,9 @@ TOL_CLASS={
     'press_brake':'BENT',
     'welded_sheet':'ROUGH','plasma':'ROUGH','saw':'ROUGH',
     'large_weldment':'LARGE WELDMENT',
-    'mjf':'ISO 2768-c','sls':'ISO 2768-c','sla':'ISO 2768-c','printed':'ISO 2768-c','fdm':'ISO 2768-v',
+    'mjf':'PRINT XY','sls':'PRINT XY','sla':'PRINT XY','fdm':'FDM XY','printed':'FDM XY',   # width and length; height: PRINT_Z
 }
+PRINT_Z={'mjf':'MJF Z','sls':'LAYER Z','sla':'SLA Z','fdm':'LAYER Z','printed':'LAYER Z'}
 SOFT_CLASS='CUT .010'         # machined plastics and wood
 # thicker stock: key -> (thickness in inches, True when that thickness itself is already the thicker row, the row).
 # Laser and CO2 laser change at 1/4 in (1/4 itself is thicker); punch changes over .13 in. Waterjet, plasma and a
@@ -375,14 +380,22 @@ def weld_kind_question(process=None,pn=None):
     return ProcessQuestion(f"{pn+': ' if pn else ''}the process note {process!r} says welded, but not which kind: welded sheet metal or a "
                            "large weldment. They have different tolerance blocks.",[f"{k} ({PROCESSES[k][0]})" for k in WELD_KINDS])
 
-def tol_classes(process=None,material=None,t_mm=None):
+def print_keys(process=None):
+    """the 3D print methods a process note names, for the block's rows: the method itself ('mjf', 'sls', 'sla', 'fdm'), and
+    'printed' only when no method is named ('PROCESS: MJF, PA12' is MJF, not also an unnamed print)."""
+    ks=[k for k in process_keys(process) if k in PRINT_Z]
+    return [k for k in ks if k!='printed'] or ks
+
+def tol_classes(process=None,material=None,t_mm=None,axis='z'):
     """the TOL_STD rows a process note's block is made from (DRAWING-RULES 58), in TOL_STD order: one per named process
     (none named: the generic one), one more for machined plastic or wood and for a laser or punch cut in thicker stock.
-    A note that says welded without the kind raises ProcessQuestion."""
+    A 3D print gives its height row (axis 'z', the looser one, so right for any size when the build direction is not
+    known) or its width and length row (axis 'xy'). A note that says welded without the kind raises ProcessQuestion."""
     q=weld_kind_question(process)
     if q: raise q
-    keys=[k for k in process_keys(process) if k in TOL_CLASS]
-    cls={TOL_CLASS[k] for k in keys} or {TOL_CLASS['generic']}
+    pk=print_keys(process)
+    keys=[k for k in process_keys(process) if k in TOL_CLASS and (k not in PRINT_Z or k in pk)]
+    cls={(PRINT_Z[k] if axis=='z' else TOL_CLASS[k]) if k in PRINT_Z else TOL_CLASS[k] for k in keys} or {TOL_CLASS['generic']}
     if material_kind(material) in ('plastic','wood') and process_kind(process) in ('machined','generic',''):
         cls.add(SOFT_CLASS)
     for k in keys:
@@ -391,16 +404,16 @@ def tol_classes(process=None,material=None,t_mm=None):
             if t_mm>lim+1e-9 or (incl and t_mm>=lim-1e-6): cls.add(row)
     return tuple(c for c in TOL_STD if c in cls)
 
-def mm_rows(process=None,material=None,t_mm=None):
+def mm_rows(process=None,material=None,t_mm=None,axis='z'):
     """the mm block's (X, X.X, X.XX) values, from TOL_STD; several processes: the loosest of each row, so no
-    step is held tighter than it can make."""
-    rows=[TOL_STD[c] for c in tol_classes(process,material,t_mm)]
+    step is held tighter than it can make. axis: a 3D print's height ('z') or width and length ('xy') rows."""
+    rows=[TOL_STD[c] for c in tol_classes(process,material,t_mm,axis)]
     return tuple(max(r[i] for r in rows) for i in range(3))
 
-def dec_rows(process=None,material=None,t_mm=None):
+def dec_rows(process=None,material=None,t_mm=None,axis='z'):
     """the inch block's (.X, .XX, .XXX) values: the mm rows converted and rounded (half up) to 1, 2 and 3 decimals,
     so both blocks allow the same amount per row."""
-    return tuple(math.floor(v/MM_PER_IN*10**d+0.5+1e-9)/10**d for v,d in zip(mm_rows(process,material,t_mm),(1,2,3)))
+    return tuple(math.floor(v/MM_PER_IN*10**d+0.5+1e-9)/10**d for v,d in zip(mm_rows(process,material,t_mm,axis),(1,2,3)))
 
 # harness wire / cable length: plus only (never short); bands: up to (in, mm), plus (in, mm); last band is a percent
 HARNESS_LEN=(((12,300),(1.0,25)),((60,1500),(2.0,50)),((120,3000),(4.0,100)),((300,7500),(6.0,150)),(None,(5,5)))
@@ -462,17 +475,48 @@ def finish_note(spec):
         raise ValueError(f"{spec.get('pn')}: the finish is {fin!r} but a note says FINISH: {typed!r}: one of them is wrong (DRAWING-RULES 43)")
     return notes+[f"FINISH: {fin}."] if fin and not typed else notes
 
-def tol_block(u=None,process=None,material=None,t_mm=None,angle=None):
+def _pad(t,x):
+    """t with spaces added until it is x mm wide at 1 mm text height, so columns line up in the sheet's font."""
+    while _tw(t+' ',1.0)<=x: t+=' '
+    return t
+
+BUILD_AXES={'X':(1,0,0),'Y':(0,1,0),'Z':(0,0,1)}
+
+def build_direction(spec):
+    """the model direction a 3D print is built up in, from spec 'build_direction' ('+Z', 'Z', '-Y' ... a model axis, the
+    engineer's word), as a unit vector; None when the spec gives none. The program never picks one (DRAWING-RULES 58c)."""
+    v=(spec or {}).get('build_direction')
+    if v in (None,''): return None
+    m=re.fullmatch(r'\s*([+-]?)\s*([XYZ])\s*',str(v),re.I)
+    if not m: raise ValueError(f"{(spec or {}).get('pn')}: spec 'build_direction' must be a model axis such as '+Z' or '-Y', got {v!r} (DRAWING-RULES 58c)")
+    return np.array(BUILD_AXES[m.group(2).upper()],float)*(-1 if m.group(1)=='-' else 1)
+
+def print_columns(process=None,build_dir=False):
+    """True when the block shows a 3D print's two columns, XY and Z: the note names a print and the build direction is given."""
+    return bool(build_dir) and bool(print_keys(process))
+
+def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=False):
     """the tolerance block for units u ('in' or 'mm'), the process note, the material and the thickness of a cut
     part (DRAWING-RULES 58): one simple block, .X / .XX / .XXX (mm: X / X.X / X.XX) with the values of each process
     (mm_rows, dec_rows), ANGLES ±1°, INTERPRET PER ASME Y14.5-2018. Harness: its own length block. Laser engraving adds a
     mark-position line. Units not known: no unit line and no linear rows, only angles and the ASME line.
-    A part made by more than one process gets one set, each row the loosest of its processes (DRAWING-RULES 58b)."""
+    A part made by more than one process gets one set, each row the loosest of its processes (DRAWING-RULES 58b).
+    A 3D print whose build direction is given (build_dir) gets two columns, XY (width and length) and Z (height, along the
+    build direction); with no build direction it gets one column, the height values (DRAWING-RULES 58c)."""
     k=units_key(u) or UNITS
     ang=f"  ANGLES ±{_tol_num(angle or ANGLE_TOL,False)}°"
     if k is None:
         return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",ang,"INTERPRET PER ASME Y14.5-2018"])
     if process_kind(process)=='harness': return harness_tol_block(k)
+    if print_columns(process,build_dir):   # a 3D print with its build direction: width and length, and height
+        if k=='mm':
+            cells=[(n,f"±{a:.{d}f}",f"±{b:.{d}f}") for n,d,a,b in zip(('X','X.X','X.XX'),(0,1,2),mm_rows(process,material,t_mm,'xy'),mm_rows(process,material,t_mm,'z'))]
+        else:
+            f=lambda v,d:f"±{v:.{d}f}".replace('±0.','±.')
+            cells=[(n,f(a,d),f(b,d)) for n,d,a,b in zip(('.X','.XX','.XXX'),(1,2,3),dec_rows(process,material,t_mm,'xy'),dec_rows(process,material,t_mm,'z'))]
+        c1=_tw("TOLERANCES:",1.0)+1.6; c2=c1+max(_tw(a,1.0) for _,a,_b in cells)+2.4
+        rows=[_pad(_pad('  '+n,c1)+a,c2)+b for n,a,b in cells]
+        return with_engrave('\n'.join([_UNIT_HEAD[k],_pad(_pad("TOLERANCES:",c1)+'XY',c2)+'Z']+rows+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
     x,xx,xxx=dec_rows(process,material,t_mm)
     if k=='mm':
         a,b,c=mm_rows(process,material,t_mm)

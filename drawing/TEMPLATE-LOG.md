@@ -23,7 +23,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- d06ca834570d 2026-12-27: a typed tolerance is held however it is written: +0.08/0, 0/+.1, limits, MAX or MIN, a fit; the sheets look the same (DRAWING-RULES 58)
+- bb735b89ceef 2026-12-27: a typed tolerance is held however it is written: +0.08/0, 0/+.1, limits, MAX or MIN, a fit; the sheets look the same (DRAWING-RULES 58)
+- c187e4b8b7ab 2026-12-27: 3D prints: one tolerance block per print method, XY and Z columns, build direction arrow (DRAWING-RULES 58c) (PR 297)
 - 7f93d066dbcb 2026-12-27: A slot is its end radius and a place for each radius center, on every part and flat pattern; a callout's words never stand on the part (DRAWING-RULES 53, 53a, 65, 81a, 108b) (PR 279)
 - 8e232f229dfc 2026-12-27: leaders that touch or lie on each other (closer than 0.5 mm) count as a crossing in the report, in each view's count and for the balloon placer; level ends that face each other keep 3 mm between them (DRAWING-RULES 27a)
 - d31bd13f6af3 2026-12-27: A circuit board in an assembly drawing is a plain rectangular board with its screw holes, connectors, parts that touch another part and tallest parts, never every component; row keys pcb and pcb_show (DRAWING-RULES 16f)

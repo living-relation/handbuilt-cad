@@ -20,20 +20,21 @@ NOT_PRINTED = ['machined', 'CNC 6061-T6', 'milled', None, '', 'assembly', 'purch
 
 # LOCKED. The owner, 2026-12-26: defaults by decimal places, whatever the part size, looser only where a process cannot
 # hold them; each row has a named shop or engineering source (the table in DRAWING-DETAILS 58). This replaces the
-# 2026-12-22 rule that every row is read from an ISO class. The two ISO rows left are the 3D prints, on hold until the
-# owner gives one block per print method.
+# 2026-12-22 rule that every row is read from an ISO class. 3D prints have one block per print method, with a width and
+# length (XY) row set and a height (Z) row set (DRAWING-RULES 58c).
 # A value here changes ONLY with a named source and the owner's yes, in a DECISIONS.md line.
 LOCKED_STD = {
     'CAD': (2.0, 0.3, 0.13), 'PCB': (2.0, 0.3, 0.2), 'CUT .010': (2.0, 0.5, 0.25), 'PUNCH .015': (2.0, 0.5, 0.38),
     'BENT': (2.0, 0.8, 0.5), 'ROUGH': (2.0, 1.5, 0.76), 'LARGE WELDMENT': (5.0, 3.2, 1.6),
-    'ISO 2768-c': (4.0, 0.8, 0.5), 'ISO 2768-v': (8.0, 1.5, 1.0),
+    'PRINT XY': (2.0, 0.8, 0.5), 'FDM XY': (2.0, 0.8, 0.64), 'SLA Z': (2.0, 0.8, 0.64), 'MJF Z': (2.0, 1.0, 0.76), 'LAYER Z': (2.0, 1.0, 0.89),
 }
 LOCKED_CLASS = {
     'generic': 'CAD', 'mill': 'CAD', 'turn': 'CAD', 'router': 'CAD', 'laser': 'CAD', 'co2_laser': 'CAD', 'punch': 'CAD',
     'pcb': 'PCB', 'waterjet': 'CUT .010', 'press_brake': 'BENT', 'welded_sheet': 'ROUGH', 'plasma': 'ROUGH', 'saw': 'ROUGH',
     'large_weldment': 'LARGE WELDMENT',
-    'mjf': 'ISO 2768-c', 'sls': 'ISO 2768-c', 'sla': 'ISO 2768-c', 'printed': 'ISO 2768-c', 'fdm': 'ISO 2768-v',
+    'mjf': 'PRINT XY', 'sls': 'PRINT XY', 'sla': 'PRINT XY', 'fdm': 'FDM XY', 'printed': 'FDM XY',
 }
+LOCKED_PRINT_Z = {'mjf': 'MJF Z', 'sls': 'LAYER Z', 'sla': 'SLA Z', 'fdm': 'LAYER Z', 'printed': 'LAYER Z'}
 LOCKED_THICK = {'laser': (0.25, True, 'CUT .010'), 'co2_laser': (0.25, True, 'CUT .010'), 'punch': (0.13, False, 'PUNCH .015')}
 # row -> inch (.X, .XX, .XXX) and mm (X, X.X, X.XX) as printed
 PRINTED_ROWS = {
@@ -41,9 +42,12 @@ PRINTED_ROWS = {
     'CUT .010': (('.1', '.02', '.010'), ('2', '0.5', '0.25')), 'PUNCH .015': (('.1', '.02', '.015'), ('2', '0.5', '0.38')),
     'BENT': (('.1', '.03', '.020'), ('2', '0.8', '0.50')), 'ROUGH': (('.1', '.06', '.030'), ('2', '1.5', '0.76')),
     'LARGE WELDMENT': (('.2', '.13', '.063'), ('5', '3.2', '1.60')),
-    'ISO 2768-c': (('.2', '.03', '.020'), ('4', '0.8', '0.50')), 'ISO 2768-v': (('.3', '.06', '.039'), ('8', '1.5', '1.00')),
+    'PRINT XY': (('.1', '.03', '.020'), ('2', '0.8', '0.50')), 'FDM XY': (('.1', '.03', '.025'), ('2', '0.8', '0.64')),
+    'SLA Z': (('.1', '.03', '.025'), ('2', '0.8', '0.64')), 'MJF Z': (('.1', '.04', '.030'), ('2', '1.0', '0.76')),
+    'LAYER Z': (('.1', '.04', '.035'), ('2', '1.0', '0.89')),
 }
-TABLE = {k: PRINTED_ROWS[c] for k, c in LOCKED_CLASS.items()}
+# what a block with one column prints: a 3D print with no build direction given prints its height (Z) rows
+TABLE = {k: PRINTED_ROWS[LOCKED_PRINT_Z.get(k, c)] for k, c in LOCKED_CLASS.items()}
 GENERIC_IN = ("DIMENSIONS ARE IN INCHES\nTOLERANCES:\n  .X    ±.1\n  .XX   ±.01\n  .XXX  ±.005\n  ANGLES ±1°\n"
               "INTERPRET PER ASME Y14.5-2018")
 LOCK_MSG = ("Tolerance block values are LOCKED (DRAWING-RULES 58). Change one only with a named source and the owner's yes: "
@@ -52,7 +56,7 @@ LOCK_MSG = ("Tolerance block values are LOCKED (DRAWING-RULES 58). Change one on
 
 def test_values_are_locked():
     assert dwg.TOL_STD == LOCKED_STD, LOCK_MSG
-    assert dwg.TOL_CLASS == LOCKED_CLASS, LOCK_MSG
+    assert dwg.TOL_CLASS == LOCKED_CLASS and dwg.PRINT_Z == LOCKED_PRINT_Z, LOCK_MSG
     assert dwg.THICK_CUT == LOCKED_THICK and dwg.SOFT_CLASS == 'CUT .010' and dwg.ANGLE_TOL == 1.0 and dwg.ANGLE_TOL_LONG == 2.0, LOCK_MSG
     rules = open(os.path.join(HERE, '..', 'drawing', 'DRAWING-DETAILS.md'), encoding='utf-8').read()
     for name, (i, m) in PRINTED_ROWS.items():   # the rules table shows the same row and the same values
@@ -115,15 +119,51 @@ def test_the_two_weldment_kinds_read_and_take_their_rows(note, key):
 
 
 @pytest.mark.parametrize('p', PRINTED)
-def test_printing_words_pick_the_printed_block(p):
+def test_printing_words_pick_a_print_block(p):
     assert dwg.process_kind(p) == 'printed'
+    method = dwg.print_keys(p)
+    assert len(method) == 1 and method[0] in LOCKED_PRINT_Z      # one method: a named one wins over the plain word 'printed'
     for u in ('in', 'mm'):
-        assert rows(dwg.tol_block(u, p)) == rows(dwg.tol_block(u, 'printed'))
+        assert rows(dwg.tol_block(u, p)) == rows(dwg.tol_block(u, method[0]))
 
 
 @pytest.mark.parametrize('p', ['FFF', 'fdm', 'FDM PLA'])
 def test_fdm_words(p):
-    assert dwg.process_kind(p) == 'printed' and rows(dwg.tol_block('in', p)) == ['.3', '.06', '.039']
+    assert dwg.process_kind(p) == 'printed' and rows(dwg.tol_block('in', p)) == ['.1', '.04', '.035']
+
+
+@pytest.mark.parametrize('key', sorted(LOCKED_PRINT_Z))
+@pytest.mark.parametrize('u', [0, 1])
+def test_a_print_with_its_build_direction_has_xy_and_z_columns(key, u):
+    """DRAWING-RULES 58c: width and length (XY) and height (Z) hold differently; each print method has its own two sets."""
+    unit = ('in', 'mm')[u]
+    t = dwg.tol_block(unit, key, build_dir=True); lines = t.split('\n')
+    assert lines[1].split() == ['TOLERANCES:', 'XY', 'Z'] and len(lines) == 7 and lines[-2] == '  ANGLES ±1°'
+    xy, z = columns(t)
+    assert xy == list(PRINTED_ROWS[LOCKED_CLASS[key]][u]) and z == list(PRINTED_ROWS[LOCKED_PRINT_Z[key]][u])
+    assert all(float(a) <= float(b) for a, b in zip(xy, z))                      # height is never tighter than width and length
+    assert columns(dwg.tol_block(unit, key)) == [z]                              # no build direction: one column, the height rows
+    assert dwg.tol_units(t) == {unit} and 'ISO 2768' not in t
+    from dwg import _tw
+    x = [_tw(l.split('±')[0] + '±' + l.split('±')[1].rstrip(), 1.0) for l in lines[2:5]]      # the Z column starts at one place
+    assert max(x) - min(x) < 3.0
+
+
+def test_only_a_print_gets_two_columns_and_other_steps_loosen_both():
+    assert dwg.tol_block('in', 'mill', build_dir=True) == dwg.tol_block('in', 'mill')
+    assert dwg.tol_block('in', 'laser, press_brake', build_dir=True) == dwg.tol_block('in', 'laser, press_brake')
+    xy, z = columns(dwg.tol_block('in', 'mjf, mill', build_dir=True))            # printed, then machined: the looser of each row
+    assert xy == ['.1', '.03', '.020'] and z == ['.1', '.04', '.030']
+    xy, z = columns(dwg.tol_block('in', 'mjf, welded_sheet', build_dir=True))
+    assert xy == ['.1', '.06', '.030'] and z == ['.1', '.06', '.030']
+
+
+@pytest.mark.parametrize('given,vec', [('+Z', (0, 0, 1)), ('z', (0, 0, 1)), ('-Y', (0, -1, 0)), (' x ', (1, 0, 0))])
+def test_build_direction_is_a_model_axis_the_engineer_gives(given, vec):
+    assert tuple(dwg.build_direction(dict(build_direction=given))) == vec
+    assert dwg.build_direction({}) is None and dwg.build_direction(dict(build_direction='')) is None
+    with pytest.raises(ValueError, match='model axis'):
+        dwg.build_direction(dict(pn='T-1', build_direction='up'))
 
 
 @pytest.mark.parametrize('p', NOT_PRINTED)
@@ -253,4 +293,28 @@ def test_printed_part_drawing(tmp_path):
     part.make_part(dict(file=f, pn='T-500', title='MOUNT', material='PA12', process='PROCESS: MJF, PA12', process_confirmed=True),
                    str(tmp_path / 'p.pdf'))
     ck = json.load(open(tmp_path / 'p.checks.json'))
-    assert ck['ok'] and ck['tol_block'] in (dwg.tol_block('in', 'mjf'), dwg.tol_block('mm', 'mjf'))
+    assert ck['ok'] and ck['tol_block'] in (dwg.tol_block('in', 'mjf'), dwg.tol_block('mm', 'mjf')) and ck['build_direction'] is None
+
+
+def test_printed_part_drawing_with_build_direction(tmp_path, monkeypatch):
+    """the block gets XY and Z columns and sheet 1 an arrow marked Z with BUILD DIRECTION, beside a view that sees it side on."""
+    import json
+    import part
+    from build123d import Box, Cylinder, Location, export_step
+    p = Box(40, 30, 8) - Cylinder(3, 8).moved(Location((10, 0, 0)))
+    f = str(tmp_path / 'p.step'); export_step(p, f)
+    got = []; real = part.render
+    monkeypatch.setattr(part, 'render', lambda sheets, *a, **k: (got.extend(sheets), real(sheets, *a, **k))[1])
+    spec = dict(file=f, pn='T-501', title='MOUNT', material='PA12', process='PROCESS: MJF, PA12', process_confirmed=True)
+    part.make_part(dict(spec, build_direction='+Z'), str(tmp_path / 'p.pdf'))
+    ck = json.load(open(tmp_path / 'p.checks.json'))
+    assert ck['ok'] and ck['build_direction'] == dict(axis='+Z', view='front')
+    assert ck['tol_block'] in (dwg.tol_block('in', 'mjf', build_dir=True), dwg.tol_block('mm', 'mjf', build_dir=True))
+    texts = [str(it[3]) for it in got[0].items if it[0] == 'tx']
+    assert 'Z' in texts and 'BUILD\nDIRECTION' in texts and ck['layout_overlaps'] == []
+    assert not any('BUILD' in str(it[3]) for sh in got[1:] for it in sh.items if it[0] == 'tx')      # sheet 1 only
+    got.clear()                                                                   # the engineer's own block: nothing of ours is added
+    part.make_part(dict(spec, build_direction='+Z', tol=dwg.tol_block('mm', 'generic'), units='mm'), str(tmp_path / 'q.pdf'))
+    assert not any('BUILD' in str(it[3]) for it in got[0].items if it[0] == 'tx')
+    with pytest.raises(ValueError, match='model axis'):
+        part.make_part(dict(spec, build_direction='sideways'), str(tmp_path / 'r.pdf'))
