@@ -44,6 +44,7 @@ A change to the template updates the rule here, its entry in the details, the en
 16a. **Tangent edges:** see 14. [build: test_drawing_rules]
 16b. **A modeled thread is drawn as the thread symbol, never tooth by tooth.** The symbol names no thread: the size stays in the callout, and only where the engineer gives it (21a). A trimetric shows a plain cylinder. [build: test_thread_symbol] [gate: thread_warnings]
 16c. **Drawings come from solids: a body made from a mesh draws as its outline only, and so does a very small part** (under 2 % of the view). Use the real solid; `real_facets` when the flats are the design. [gate: mesh_body_warnings]
+16d. **A scan or a mesh is never the part on a drawing.** No drawing is made of it and nothing is dimensioned: the build stops and says to rebuild it as a real model first. A real model with curves, splines or many small faces is drawn as always. [build: test_mesh_part_refused]
 17. **Renders are smooth-shaded,** no mesh lines: CAD-RULES 6. [person]
 17a. **Nothing left over on a sheet:** no construction sketches, planes, stale circles, old hole marks, dangling notes or obsolete views. [look]
 18. **Name the tool that made the model** in parentheses: CAD-RULES 12. [release: test_release_structure]
@@ -209,7 +210,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 ### Note flags and the BOM
 101. **Numbered note flags are flag pentagons,** each pointing at the feature a note on the same sheet is about. Balloons are circles, revision marks triangles. [gate: note_flag_problems]
 102. **BOM columns:** `ITEM | QTY | PART NUMBER | DESCRIPTION | MFR P/N | MATERIAL / FINISH`; MFR P/N only for bought items. Every part has a row, a part number and a real description. One part number is one row. [build: test_owner_template, test_bom_and_rev_letters]
-102a. **The BOM and the rev log sit at opposite ends of the sheet** so both can grow. **The list reads from the bottom up on every sheet,** lowest item number at the bottom, the column headings under it. On a BOM sheet it is snapped to the border or the title block with a corner, no gap. [gate: bom_order_problems] [build: test_bom_overflow]
+102a. **The BOM and the rev log sit at opposite ends of the sheet** so both can grow. **The list reads from the bottom up on every sheet,** lowest item number at the bottom, the column headings under it. On every sheet it is snapped to the border or the title block with a corner, no gap. [gate: bom_order_problems] [build: test_bom_overflow]
 102b. **A sub-assembly is one BOM row;** its parts are listed on its own drawing. A flat STEP can't show it: look. [gate: bom_row_problems, bom_tree]
 
 ### Weld table
