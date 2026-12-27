@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: fc8d373
+Last_Verified_SHA: 4aefa93
 Updated: 2026-12-26 -- Claude (the app lock serves waiting sessions in order, CAD-RULES "App locks")
 
 ## Current Goal
