@@ -245,16 +245,16 @@ class _Aux:
         rim = np.array([lay(q) for g in getattr(self.area, 'geoms', [self.area]) for q in g.exterior.coords]); lo = rim.min(0)
         loc = Sheet(); C = np.array([lay(i['c']) for i in self.seen])
         for k, axis in ((0, 'x'), (1, 'y')):
-            pts, vals, mid = [], [], set()
+            pts, vals, mid, seen = [], [], set(), []
             for v in [lo[k]] + near_same(C[:, k]):
                 on = rim[np.abs(rim[:, k] - v) < .01] if v == lo[k] else C[np.abs(C[:, k] - v) < .01]
-                p = np.zeros(2); p[k] = v; p[1 - k] = on[:, 1 - k].min() if v == lo[k] else on[:, 1 - k].max()
+                p = np.zeros(2); p[k] = v; p[1 - k] = on[:, 1 - k].min()      # the first feature from the value's side (rule 62b)
                 with dwg.placed(axis=axis.upper()):
                     t = dlen(v - lo[k], kind='distance')
-                if t not in vals:
+                if t not in seen:
                     if v != lo[k]:
-                        mid.add(len(pts))      # from the farthest hole's centre, through the others it places (rule 62a)
-                    pts.append(p * sc); vals.append(t)
+                        mid.add(len(pts))      # on the nearest hole's centre; the count says how many holes share the place (rules 62a, 62b)
+                    pts.append(p * sc); seen.append(t); vals.append(t if v == lo[k] else dwg.counted(len(on), t))
             ordinate(loc, pts, axis, None, lo[1 - k] * sc - ORD_AT, vals, centers=mid)
         for it in loc.items:
             if it[0] == 'tx':
