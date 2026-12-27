@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: bdb64cb
+Last_Verified_SHA: e2def4f
 Updated: 2026-12-26 -- Claude (counts cover only what a view shows; a countersink on a flat pattern's other face gets its own view; thin wall between facing holes gets a section and detail; DRAWING-RULES 21d 21e 54 81)
 
 ## Current Goal
