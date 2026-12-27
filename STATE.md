@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 9c41e9f
+Last_Verified_SHA: 7019475
 Updated: 2026-12-27 -- Claude (circuit boards on assembly drawings are a plain board with main parts, DRAWING-RULES 16f)
 
 ## Current Goal

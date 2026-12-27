@@ -5,7 +5,12 @@
 - An assembly drawing no longer draws every resistor and chip. A circuit board is a plain rectangle with its screw holes, its connectors, the parts that touch something else, and its tallest parts.
 - The model and the parts list do not change, and a drawing of the board itself still shows everything.
 - An engineer can name the parts to show on one drawing, or have the whole board drawn.
-- Sheets with a full board on them are made much faster: a sample with 144 components took 31 seconds instead of 156.
+- Sheets with a full board on them are made much faster: a sample with 144 components took 31 seconds instead of 156 (measured before the speed-up below).
+
+## 2026-12-27: Big assembly drawings are made faster
+
+- Assembly drawings take much less time and come out exactly the same. A sample enclosure with 10 views went from about 2 minutes to 45 seconds. How much a real drawing gains depends on its parts.
+- When a drawing would still take more than about 10 minutes, Claude asks you first whether to speed it up. Yes: several views are drawn at once, never using more of the computer than it has free, and finished views are kept, so the next time only views with a changed part are drawn. No: it runs as before, and the question does not come back for that drawing.
 
 ## 2026-12-26: Your own K factors for bent parts, in a table you can edit
 
@@ -15,6 +20,7 @@
 - A line in the table that can't be read stops the drawing and names the line, so a value you typed is never skipped without a word.
 - Nothing on a drawing looks different when you have no table. With a table, the K in the bend table is yours; the line under it still reads `ASSUMED, NOT FROM THE MODEL` until the owner picks its wording.
 - Not in this change: checking that a bend stays inside the drawing's tolerance block.
+
 ## 2026-12-26: A location line stops at the first feature, and its number carries the count
 
 - A location line (the thin line from a number at the side of a view to the hole or slot it places) now stops at the first feature it reaches. Before, it ran on through every hole at that place, from hole to hole across the view.
