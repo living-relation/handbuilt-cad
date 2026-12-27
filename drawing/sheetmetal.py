@@ -1133,6 +1133,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         notes[0] += ' ROUNDED CORNERS ARE LOCATED AS IF SHARP.'
     if sm.get('_after') and not sm.get('flat_notes'):
         n = len(sm['_after']); notes.append(f"{n} HOLE{'S' if n > 1 else ''} MADE AFTER BENDING {'ARE' if n > 1 else 'IS'} NOT IN THIS BLANK; SEE SHEET {callout_sheet}.")
+    if far_face(callouts) and not sm.get('flat_notes'):
+        n = len(far_face(callouts)); notes.append(f"{n} HOLE{'S' if n > 1 else ''} WITH NO SIZE HERE {'ARE' if n > 1 else 'IS'} SIZED ON SHEET {sheet_no + 1}, FROM THE OTHER FACE.")
     if not seen and not sm.get('flat_notes'):
         notes.append(f"THE SIDE OF THE PART SHOWN HERE IS NOT CONFIRMED; THE FORMED VIEWS ON SHEET {top_sheet} GOVERN.")
     if off0 and not sm.get('flat_notes'):

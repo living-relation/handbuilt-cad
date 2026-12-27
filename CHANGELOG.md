@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-26: A countersink on a flat pattern's other face gets its own view; a thin wall between two facing holes gets a section and a detail
+
+- Bent sheet metal: a counterbore or countersink cut from the face the flat pattern does not show is no longer called out there with `FAR SIDE`. The flat pattern keeps the hole's location, and a new sheet, `FLAT PATTERN, OTHER FACE`, shows the blank turned over and sizes the hole with its step. The sheet is made only when a step is cut from that face alone, and a note on the flat pattern points to it.
+- The rim of a counterbore or countersink is now drawn on the flat view that sizes it, and the leader ends on it. Before, the flat pattern showed a plain hole.
+- A count on that sheet covers only its own holes: two countersinks on one face and one on the other read `2X` and a single callout.
+- A through hole stepped on both faces keeps one callout on the flat pattern, the far step with `FAR SIDE`.
+- A supplied flat pattern sizes holes on its other face only when every hole of that size is cut from that face; otherwise the callout says `SEE SHEET` as before.
+- Machined and printed parts: two blind holes drilled toward each other with a thin wall between their bottoms get an added sheet with a section along both and a detail of the wall, with no sizes. Thin is under 0.8 mm in a machined or cut part and under 1.5 mm in a printed one (our pick, from what CNC shops advise as the least wall).
+- A section that finds no room is listed and holds the drawing.
+
 ## 2026-12-26: A count such as 4X covers only what its own view shows, on radii, chamfers and sections too
 
 - A radius or chamfer callout with a count (`4X R.31`) now counts only the corners its own view shows. Before, a bracket with four rounded base corners, two of them under a square upright, read `4X` on the top view, which shows two.

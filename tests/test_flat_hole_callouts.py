@@ -81,6 +81,7 @@ def test_a_countersink_on_the_other_face_is_sized_in_a_view_of_that_face(tmp_pat
     assert 'FAR SIDE' not in words + other and '⌀3.4' not in words and '2X ⌀5.0 THRU' in words
     assert '⌀3.4 THRU' in other and '⌀6.0 X 90°' in other and '⌀5.0' not in other           # only what is cut from that face
     assert 'SHEET 2' in other and '3 OF 3' in other.replace('\n', ' ')
+    assert 'SIZED ON SHEET 3, FROM THE OTHER FACE' in ' '.join(words.split())
 
 
 def test_equal_countersinks_on_the_two_faces_are_counted_face_by_face(tmp_path):
