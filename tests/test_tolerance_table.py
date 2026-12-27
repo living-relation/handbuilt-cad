@@ -131,7 +131,7 @@ def test_tolerance_decimals_match_the_row_and_no_two_rows_share_a_value():
 
 
 def columns(t):
-    """each value column of a block's three rows: one, or two when machining has its own column (DRAWING-RULES 58b)."""
+    """each value column of a block's three rows: always one (DRAWING-RULES 58b)."""
     cells = [[v.strip() for v in l.split('±')[1:]] for l in t.split('\n') if l.strip().startswith(('.X', 'X ', 'X.X'))]
     return [list(c) for c in zip(*cells)]
 

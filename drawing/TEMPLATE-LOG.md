@@ -23,7 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 62f32c637c70 2026-12-26: THRU only when the hole goes all the way through: any metal left prints the depth, and a floor under 0.01 mm is listed for the engineer; walls in line with a hole are named (THRU ALL, THRU NEAR SIDE ONLY); a hole, counterbore or countersink is called out only in a view that shows it, and that view is added when missing; FAR SIDE and BOTH SIDES only on a through hole stepped on both faces; two facing blind holes each get their own callout; every countersink prints its own diameter and angle (DRAWING-RULES 21a, 21b, 21d)
+- b27e9bb68da8 2026-12-26: A part made by more than one process has one set of tolerances, each row the looser of its processes: the MACHINED (MACH) column and the MACH mark after a size are gone (replaces the 2026-12-24 line); a tighter size carries the engineer's own tolerance (DRAWING-RULES 58b)
 - 99baebb22610 2026-12-26: a leader over a balloon, a text or another leader is a warning, never an open item, on every kind of drawing; no drawing looks different (DRAWING-RULES 27, 27a)
 - 23298ce4107c 2026-12-26: Rule 108a (every leader bends) and rules 24, 27, 28, 68, 71 and 101 are in the short list form; their full text is in DRAWING-DETAILS.md (no copy change) (PR 262)
 - fa535a19d623 2026-12-26: Rule 102a (the parts list reads from the bottom up) is in the short list form; its full text is in DRAWING-DETAILS.md (no copy change) (PR 262)
