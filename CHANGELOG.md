@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26: Cursor agents can take the Fusion and harness.design locks
+
+- The plugin's copy in Cursor now holds the app lock script. Before, the session note in Cursor pointed at a script that was not in that copy, so a Cursor agent could not take a lock.
+- Each PC's Cursor copy gets the script by itself within about 30 minutes of the next session start.
+- Nothing to do on a PC.
+
 ## 2026-12-26: Sessions waiting for Fusion or harness.design now get the app in order
 
 - A session that asks for the Fusion Desktop or harness.design lock while another one has it is put in a waiting line. Before, whoever asked first after a release got it, so a waiting session could be passed over.
