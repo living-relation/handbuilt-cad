@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-26: A location line stops at the first feature, and its number carries the count
+
+- A location line (the thin line from a number at the side of a view to the hole or slot it places) now stops at the first feature it reaches. Before, it ran on through every hole at that place, from hole to hole across the view.
+- When two or more features share that place, the number says how many: `2X 60`. The count goes first, as on every callout.
+- A slot or a cut-out is one feature, so a line through a slot's two round ends gets no count.
+- The same on machined parts, flat patterns and auxiliary views. Callouts (`4X ⌀5 THRU`, `2X R5`) did not change.
+
 ## 2026-12-26: The parts list has a little space above the title block again
 
 - The parts list stands 3 mm above the title block on sheet 1 again, and now the same 3 mm above the title strip on later sheets. It still stands against the right border and reads bottom to top.

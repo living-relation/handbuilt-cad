@@ -1235,6 +1235,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                     break
     # ordinate hole locations (0,0 at the view's bottom left, or at its partner's edges: no minus signs, DRAWING-RULES 65)
     if spec.get('ordinates',proc=='machined'):
+        import draftcheck, functools
+        slot_list=functools.lru_cache(None)(lambda:(getattr(feat,'slots',None) or draftcheck.slots)(solid))
         if spec.get('datum_center'):
             warned('65',"datum_center gives negative ordinates; put 0,0 at the bottom-left",spec.get('pn'))
         for vn in list(dict.fromkeys(list(ordpts)+list(ord_uv)+list(ord_one))):
@@ -1250,21 +1252,24 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             ax_side=spec.get('ord_x_side',{}).get(vn,'below'); ay_side=spec.get('ord_y_side',{}).get(vn,'left')
             atx=side_pos(v,ax_side); aty=side_pos(v,ay_side)
             HC=np.array([v.uv(p) for p in ordpts.get(vn,[])]).reshape(-1,2); lines=v.drawn_lines()
+            ends=[[v.uv(e) for e in s_['ends']] for s_ in slot_list() if abs(abs(v.c@feat.AX[s_['axis']])-1)<1e-6]      # a slot's two radius centres are one feature
+            one_feature=lambda q:next((('slot',n) for n,ee in enumerate(ends) if any(np.linalg.norm(q-e)<.01 for e in ee)),(round(float(q[0]),3),round(float(q[1]),3)))
             for i,at,side,vals_ in ((0,atx,ax_side,[datum[0]]+ux),(1,aty,ay_side,[datum[1]]+uy)):
                 j=1-i; up=side in ('above','right'); near=max if up else min; far=min if up else max
                 seen=[];PP=[];VV=[];mid=set()
-                for c in vals_:      # each line starts at its feature: at the farthest hole centre it places, and through the others (DRAWING-RULES 62a)
+                for c in vals_:      # each line stops at the first feature it places, the hole centre nearest its value; the value counts the ones that share it (DRAWING-RULES 62a, 62b)
                     val=datum[i]-c if turned[i] else c-datum[i]
                     if any(abs(val-q)<0.005 for q in seen): continue
                     hs=[q[j] for q in HC if abs(q[i]-c)<0.01]; es=[q[j] for q in uvs if abs(q[i]-c)<0.01]
-                    if hs: q=far(hs); mid.add(len(PP))
+                    nn=len({one_feature(q) for q in HC if abs(q[i]-c)<0.01})
+                    if hs: q=near(hs); mid.add(len(PP))
                     elif (ts:=[e[j] for w,ends in sh.text_lines if w==vn for e in ends if abs(e[i]-c)<1e-4]): q=near(ts); mid.add(len(PP))      # it runs into the line under a text
                     elif es: q=near(es)
                     else: q=None      # the 0 line: the part's own edge, never the corner of the view's box
                     p=np.zeros(2); p[i]=c
                     if q is None and abs(c-(v.umax,v.vmax)[i] if turned[i] else c-(v.umin,v.vmin)[i])<1e-6: pg=v.edge_point('hv'[i],'max' if turned[i] else 'min',side)
                     else: p[j]=q if q is not None else (v.vmax if up else v.vmin) if i==0 else (v.umax if up else v.umin); pg=v.uv2pg(p)
-                    seen.append(val); PP.append(pg); VV.append(size_at(vn,'XY'[i],val))
+                    seen.append(val); PP.append(pg); VV.append(dwg.counted(nn,size_at(vn,'XY'[i],val)))
                 ordinate(sh,PP,'xy'[i],None,at,VV,lines=lines,centers=mid)
             occ.add((x0_,min(y1_,atx-4),x1_,atx+16) if ax_side=='above' else (x0_,atx-16,x1_,max(y0_,atx+4)))
             occ.add((aty-14,y0_,min(x0_,aty+3),y1_) if ay_side=='left' else (max(x1_,aty-3),y0_,aty+14,y1_))
