@@ -66,24 +66,27 @@ def test_behind_copy_is_told_what_changed(tmp_path):
     assert 'SRDrawing/hb-drawing-template.json' in text
     assert 'Second change: tolerance rows' in text and 'Third change' in text
     assert 'First change' not in text, 'only lines newer than the stamp'
-    assert 'Update it now?' in text and 'cccccccccccc' in text and 'No time limit' in text
-    assert '10 minutes' not in text, 'the time limit is for the PC question only'
-    assert 'systemMessage' in out
+    assert 'Bring the copy up to date yourself, without asking the user' in text and 'cccccccccccc' in text
+    for words in ('open pull requests', 'tell the main chat', 'leave that part as it is', 'waits for the owner'):
+        assert words in text, words
+    for words in ('Update it now?', 'Ask the user', '10 minutes'):
+        assert words not in text, words
+    assert 'ask' not in out['systemMessage'] and 'stay as they are' in out['systemMessage']
 
 
-def test_one_session_asks_once_per_version_and_a_no_holds(tmp_path):
-    """DECISIONS 2026-12-24, one yes/no question, no switch."""
+def test_one_session_updates_per_version_and_a_no_holds(tmp_path):
+    """DECISIONS 2026-12-27, a template copy updates without a question."""
     plug = plugin(tmp_path)
     r = repo(tmp_path, stamp='aaaaaaaaaaaa', origin='https://github.com/x/work')
     (r / '.handbuilt-cad.json').write_text('{"auto_update": "on"}', encoding='utf-8')   # a leftover choice counts for nothing
     text = context(run(tmp_path, plug, r, session='s1'))
-    assert 'before you change anything' in text and 'without asking' not in text and 'Take an `auto_update` line out' in text
-    assert run(tmp_path, plug, r, session='s2') is None, 'another session has the question'
+    assert 'without asking' in text and 'Take an `auto_update` line out' in text
+    assert run(tmp_path, plug, r, session='s2') is None, 'another session has the job'
     assert run(tmp_path, plug, r, session='s1') is not None, 'the same session after a resume'
     (r / '.handbuilt-cad.json').write_text('{"not_now": "cccccccccccc"}', encoding='utf-8')
     assert run(tmp_path, plug, r, session='s1') is None, 'the user said no to this version'
     (plug / 'drawing' / 'TEMPLATE-LOG.md').write_text(LOG.replace('intro\n\n', 'intro\n\n- dddddddddddd 2026-12-25: Fourth (PR 4)\n'), encoding='utf-8')
-    assert run(tmp_path, plug, r, session='s3') is not None, 'the next version asks once'
+    assert run(tmp_path, plug, r, session='s3') is not None, 'the next version is told once'
 
 
 def test_current_copy_and_no_copy_change_lines_are_quiet(tmp_path):
@@ -167,7 +170,7 @@ def test_prompt_speaks_only_when_hb_changes_mid_session(tmp_path):
     out = run(tmp_path, plug, r, 'UserPromptSubmit')
     assert out['hookSpecificOutput']['hookEventName'] == 'UserPromptSubmit' and 'Fourth change' in context(out)
     assert run(tmp_path, plug, r, 'UserPromptSubmit') is None
-    assert run(tmp_path, plug, r, 'SessionStart', session='s2') is None, 'one session asks, not every new one'
+    assert run(tmp_path, plug, r, 'SessionStart', session='s2') is None, 'one session has the job, not every new one'
 
 
 def test_prompt_in_a_new_session_without_start_record_speaks(tmp_path):

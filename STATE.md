@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 8fd05b1
+Last_Verified_SHA: f593406
 Updated: 2026-12-26 -- Claude (counts cover only what a view shows; a through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; thin wall between facing holes gets a section and detail; DRAWING-RULES 21b 21d 21e 54)
 
 ## Current Goal
@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (counts cover only what a view shows; a through ho
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A through hole stepped on a face the sheet does not show is sized from the face shown; 2026-12-26 A count on a radius or chamfer or section covers only what its own view shows; 2026-12-26 A personal project needs no drawing (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A through hole stepped on a face the sheet does not show is sized from the face shown; 2026-12-26 A count on a radius or chamfer or section covers only what its own view shows; 2026-12-27 A template copy updates without a question (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

@@ -22,6 +22,12 @@
 - A covered corner is no longer taken for a shown one at small scales.
 - Not changed: counts on a flat pattern and in the view of an angled face. They already counted only that view's own features.
 
+## 2026-12-27: A repo's copy of the drawing template updates by itself, with no question
+
+- When the drawing template here changes, a repo that keeps its own copy is brought up to date through that repo's own pull request. Before, Claude asked first, and a question nobody saw left the copy behind.
+- A part that someone changed in that repo stays as it is, and Claude names it.
+- The question about updating the CAD setup on a PC stays as it was.
+
 ## 2026-12-26: The MATERIAL box takes the model's material, and a person may type over it
 
 - A part drawing now prints the material the model names. Before, the material was a typed field and the model's own was left out.
