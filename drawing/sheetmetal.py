@@ -902,8 +902,8 @@ def bend_ordinates(bends, x0=0.0, y0=0.0):
 def flat_ordinates(face, bb, bends, V, s, across=None):
     """the ordinates of a blank (rules 62a, 81, 81a): ([across], [up]), each a list of {'v': the place from 0,0; 'text'; 'q': where on
     the other axis its line starts, from 0,0; 'centre': it starts on a centre mark; 'far': its value goes above (across) or
-    right (up) instead of below or left}. A line starts at the feature farthest from its value and runs through every other one
-    that shares it. A place goes below or left, beside the 0,0 corner, unless its line would run farther over the blank or over
+    right (up) instead of below or left; 'n': how many features share the place (the outline is one, a slot or cut-out is one)}. A line
+    stops at the first feature it places, the one nearest its value; the value prints the count for the rest (rule 62b). A place goes below or left, beside the 0,0 corner, unless its line would run farther over the blank or over
     more openings than on the other side. V: the blank's view at scale s. across: Unfolded.across for a blank unfolded here: a place
     that depends on a bend is worked out, so it prints the normal decimals (rule 50a)."""
     from shapely.geometry import LineString as SLine
@@ -936,12 +936,12 @@ def flat_ordinates(face, bb, bends, V, s, across=None):
         got = []
         for v, t, sp in rows:
             qs = sorted((q, m) for _, q, m, _ in sp); own = {i for *_, i in sp}; edge = v <= .05 or v >= size[k] - .05
-            (qa, ma), (qb, mb) = (qs[0], qs[0]) if edge else (qs[-1], qs[0])      # where its line starts: for below / left, for above / right
+            (qa, ma), (qb, mb) = (qs[0], qs[0]) if edge else (qs[0], qs[-1])      # where its line stops, at the first feature: for below / left, for above / right
             far = not edge and cost(v, own, qb, True) + 8 < cost(v, own, qa, False)
-            got.append(dict(v=v, text=t, bent=any(abs(v - q) <= .05 for q in bent), q=qb if far else qa, centre=mb if far else ma, far=int(far)))
+            got.append(dict(v=v, text=t, bent=any(abs(v - q) <= .05 for q in bent), q=qb if far else qa, centre=mb if far else ma, far=int(far), n=1 if edge else len(own)))
         for v, n in bend_ordinates(bends, *low)[k]:            # bend lines: always above and right
             q = max(float(p[1 - k] - low[1 - k]) for b in bends for p in (b['p0'], b['p1']) if abs(p[k] - low[k] - v) <= .06)
-            got.append(dict(v=v, text=f"{dwg.size_at('flat pattern', 'XY'[k], v, n, exact=not across)} {n}", q=q, centre=False, far=1))
+            got.append(dict(v=v, text=f"{dwg.size_at('flat pattern', 'XY'[k], v, n, exact=not across)} {n}", q=q, centre=False, far=1, n=1))
         out.append(got)
     return out
 
@@ -1107,7 +1107,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         for far in (0, 1):
             rr = [r for r in rows[k] if r['far'] == far]
             if rr:
-                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [r['text'] for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']})
+                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [dwg.counted(r['n'], r['text']) for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']})
     dwg.break_at_text(sh)
     sh.txt(x0 - 3, y0 - 3, zero, h=2.2, ha='right', va='top')
     if sm.get('grain'):                                    # only a direction the engineer set (rule 85)

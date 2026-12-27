@@ -7,6 +7,13 @@
 - An engineer can name the parts to show on one drawing, or have the whole board drawn.
 - Sheets with a full board on them are made much faster: a sample with 144 components took 31 seconds instead of 156.
 
+## 2026-12-26: A location line stops at the first feature, and its number carries the count
+
+- A location line (the thin line from a number at the side of a view to the hole or slot it places) now stops at the first feature it reaches. Before, it ran on through every hole at that place, from hole to hole across the view.
+- When two or more features share that place, the number says how many: `2X 60`. The count goes first, as on every callout.
+- A slot or a cut-out is one feature, so a line through a slot's two round ends gets no count.
+- The same on machined parts, flat patterns and auxiliary views. Callouts (`4X ⌀5 THRU`, `2X R5`) did not change.
+
 ## 2026-12-27: A personal project no longer needs drawings
 
 - Drawings are required only for a design that goes into a PDM system, such as sparkCAD. There, filing still fails when a part we make has no drawing.
@@ -27,11 +34,13 @@
 - A drawing made the old way, with only a typed material, still prints it. The check report notes that the model names none.
 - A Fusion STEP file carries no material name, so the program that reads the Fusion model passes it along with the file.
 
+
 ## 2026-12-26: Weldment cut lists read from the bottom up
 
 - The cut list on a welded frame drawing now reads like the parts list: its headings are at the bottom, item 1 sits just above them and the numbers go up. The table stays in the same place and has the same size, and its CUT LIST title stays on top.
 - One drawing can turn its own cut list around (headings on top, reading down) with the setting `cut_list_reads: 'down'`. Parts lists have no such setting: they always read from the bottom up.
 - A cut list that reads the wrong way makes the drawing NOT READY.
+
 ## 2026-12-26: The parts list has a little space above the title block again
 
 - The parts list stands 3 mm above the title block on sheet 1 again, and now the same 3 mm above the title strip on later sheets. It still stands against the right border and reads bottom to top.
