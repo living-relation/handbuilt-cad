@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-26: Cosmetic threads show only where they can be seen
+
+- Thread lines (cosmetic threads) are now drawn only in a view where the thread is more than 6 mm across on the paper. In an overall view of an assembly a small screw is a plain outline; in an enlarged view of the same screw the thread lines show.
+- Before, thread lines were drawn down to 3.2 mm on the paper, where the eye can't tell them apart.
+- A thread size the engineer wrote on the drawing stays: that is text, not thread lines. The check report still lists every thread.
+- Nothing else on a drawing changes.
+
 ## 2026-12-26: Threads in bought parts' models draw as the thread symbol
 
 - A thread that a maker modeled tooth by tooth in a bought part (a screw terminal on a circuit board, a connector's coupling thread) now draws as the plain thread symbol, like every other thread. Before, the drawing could not take such a thread out, drew it tooth by tooth and stayed NOT READY.

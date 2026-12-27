@@ -157,10 +157,25 @@ def test_moved_and_turned_copies_keep_their_thread(stud):
 
 def test_lines_are_never_closer_than_two_thick_lines(stud):
     p, _, _ = TH.plain(stud, 'S-1')
-    v = dwg.View(p, 'front', .5)
+    v = dwg.View(p, 'front', .7)
     x = max(abs(q[0][0]) for q in _styles(v)['thin'])
-    assert (5 - x) * .5 == pytest.approx(TH.MIN_GAP, abs=.01)
-    assert 'thin' not in _styles(dwg.View(p, 'front', .2))                                   # no room for two lines: a plain cylinder
+    assert (5 - x) * .7 == pytest.approx(TH.MIN_GAP, abs=.01)
+
+
+def test_thread_lines_only_where_the_thread_is_drawn_large_enough(stud, nut):
+    """the owner, 2026-12-26: thread lines only in a view large enough to see them (DRAWING-RULES 16e): more than 6 mm across on paper."""
+    p, _, _ = TH.plain(stud, 'S-1'); q, _, _ = TH.plain(nut, 'N-1')          # both M10: 6 mm across at 0.6
+    for scale, shown in ((.2, False), (.5, False), (.6, False), (.61, True), (1, True), (5, True)):
+        assert ('thin' in _styles(dwg.View(p, 'front', scale))) is shown                 # from the side
+        assert ('thin' in _styles(dwg.View(p, 'bottom', scale))) is shown                # from the end
+        assert ('thin' in _styles(dwg.View(q, 'top', scale))) is shown                   # a tapped hole
+        sec = _styles(dwg.section_view(q, 'front', (0, 0, 0), scale, 'section'))
+        assert ('thin' in sec) is shown                                                  # in a section
+    small = dwg.View(p, 'front', .5); big = dwg.View(p, 'front', .5 * 4)        # an overall view and its enlarged detail
+    assert 'thin' not in _styles(small) and 'thin' in _styles(big)
+    outline = lambda v: sorted(round(float(np.abs(a[:, 0]).max()), 3) for a in _styles(v)['vis'])
+    assert max(outline(small)) == pytest.approx(5, abs=.01)                              # the plain outline is the real size: the crests
+    assert len(TH.of(p)) == 1                                                            # the thread is still known, for the report and callouts
 
 
 def test_what_is_no_thread():

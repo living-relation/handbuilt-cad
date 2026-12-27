@@ -6,6 +6,7 @@ https://cdn.standards.iteh.ai/samples/12750/07f99becf07a454ab9fece84a0dce861/ISO
   end view                roots a thin circle, about three quarters of it, open in the upper right
   end of the thread       a thick line that stops at the lines of the major diameter
   the gap between them    about the depth of the thread, but never under twice the thick line
+Thread lines are drawn only where the thread is more than 6 mm across on the paper (DRAWING-RULES 16e); a smaller one is a plain outline.
 
 `plain(solid)` finds modeled helical threads and gives the solid back with each one as a plain cylinder: the major diameter
 outside, the minor diameter in a hole, chamfers kept. The hidden-line pass then never sees a tooth, and every view, dimension and
@@ -20,7 +21,8 @@ import numpy as np
 MIN_TURNS = 1.5          # a helix shorter than this is no thread (a cam slot, a drill point)
 MAX_LEAD_DEG = 30.0      # steeper is a helical gear, a knurl or a flute
 MIN_GAP = 1.0            # page mm between crest and root line: twice the 0.50 mm thick line
-MIN_PAGE_R = 1.6         # a thread drawn smaller than this has no room for two lines: plain cylinder
+MIN_PAGE_D = 6.0         # page mm across the thread: at this size or under, the eye can't tell the two lines apart, so the thread is a
+                         # plain outline with no thread lines (ISO/FDIS 6410-3:2020, 4.3: simplified when "the diameter (on the drawing) is <= 6 mm")
 
 
 class Thread:
@@ -469,9 +471,9 @@ def given(base, d, z0, z1, bore_r, name):
 
 # ---------------------------------------------------------------- the symbol in one view
 def _root(t, scale):
-    """(crest radius, root radius as drawn) or None when the thread is too small on the page for two lines."""
+    """(crest radius, root radius as drawn) or None when the thread is too small on the page to see its lines (DRAWING-RULES 16e)."""
     rc, rr = (t.rmin, t.rmax) if t.internal else (t.rmax, t.rmin)
-    if rc * scale < MIN_PAGE_R:
+    if 2 * t.rmax * scale <= MIN_PAGE_D + 0.005:      # a fitted crest radius is a hair off the model's
         return None
     gap = max(abs(rc - rr), MIN_GAP / scale)
     return rc, (rc + gap if t.internal else max(rc - gap, 0.4 * rc))
