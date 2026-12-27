@@ -665,11 +665,15 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
               drawn=spec['_drawn'],approved=spec.get('approved'),date=spec['_approval']['date'],process=proc)
     if sm and sm.get('_mode')=='draft': info['draft']=True   # stamp on sheet 1, DRAFT in the sheets 2+ strip (DRAWING-RULES 99)
     info['tol']=spec.get('tol')
+    bdir=build_direction(spec)      # a 3D print's build direction, the engineer's word: two columns in the block and a mark on sheet 1 (DRAWING-RULES 58c)
+    if bdir is not None and not print_keys(spec.get('process')):
+        print(f"WARNING: {spec.get('pn')}: spec 'build_direction' is set but the process note names no 3D print; not shown (DRAWING-RULES 58c)"); bdir=None
+    spec['_build_dir']=None if info['tol'] else bdir      # the engineer's own block: nothing of ours is added to the sheet
     if not info['tol'] and pkind=='cut' and not sm:   # flat part, only cut: its cut process, by thickness (rule 58)
         bb=_load_solid(dict(spec)).bounding_box(); t_mm=min(bb.size.X,bb.size.Y,bb.size.Z)
         info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'),t_mm=t_mm)
     elif not info['tol']:
-        info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'))   # by process and material (DRAWING-RULES 58)
+        info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'),build_dir=bdir is not None)   # by process and material (DRAWING-RULES 58)
     if sm:      # hole sizes and places go on the flat pattern, where the holes are made; the formed views don't repeat them (DRAWING-RULES 81)
         sm_calls=_SM.formed_callouts(spec,proc,sm,_SM.typed_sizes([spec]+extra)); sm['_told']=_SM.flat_tells(sm_calls,sm)
         _SM.cutouts_told([spec]+extra,sm)
@@ -808,7 +812,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
     check_typed(spec['pn'],sheets)      # a typed size that is not the model's: no drawing (DRAWING-RULES 50c)
     render(sheets,out_pdf,out_dxf,png_prefix)
-    extra_ck=dict(process_kind=pkind,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,**tsc,
+    extra_ck=dict(process_kind=pkind,build_direction=dict(axis=str(spec.get('build_direction')).strip().upper(),view=getattr(sheets[0],'build_mark',None)) if spec.get('_build_dir') is not None else None,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,**tsc,
                   htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,drafting_warnings=dfw,**edge_ck,**rm,**nf)
     extra_ck.update(gate.from_spec(spec,'part',len(sheets))); extra_ck['model']=gate.model_print(_load_solid(dict(spec),as_filed=True),spec['file'])
     extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
@@ -1349,6 +1353,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         fl=partdims.floor_below(sh,v.bbox())
         if fl is not None: y=min(y,fl-2.0)
         sh.txt(v.cx,y,f"SECTION {sec['label']}",h=3.5,bold=True,va='top')
+    if sheet_no==1 and spec.get('_build_dir') is not None:
+        sh.build_mark=build_mark(sh,V,spec['_build_dir'],_obstacles(sh),keepouts(sheet_no,revrows),73 if spec.get('notes') else view_floor(1),spec.get('pn'))
     info=dict(info0,scale=scale_str(s))
     frame(sh,info,sheet_no,n_sheets)
     if revrows is not None:
@@ -1426,6 +1432,40 @@ def _detail_body(sh,pv,dt,px,py):
     fl=partdims.floor_below(sh,box)
     if fl is not None: cy=min(cy,fl-2.0)
     sh.txt(px,cy,f"{dt.get('caption') or 'DETAIL '+lab}\nSCALE {scale_str(sc)}",h=3.5,bold=True,va='top')
+
+BUILD_MARK=(34.0,13.0)      # room the build direction mark takes, along and across its arrow (mm)
+
+def build_mark(sh,V,vec,obstacles,keep,floor,pn=None):
+    """the build direction of a 3D print (DRAWING-RULES 58c): an arrow marked Z with the words BUILD DIRECTION, beside the view that
+    sees the direction side on (front first), where nothing else stands. Returns the view's name."""
+    L,Wd=BUILD_MARK
+    for nm in ('front','right','top','left','back','bottom'):
+        if nm not in V: continue
+        v=V[nm]; d=np.array([vec@v.r,vec@v.u])
+        if np.linalg.norm(d)<0.999 or min(abs(d))>1e-6: continue
+        vert=abs(d[1])>abs(d[0]); w,h=(Wd,L) if vert else (L,Wd); x0,y0,x1,y1=v.bbox(); spots=[]
+        for g in (8,14,22,32,44,58,74,92):
+            for t in (0.5,0.2,0.8,0.0,1.0):
+                spots+=[(x0-g-w,y0+(y1-y0-h)*t),(x1+g,y0+(y1-y0-h)*t),(x0+(x1-x0-w)*t,y1+g),(x0+(x1-x0-w)*t,y0-g-h)]
+        for a,b in spots:
+            r=(a,b,a+w,b+h)
+            if a<FRAME_M+4 or b<floor or a+w>PW-FRAME_M-4 or b+h>PH-FRAME_M-4: continue
+            if any(r[0]<k[2] and r[2]>k[0] and r[1]<k[3] and r[3]>k[1] for _,k in keep): continue
+            if any(sbox(a-1.5,b-1.5,a+w+1.5,b+h+1.5).intersects(o) for o in obstacles): continue
+            if vert:
+                up=d[1]>0; xa=a+2.5; tail,tip=((xa,b+0.5),(xa,b+h-0.5)) if up else ((xa,b+h-0.5),(xa,b+0.5))
+                sh.line(tail,tip,'thin'); sh.arrow(tip,tail)
+                sh.txt(xa+3,tip[1],'Z',h=3.5,ha='left',va='top' if up else 'bottom',bold=True)
+                sh.txt(xa+3,tail[1],'BUILD\nDIRECTION',h=2.3,ha='left',va='bottom' if up else 'top')
+            else:
+                right=d[0]>0; ya=b+2.5; tail,tip=((a+0.5,ya),(a+w-0.5,ya)) if right else ((a+w-0.5,ya),(a+0.5,ya))
+                sh.line(tail,tip,'thin'); sh.arrow(tip,tail)
+                sh.txt(tip[0],ya+3,'Z',h=3.5,ha='right' if right else 'left',va='bottom',bold=True)
+                sh.txt(tail[0],ya+3,'BUILD DIRECTION',h=2.3,ha='left' if right else 'right',va='bottom')
+            sh.rects.append(r)
+            return nm
+    raise LayoutOverlap(f"{pn}: no room on sheet 1 for the build direction mark beside a view that sees the build direction side on; "
+                        "give the views more room (a smaller scale) or show a view along another axis (DRAWING-RULES 58c)")
 
 def _obstacles(sh):
     """what a detail and its leader must not touch: lines (ordinate extension lines excepted: a leader may cross them),

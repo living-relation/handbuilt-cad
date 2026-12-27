@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- 845aea616f36 2026-12-27: 3D prints: one tolerance block per print method, XY and Z columns, build direction arrow (DRAWING-RULES 58c)
 - 91f0370cab3f 2026-12-27: New default tolerance block values by decimal places, from named shop sources instead of ISO classes: router, thin laser and thin punch .1/.01/.005; laser 1/4 in and up, waterjet, machined plastic or wood .1/.02/.010; punch over .13 in .1/.02/.015; bent .1/.03/.020; welded sheet metal, plasma, sawn .1/.06/.030; large weldment .2/.13/.063 (mm: 2/0.3/0.13, 2/0.5/0.25, 2/0.5/0.38, 2/0.8/0.50, 2/1.5/0.76, 5/3.2/1.60). Weldments are two kinds (welded_sheet, large_weldment); welded with no kind stops and asks. 3D print, PCB, harness, engraving and angle rows unchanged (DRAWING-RULES 58, 58a, 58b, 77, 92)
 - ff3476d84db1 2026-12-27: Which K a bent part is laid flat with: the part's, the model's, the user's own k-factors.csv table, then the usual K; no sheet changes without a table (DRAWING-RULES 83a)
 - dcfed5111fae 2026-12-27: A location line stops at the first feature it places; its value carries the count of the features that share the place, count first (DRAWING-RULES 62b)
