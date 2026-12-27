@@ -9,6 +9,11 @@
 - Every countersink prints its own diameter and angle, whatever the angle. Before, only 60° to 120° printed and the rest were listed as a problem.
 - Not changed: on bent sheet metal, holes are still sized on the flat pattern only.
 
+## 2026-12-26: Engraved text is fully called out and placed
+
+- Engraved or raised text now stands on a thin line, and that line is dimensioned from the part's edges both ways. The callout gives the letters, the depth, the font and the font size.
+- When the letters have another color than the part, the callout says how they get it and which color: PAINT FILL: WHITE, RAL 9003, or LASER MARK: BLACK.
+- The font, its size and the color come from the CAD sketch or the engineer. A STEP file does not hold them, so a drawing without them is NOT READY and says what is missing. It also asks when the CAD file colors the letters and nobody said why, or when the size can't be right for the letters.
 ## 2026-12-26: Sessions waiting for Fusion or harness.design now get the app in order
 
 - A session that asks for the Fusion Desktop or harness.design lock while another one has it is put in a waiting line. Before, whoever asked first after a release got it, so a waiting session could be passed over.

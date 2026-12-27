@@ -17,26 +17,27 @@ def in_text(solid):
     """a test for the faces and edges of a part's text: its letters are given by one note, never sized as holes, steps or radii."""
     boxes=[b for s,bs in TEXT if s.wrapped.IsSame(solid.wrapped) for b in bs]
     if not boxes: return lambda q: False
-    def hit(q):
-        bb=q.bounding_box(); lo,hi=(np.array([p.X,p.Y,p.Z]) for p in (bb.min,bb.max))
-        return any((lo>=a-.01).all() and (hi<=b+.01).all() for a,b in boxes)
-    return hit
+    return lambda q: any(in_box(q,b) for b in boxes)
 
-def text_depth(solid,box):
-    """(axis, +1 or -1 the way the letters face, depth mm, raised?, faces) of the text in a box, from the model; None when no flat
-    letter face lies in it."""
-    a,b=box; fs=[]; flat=defaultdict(float)
+def in_box(f,box):
+    """does a face lie inside a box (low corner, high corner)?"""
+    bb=f.bounding_box(); lo,hi=(np.array([p.X,p.Y,p.Z]) for p in (bb.min,bb.max))
+    return bool((lo>=box[0]-.01).all() and (hi<=box[1]+.01).all())
+
+def text_faces(solid,box):
+    """the text in a box, from the model: its axis, the way the letters face (+1 or -1), its depth in mm, raised or not, how many faces, and
+    the flat faces that make the letters. None when no flat letter face lies in it."""
+    fs=[]; flat=defaultdict(float); on=defaultdict(list)
     for f in solid.faces():
-        bb=f.bounding_box(); lo,hi=(np.array([p.X,p.Y,p.Z]) for p in (bb.min,bb.max))
-        if not ((lo>=a-.01).all() and (hi<=b+.01).all()): continue
-        fs.append((lo,hi))
+        if not in_box(f,box): continue
+        bb=f.bounding_box(); lo,hi=(np.array([p.X,p.Y,p.Z]) for p in (bb.min,bb.max)); fs.append((lo,hi))
         k=int(np.argmin(hi-lo))
         if hi[k]-lo[k]<1e-4 and f.geom_type==GeomType.PLANE:
-            n=float(np.array(tuple(f.normal_at(f.position_at(.5,.5))))[k]); flat[k,1 if n>0 else -1,round(float(lo[k]),3)]+=f.area
+            n=float(np.array(tuple(f.normal_at(f.position_at(.5,.5))))[k]); key=(k,1 if n>0 else -1,round(float(lo[k]),3)); flat[key]+=f.area; on[key].append(f)
     if not flat: return None
-    k,s,at=max(flat,key=flat.get); lo=min(q[0][k] for q in fs); hi=max(q[1][k] for q in fs)
+    k,s,at=key=max(flat,key=flat.get); lo=min(q[0][k] for q in fs); hi=max(q[1][k] for q in fs)
     if hi-lo<1e-3: return None
-    return 'XYZ'[k],s,float(hi-lo),bool(abs(at-(hi if s>0 else lo))<abs(at-(lo if s>0 else hi))),len(fs)
+    return dict(axis='XYZ'[k],side=s,depth=float(hi-lo),raised=bool(abs(at-(hi if s>0 else lo))<abs(at-(lo if s>0 else hi))),faces=len(fs),flats=on[key])
 
 def open_bores(radii):
     """the round cuts that are open to one side: hollow arcs of 150 degrees or more that are not one end of a slot."""

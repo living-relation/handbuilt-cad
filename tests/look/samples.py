@@ -15,17 +15,20 @@ IN = 25.4
 
 
 def plate(out):
-    """a milled metric plate: screw threads, a counterbore, a slot, an open bore, notes, a section, a detail, ordinates and a hole table."""
-    from build123d import Align, Box, Cylinder, Pos, SlotOverall, export_step, extrude
+    """a milled metric plate: screw threads, a counterbore, a slot, an open bore, notes, a section, a detail, ordinates, a hole table and engraved text."""
+    from build123d import Align, Box, Cylinder, Pos, SlotOverall, Text, export_step, extrude
     import part
     up = (Align.CENTER, Align.CENTER, Align.MIN)
     p = Box(120, 70, 16, align=up) - Pos(20, 10, 0) * extrude(SlotOverall(36, 10), 16) - Pos(-60, 0, 0) * Cylinder(9, 16, align=up)
     for x in (-40, 48):
         for y in (-25, 25): p -= Pos(x, y, 0) * Cylinder(2.5, 16, align=up)
     p -= Pos(0, -18, 0) * Cylinder(3.3, 16, align=up) + Pos(0, -18, 9) * Cylinder(5.5, 7, align=up)
+    import matplotlib      # its own font file: the same letters on every machine
+    p -= Pos(-20, 16.5, 15.5) * extrude(Text('LOOK', font_size=8, font_path=os.path.join(matplotlib.get_data_path(), 'fonts', 'ttf', 'DejaVuSans.ttf')), 1)
     step = os.path.join(out, 'plate.step'); export_step(p.solids()[0], step)
     part.make_part(dict(file=step, pn='LOOK-1', title='SAMPLE PLATE', material='6061-T6', process='milled', process_confirmed=True, units='mm',
                         revs=[('A', 'Initial', '', 'TP')], notes=['BREAK SHARP EDGES.', 'BEAD BLAST ALL OVER.'],
+                        engraved=[dict(text='LOOK', box=((-36, 11, 15), (-4, 22, 17)), font='ARIAL', size=8, color='WHITE, RAL 9003', color_by='paint')],
                         section=dict(slot='right', origin=(0, -18, 8), label='A-A'),
                         details=[dict(parent='front', center=(0, 0, 16), radius=8, scale=2, label='B')],
                         dims=[('htable', 'top', (-60, -35, 16), [('A1', (-40, -25, 16), None, '⌀5 THRU'), ('A2', (48, -25, 16), None, '⌀5 THRU')],
