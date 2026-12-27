@@ -13,6 +13,12 @@
 - On machined and cut parts the radius callout's leader leaves the slot's near end and runs outward, instead of crossing the part. A blind slot shows its depth beside the radius.
 - The engineer can pick another style for a drawing: one callout with the distance between the radius centers, one with the overall length, or two dimensions on the slot. The style never depends on how the part is made.
 
+## 2026-12-27: A repo's copy of the drawing template updates by itself, with no question
+
+- When the drawing template here changes, a repo that keeps its own copy is brought up to date through that repo's own pull request. Before, Claude asked first, and a question nobody saw left the copy behind.
+- A part that someone changed in that repo stays as it is, and Claude names it.
+- The question about updating the CAD setup on a PC stays as it was.
+
 ## 2026-12-26: The MATERIAL box takes the model's material, and a person may type over it
 
 - A part drawing now prints the material the model names. Before, the material was a typed field and the model's own was left out.
