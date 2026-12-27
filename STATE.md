@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 9abc2f5
-Updated: 2026-12-27 -- Claude (the user's own K factor table for bent parts, DRAWING-RULES 83a)
+Updated: 2026-12-27 -- Claude (the project's goal and finish list are in GOAL.md)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
