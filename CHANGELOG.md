@@ -13,6 +13,12 @@
 - On machined and cut parts the radius callout's leader leaves the slot's near end and runs outward, instead of crossing the part. A blind slot shows its depth beside the radius.
 - The engineer can pick another style for a drawing: one callout with the distance between the radius centers, one with the overall length, or two dimensions on the slot. The style never depends on how the part is made.
 
+## 2026-12-27: A personal project no longer needs drawings
+
+- Drawings are required only for a design that goes into a PDM system, such as sparkCAD. There, filing still fails when a part we make has no drawing.
+- In a personal project Claude makes the drawings you ask for. Filing a version there no longer warns about a part with no drawing, and machined, printed and welded parts no longer need one either.
+- When a folder has no drawing at all and nothing marks the project as personal, filing still warns, because nothing says whose design it is.
+
 ## 2026-12-27: A repo's copy of the drawing template updates by itself, with no question
 
 - When the drawing template here changes, a repo that keeps its own copy is brought up to date through that repo's own pull request. Before, Claude asked first, and a question nobody saw left the copy behind.
