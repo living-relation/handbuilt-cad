@@ -8,11 +8,12 @@ Goal: Every drawing the toolkit makes follows the owner's rules and industry pra
 ## Finish list
 - F1: Every drawing change that was made without asking the owner has been put to him, one question at a time, and his answer is recorded and built (the open questions in `BACKLOG.md` that came from that review are all answered).
 - F2: The drawing changes that are waiting are checked and merged (`BACKLOG.md` "Merge order" is empty).
-- F3: Every drawing rule the owner gave is held by a check or script, so none gets left out. The owner: "if you were actually building the rules properly none of the stuff would get left out".
-- F4: Drawing practice is taken from industry standards and the CAD programs' own guides first, and each rule names the source that was read. The owner: "Always refer to industry standards first".
-- F5: The work goes faster by intelligent means, with a user prompt. The owner's words as the main chat passed them on: "speed up intelligently with a user prompt".
+- F3: Every drawing rule the owner gave is built in and held by a check or script, so none gets left out. The owner: "I feel like if you were actually building the rules properly none of the stuff would get left out".
+- F4: Drawing practice comes from industry standards and generally accepted practice first, never from a guess, and each rule names the source that was read. The owner: "Always reference industry standards and generally accepted practices and procedures never assume or guess and I am not an expert I am just looking for the best appearance on the drawing. Always refer to industry standards first".
+- F5: Where there is an intelligent way to speed the work up, it is used when needed, with a prompt to the user. The owner: "in general if there is a way to speed up intelligently we should use it when needed with a user prompt".
 
 ## Where the words come from
 - F1: the owner, 2026-12-26 17:44 to 17:47 ET, about a drawing change nobody asked him about: "Never make a change like that without my permission", then a review of every such change, one question at a time.
-- F3, F4, F5: quoted to the thread that wrote this file by the project's main chat on 2026-12-27; that thread did not see the owner's messages themselves. F4 also matches his standing rule of 2026-12-24 to look up drawing practice before answering or building.
-- F5 is not yet a line an agent can tick: what "faster" is measured by, and what the prompt is, are the owner's to say.
+- F2: the owner's ask of the same evening to get the waiting drawing changes checked and merged, as the project's main chat passed it on; his message was not in front of the thread that wrote this file.
+- F3: the owner, 2026-12-27 00:37 ET. F4: the owner, 2026-12-27 00:24 ET. F5: the owner, 2026-12-27 00:52 ET; the same message says the instructions he had given before "were specifically for that project".
+- The Goal line is put together from these words by an agent. Only the owner changes it.

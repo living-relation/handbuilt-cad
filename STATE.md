@@ -13,8 +13,8 @@ Updated: 2026-12-27 -- Claude (the project's goal and finish list are in GOAL.md
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Merge the open drawing PRs in the order written in BACKLOG.md under "Merge order", each on the main chat's turn (first 277, 288, 286, 276).
-- [NEXT] Ask the owner the questions in BACKLOG.md under "Open questions" in the order written there, one card at a time (T2 is open).
+- [NEXT] Merge the open drawing PRs in the order written in BACKLOG.md under "Merge order", each on the main chat's turn (first 288, 286, 276, 290).
+- [NEXT] Ask the owner the questions in BACKLOG.md under "Open questions" in the order written there, one card at a time.
 
 ## Pointers
 - Branch_States: none
