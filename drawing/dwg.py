@@ -379,37 +379,17 @@ def with_engrave(block,process=None,u=None):
     lines=block.split('\n'); at=len(lines)-1 if lines[-1].startswith('INTERPRET') else len(lines)
     return '\n'.join(lines[:at]+[engrave_line(k)]+lines[at:])
 
-# A part made by more than one process whose later machining holds tighter than its first steps (DRAWING-RULES 58b): one
-# block, two value columns. The second column is only for the dimensions the engineer marked with MACH_MARK.
-MACH_MARK='MACH'
-_MACH_KEYS=('mill','turn')
-_SET_HEAD={'welded':'WELDED','bent':'CUT + BENT','cut':'CUT','printed':'PRINTED'}
-TOL_SETS=('two','shared')
-_MACH_WORD=re.compile(r'(?<![A-Za-z0-9])'+MACH_MARK+r'(?![A-Za-z0-9])')
-
-def tol_sets(process=None,material=None,t_mm=None):
-    """the two sets of a part whose machining holds tighter than its first steps (DRAWING-RULES 58b), else None:
-    dict(head=the first column's name, first=its mm rows (the loosest of the cut, bent, welded or printed steps),
-    mach=the machined mm rows). Every value is rule 58's own; nothing new."""
-    keys=[k for k in process_keys(process) if k in TOL_CLASS and k!='generic']
-    m=[k for k in keys if k in _MACH_KEYS]; f=[k for k in keys if k not in _MACH_KEYS]
-    if not m or not f: return None
-    fr=mm_rows(', '.join(f),material,t_mm); mr=mm_rows(', '.join(m),material)
-    if not all(b<a for a,b in zip(fr,mr)): return None
-    return dict(head=_SET_HEAD.get(process_kind(', '.join(f)),'FIRST STEPS'),first=fr,mach=mr)
-
-def check_tol_sets(v):
-    """spec 'tol_sets': None (two sets when the processes differ), 'two' or 'shared' (one set, each row the loosest)."""
-    if v is not None and v not in TOL_SETS: raise ValueError(f"spec 'tol_sets' is {v!r}: use one of {TOL_SETS} (DRAWING-RULES 58b)")
-    return v
-
-def mach_suffix(o):
-    """' MACH' for a dimension the engineer marked as machined ({'mach': True}), else '' (DRAWING-RULES 58b)."""
-    return ' '+MACH_MARK if (o or {}).get('mach') else ''
+def refuse_two_sets(spec):
+    """a spec that still asks for the old MACHINED (MACH) column stops: every part has one set of tolerances, so a dimension marked as
+    machined would print with the looser one and nobody would know (DRAWING-RULES 58b)."""
+    dims=[d for s in [spec]+list(spec.get('extra_sheets') or []) for d in s.get('dims') or []]
+    if spec.get('tol_sets') in (None,'shared') and not any(isinstance(o,dict) and o.get('mach') for d in dims for o in d): return
+    raise ValueError(f"{spec.get('pn')}: spec 'tol_sets' and 'mach' are gone: the block has one set of tolerances, the looser of the part's processes. "
+                     "Take them out; where a size must be tighter, the engineer types its tolerance beside it (DRAWING-RULES 58b)")
 
 def made_from_note(spec):
-    """the notes with 'MADE FROM <part number>.' added when this drawing is the second of two (spec 'made_from': the part number
-    of the first drawing, the flat pattern or first process; DRAWING-RULES 58b)."""
+    """the notes with 'MADE FROM <part number>.' added when the engineer splits a part over two drawings and this is the second
+    (spec 'made_from': the part number of the first, the flat pattern or first process; DRAWING-RULES 58b)."""
     notes=list(spec.get('notes') or []); mf=str(spec.get('made_from') or '').strip()
     line=f"MADE FROM {mf}."
     return notes+[line] if mf and not any(line.rstrip('.') in str(n).upper() for n in notes) else notes
@@ -424,39 +404,17 @@ def finish_note(spec):
         raise ValueError(f"{spec.get('pn')}: the finish is {fin!r} but a note says FINISH: {typed!r}: one of them is wrong (DRAWING-RULES 43)")
     return notes+[f"FINISH: {fin}."] if fin and not typed else notes
 
-def _in_rows(mm):
-    return tuple(math.floor(v/MM_PER_IN*10**d+0.5+1e-9)/10**d for v,d in zip(mm,(1,2,3)))
-
-def _pad(t,x):
-    """t with spaces added until it is x mm wide at 1 mm text height, so columns line up in the sheet's font."""
-    while _tw(t+' ',1.0)<=x: t+=' '
-    return t
-
-def _two_set_lines(k,s):
-    """the TOLERANCES: line and the three rows of a two-set block: the same rows, one more column."""
-    if k=='mm':
-        cells=[(n,f"±{a:.{d}f}",f"±{b:.{d}f}") for n,d,a,b in zip(('X','X.X','X.XX'),(0,1,2),s['first'],s['mach'])]
-    else:
-        f=lambda v,d:f"±{v:.{d}f}".replace('±0.','±.')
-        cells=[(n,f(a,d),f(b,d)) for n,d,a,b in zip(('.X','.XX','.XXX'),(1,2,3),_in_rows(s['first']),_in_rows(s['mach']))]
-    c1=_tw("TOLERANCES:",1.0)+1.6; c2=c1+max(_tw(s['head'],1.0),4.6)+2.4
-    return [_pad(_pad("TOLERANCES:",c1)+s['head'],c2)+f"MACHINED ({MACH_MARK})"]+[_pad(_pad('  '+n,c1)+a,c2)+b for n,a,b in cells]
-
-def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,sets=None):
+def tol_block(u=None,process=None,material=None,t_mm=None,angle=None):
     """the tolerance block for units u ('in' or 'mm'), the process note, the material and the thickness of a cut
     part (DRAWING-RULES 58): one simple block, .X / .XX / .XXX (mm: X / X.X / X.XX) with the values of each process
     (mm_rows, dec_rows), ANGLES ±1°, INTERPRET PER ASME Y14.5-2018. Harness: its own length block. Laser engraving adds a
     mark-position line. Units not known: no unit line and no linear rows, only angles and the ASME line.
-    A part whose machining holds tighter than its first steps gets both sets, in two columns (tol_sets; DRAWING-RULES 58b),
-    unless sets='shared' asks for the one set."""
+    A part made by more than one process gets one set, each row the loosest of its processes (DRAWING-RULES 58b)."""
     k=units_key(u) or UNITS
     ang=f"  ANGLES ±{_tol_num(angle or ANGLE_TOL,False)}°"
     if k is None:
         return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",ang,"INTERPRET PER ASME Y14.5-2018"])
     if process_kind(process)=='harness': return harness_tol_block(k)
-    two=tol_sets(process,material,t_mm) if check_tol_sets(sets)!='shared' else None
-    if two:   # machining holds tighter than the first steps: both sets in the one block (DRAWING-RULES 58b)
-        return with_engrave('\n'.join([_UNIT_HEAD[k]]+_two_set_lines(k,two)+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
     x,xx,xxx=dec_rows(process,material,t_mm)
     if k=='mm':
         a,b,c=mm_rows(process,material,t_mm)
@@ -732,8 +690,7 @@ def size_checks(sheets,tol=None):
     listed=lambda sizes:[dict(sheet=i,size=s) for i,s in sorted((i,s) for s in sizes for i in on(s))]
     no_row=listed(s for s,n in PRINTED.items() if rows and n not in rows)
     added=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if added_tolerance(t) and 'MATERIAL:' not in t and not _STOCK_TOL.search(t)]
-    mach=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if _MACH_WORD.search(t)]
-    return dict(leaders_not_bent=leaders_not_bent(sheets),leader_crossings=leader_crossings(sheets),two_tolerance_sets=f"({MACH_MARK})" in str(tol),mach_marked=mach,no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
+    return dict(leaders_not_bent=leaders_not_bent(sheets),leader_crossings=leader_crossings(sheets),no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
                 shown_decimals_fewer=[dict(q,model=SHOWN_LESS[q['size']]) for q in listed(SHOWN_LESS)],typed_decimals_differ=sorted(TYPED_CLASH),added_tolerances=added)
 
 ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
@@ -2470,13 +2427,6 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
               f"{[(x['size'],x['model']) for x in d['shown_decimals_fewer'][:8]]} (DRAWING-RULES 50a)")
     if d.get('typed_decimals_differ'):
         print(f"WARNING: {pn}: typed with different decimals in different places, the fewer are printed: {d['typed_decimals_differ'][:8]} (DRAWING-RULES 50a)")
-    if d.get('two_tolerance_sets') and not d.get('mach_marked'):     # a warning only: the engineer names them, nothing guesses (DRAWING-RULES 58b)
-        print(f"WARNING: {pn}: the tolerance block has a MACHINED column but no dimension is marked {MACH_MARK}, so every dimension takes "
-              f"the first column. Ask the engineer which dimensions are machined ('mach': True on a dimension, or {MACH_MARK} typed "
-              "after it), or set spec 'tol_sets': 'shared' (DRAWING-RULES 58b)")
-    if d.get('mach_marked') and not d.get('two_tolerance_sets'):
-        print(f"WARNING: {pn}: dimension(s) marked {MACH_MARK} but the tolerance block has one set, so the mark means nothing: "
-              f"{[x['text'] for x in d['mach_marked'][:8]]} (DRAWING-RULES 58b)")
     if d.get('added_tolerances'):
         print(f"NOTE: {pn}: tolerance(s) beside a size, each must be the engineer's own: {[x['text'] for x in d['added_tolerances'][:8]]} (DRAWING-RULES 58)")
     d['covered_lines_unchecked']=_UNCHECKED.pop(os.path.abspath(out_pdf),[])
