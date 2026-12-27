@@ -1,0 +1,16 @@
+# K factor table (handbuilt-cad, DRAWING-RULES 83a). Yours to edit: Notepad or Excel.
+# Copy this file into your project (next to its drawings, or at the repo's top) or into your models folder,
+# keep the name k-factors.csv, and take the # off the lines you want.
+#
+# One line = one K. material: any, steel, hot rolled, cold rolled, galvanized, stainless, 304, aluminum, 5052, 6061, copper.
+# thickness: empty for every thickness, or one size written with its unit: 16 GA, 0.090 in, 1.5 mm.
+# The closest line wins: the metal at its thickness, then the metal, then plain steel or aluminum, then any.
+# A K given for one part still wins over this table. With no line that fits, the usual K is used
+# (.40 steel, .42 aluminum, .45 stainless).
+material,thickness,k
+# any,,0.44
+# steel,,0.42
+# cold rolled,16 GA,0.41
+# 5052,0.090 in,0.43
+# 304,1.5 mm,0.45
+# copper,,0.40

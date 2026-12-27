@@ -4,6 +4,7 @@
 [paths]
 # wsl_link = "~/projects/handbuilt-cad"   # setup.ps1: WSL link to this one Windows clone (no separate WSL clone)
 models_dir = ""        # MODELS_DIR; empty = <Desktop>/models (OneDrive Desktop if OneDrive keeps one). Windows paths: use single quotes
+                       # your own K factors for bent parts: k-factors.csv in that folder, or in a project (starter: templates/k-factors.csv; HBCAD_K_TABLE names another file)
 cad_staging = ""       # CAD_STAGING; scratch output for renders/reports (outside the repo)
 freecad_dir = ""       # FREECAD_DIR; folder that holds bin/freecadcmd(.exe)
 fairsolid_runs = ""    # FAIRSOLID_RUNS; where pipeline run folders go (outside the repo)

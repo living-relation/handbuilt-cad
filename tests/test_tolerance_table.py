@@ -18,43 +18,44 @@ PRINTED = ['MJF', 'mjf', 'PROCESS: MJF, PA12', 'HP Multi Jet Fusion', 'multi-jet
 NOT_PRINTED = ['machined', 'CNC 6061-T6', 'milled', None, '', 'assembly', 'purchased', 'MJFX', 'PA120', 'SLAB',
                'FDMS', 'reprinted', 'blueprint', 'imprinted logo', 'SLSA', 'NYLON PA6']
 
-# LOCKED. 'CAD' = the owner's pick of 2026-12-25 (R1 a): machined metal and the general block start with the numbers CAD
-# programs ship (.XX ±.01, .XXX ±.005; not a standard). The rest (the owner, 2026-12-22: every block "needs to come from a standard ... and they should never change unless
-# there's a need to reference a different or tighter standard"). The values are the standards' own table values in mm
-# (X = over 2000 up to 4000 mm, X.X = over 30 up to 120 mm, X.XX = over 6 up to 30 mm; ISO 13920: 2 up to 30 mm).
-# A value here changes ONLY together with the standard it is read from, and with a DECISIONS.md line that names the
-# new standard and the owner's yes.
+# LOCKED. The owner, 2026-12-26: defaults by decimal places, whatever the part size, looser only where a process cannot
+# hold them; each row has a named shop or engineering source (the table in DRAWING-DETAILS 58). This replaces the
+# 2026-12-22 rule that every row is read from an ISO class. The two ISO rows left are the 3D prints, on hold until the
+# owner gives one block per print method.
+# A value here changes ONLY with a named source and the owner's yes, in a DECISIONS.md line.
 LOCKED_STD = {
-    'CAD': (2.0, 0.3, 0.13),
-    'ISO 2768-m': (2.0, 0.3, 0.2), 'ISO 2768-c': (4.0, 0.8, 0.5), 'ISO 2768-v': (8.0, 1.5, 1.0),
-    'ISO 13920-B': (6.0, 2.0, 1.0),
+    'CAD': (2.0, 0.3, 0.13), 'PCB': (2.0, 0.3, 0.2), 'CUT .010': (2.0, 0.5, 0.25), 'PUNCH .015': (2.0, 0.5, 0.38),
+    'BENT': (2.0, 0.8, 0.5), 'ROUGH': (2.0, 1.5, 0.76), 'LARGE WELDMENT': (5.0, 3.2, 1.6),
+    'ISO 2768-c': (4.0, 0.8, 0.5), 'ISO 2768-v': (8.0, 1.5, 1.0),
 }
 LOCKED_CLASS = {
-    'generic': 'CAD', 'mill': 'CAD', 'turn': 'CAD', 'saw': 'CAD', 'router': 'ISO 2768-m', 'laser': 'ISO 2768-m',
-    'co2_laser': 'ISO 2768-m', 'punch': 'ISO 2768-m', 'pcb': 'ISO 2768-m',
-    'waterjet': 'ISO 2768-c', 'press_brake': 'ISO 2768-c', 'mjf': 'ISO 2768-c', 'sls': 'ISO 2768-c', 'sla': 'ISO 2768-c',
-    'printed': 'ISO 2768-c', 'fdm': 'ISO 2768-v', 'plasma': 'ISO 2768-v', 'weldment': 'ISO 13920-B',
+    'generic': 'CAD', 'mill': 'CAD', 'turn': 'CAD', 'router': 'CAD', 'laser': 'CAD', 'co2_laser': 'CAD', 'punch': 'CAD',
+    'pcb': 'PCB', 'waterjet': 'CUT .010', 'press_brake': 'BENT', 'welded_sheet': 'ROUGH', 'plasma': 'ROUGH', 'saw': 'ROUGH',
+    'large_weldment': 'LARGE WELDMENT',
+    'mjf': 'ISO 2768-c', 'sls': 'ISO 2768-c', 'sla': 'ISO 2768-c', 'printed': 'ISO 2768-c', 'fdm': 'ISO 2768-v',
 }
-# standard -> inch (.X, .XX, .XXX) and mm (X, X.X, X.XX) as printed
+LOCKED_THICK = {'laser': (0.25, True, 'CUT .010'), 'co2_laser': (0.25, True, 'CUT .010'), 'punch': (0.13, False, 'PUNCH .015')}
+# row -> inch (.X, .XX, .XXX) and mm (X, X.X, X.XX) as printed
 PRINTED_ROWS = {
-    'CAD': (('.1', '.01', '.005'), ('2', '0.3', '0.13')),
-    'ISO 2768-m': (('.1', '.01', '.008'), ('2', '0.3', '0.20')), 'ISO 2768-c': (('.2', '.03', '.020'), ('4', '0.8', '0.50')),
-    'ISO 2768-v': (('.3', '.06', '.039'), ('8', '1.5', '1.00')), 'ISO 13920-B': (('.2', '.08', '.039'), ('6', '2.0', '1.00')),
+    'CAD': (('.1', '.01', '.005'), ('2', '0.3', '0.13')), 'PCB': (('.1', '.01', '.008'), ('2', '0.3', '0.20')),
+    'CUT .010': (('.1', '.02', '.010'), ('2', '0.5', '0.25')), 'PUNCH .015': (('.1', '.02', '.015'), ('2', '0.5', '0.38')),
+    'BENT': (('.1', '.03', '.020'), ('2', '0.8', '0.50')), 'ROUGH': (('.1', '.06', '.030'), ('2', '1.5', '0.76')),
+    'LARGE WELDMENT': (('.2', '.13', '.063'), ('5', '3.2', '1.60')),
+    'ISO 2768-c': (('.2', '.03', '.020'), ('4', '0.8', '0.50')), 'ISO 2768-v': (('.3', '.06', '.039'), ('8', '1.5', '1.00')),
 }
 TABLE = {k: PRINTED_ROWS[c] for k, c in LOCKED_CLASS.items()}
 GENERIC_IN = ("DIMENSIONS ARE IN INCHES\nTOLERANCES:\n  .X    ±.1\n  .XX   ±.01\n  .XXX  ±.005\n  ANGLES ±1°\n"
               "INTERPRET PER ASME Y14.5-2018")
-LOCK_MSG = ("Tolerance block values are LOCKED to their standard (DRAWING-RULES 58). Change one only when a different "
-            "standard is referenced: update the standard's name and table values together, here and in dwg, with a "
-            "DECISIONS.md line naming the new standard and the owner's yes.")
+LOCK_MSG = ("Tolerance block values are LOCKED (DRAWING-RULES 58). Change one only with a named source and the owner's yes: "
+            "update the value here, in dwg and in the rules table together, with a DECISIONS.md line naming both.")
 
 
-def test_values_are_locked_to_their_standard():
+def test_values_are_locked():
     assert dwg.TOL_STD == LOCKED_STD, LOCK_MSG
     assert dwg.TOL_CLASS == LOCKED_CLASS, LOCK_MSG
-    assert dwg.SOFT_CLASS == dwg.THICK_CUT_CLASS == 'ISO 2768-c' and dwg.ANGLE_TOL == 1.0 and dwg.ANGLE_TOL_LONG == 2.0, LOCK_MSG
+    assert dwg.THICK_CUT == LOCKED_THICK and dwg.SOFT_CLASS == 'CUT .010' and dwg.ANGLE_TOL == 1.0 and dwg.ANGLE_TOL_LONG == 2.0, LOCK_MSG
     rules = open(os.path.join(HERE, '..', 'drawing', 'DRAWING-DETAILS.md'), encoding='utf-8').read()
-    for name, (i, m) in PRINTED_ROWS.items():   # the rules table shows the same standard and the same values
+    for name, (i, m) in PRINTED_ROWS.items():   # the rules table shows the same row and the same values
         assert f"| {name} |" in rules and ' / '.join('±' + v for v in i) in rules and ' / '.join('±' + v for v in m) in rules, name
 
 
@@ -82,11 +83,35 @@ def test_every_process_has_its_block(key):
 def test_shared_processes_combine_to_the_loosest_row(u):
     lb = rows(dwg.tol_block(u, 'laser, press_brake'))
     assert lb == rows(dwg.tol_block(u, 'press_brake'))
-    assert rows(dwg.tol_block(u, 'laser cut, press brake, welded')) == rows(dwg.tol_block(u, 'weldment'))
-    assert rows(dwg.tol_block(u, 'plasma cut, welded')) == list(('.3', '.08', '.039') if u == 'in' else ('8', '2.0', '1.00'))
-    assert rows(dwg.tol_block(u, 'laser cut, machined')) == rows(dwg.tol_block(u, 'laser'))   # laser's .XXX ±.008 is looser
+    assert rows(dwg.tol_block(u, 'laser cut, press brake, welded sheet metal')) == rows(dwg.tol_block(u, 'welded_sheet'))
+    assert rows(dwg.tol_block(u, 'plasma cut, large weldment')) == list(('.2', '.13', '.063') if u == 'in' else ('5', '3.2', '1.60'))
+    assert rows(dwg.tol_block(u, 'laser cut, machined')) == rows(dwg.tol_block(u, 'laser')) == rows(dwg.tol_block(u, 'mill'))
     assert rows(dwg.tol_block(u, 'waterjet, press_brake')) == list(
-        ('.2', '.03', '.020') if u == 'in' else ('4', '0.8', '0.50'))
+        ('.1', '.03', '.020') if u == 'in' else ('2', '0.8', '0.50'))
+    assert rows(dwg.tol_block(u, 'saw, drilled')) == list(('.1', '.06', '.030') if u == 'in' else ('2', '1.5', '0.76'))
+
+
+@pytest.mark.parametrize('note', ['weldment', 'laser cut, press brake, welded', 'WELDED', 'hand welded', 'plasma, weldment'])
+def test_welded_without_the_kind_stops_and_asks_which(note):
+    """weldments split in two (the owner's table, 2026-12-26); the program never guesses which one a part is."""
+    for u in ('in', 'mm'):
+        with pytest.raises(dwg.ProcessQuestion, match='welded sheet metal or a large weldment') as e:
+            dwg.tol_block(u, note)
+        assert [c.split(' ')[0] for c in e.value.choices] == ['welded_sheet', 'large_weldment']
+    with pytest.raises(dwg.ProcessQuestion):
+        SM.weldment_tol_block('in')
+    assert not any(c.startswith('weldment ') for c in dwg.process_choices())
+
+
+@pytest.mark.parametrize('note,key', [('welded_sheet', 'welded_sheet'), ('Welded sheet metal', 'welded_sheet'), ('sheet metal weldment', 'welded_sheet'),
+                                      ('laser, press_brake, welded_sheet', 'welded_sheet'), ('large_weldment', 'large_weldment'),
+                                      ('LARGE WELDMENT, A36', 'large_weldment'), ('saw, large weldment', 'large_weldment')])
+def test_the_two_weldment_kinds_read_and_take_their_rows(note, key):
+    assert key in dwg.process_keys(note) and 'weldment' not in dwg.process_keys(note) and dwg.process_kind(note) == 'welded'
+    assert dwg.process_route(note) == 'welded'
+    for u in (0, 1):
+        assert rows(dwg.tol_block(('in', 'mm')[u], note)) == list(TABLE[key][u])
+        assert SM.weldment_tol_block(('in', 'mm')[u], note) == dwg.tol_block(('in', 'mm')[u], note)
 
 
 @pytest.mark.parametrize('p', PRINTED)
@@ -113,7 +138,7 @@ def test_machined_plastic_and_wood_are_looser(u):
     metal = dwg.tol_block(u, 'mill', '6061-T6')
     assert metal == dwg.tol_block(u, 'turn', 'STEEL 1018') == dwg.tol_block(u, 'generic')
     for m in ('DELRIN', 'Acetal (POM)', 'UHMW', 'Nylon 6/6', 'Polycarbonate', 'BIRCH PLYWOOD'):
-        assert rows(dwg.tol_block(u, 'mill', m)) == list(TABLE['printed'][0 if u == 'in' else 1]), m
+        assert rows(dwg.tol_block(u, 'mill', m)) == list(PRINTED_ROWS['CUT .010'][0 if u == 'in' else 1]), m
 
 
 def test_tolerance_decimals_match_the_row_and_no_two_rows_share_a_value():
@@ -123,7 +148,7 @@ def test_tolerance_decimals_match_the_row_and_no_two_rows_share_a_value():
     keys = sorted(dwg.TOL_CLASS)
     for n in (1, 2, 3):
         for combo in itertools.combinations(keys, n):
-            for t_mm in (None, 2.0, 6.0):
+            for t_mm in (None, 2.0, 6.0, 6.35):
                 for mat in (None, 'DELRIN'):
                     p = ', '.join(combo)
                     for i, m in zip(columns(dwg.tol_block('in', p, mat, t_mm)), columns(dwg.tol_block('mm', p, mat, t_mm))):
@@ -144,10 +169,15 @@ def _rows_ok(p, i, m):
         assert abs(float(a) * 25.4 - float(b)) <= 1.3 * 10 ** -d, (p, a, b)   # inch = mm value rounded to the row
 
 
-def test_thick_metal_cut_takes_the_coarse_class():
-    assert rows(dwg.tol_block('in', 'laser', t_mm=6.0)) == ['.2', '.03', '.020']
-    assert rows(dwg.tol_block('in', 'laser', t_mm=2.0)) == ['.1', '.01', '.008']
-    assert rows(dwg.tol_block('in', 'router', t_mm=12.0)) == ['.1', '.01', '.008']   # an end mill: its class at any thickness
+def test_laser_changes_at_a_quarter_inch_and_punch_over_13():
+    thin, cut10, punch15 = ['.1', '.01', '.005'], ['.1', '.02', '.010'], ['.1', '.02', '.015']
+    for k in ('laser', 'co2_laser'):
+        assert rows(dwg.tol_block('in', k)) == rows(dwg.tol_block('in', k, t_mm=2.0)) == rows(dwg.tol_block('in', k, t_mm=6.0)) == thin
+        assert rows(dwg.tol_block('in', k, t_mm=6.35)) == rows(dwg.tol_block('in', k, t_mm=12.7)) == cut10   # 1/4 itself is the thicker block
+    assert rows(dwg.tol_block('in', 'punch', t_mm=0.13 * 25.4)) == thin and rows(dwg.tol_block('in', 'punch', t_mm=3.5)) == punch15
+    assert rows(dwg.tol_block('mm', 'punch', t_mm=3.5)) == ['2', '0.5', '0.38']
+    for k, r in (('router', thin), ('waterjet', cut10), ('plasma', ['.1', '.06', '.030'])):   # the same at any thickness
+        assert rows(dwg.tol_block('in', k, t_mm=1.0)) == rows(dwg.tol_block('in', k, t_mm=25.0)) == r, k
 
 
 def test_unknown_units_print_angles_only():
@@ -162,7 +192,7 @@ def test_unknown_units_print_angles_only():
 def test_sheet_and_weldment_blocks_are_the_same_simple_block():
     assert SM.sheet_tol_block('in', 1.5, cut='laser') == dwg.tol_block('in', 'laser, press_brake')
     assert SM.sheet_tol_block('in', 1.5, cut='laser', bends=False) == dwg.tol_block('in', 'laser')
-    assert SM.weldment_tol_block('mm') == dwg.tol_block('mm', 'weldment')
+    assert SM.weldment_tol_block('mm', 'large_weldment') == dwg.tol_block('mm', 'large_weldment')
     with pytest.raises(SM.SheetMetalQuestion):
         SM.sheet_tol_block('in', cut='torch')
 

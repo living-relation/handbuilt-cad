@@ -2,7 +2,7 @@
 import collections, contextlib, math, datetime, os, re, sys, json, hashlib, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from settings import title_info, company_text, company_row
-import gate, scales
+import gate, scales, viewjobs
 from scales import STD_SCALES, pick_scale, scale_str
 from build123d import *
 import matplotlib; matplotlib.use('Agg')
@@ -160,7 +160,10 @@ PROCESSES={
     'waterjet':('Waterjet cut','cut',r'(?:CNC[\s-]+)?WATER[\s-]?JET(?:[\s-]?CUT)?'),
     'punch':('Punched (turret punch)','cut',r'(?:CNC[\s-]+)?PUNCH(?:ED)?'),
     'press_brake':('Press brake (cut and bent sheet metal)','bent',r'PRESS[\s_-]?BRAKE(?:D)?|BRAKE[\s-]?FORMED|BENT'),
-    'weldment':('Weldment: cut, bent and welded, by hand','welded',r'(?:HAND[\s-]?)?WELD(?:ED|MENT|MENTS|ING)?'),
+    'welded_sheet':('Welded sheet metal: cut, bent and welded','welded',r'WELDED[\s_-]?SHEET(?:[\s_-]?METAL)?|SHEET[\s_-]?METAL[\s_-]?WELDMENTS?'),
+    'large_weldment':('Large weldment','welded',r'LARGE[\s_-]?WELDMENTS?'),
+    # welded, kind not said: never a choice and never a block of its own; the user is asked which of the two above
+    'weldment':('Welded, kind not said','welded',r'(?:HAND[\s-]?)?WELD(?:ED|MENT|MENTS|ING)?'),
     'fdm':('3D print, FDM / FFF','printed',r'FDM|FFF'),
     'mjf':('3D print, MJF','printed',r'MJF|(?:HP[\s-]?)?MULTI[\s-]?JET(?:[\s-]?FUSION)?'),
     'sls':('3D print, SLS','printed',r'SLS'),
@@ -172,7 +175,7 @@ PROCESSES={
     'generic':('Generic (assemblies, anything that fits no other)','generic',r'GENERIC|ASSEMBL(?:Y|IES)'),
 }
 _PROC_RE=re.compile('|'.join(f'(?P<{k}>{v[2]})' for k,v in PROCESSES.items()).join(('(?<![A-Za-z0-9])(?:',')(?![A-Za-z0-9])')),re.I)
-# when a note names several, the block follows the strongest kind (a cut, bent and welded part is a weldment)
+# when a note names several, the template follows the strongest kind (a cut, bent and welded part is a weldment)
 _KIND_ORDER=('welded','bent','pcb','harness','printed','cut','machined','generic')
 
 def process_keys(process=None):
@@ -292,7 +295,7 @@ def first_drawing(rev=None):
 def process_choices():
     """the first-drawing question's choices: every PROCESSES key with its label, e.g. 'laser (Fiber laser cut
     (metal))'. The answer saves the key(s) in spec 'process', several allowed ('laser, press_brake')."""
-    return [f"{k} ({v[0]})" for k,v in PROCESSES.items()]
+    return [f"{k} ({v[0]})" for k,v in PROCESSES.items() if k!='weldment']
 
 def check_process(spec,template,rev=None):
     """DRAWING-RULES 58a. Before a part's first drawing the user says how it is made (spec 'process', with
@@ -316,56 +319,76 @@ def check_process(spec,template,rev=None):
     if route not in _ROUTES_FOR[template]:
         raise ProcessMismatch(f"{pn}: the process note {p!r} means {PROCESS_ROUTES[route]}; draw it with "
                               f"{_DRAW_WITH[route]}, not this template (DRAWING-RULES 58a)")
+    q=weld_kind_question(p,pn)   # welded: which of the two kinds picks the block
+    if q: raise q
     if route=='cut' and template=='part' and not _CUT_METHOD.search(str(p)):
         raise ProcessQuestion(f"{pn}: cut only, but the process note {p!r} names no cut method.",CUT_METHODS)
     return dict(process_route=route,process_confirmed=True)
 
 # One simple tolerance block for every process (DRAWING-RULES 58): .X / .XX / .XXX rows (mm: X / X.X / X.XX),
 # ANGLES ±1°, ASME Y14.5; angles in whole degrees only.
-# The owner, 2026-12-22: "Every tolerance block needs to come from a standard of some sort typically ISO ... and they
-# should never change unless there's a need to reference a different or tighter standard"; "they shouldn't be just
-# really tight standards simply just because it's possible. We have to allow some wiggle room for process variation
-# ... Tolerance blocks should be a more general looser tolerance that we can use on average overall for everything".
-# The owner, 2026-12-25 (R1 a): machined metal and the general block start with the numbers CAD programs ship ('CAD').
-# Every other row is a value read from a general-tolerance standard's own table (mm), at three sizes of that table:
-#   X.XX / .XXX = sizes over 6 up to 30 mm (ISO 13920: 2 up to 30), X.X / .XX = over 30 up to 120 mm,
-#   X / .X = over 2000 up to 4000 mm (the largest size the tables list).
-# The mm block prints these values; the inch block prints them converted and rounded to the row's decimals.
-TOL_STD={   # mm: (X, X.X, X.XX)
-    'CAD':(2.0,0.3,0.13),          # CAD program defaults: .XX ±.01, .XXX ±.005 in (Onshape's shipped list); .X as class m. Not a standard
-    'ISO 2768-m':(2.0,0.3,0.2),    # ISO 2768-1 table 1, class m (medium)
-    'ISO 2768-c':(4.0,0.8,0.5),    # class c (coarse)
-    'ISO 2768-v':(8.0,1.5,1.0),    # class v (very coarse)
-    'ISO 13920-B':(6.0,2.0,1.0),   # ISO 13920 table 1, class B (welded constructions)
+# The owner, 2026-12-26: defaults by decimal places, whatever the part size, in the numbers people normally use, looser
+# only where a process cannot hold them. Each row has a named shop or engineering source (the table in DRAWING-DETAILS
+# 58); this replaces the 2026-12-22 rule that every row is a value from an ISO general-tolerance class.
+# How a row was filled from its source: from a range, .XX takes the looser end and .XXX the tighter; from one number,
+# .XXX takes it and .XX is the next looser two-decimal step; .X is the smallest one-decimal value still looser than .XX.
+# The inch values are the defaults; each is kept here as its mm value, and the inch block prints it converted back and
+# rounded to the row's decimals, so both blocks allow the same amount per row.
+TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
+    'CAD':(2.0,0.3,0.13),            # .1 / .01 / .005   machined metal, assemblies, unnamed; router, thin laser, thin punch
+    'PCB':(2.0,0.3,0.2),             # .1 / .01 / .008   circuit boards (not changed 2026-12-26)
+    'CUT .010':(2.0,0.5,0.25),       # .1 / .02 / .010   laser 1/4 in and up, waterjet, machined plastic or wood
+    'PUNCH .015':(2.0,0.5,0.38),     # .1 / .02 / .015   punch over .13 in
+    'BENT':(2.0,0.8,0.5),            # .1 / .03 / .020   bent sheet metal
+    'ROUGH':(2.0,1.5,0.76),          # .1 / .06 / .030   welded sheet metal, plasma, sawn metal
+    'LARGE WELDMENT':(5.0,3.2,1.6),  # .2 / .13 / .063   large weldments
+    # 3D prints only, as they were (ISO 2768-1 classes c and v). On hold: the owner will give one block per print method
+    'ISO 2768-c':(4.0,0.8,0.5),
+    'ISO 2768-v':(8.0,1.5,1.0),
 }
-# Which standard each process takes: the general, looser class with room for process variation, never the tightest the
-# process can hold. Another tolerance is the engineer's to put beside its own dimension, never the program's.
+# Which row each process takes. Another tolerance is the engineer's to put beside its own dimension, never the program's.
 TOL_CLASS={
     'generic':'CAD',              # assemblies and anything that names no process
-    'mill':'CAD','turn':'CAD','saw':'CAD',   # machined metal
-    'router':'ISO 2768-m','laser':'ISO 2768-m','co2_laser':'ISO 2768-m','punch':'ISO 2768-m','pcb':'ISO 2768-m',
-    'waterjet':'ISO 2768-c','press_brake':'ISO 2768-c',
-    'mjf':'ISO 2768-c','sls':'ISO 2768-c','sla':'ISO 2768-c','printed':'ISO 2768-c',
-    'fdm':'ISO 2768-v','plasma':'ISO 2768-v',
-    'weldment':'ISO 13920-B',
+    'mill':'CAD','turn':'CAD',    # machined metal
+    'router':'CAD','laser':'CAD','co2_laser':'CAD','punch':'CAD',   # laser and punch: thin stock, see THICK_CUT
+    'pcb':'PCB',
+    'waterjet':'CUT .010',
+    'press_brake':'BENT',
+    'welded_sheet':'ROUGH','plasma':'ROUGH','saw':'ROUGH',
+    'large_weldment':'LARGE WELDMENT',
+    'mjf':'ISO 2768-c','sls':'ISO 2768-c','sla':'ISO 2768-c','printed':'ISO 2768-c','fdm':'ISO 2768-v',
 }
-SOFT_CLASS='ISO 2768-c'       # machined plastics and wood
-THICK_CUT_CLASS='ISO 2768-c'  # metal cut over .13 thick (a router keeps its class at any thickness)
-THICK_CUT_KEYS=('laser','co2_laser','punch','waterjet','plasma')
-# Angles: ±1° is ISO 2768-1 table 3 (m up to 10 mm, c over 10 up to 50, v over 50 up to 120) and covers ISO 13920-B
-# (±45' up to 400 mm) in whole degrees; long sheet metal bends: ±2° (v over 10 up to 50).
+SOFT_CLASS='CUT .010'         # machined plastics and wood
+# thicker stock: key -> (thickness in inches, True when that thickness itself is already the thicker row, the row).
+# Laser and CO2 laser change at 1/4 in (1/4 itself is thicker); punch changes over .13 in. Waterjet, plasma and a
+# router keep their row at any thickness.
+THICK_CUT={'laser':(0.25,True,'CUT .010'),'co2_laser':(0.25,True,'CUT .010'),'punch':(0.13,False,'PUNCH .015')}
 ANGLE_TOL_LONG=2.0            # sheet metal bends longer than 24 in (spec long_bends)
 _DEC_SKIP=('laser_engrave','harness')   # marks only / harness block of its own
+WELD_KINDS=('welded_sheet','large_weldment')
+
+def weld_kind_question(process=None,pn=None):
+    """a ProcessQuestion when the process note says welded but not which kind (DRAWING-RULES 58a): welded sheet metal and
+    large weldments have different tolerance blocks, and the program never guesses which one a part is. None otherwise."""
+    keys=process_keys(process)
+    if 'weldment' not in keys or any(k in keys for k in WELD_KINDS): return None
+    return ProcessQuestion(f"{pn+': ' if pn else ''}the process note {process!r} says welded, but not which kind: welded sheet metal or a "
+                           "large weldment. They have different tolerance blocks.",[f"{k} ({PROCESSES[k][0]})" for k in WELD_KINDS])
 
 def tol_classes(process=None,material=None,t_mm=None):
     """the TOL_STD rows a process note's block is made from (DRAWING-RULES 58), in TOL_STD order: one per named process
-    (none named: the generic one), ISO 2768-c added for machined plastic or wood and for a metal cut over .13 thick."""
+    (none named: the generic one), one more for machined plastic or wood and for a laser or punch cut in thicker stock.
+    A note that says welded without the kind raises ProcessQuestion."""
+    q=weld_kind_question(process)
+    if q: raise q
     keys=[k for k in process_keys(process) if k in TOL_CLASS]
     cls={TOL_CLASS[k] for k in keys} or {TOL_CLASS['generic']}
     if material_kind(material) in ('plastic','wood') and process_kind(process) in ('machined','generic',''):
         cls.add(SOFT_CLASS)
-    if t_mm is not None and t_mm>0.13*MM_PER_IN+1e-9 and any(k in THICK_CUT_KEYS for k in keys):
-        cls.add(THICK_CUT_CLASS)
+    for k in keys:
+        if t_mm is not None and k in THICK_CUT:
+            lim,incl,row=THICK_CUT[k]; lim*=MM_PER_IN
+            if t_mm>lim+1e-9 or (incl and t_mm>=lim-1e-6): cls.add(row)
     return tuple(c for c in TOL_STD if c in cls)
 
 def mm_rows(process=None,material=None,t_mm=None):
@@ -1048,14 +1071,30 @@ def _ocp(mod,*names):
         if hasattr(mod,n): return getattr(mod,n)
     raise AttributeError(names)
 
-def _face_normal_on_edge(edge,face):
-    """outward normal of face at the middle of edge (via the edge's pcurve on that face)."""
+class _ByShape:
+    """a small dict whose keys are CAD kernel shapes: the same shape at the same place is the same key."""
+    def __init__(s): s.d={}
+    def get(s,k):
+        """[key, value] of k, or None."""
+        return next((e for e in s.d.get(hash(k),()) if e[0].IsSame(k)),None)
+    def put(s,k,v): s.d.setdefault(hash(k),[]).append([k,v]); return v
+
+class _Surfaces(_ByShape):
+    """the surface reader of each face, made once: making one walks round the whole outline of its face, which for the wall of an
+    enclosure with hundreds of holes was most of the time of a view when it was done again for every edge."""
+    def __call__(s,face):
+        from OCP.BRepAdaptor import BRepAdaptor_Surface
+        e=s.get(face)
+        return e[1] if e else s.put(face,BRepAdaptor_Surface(face))
+
+def _face_normal_on_edge(edge,face,surf=None):
+    """outward normal of face at the middle of edge (via the edge's pcurve on that face). surf: a _Surfaces to share."""
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.BRepLProp import BRepLProp_SLProps
     from OCP.TopAbs import TopAbs_REVERSED
     from OCP.GeomAbs import GeomAbs_Plane
-    sa=BRepAdaptor_Surface(face)
+    sa=surf(face) if surf else BRepAdaptor_Surface(face)
     if sa.GetType()==GeomAbs_Plane:
         d=sa.Plane().Axis().Direction(); n=np.array([d.X(),d.Y(),d.Z()])
     else:
@@ -1104,26 +1143,28 @@ def soft_edges(shape,cam,deg=SOFT_EDGE_DEG,kinds=False):
     Returns (list of edges, n_planar_facets); with kinds=True the list holds (edge, kind) pairs,
     kind 'seam' | 'facet' (two planes) | 'tangent' (a blend: at least one curved face)."""
     from OCP.BRep import BRep_Tool
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.GeomAbs import GeomAbs_Plane
+    surf=_Surfaces()
     isclosed=_ocp(BRep_Tool,'IsClosed_s','IsClosed')
     c=np.asarray(cam,float); c=c/np.linalg.norm(c); cosd=math.cos(math.radians(deg))
     out=[]; nfacet=0; pairs=list(_edge_face_map(shape))
-    if len(pairs)>=18: rows=facet_curves(pairs)      # a curve cut into flats: its lines are facet lines at any angle (DRAWING-RULES 16c)
+    if len(pairs)>=18: rows=facet_curves(pairs,surf)      # a curve cut into flats: its lines are facet lines at any angle (DRAWING-RULES 16c)
     else: rows=[]
-    row=lambda e: any(e.IsSame(q) for q in rows)
+    in_row=_ByShape()
+    for q in rows: in_row.put(q,True)
+    row=lambda e: in_row.get(e) is not None
     for e,fl in pairs:
         seam=(len(fl)==1 and isclosed(e,fl[0])) or (len(fl)==2 and fl[0].IsSame(fl[1]))
         if seam:   # seam line of a closed surface: never drawn, unless it lies on the silhouette (HLR's outline sits on it)
-            n=_face_normal_on_edge(e,fl[0])
+            n=_face_normal_on_edge(e,fl[0],surf)
             if n is not None and abs(n@c)>1e-3: out.append((e,'seam'))
             continue
         if len(fl)!=2: continue
-        n1=_face_normal_on_edge(e,fl[0]); n2=_face_normal_on_edge(e,fl[1])
+        n1=_face_normal_on_edge(e,fl[0],surf); n2=_face_normal_on_edge(e,fl[1],surf)
         if n1 is None or n2 is None or (n1@n2<cosd and not (rows and row(e))): continue
         d1,d2=n1@c,n2@c
         if d1*d2<0 or abs(d1)<1e-6 or abs(d2)<1e-6: continue   # silhouette / edge-on: keep
-        if BRepAdaptor_Surface(fl[0]).GetType()==GeomAbs_Plane and BRepAdaptor_Surface(fl[1]).GetType()==GeomAbs_Plane:
+        if surf(fl[0]).GetType()==GeomAbs_Plane and surf(fl[1]).GetType()==GeomAbs_Plane:
             nfacet+=1; out.append((e,'facet'))
         else: out.append((e,'tangent'))
     return (out if kinds else [e for e,_ in out]),nfacet
@@ -1278,14 +1319,32 @@ class _NearestFace:
 SMALL_PART=0.02     # a part under 2 % of the longest side of what its view shows draws as an outline (DRAWING-RULES 16c)
 REAL_FACETS=[False]      # spec 'real_facets': this drawing's flats are the design, not a mesh
 
+_SOLID_FACTS=_ByShape()      # solid -> what outline_solids found out about it: every view of a drawing asks again about the same parts
+_MESH_FACTS=_ByShape()       # the same solid wherever it was moved to (install steps, the many copies of one screw) -> [(turn, mesh_made)]
+
+def forget_solids():
+    """drop what is remembered about solids (each drawing starts with nothing, so a long session does not keep old models)."""
+    _SOLID_FACTS.d.clear(); _MESH_FACTS.d.clear()
+
+def _longest_side(s):
+    e=_SOLID_FACTS.get(s.wrapped)
+    return e[1] if e else _SOLID_FACTS.put(s.wrapped,max(s.bounding_box().size))
+
+def _mesh_made(s):
+    """mesh_made of a solid, worked out once per part and turn: it depends on the angles between faces only, not on the place."""
+    from OCP.TopLoc import TopLoc_Location
+    t=s.wrapped.Location().Transformation(); turn=tuple(t.Value(i,j) for i in (1,2,3) for j in (1,2,3))
+    home=s.wrapped.Located(TopLoc_Location()); e=_MESH_FACTS.get(home); known=e[1] if e else _MESH_FACTS.put(home,{})
+    if turn not in known: known[turn]=mesh_made(s)
+    return known[turn]
+
 def outline_solids(shape):
     """{index: why} of the solids of a view that draw as their outline only: 'mesh' (made of triangles) or 'small'."""
     sols=shape.solids(); out={}
-    side=lambda q: max(q.bounding_box().size)
-    big=side(shape)*SMALL_PART if len(sols)>1 else 0
+    big=max(shape.bounding_box().size)*SMALL_PART if len(sols)>1 else 0
     for i,s in enumerate(sols):
-        if not REAL_FACETS[0] and mesh_made(s)=='mesh': out[i]='mesh'
-        elif big and side(s)<big: out[i]='small'
+        if not REAL_FACETS[0] and _mesh_made(s)=='mesh': out[i]='mesh'
+        elif big and _longest_side(s)<big: out[i]='small'
     return out
 
 def mesh_made(solid):
@@ -1297,16 +1356,15 @@ def mesh_made(solid):
     if len(flat)==len(fs) and sum(len(f.edges())==3 for f in fs)>=.6*len(fs): return 'mesh'
     return 'facets' if len(flat)>=6 and facet_curves(_edge_face_map(solid)) else None
 
-def facet_curves(pairs):
+def facet_curves(pairs,surf=None):
     """the edges between the flats of a curve that was cut into flats: rows of 6 or more flat faces that turn by the same angle, up to
     31 degrees each and 80 degrees or more together. [edge]"""
     if REAL_FACETS[0]: return []
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.GeomAbs import GeomAbs_Plane
-    turn=[]
+    surf=surf or _Surfaces(); turn=[]
     for e,fl in pairs:
-        if len(fl)!=2 or fl[0].IsSame(fl[1]) or any(BRepAdaptor_Surface(f).GetType()!=GeomAbs_Plane for f in fl): continue
-        n1,n2=(_face_normal_on_edge(e,f) for f in fl); a=math.degrees(math.acos(max(-1.0,min(1.0,float(n1@n2)))))
+        if len(fl)!=2 or fl[0].IsSame(fl[1]) or any(surf(f).GetType()!=GeomAbs_Plane for f in fl): continue
+        n1,n2=(_face_normal_on_edge(e,f,surf) for f in fl); a=math.degrees(math.acos(max(-1.0,min(1.0,float(n1@n2)))))
         if .5<a<31: ax=np.cross(n1,n2); turn.append((e,hash(fl[0]),hash(fl[1]),a,ax/np.linalg.norm(ax)))
     left=list(turn); out=[]
     while left:
@@ -1386,6 +1444,7 @@ def drop_covered(vis,shape,c,r,u,tol=1e-3,eps=0.05,min_len=0.05,found=None):
     from shapely.geometry import LineString as _L
     from shapely.strtree import STRtree
     from shapely.ops import unary_union
+    from shapely import intersection as _meet, length as _lengths
     L=[_L(p) if len(p)>=2 else None for p in vis]
     idx=[i for i,g in enumerate(L) if g is not None and g.length>tol]
     if not idx: return vis,0
@@ -1407,7 +1466,9 @@ def drop_covered(vis,shape,c,r,u,tol=1e-3,eps=0.05,min_len=0.05,found=None):
         g=L[i]
         if g is None or g.length<=tol: out.append(p); continue
         near=[idx[k] for k in tree.query(g.buffer(tol)) if idx[k]!=i]
-        cover=unary_union([buf.setdefault(j,L[j].buffer(tol)) for j in near]) if near else None
+        around=[buf[j] if j in buf else buf.setdefault(j,L[j].buffer(tol)) for j in near]
+        # lines that only touch this one at an end cover next to nothing even when added up: no need to join their outlines first
+        cover=unary_union(around) if near and _lengths(_meet(g,around)).sum()>=min_len*0.99 else None
         if cover is not None and g.intersection(cover).length>=min_len:
             rest=g.difference(cover)
             pieces=[q for q in (rest.geoms if hasattr(rest,'geoms') else [rest]) if isinstance(q,_L) and q.length>=min_len]
@@ -1568,6 +1629,10 @@ def circle_marks(shape,view_obj,min_sweep_deg=150.0,min_r=0.5):
         found[key]=(pc,rp,kind) if old is None else (old[0],min(rp,old[1]),'hole' if 'hole' in (kind,old[2]) else 'arc')
     return list(found.values())
 
+def view_defl(shape,scale=1.0):
+    """how close the points of a view's curves follow the curve (mm). Over 100 m a curve needs no more points than one of 100 m: they print the same."""
+    bb=shape.bounding_box(optimal=False); return 0.01/max(scale,0.2)*max(1.0,max(*bb.size)/1e5)
+
 class View:
     """A placed view. world->uv via basis; uv->page via center & scale."""
     def __init__(s,shape,view,scale,hidden=False,name='',defl=None,section=None,polys=None,soft_deg=None,mode=None,threads=None):
@@ -1579,10 +1644,8 @@ class View:
             s.vis,s.hid,(s.c,s.r,s.u)=polys[:3]
             if len(polys)>3: s.tan=list(polys[3])
         else:
-            if not defl:      # over 100 m a curve needs no more points than one of 100 m: they print the same
-                bb=shape.bounding_box(optimal=False); defl=0.01/max(scale,0.2)*max(1.0,max(*bb.size)/1e5)
-            s.vis,s.hid,(s.c,s.r,s.u),s.tan=project(shape,view,hidden,defl,SOFT_EDGE_DEG if soft_deg is None else soft_deg,
-                                                   return_tangent=True,mode=s.mode)
+            s.vis,s.hid,(s.c,s.r,s.u),s.tan=viewjobs.project(shape,view,hidden,defl or view_defl(shape,scale),
+                                                            SOFT_EDGE_DEG if soft_deg is None else soft_deg,s.mode)
             s.stats=dict(LAST_PROJECT_STATS)
             if s.mode in ('shaded','shaded_edges'): s.shade=shade_faces(shape,s.c,s.r,s.u)
         allp=np.vstack(s.vis+s.hid+s.tan) if (s.vis or s.hid or s.tan) else np.zeros((1,2))
@@ -1831,11 +1894,17 @@ def ext_runs(lines,k,c,a,e,gap=EXT_GAP):
         at=f
     return out+[(at,e)] if w*(e-at)>0 or not out else out
 
+def counted(n,text):
+    """a size or a place that n equal features share: the count goes first ('2X 60', '4X ⌀5 THRU'), as SolidWorks prints it."""
+    return f"{n}X {text}" if n>1 else text
+
 def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8,lines=(),centers=()):
     """ordinate dims: pts page points, axis 'x' (vertical ext lines to y=at) or 'y'; a value may be given already
     printed (a string). Each line runs from its point, on the feature, out to its value (DRAWING-RULES 62a): from the centre
-    mark itself for a point listed in centers (its index), EXT_GAP off an edge. lines: the view's drawn lines, so an extension
-    line breaks where an edge runs along it."""
+    mark itself for a point listed in centers (its index), EXT_GAP off an edge. Its point is the first feature at that place,
+    the one nearest the value: the line never runs on to the next one or across the view, and the value carries the count of
+    the features that share the place (`counted`, DRAWING-RULES 62b). lines: the view's drawn lines, so an extension line
+    breaks where an edge runs along it."""
     # base_pg: page coordinate of datum, vals: values
     k=0 if axis=='x' else 1; j=1-k
     order=np.argsort([p[k] for p in pts])
@@ -2130,12 +2199,21 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
         box(x,y0,x+w,y1,lab1 if lab=='UNLESS OTHERWISE SPECIFIED' else lab,v,VALUE_H,b); x+=w
 
 # ---------------- rev log (top right, sheet 1) ----------------
-REVLOG_COLS=(9,66,18,15)     # Rev | Description | By | Date  (108 mm wide)
+REVLOG_PAD=1.0               # clear space each side of the longest text in the ECR, REV, BY and DATE columns (the owner,
+                             # 2026-12-26: "The Rev log columns use too much margin on either side of the cell text. That takes up too much space")
+REVLOG_ECR='ECR-999999'      # the longest change request number the first column holds on one line: "ECR-" and six digits
+REVLOG_COLS=(17,8,58,9,16)   # ECR | Rev | Description | By | Date  (108 mm wide). Each of the four short columns is its longest
+                             # text plus REVLOG_PAD each side (ECR-999999, REV, three initials, MM/DD/YYYY); DESCRIPTION takes the rest
+REVLOG_DESC=2                # index of the DESCRIPTION column (left-aligned, its own text height); BY is the next one
 REVLOG_RH=4.2                # minimum row height; a row grows when its text wraps
 REVLOG_H=(1.8,1.7)           # text height: description, other columns
 REVLOG_HMIN=1.3              # smallest text height the wrap may shrink to
 REVLOG_MAX_H=48.0            # table height cap (mm); past it the text shrinks a step before growing into the views
 REVLOG_LP=1.45               # line pitch / text height
+
+def _revs_mod():
+    import revs
+    return revs
 
 def _wrap(t,w,h):
     """wrap t to column width w (mm) at text height h; never truncates."""
@@ -2153,8 +2231,9 @@ def revlog_layout(rows,max_h=REVLOG_MAX_H):
     while True:
         cells=[];hts=[]
         for e in (rows or [None]):
-            c=('-','(NO REV LOG)','','') if e is None else (e.rev,e.desc,e.by,e.date)
-            ls=[_wrap(x,REVLOG_COLS[k],hd if k==1 else ho) if k in (1,2) else [str(x)] for k,x in enumerate(c)]
+            c=('','-','(NO REV LOG)','','') if e is None else (getattr(e,'ecr',''),e.rev,e.desc,e.by,_revs_mod().to_mmddyyyy(e.date))
+            ls=[_wrap(x,REVLOG_COLS[k],hd if k==REVLOG_DESC else ho) if k in (REVLOG_DESC,REVLOG_DESC+1) else [str(x)] for k,x in enumerate(c)]
+            ls[0]=[t for t in re.split(r'[,;\s]+',str(c[0]).strip()) if t] or ['']      # several ECR numbers on a row: one a line, the row grows
             n=max(len(l) for l in ls)
             cells.append(ls); hts.append(max(REVLOG_RH,n*max(hd,ho)*REVLOG_LP+1.4))
         tot=REVLOG_RH*2+sum(hts)
@@ -2184,17 +2263,17 @@ def revlog_table(sh,rows,x1=PW-10,y1=PH-10):
     sh.line((x0,y1-rh),(x1,y1-rh),'thin')
     sh.items.append(('tx',(x0+x1)/2,y1-rh/2,'REVISIONS',2.2,'center','center',0,True,False,'TEXT'))
     yt=y1-rh
-    for k,hdr in enumerate(('REV','DESCRIPTION','BY','DATE')):
+    for k,hdr in enumerate(('ECR','REV','DESCRIPTION','BY','DATE')):
         sh.items.append(('tx',(xs[k]+xs[k+1])/2,yt-rh/2,hdr,1.8,'center','center',0,True,False,'TEXT'))
     yt-=rh; sh.line((x0,yt),(x1,yt),'thin')
     for ls,r in zip(cells,hts):
         for k,lines in enumerate(ls):
-            h=hd if k==1 else ho; lp=max(hd,ho)*REVLOG_LP
+            h=hd if k==REVLOG_DESC else ho; lp=max(hd,ho)*REVLOG_LP
             ytop=yt-r/2+(len(lines)-1)*lp/2
             for i,t in enumerate(lines):
                 y=ytop-i*lp
-                if k==1: sh.items.append(('tx',xs[k]+1,y,t,h,'left','center',0,False,False,'TEXT'))
-                else: sh.items.append(('tx',(xs[k]+xs[k+1])/2,y,t,h,'center','center',0,k==0,False,'TEXT'))
+                if k==REVLOG_DESC: sh.items.append(('tx',xs[k]+1,y,t,h,'left','center',0,False,False,'TEXT'))
+                else: sh.items.append(('tx',(xs[k]+xs[k+1])/2,y,t,h,'center','center',0,k==REVLOG_DESC-1,False,'TEXT'))
         yt-=r
         if yt>y0+1e-6: sh.line((x0,yt),(x1,yt),'thin')
     for a in xs[1:-1]: sh.line((a,y0),(a,y1-rh),'thin')
@@ -2208,13 +2287,34 @@ def _iso_day(v,what):
     try: return datetime.datetime.strptime(_R.to_ddmmyy(v),"%d/%m/%y").date().isoformat()
     except ValueError: raise ValueError(f"{what}: {v!r} is not a date (use YYYY-MM-DD)") from None
 
-def approval_stamp(spec,rows=(),rev=None):
+def approval_process(spec,revlog_path=None):
+    """whether this job has an approval step at all (DRAWING-RULES 57a). Most jobs have none: a personal project, or anyone using
+    the toolkit on their own (the owner, 2026-12-26: "in cases where there is no actual approval process and it's just me, you can
+    just put the rev on there as soon as it's generated"). A job has one when the spec says so ('approval_process': True / False),
+    or when it carries approval records: spec 'approval_dates' or an APPROVALS.json beside the rev log (a part kept in a vault)."""
+    import revs as _R
+    v=spec.get('approval_process')
+    if v is not None: return bool(v)
+    if spec.get('approval_dates'): return True
+    if revlog_path and os.path.isfile(str(revlog_path)):
+        d=os.path.dirname(os.path.abspath(str(revlog_path))); pn=spec.get('pn')
+        return any(os.path.isfile(os.path.join(d,n)) for n in ([f"{pn}.{_R.APPROVALS_NAME}"] if pn else [])+[_R.APPROVALS_NAME])
+    return False
+
+def rev_box(spec,rev):
+    """what the REV box prints: the letter, or nothing while a job with an approval step waits for its approval (DRAWING-RULES 57a).
+    The rev log and the revision triangles show the letter either way."""
+    return '' if (spec.get('_approval') or {}).get('rev_held') else (rev or '-')
+
+def approval_stamp(spec,rows=(),rev=None,process=True):
     """APPROVED BY and DATE are one stamp, filled together from the engineer's approval (the owner, 2026-12-24: "The person that
     approves it there's initials have to appear in that block and that's the date that gets stamped. There is no date for drawn
-    by"; DRAWING-RULES 43, 57). Not approved (no spec 'approved'): both boxes blank, the drawing is for review; a dated rev log row is listed. Approved: the
+    by"; DRAWING-RULES 43, 57). Not approved (no spec 'approved'): both boxes blank. With an approval step (`process`) the drawing is
+    then for review, the REV box stays empty (`rev_held`) and a dated rev log row is listed; with none, blank boxes mean nothing
+    and nothing is listed (DRAWING-RULES 57a). Approved: the
     date is spec 'approved_date', else this letter's sparkCAD approval (spec 'approval_dates'), else this letter's rev log row;
     none of them: ValueError, never today's date. The rev log row of the revision carries the same date; a row that differs is
-    listed. Returns dict(approved, by, date, revlog_date, problems) for the title block and the check report."""
+    listed. Returns dict(approved, process, rev_held, by, date, revlog_date, problems) for the title block and the check report."""
     import revs as _R
     pn=spec.get('pn'); by=initials_only(spec.get('approved'),'APPROVED BY')
     try: letter=_R.parse_rev(rev)[0] if rev not in (None,'','-') else None
@@ -2225,9 +2325,9 @@ def approval_stamp(spec,rows=(),rev=None):
     spark=next((_iso_day(v,f"{pn}: spec 'approval_dates'") for k,v in (spec.get('approval_dates') or {}).items() if letter and str(k).strip().upper()==letter),'')
     if not by:
         probs=["spec 'approved_date' is set but 'approved' (the approver's initials) is not: both boxes stay blank"] if typed else []
-        if row_day: probs.append(f"rev log row {letter} is dated {row_day} but the drawing is not approved: that date is the approval's, so set "
+        if row_day and process: probs.append(f"rev log row {letter} is dated {row_day} but the drawing is not approved: that date is the approval's, so set "
                                  "'approved' to the approver's initials, or leave the row's date blank until then")
-        return dict(approved=False,by='',date='',revlog_date=row_day,problems=probs)
+        return dict(approved=False,process=bool(process),rev_held=bool(process and letter),by='',date='',revlog_date=row_day,problems=probs)
     day=typed or spark or row_day
     if not day:
         raise ValueError(f"{pn}: APPROVED BY is {by} but there is no approval date: set spec 'approved_date' to the day {by} approved "
@@ -2236,7 +2336,7 @@ def approval_stamp(spec,rows=(),rev=None):
     probs=[]
     if typed and spark and typed!=spark: probs.append(f"spec 'approved_date' {typed} differs from the sparkCAD approval {spark} for rev {letter}")
     if row_day and row_day!=day: probs.append(f"rev log row {letter} says {row_day}, the approval is {day}: the row takes the approval date")
-    return dict(approved=True,by=by,date=day,revlog_date=row_day,problems=probs)
+    return dict(approved=True,process=bool(process),rev_held=False,by=by,date=day,revlog_date=row_day,problems=probs)
 
 def resolve_revlog(spec,step_path=None):
     """Rev log rows for a spec: spec['revlog'] path, else REVLOG.md beside the STEP file, else legacy
@@ -2261,7 +2361,7 @@ def resolve_revlog(spec,step_path=None):
     if rev in (None,'','1') and rows: rev=rows[-1].rev
     _R.check_letter_matches(rev,rows)
     if not rows: warned('8',f"no rev log for {spec.get('pn')} (add <model>.{_R.REVLOG_NAME} or {_R.REVLOG_NAME} beside the model)",when='release')
-    spec['_approval']=approval_stamp(spec,rows,rev)   # APPROVED BY and DATE: one stamp, from the approval (DRAWING-RULES 57)
+    spec['_approval']=approval_stamp(spec,rows,rev,approval_process(spec,p))   # APPROVED BY and DATE: one stamp, from the approval (DRAWING-RULES 57, 57a)
     return rows,rev,src
 
 def overlap_warnings(sh,rect,styles=('vis','dim'),pad=0.5):
@@ -2458,9 +2558,9 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     else: d['ok']=True
     d.update({k:v for k,v in (extra or {}).items() if k!='not_ballooned'})
     ap=d.get('approval')
-    if ap is not None and not ap.get('approved'):     # a note only: it can be built for review, it is not finished (DRAWING-RULES 57)
-        print(f"NOTE: {pn}: not approved yet: APPROVED BY and DATE are blank. The drawing is for review and is not finished until the "
-              "engineer approves it (then set spec 'approved' and 'approved_date' and rebuild; DRAWING-RULES 57)")
+    if ap is not None and not ap.get('approved') and ap.get('process'):     # only a job with an approval step (DRAWING-RULES 57a)
+        print(f"NOTE: {pn}: not approved yet: REV, APPROVED BY and DATE are blank. The drawing is for review and is not finished until the "
+              "engineer approves it (then set spec 'approved' and 'approved_date' and rebuild; DRAWING-RULES 57, 57a)")
     if ap and ap.get('problems'): print(f"WARNING: {pn}: approval stamp (DRAWING-RULES 57): {ap['problems']}")
     if d.get('sheet_ref_problems'):
         d['ok']=False
