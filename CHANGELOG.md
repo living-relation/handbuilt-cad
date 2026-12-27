@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-27: Callout text never sits on the part
+
+- On a flat pattern, a hole, slot or radius callout whose text was written on the blank now stands off it, beside the nearest clear edge, with the leader running out to it. A callout that already stood off the blank stays where it was.
+- Machined part views already kept callout text off the part; that is now a written rule with its own test.
+- When a sheet has no room off the part on any side, the text goes on the part as before and the drawing prints a warning. It never stops the drawing.
+
+## 2026-12-26: Slots are sized by their end radius and placed by both radius centers, on every part
+
+- A slot prints its end radius, 2X R5, with a location line to each of its two radius centers and a cross on each. Nothing is placed or marked at its middle. This is the way the owner circled as correct.
+- Flat patterns now read the same way. Until now they printed SLOT 6 X 14 CENTER TO CENTER THRU with one location to the slot's middle.
+- On machined and cut parts the radius callout's leader leaves the slot's near end and runs outward, instead of crossing the part. A blind slot shows its depth beside the radius.
+- The engineer can pick another style for a drawing: one callout with the distance between the radius centers, one with the overall length, or two dimensions on the slot. The style never depends on how the part is made.
+
 ## 2026-12-27: Leader lines that touch now count as crossed
 
 - Two balloons side by side could have the level ends of their leader lines meet in the middle. On paper that looked like one line joining the two balloons, and the drawing counted it as no crossing.

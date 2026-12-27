@@ -329,10 +329,11 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
     return groups,rgroups,flags
 
 def place_leaders(sh,occ,pending,ymin=66):
-    """the text and leader of every callout waiting in `pending`: (view, tip, text, right, hole[, air]). air: the page direction from
-    the tip into the open side of a bend's inside radius; that callout then stays in the open space inside the bend, its leader and
-    text over no line of the part (DRAWING-RULES 54a). With no room there it is placed as any other callout and listed in
-    sh.radius_leaders_over_part."""
+    """the text and leader of every callout waiting in `pending`: (view, tip, text, right, hole[, air]). Its words stand off the views (each
+    view's outline is in occ) on the nearest clear side: a place over a view or another text costs more than any leader is long, so words
+    stand on the part only where the sheet has no room left (DRAWING-RULES 108b). air: the page direction from the tip into the open side
+    of a bend's inside radius; that callout then stays in the open space inside the bend, its leader and text over no line of the part
+    (DRAWING-RULES 54a). With no room there it is placed as any other callout and listed in sh.radius_leaders_over_part."""
     from shapely.geometry import box as B, LineString as L
     from shapely.ops import unary_union
     sh.radius_leaders_over_part=[]
@@ -366,11 +367,13 @@ def place_leaders(sh,occ,pending,ymin=66):
                         cost+=ov*1000+cr*150+150*(have.intersects(seg)+have.intersects(rb))
                         if best is None or cost<best[0]: best=(cost,tx,ty,r,1 if rr else -1)
             return best
-        best=find(True) if air is not None else None
-        if air is not None and (best is None or best[0]>=150):      # no clear place in the open side of the bend
+        best=find(True) if air is not None else None; in_bend=best is not None and best[0]<150
+        if air is not None and not in_bend:      # no clear place in the open side of the bend
             best=find(False); sh.radius_leaders_over_part.append(dict(text=t))
             print(f"NOTE: {t}: no clear room in the open side of the bend, so its leader is placed as any other callout (DRAWING-RULES 54a)")
         elif best is None: best=find(False)
+        vb=v.bbox(); q=best[3]
+        if not in_bend and q[0]<vb[2] and q[2]>vb[0] and q[1]<vb[3] and q[3]>vb[1]: sh.on_part.append(t)      # no room off the view: its words stand on the part, a warning (DRAWING-RULES 108b); a bend's inside radius stands inside it on purpose (54a)
         occ.add(best[3]); leader(sh,c,best[1:3],t,side=best[4],r=r0)
 
 def seg_hits(a,b,rects):
@@ -650,6 +653,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     refuse_mesh(spec['pn'],_load_solid(dict(spec)))      # a part made of mesh triangles is not drawn or dimensioned (DRAWING-RULES 16d)
     feat.TEXT[:]=[]; lettering.rows(spec)
     projection_key(spec.get('projection'))   # third angle by default, first on request (DRAWING-RULES 46): fail early on a bad value
+    slot_style(spec)                          # how slots are sized: one way a drawing, the same however the part is made (DRAWING-RULES 53a)
     for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]: view_mode(k)   # DRAWING-RULES 14
     revrows,rev,revsrc=resolve_revlog(spec,spec['file'])   # model drives the letter; drawing must match
     sm=spec.get('sheet_metal')
@@ -910,7 +914,7 @@ def sizes_missing(spec,solid,sheets,tol=0.03):
         if r['concave'] and r['span']>=math.radians(150):
             for a in 'XYZ':
                 c=float(r['base']['XYZ'.index(a)])
-                if a!=r['axis'] and any(abs(c-q)<=tol for q in given.get(a,[])): cover[a]+=[c-min(r['segs']),c+min(r['segs'])]
+                if a!=r['axis'] and any(abs(c-q)<=tol for q in given.get(a,[])): cover[a]+=[c+k*q for q in r['segs'] for k in (-1,1)]      # every step of a slot in a slot
     out=[];seen=set()
     for st in sorted(feat.steps(solid),key=lambda t:(t['axis'],t['coord'])):
         a,c=st['axis'],st['coord']; key=(a,round(c,2))
@@ -951,6 +955,42 @@ def thread_bores(solid,spec):
     """register the given threads of a part's plain bores along X, Y and Z, once per part."""
     import threads as _TH
     if spec.get('threads') and not any(not t.modeled for t in _TH.of(solid)): _TH.register(solid,bore_threads(feat.analyze(solid)[0],spec))
+
+def slot_plan(sh,V,solid,spec,recs,dims,ord_uv,secslot):
+    """the full-round slots of a part sheet and what this sheet prints for each (DRAWING-RULES 53, 53a): its view, its callout (text;
+    '' when the spec's own words or table size it), whether its two radius centres are placed (by_r: the default) or its middle, and
+    whether this sheet places it at all (place). A slot not listed here, because no view shows it or the spec words its end radius,
+    keeps the radius callout and the places of its two ends that any round cut gets."""
+    import cutouts
+    sm=spec.get('sheet_metal') or {}; cuts=sm.get('_cuts'); own=spec.get('radius_text',{}); out=[]
+    for s in feat.slots(solid):
+        rr=round(s['r'],2); a,b=s['own']=s['ends']; g=b-a; L=float(np.linalg.norm(g)); d=feat.AX[s['axis']]
+        flat=bool(cuts and cuts.find(s['mid'],d)) or any(abs(w-2*s['r'])<.01 and abs(l-L)<.01 for w,l in sm.get('_flat_slots') or [])
+        if not flat and (rr in own or rr in spec.get('skip_radii',[])): continue      # the engineer's own words for its end radius: that callout and the places of its two ends
+        vn=next((k for k in sorted((k for k in V if k not in ('iso',secslot)),key=lambda k:k!=VIEW_FOR_AXIS[s['axis']]) if abs(abs(V[k].c@d)-1)<1e-6
+                 and all(any(slot_tip(V[k],f) is not None for f in q) for q in s['faces'])),None)
+        if flat: out.append(dict(s,view=vn,text='',place=False,flat=True)); continue      # its size and place are on the flat pattern (rule 81a)
+        if vn is None: continue
+        v=V[vn]; t=(s['t1'] if v.c@d>0 else s['t0'])*d; ends=[q+t for q in (a,b)]; mid=(ends[0]+ends[1])/2
+        def on(p):      # is this model point in the slot or on its edge?
+            q=np.asarray(p,float); h=q@d; w=q-h*d-a; k=min(max(w@g/L**2,0),1); return s['t0']-.1<h<s['t1']+.1 and np.linalg.norm(w-k*g)<=s['r']+.1
+        said=[str(q[3]) for q in dims or [] if q[0]=='note' and on(q[2])]
+        row=any(r_['kind']=='htable' and on(p) for r_ in recs for p in r_.get('points') or [])
+        have=[v.uv(q) for r_ in recs if r_['view']==vn and r_['kind']!='htable' for q in r_.get('points') or []]+list(ord_uv.get(vn,[]))
+        given=all(any(abs(q[k]-v.uv(e)[k])<.01 for q in have) for e in ends for k in (0,1))      # both ends have their own places already
+        with placed(view=vn,name='cutout'):
+            end='THRU' if s['through'] else f"↧{dlen(s['depth'],kind='depth')}"
+            text='' if row or any(cutouts.SIZED.search(q) for q in said) else f"SLOT {dlen(2*s['r'])} WIDE {end}" if given else cutouts.slot_text(s['r'],v.uv(b)-v.uv(a),end)
+            two=None; by_r=SLOT['style']=='radius'      # the default (53): its end radius, a blind slot's depth, and a place for each radius centre
+            if by_r and text: text=f"R{dlen(s['r'],kind='radius')}"+('' if s['through'] else f" {end}")
+            if SLOT['style']=='separate' and text and not given and '\n' not in text:      # two dimensions on the slot in place of the callout (53a); a turned slot keeps the callout, which gives its angle
+                two=(f"{dlen(2*s['r'])} {end}",dlen(L)); text=''
+        out.append(dict(s,view=vn,ends=ends,centre=mid,text=text,dims=two,by_r=by_r,place=not row and not given,flat=False))
+    return out
+
+def slot_tip(v,f):
+    """a page point on a slot's round end where its arc is drawn in this view, or None: never at the arc's own ends, where a straight side starts."""
+    return next((q for u in (.5,.4,.6,.3,.7) if on_visible(v,q:=v.P(np.array(tuple(f.position_at(u,.5)))))),None)
 
 def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     """one part sheet (not rendered): returns (sheet, views, scale, info)."""
@@ -1198,11 +1238,12 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     sh.unclear_dims=dimview.check(sh,V,solid,recs,skip_views=(secslot,) if secslot else (),spec=spec)
     sh.edge_ords={vn:{a:sorted({round(float(q[k]),3) for q in qs}|{round(float(zero_corner(V[vn])[k]),3)}) for k,a in enumerate('xy')}
                   for vn,qs in ord_uv.items()}   # the unnamed ordinates on edges, not holes (draftcheck near_equal)
-    flat_slots=(spec.get('sheet_metal') or {}).get('_flat_slots')      # a blank nobody could match with the model sizes these slots: by size (DRAWING-RULES 81a)
-    if flat_slots:
-        import draftcheck
-        ends=[(s_['axis'],e) for s_ in draftcheck.slots(solid) if any(abs(w-2*s_['r'])<.01 and abs(l-np.linalg.norm(s_['ends'][1]-s_['ends'][0]))<.01 for w,l in flat_slots) for e in s_['ends']]
-        rgroups={k:q for k,ii in rgroups.items() if (q:=[i for i in ii if not any(a==k[0] and np.linalg.norm(i['base']-e)<.02 for a,e in ends)])}
+    # full-round slots: the end radius and a place for each radius centre, or the way the engineer picked (DRAWING-RULES 53, 53a)
+    sized=proc=='machined' and spec.get('radii') is not False and spec.get('hole_callouts',True) and only is None
+    slots=slot_plan(sh,V,solid,spec,recs,dl,ord_uv,secslot) if sized else []
+    slot_end=lambda i,ax: any(ax==s_['axis'] and np.linalg.norm(i['face']['base']-e)<.02 and abs(min(i['face']['segs'])-s_['r'])<.01
+                              for s_ in slots for e in s_['own'])
+    rgroups={k:q for k,ii in rgroups.items() if (q:=[i for i in ii if not slot_end(i,k[0])])}
     # holes
     for f in hole_flags:
         if f.get('kind')=='missing_thread_depth':
@@ -1236,6 +1277,24 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             t='\n'.join([f"{nn}X "+first.replace(f"  ({nn}X)",'')]+[l.replace(f"  ({nn}X)",'') for l in rest])
         right = dirv[0]>=0
         pending.append((v,tip,t,right,(pc,rr)))
+    said=defaultdict(list)
+    for s_ in slots:
+        if s_['flat']: continue
+        v=V[s_['view']]
+        if s_['place'] and ord_on: ordpts[s_['view']]+=s_['ends'] if s_['by_r'] else [s_['centre']]
+        if s_['place'] and spec.get('center_marks',True):
+            a_,b_=(v.P(e) for e in s_['ends']); slot_marks(sh,a_,b_,s_['r']*v.scale)
+            marked[s_['view']]+=[a_,b_,(a_+b_)/2]      # spec 'slot_marks' leaves some of the three unmarked (53a): no other mark goes there
+        if s_['text']: said[s_['view'],s_['text']].append(s_)
+        if (s_['text'] or s_['dims']) and not s_['through']: sh.size_cover[s_['axis']].append(float(s_['t0'] if s_['open_hi'] else s_['t1']))      # its floor: the depth gives it
+    for s_ in slots:
+        if s_['flat'] or not s_['dims']: continue      # the separate way (53a): two dimensions, off the ordinate lines that will run from its middle and from the holes
+        v=V[s_['view']]; x0_,y0_,x1_,y1_=v.bbox(); runs=[SLine([tuple(q),e]) for q in (v.P(p) for p in ordpts[s_['view']]) for e in ((q[0],y0_),(x0_,q[1]))] if ord_on else []
+        with placed(view=s_['view'],name='cutout'): slot_dims(sh,*(v.P(e) for e in s_['ends']),s_['r']*v.scale,*s_['dims'],avoid=runs,inside=v.bbox())
+    for (vn,t),ss in said.items():      # one callout for each kind, its leader on a round end that is drawn: the end toward the view's upper right, where
+        v=V[vn]; mid=np.array([v.cx,v.cy])      # callouts stand, and outward from there, away from the slot's own middle, never back across the slot (DRAWING-RULES 53)
+        tip,m_=max(((q,v.P(s_['centre'])) for s_ in ss for ff in s_['faces'] for f in ff if (q:=slot_tip(v,f)) is not None),key=lambda k:(k[0]-mid)@np.array([1,.6]))
+        n=len(ss)*(2 if ss[0]['by_r'] else 1); pending.append((v,tip,(f"{n}X " if n>1 else '')+t,tip[0]>=(m_[0] if abs(tip[0]-m_[0])>1e-6 else v.cx),None))
     # center marks for every visible hole / arc the feature finder missed (exact B-rep circles, any part orientation)
     if spec.get('center_marks',True):
         for vn,v in V.items():

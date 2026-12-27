@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "drawing"))
 sys.path.insert(0, os.path.join(HERE, "..", "examples", "sheetmetal"))
 import asm  # noqa: E402
 import draftcheck  # noqa: E402
+import feat  # noqa: E402
 import part  # noqa: E402
 import sheetmetal as SM  # noqa: E402
 from build123d import (Align, Axis, Box, BuildPart, BuildSketch, Cylinder, Locations, Mode, Pos, SlotCenterToCenter,  # noqa: E402
@@ -166,7 +167,7 @@ def _slotted(tmp_path):
 
 def test_slots_need_a_width_and_a_place(tmp_path):
     f, s = _slotted(tmp_path)
-    sl = draftcheck.slots(s.solid())
+    sl = feat.slots(s.solid())
     assert len(sl) == 1 and sl[0]['r'] == pytest.approx(4) and sorted(e[0] for e in sl[0]['ends']) == pytest.approx([0, 20])
     assert _kinds(_draw(tmp_path, f, notes=[])) == ['no_model_note', 'slot_no_width', 'slot_not_located']
     assert _draw(tmp_path, f) == []                         # the note leaves it to the model (rule 64)
@@ -184,7 +185,7 @@ def test_ribs_and_open_notches_are_not_slots():
     """two U notches back to back, open at the ends: half-round ends that face away from each other."""
     s = Box(60, 20, 5) - Pos(-15, 0, 0) * Cylinder(4, 5) - Pos(-25, 0, 0) * Box(20, 8, 5) \
         - Pos(15, 0, 0) * Cylinder(4, 5) - Pos(25, 0, 0) * Box(20, 8, 5)
-    assert draftcheck.slots(s.solid()) == []
+    assert feat.slots(s.solid()) == []
 
 
 def test_inside_and_outside_radius_are_two_callouts(tmp_path, monkeypatch):
