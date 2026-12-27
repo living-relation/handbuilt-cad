@@ -639,6 +639,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     import bomcheck; bomcheck.check_own(spec)      # a part number and a description of its own (DRAWING-RULES 102)
     refuse_mesh_file(spec['pn'],spec['file'])      # a scan or mesh file is never a drawing's model (DRAWING-RULES 16d)
     apply_units(spec,spec['file'])   # units follow the model's STEP file, never assumed (DRAWING-RULES 43); converted only when printed
+    apply_material(spec)             # the model's material, unless a person typed over it for this drawing (DRAWING-RULES 42)
     REAL_FACETS[0]=bool(spec.get('real_facets'))
     refuse_mesh(spec['pn'],_load_solid(dict(spec)))      # a part made of mesh triangles is not drawn or dimensioned (DRAWING-RULES 16d)
     feat.TEXT[:]=[]; lettering.rows(spec)
@@ -846,6 +847,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                   htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,drafting_warnings=dfw,**edge_ck,**rm,**nf)
     extra_ck.update(gate.from_spec(spec,'part',len(sheets))); extra_ck['model']=gate.model_print(_load_solid(dict(spec),as_filed=True),spec['file'])
     extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
+                    material_from=spec.get('_material_src'),model_material=spec.get('_model_material') or None,material_notes=spec.get('_material_notes') or [],
                     projection=projection_key(spec.get('projection')),view_modes=spec.get('_view_modes',{}))
     own=_load_solid(spec1:=dict(spec)); thread_bores(own,spec1)
     texts=[dict(t,sheet=i+1) for i,q in enumerate(sheets) for t in getattr(q,'texts',[])]; extra_ck.update(engraved_text=texts,engraved_text_problems=text_problems(spec,texts))
