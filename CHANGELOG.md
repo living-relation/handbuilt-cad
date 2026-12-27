@@ -12,6 +12,14 @@
 - With no build direction the block has one column with the height numbers, the looser set.
 - Nothing else on a drawing changes.
 
+## 2026-12-26: Groove angle and root gap now print on the weld symbol
+
+- A butt weld's root gap prints inside its weld symbol, and its groove angle just beyond the symbol's open end. Before, both were only in the weld table.
+- The weld table no longer has the ANGLE and ROOT GAP columns.
+- It works for square, V and bevel welds, on the arrow side, the other side and both sides, with one number or both. On a weld on both sides the angle prints on each side and the gap once.
+- A symbol with a gap is drawn a little larger, so the number never touches its lines. A weld with neither number looks as before.
+- A weldment no longer needs a weld table to carry these numbers.
+- Nothing to do on a PC.
 ## 2026-12-26: New default tolerance blocks
 
 - The default numbers in the tolerance block changed for most ways of making a part. They now go by decimal places, whatever the part's size, and are looser only where a process can't hold them. Each number has a named shop or engineering source; the ISO classes are no longer the basis.
