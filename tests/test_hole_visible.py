@@ -51,10 +51,22 @@ def test_a_count_covers_only_the_holes_its_view_shows(tmp_path, monkeypatch):
     assert sorted(w for w in words.split('\n') if '⌀' in w) == ['2X ⌀8 ↧10', '2X ⌀8 ↧10', '⌀8 ↧10']
 
 
-def test_a_counterbore_on_the_far_face_only_is_called_out_in_the_view_that_shows_it(tmp_path, monkeypatch):
-    """it used to print `⌴ ⌀12 ↧4 FAR SIDE` in the top view, where it is hidden (reported by Spark Robotic Projects too)."""
-    got, bad, words = run(tmp_path, monkeypatch, B.cut(Cylinder(3, 60), Pos(0, 0, -13) * Cylinder(6, 4)))
-    assert got == [(2, 'bottom', '⌀6 THRU', 1)] and bad == [] and '⌀12 ↧4' in words and 'FAR SIDE' not in words      # sheet 1 would shrink too much
+def test_a_through_hole_stepped_on_the_far_face_only_is_sized_from_the_face_shown_with_far_side(tmp_path, monkeypatch):
+    """the owner, 2026-12-26 23:43 ET: "You may dimension or annotate a hole that goes all the way through starting from the opposite
+    face shown as long as you dimension it the same way you would any other countersunk or counterboard hole by adding in the end from
+    far face or from opposite something like that". It had moved to an added view of that face (same day, earlier)."""
+    p = B.cut(Cylinder(3, 60), Pos(0, 0, -13) * Cylinder(6, 4))
+    got, bad, words = run(tmp_path, monkeypatch, p)
+    assert got == [(1, 'top', '⌀6 THRU', 1)] and bad == [] and '⌀12 ↧4 FAR SIDE' in words      # one sheet, no view added for it
+    got, bad, words = run(tmp_path, monkeypatch, p, views=['front', 'top', 'right', 'bottom'])      # the sheet has the view of that face: sized there, where it is seen
+    assert [q[1:] for q in got] == [('bottom', '⌀6 THRU', 1)] and bad == [] and '⌀12 ↧4' in words and 'FAR SIDE' not in words
+
+
+def test_a_blind_hole_on_a_face_no_view_shows_still_gets_its_own_view(tmp_path, monkeypatch):
+    """it does not go through, so nothing of it is seen from the face shown (the owner, 2026-12-26 19:00 ET: "Never dimension a hole
+    that's on the opposite side or face that you can't even see")."""
+    got, bad, words = run(tmp_path, monkeypatch, B.cut(Pos(0, 0, -10) * Cylinder(4, 10)))
+    assert got == [(2, 'bottom', '⌀8 ↧10', 1)] and bad == [] and 'FAR SIDE' not in words
 
 
 def test_different_steps_on_both_faces_stay_one_callout_with_far_side(tmp_path, monkeypatch):

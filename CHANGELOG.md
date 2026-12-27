@@ -1,15 +1,12 @@
 # Changelog
 
-## 2026-12-26: A countersink on a flat pattern's other face gets its own view; a thin wall between two facing holes gets a section and a detail
+## 2026-12-26: A through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; a thin wall between two facing holes gets a section and a detail
 
-- Bent sheet metal: a counterbore or countersink cut from the face the flat pattern does not show is no longer called out there with `FAR SIDE`. The flat pattern keeps the hole's location, and a new sheet, `FLAT PATTERN, OTHER FACE`, shows the blank turned over and sizes the hole with its step. The sheet is made only when a step is cut from that face alone, and a note on the flat pattern points to it.
-- The rim of a counterbore or countersink is now drawn on the flat view that sizes it, and the leader ends on it. Before, the flat pattern showed a plain hole.
-- A count on that sheet covers only its own holes: two countersinks on one face and one on the other read `2X` and a single callout.
-- A through hole stepped on both faces keeps one callout on the flat pattern, the far step with `FAR SIDE`.
-- A supplied flat pattern sizes holes on its other face only when every hole of that size is cut from that face; otherwise the callout says `SEE SHEET` as before.
+- A through hole with a counterbore or countersink only on a face the sheet does not show is sized in the view that shows the hole, and that step ends in `FAR SIDE`: `⌀6 THRU` over `⌴ ⌀12 ↧4 FAR SIDE`. Before, a sheet was added with a view of that face. When the sheet already has a view of that face, the callout is there and prints no `FAR SIDE`, as before.
+- The flat pattern of a bent part reads as it did: a countersink cut from the blank's other face prints `⌵ ⌀6.0 X 90° FAR SIDE`.
+- A blind hole on a face no view shows still gets the view that looks at it.
 - Machined and printed parts: two blind holes drilled toward each other with a thin wall between their bottoms get an added sheet with a section along both and a detail of the wall, with no sizes. Thin is under 0.8 mm in a machined or cut part and under 1.5 mm in a printed one (our pick, from what CNC shops advise as the least wall).
 - A section that finds no room is listed and holds the drawing.
-- The other-face sheet shows the bend lines with their names. Bend places and directions stay on the flat pattern sheet.
 - A bent part with a countersink or counterbore is no longer held as "one face is cut back more than the other". That check was a false alarm for a hole stepped on one face; a pocket or a slanted edge on one face is still listed.
 - A size the engineer types on an ordinate drawing, with an end where its view draws no line (the floor inside a closed box seen from outside), is now printed as a warning and listed in the check report. It never holds the drawing, because an engineer typed it. Before, nothing said so.
 

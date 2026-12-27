@@ -111,21 +111,12 @@ def _probe(spec,solid,vn):
     if vn not in got: v=View(solid,vn,1.0,name=vn); got[vn]=(v,STRtree([SLine([v.uv2pg(x) for x in q]) for q in v.vis if len(q)>1]))
     return got[vn][0]
 
-def would_show(side,h,spec,solid):
-    """would the view (name, looks at the high end) show this hole's mouth, were it on the sheet? Drawn once per part and view."""
-    from shapely.strtree import STRtree
-    vn,hi=side; got=spec.setdefault('_probe',{})
-    if vn not in got: v=View(solid,vn,1.0,name=vn); got[vn]=(v,STRtree([SLine([v.uv2pg(x) for x in q]) for q in v.vis if len(q)>1]))
-    v,tree=got[vn]; rim=feat.mouth(h,hi)[0]
-    if not len(rim): return True
-    rim=[SPoint(v.P(p)) for p in rim[::max(1,len(rim)//24)]]
-    return len(set(tree.query(rim,predicate='dwithin',distance=0.4)[0]))>=len(rim)/2
-
 def hole_views(V,spec,solid,secslot=None):
     """{hole id: dict(view, hi, want)}: the one view each hole's callout goes on, and which end of the hole that view looks at.
     A hole, counterbore or countersink is called out only where it is seen (DRAWING-RULES 21d): the view of its axis, else the
-    one looking the other way. A through hole stepped at one end only goes in the view that looks at that end, when one can
-    show it. view None: no view on this sheet shows it; want names the views that may ([]: only a section can)."""
+    one looking the other way. A through hole stepped at one end only goes in the view that looks at that end when the sheet
+    has it; else it stays in the view that shows the hole and its step prints FAR SIDE (the owner, 2026-12-26, DRAWING-RULES
+    21b). view None: no view on this sheet shows it; want names the views that may ([]: only a section can)."""
     from shapely.strtree import STRtree
     out={}; drawn={}
     for h in feat.analyze(solid)[0]:
@@ -135,10 +126,10 @@ def hole_views(V,spec,solid,secslot=None):
         if main not in V and spec.get('_far_only') is None: continue
         near=_near_hi(ax,spec); sides=[(main,near),(OPPOSITE.get(main),not near)]
         if not h['through']: sides=[q for q in sides if q[1]==h['open_hi']]
-        sides=[q for q in sides if q[0]]; first=None
+        sides=[q for q in sides if q[0]]
         if h['through']:      # a counterbore or countersink on one end only: the view that looks at that end shows it
             ends={q[0] for q in (lambda b,k,_:b+k)(*_hole_steps(h))}
-            if len(ends)==1: sides.sort(key=lambda q:q[1] not in ends); first=sides[0] if sides[0][1] in ends else None
+            if len(ends)==1: sides.sort(key=lambda q:q[1] not in ends)
         def seen(vn,hi):      # at least half of the mouth is drawn in visible lines
             v=V[vn]; rim=feat.mouth(h,hi)[0]
             if not len(rim): return True
@@ -146,7 +137,6 @@ def hole_views(V,spec,solid,secslot=None):
             rim=[SPoint(v.P(p)) for p in rim[::max(1,len(rim)//24)]]
             return len(set(drawn[vn].query(rim,predicate='dwithin',distance=0.4)[0]))>=len(rim)/2
         got=next((q for q in sides if q[0] in V and seen(*q)),None)
-        if first and got and got!=first and first[0] in VIEWDIR and first[0] not in V and would_show(first,h,spec,solid): got=None; sides=[first]
         want=[] if got else [vn for vn,_ in sides if vn in VIEWDIR and (vn not in V or vn==secslot)]
         out[h['id']]=dict(view=got[0],hi=got[1],want=[]) if got else dict(view=None,hi=sides[-1][1] if sides else near,want=want)
     return out
@@ -695,7 +685,6 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'))   # by process and material (DRAWING-RULES 58)
     if sm:      # hole sizes and places go on the flat pattern, where the holes are made; the formed views don't repeat them (DRAWING-RULES 81)
         sm_calls=_SM.formed_callouts(spec,proc,sm,_SM.typed_sizes([spec]+extra)); sm['_told']=_SM.flat_tells(sm_calls,sm)
-        n+=bool(_SM.far_face(sm_calls))      # the blank's other face, when a counterbore or countersink is cut from it alone (DRAWING-RULES 81)
         _SM.cutouts_told([spec]+extra,sm)
     sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
     labels=auxview.used_labels([spec]+extra); ord_on=bool(spec.get('ordinates',proc=='machined'))
@@ -796,8 +785,6 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                                    callouts=sm_calls,
                                    callout_sheet=next((i for i,s_ in enumerate([spec]+[_sheet_spec(spec,o,1) for o in extra],1) if s_.get('hole_callouts',True)),1))
         sheets.append(fsh); res.pop('view',None)
-        if _SM.far_face(sm_calls):
-            osh=Sheet(); res['hole_callouts']=res['hole_callouts']+_SM.flat_far_sheet(osh,flat,dict(info,revlog=None),no+1,n,sm,sm_calls,no,bends,info['units']); res['other_face_sheet']=no+1; sheets.append(osh)
         bb=flat.bounding_box()
         sm_ck=dict(res,gauge=g['name'],material=g['material'],nonstandard=bool(g.get('nonstandard')),cut=sm['cut'],
                    stock_warnings=sm.get('_warnings',[]),thickness_in=round(g['t'],4),tol_in=g['tol'] if g['stock_tol'] else None,material_words=g['words'],material_spec=g['spec'] or None,
