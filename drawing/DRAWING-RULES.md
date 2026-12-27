@@ -194,7 +194,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 90. **All-around circle, field-weld flag, intermittent welds** as ISO: `n x l (e)`, e = the gap, not the pitch. [build: test_weldment_sheet]
 91. **Weld quality prints only when the engineer gives it.** [build: test_sheetmetal]
 92. **Weldment tolerance block:** see 58; the process note says welded sheet metal or large weldment, else the drawing stops and asks. [build: test_tolerance_table]
-93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. [build: test_sheetmetal, test_weldment_sheet]
+93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. **It reads from the bottom up** like the BOM (102a): headings at the bottom, item 1 just above them, the `CUT LIST` title still on top; spec `cut_list_reads: 'down'` turns it around on that one drawing. [gate: cut_list_order_problems] [build: test_sheetmetal, test_weldment_sheet]
 94. **A weld symbol key** on the weldment sheet; it names no process. [build: test_weldment_sheet]
 95. **Weld symbols go only on the weldment drawing:** see CAD-RULES 31. [look]
 96. **Parts bolted on after welding** are on the parent assembly drawing: see CAD-RULES 31. [look]
