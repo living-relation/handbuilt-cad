@@ -50,8 +50,9 @@ def test_cut_list_reads_from_the_bottom_up(tmp_path):
     import bomcheck
     sh, rows, head, title, box, rep = _cut_list(tmp_path)
     ys = [rows[k][1] for k in sorted(rows, key=int)]
+    assert abs(title - box[3]) < 4.6                             # the title row is the top row of the box, where it was
     assert len(ys) > 1 and ys == sorted(ys)                      # item 1 lowest, numbers go up
-    assert title < head < ys[0]                                  # CUT LIST, then the headings, then item 1
+    assert head < ys[0] and title > ys[-1]                       # headings under item 1; the CUT LIST title stays on top of the box
     assert abs(ys[0] - head) < 4.6                               # item 1 sits right on the heading row
     assert rep['cut_list_reads'] == 'up' and rep['cut_list_order_problems'] == [] and rep['layout_overlaps'] == []
     assert bomcheck.cut_order_problems(sh, 'down')               # the check reads the sheet: this one does not read down
@@ -69,5 +70,6 @@ def test_one_drawing_can_turn_its_cut_list_around(tmp_path):
     assert ys == sorted(ys, reverse=True) and title > head > ys[0]
     assert rep['cut_list_reads'] == 'down' and rep['cut_list_order_problems'] == []
     assert box == box_up                                         # the table does not move or change size
+    assert abs(title - box[3]) < 4.6                             # and its title is on top either way
     with pytest.raises(ValueError, match='cut_list_reads'):
         _cut_list(tmp_path, cut_list_reads='sideways')

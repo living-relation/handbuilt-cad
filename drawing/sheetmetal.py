@@ -773,14 +773,15 @@ def bend_style(units=None):
 
 
 def table(sh, x0, ytop, cols, header, rows, title=None, h=2.2, rh=4.6, reads='down', row_at=None):
-    """grid table with an optional title row; cols are widths (mm). Returns the bottom y. reads 'up': the same box turned
-    around, title and headings at the bottom, the first row just above them. row_at: a dict that gets each row's box by its
-    first cell."""
+    """grid table with an optional title row; cols are widths (mm). Returns the bottom y. reads 'up': the same box, the
+    title row still on top, under it the rows turned around: headings at the bottom, the first row just above them.
+    row_at: a dict that gets each row's box by its first cell."""
     i0_ = len(sh.items)
     W = sum(cols); y = ytop
-    bands = ([('title', None)] if title else []) + [('head', header)] + [('row', r) for r in rows]
+    bands = [('head', header)] + [('row', r) for r in rows]
     if reads == 'up':
         bands.reverse()
+    bands = ([('title', None)] if title else []) + bands
     xs = np.cumsum([x0] + list(cols))
     grid = []
     for kind, r in bands:
@@ -1784,8 +1785,8 @@ def cut_reads(spec):
 
 def cut_list(sh, x0, ytop, items, units=None, reads='up'):
     """ITEM | QTY | DESCRIPTION | MATERIAL / STOCK | LENGTH | ANGLE 1 | ANGLE 2 (rule 93). It reads from the bottom up like
-    the parts list (the owner, 2026-12-26): title and headings at the bottom, item 1 just above them. reads 'down': one
-    drawing's own setting, headings on top. The box is the same either way."""
+    the parts list (the owner, 2026-12-26): headings at the bottom, item 1 just above them. reads 'down': one drawing's
+    own setting, headings on top. The box and the CUT LIST title on top of it are the same either way."""
     y = table(sh, x0, ytop, CUT_COLS, ['ITEM', 'QTY', 'DESCRIPTION', 'MATERIAL / STOCK', 'LENGTH', 'ANGLE 1', 'ANGLE 2'],
               cut_rows(items, units), title='CUT LIST', h=2.0, reads=reads, row_at=sh.anch.setdefault('cut', {}))
     sh.txt(x0, y - 2.5, 'LENGTH = LONG POINT TO LONG POINT. ANGLE = CUT ANGLE FROM SQUARE (0° = SQUARE).', h=2.0, ha='left', va='top')

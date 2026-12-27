@@ -62,9 +62,10 @@ def test_long_bom_continues_on_a_bom_sheet(tmp_path, captured):
     # every row is drawn exactly once, on sheet 1 or the BOM sheet
     rows = [k for sh in sheets for k in sh.anch['bom']]
     assert sorted(rows) == list(range(1, 61))
-    # sheet 1 stops KEEP_GAP above the title block and says where the BOM goes on
-    tb = dwg.title_block_rect()
-    assert min(r[1] for r in sheets[0].anch['bom'].values()) >= tb[3] + dwg.KEEP_GAP - 1e-6
+    # sheet 1's list stands on the title block's top line, no gap, against the right border (the owner, 2026-12-26:
+    # "Anywhere it fits as long as it's snapped to the border or title block at one corner"), and says where the BOM goes on
+    tb = dwg.title_block_rect(); (t1,) = sheets[0].tables
+    assert abs(t1[1] - tb[3]) < 1e-6 and abs(t1[2] - tb[2]) < 1e-6
     assert 'BOM CONTINUED ON SHEET 2' in _texts(sheets[0])
     # header row on both sheets; continuation title; sheet count in every title block
     assert _texts(sheets[0]).count('PART NUMBER') == 1 and _texts(sheets[1]).count('PART NUMBER') >= 1

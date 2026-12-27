@@ -404,6 +404,7 @@ def _load_solid(spec,as_filed=False):
     shp,spec['_threads_left'],kn,raw=_STEP_CACHE[key]; _TH.keep(kn)
     if as_filed: shp=raw
     sols=shp.solids()
+    if not sols: refuse_mesh(spec.get('pn') or f,shp)      # loose scan triangles, no solid at all (DRAWING-RULES 16d)
     solid=sols[spec.get('solid_index',0)] if spec.get('single',True) else shp
     bb=solid.bounding_box(); off=Vector(-(bb.min.X+bb.max.X)/2,-(bb.min.Y+bb.max.Y)/2,-bb.min.Z)
     if 'offset' in spec: off=Vector(*spec['offset'])
@@ -622,8 +623,10 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     in one PDF with one <pdf>.checks.json. Returns sheet 1's scale."""
     scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
     import bomcheck; bomcheck.check_own(spec)      # a part number and a description of its own (DRAWING-RULES 102)
+    refuse_mesh_file(spec['pn'],spec['file'])      # a scan or mesh file is never a drawing's model (DRAWING-RULES 16d)
     apply_units(spec,spec['file'])   # units follow the model's STEP file, never assumed (DRAWING-RULES 43); converted only when printed
     REAL_FACETS[0]=bool(spec.get('real_facets'))
+    refuse_mesh(spec['pn'],_load_solid(dict(spec)))      # a part made of mesh triangles is not drawn or dimensioned (DRAWING-RULES 16d)
     feat.TEXT[:]=[]; lettering.rows(spec)
     projection_key(spec.get('projection'))   # third angle by default, first on request (DRAWING-RULES 46): fail early on a bad value
     for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]: view_mode(k)   # DRAWING-RULES 14
@@ -825,7 +828,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]
         import steps as _ST
         extra_ck.update(_EX.report(spec['pn'],exp))
-        extra_ck.update(_ST.report(spec['pn'],groups))      # each step against what earlier steps fitted (DRAWING-RULES 31a)
+        extra_ck.update(_ST.report(spec['pn'],groups,spec.get('stage_items')))      # each step against what earlier steps fitted (DRAWING-RULES 31a)
     notes=list(spec.get('notes',[]))
     import revcompare as _RC
     extra_ck.update(_RC.report(out_pdf,spec,rev,info.get('tol'),extra_ck.get('added_tolerances'),notes,revlog=revsrc if revsrc and os.path.isfile(str(revsrc)) else None))

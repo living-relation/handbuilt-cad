@@ -95,6 +95,54 @@ def test_listed_only_problems_do_not_stop_the_drawing(tmp_path):
     assert steps.check(None) == ([], []) and steps.hidden_line(GOOD[0]) is None
 
 
+def _screws(n=2, qty=None):
+    """the tray (1) and one row of n pins (2), a solid each (screws in the report; a screw row needs an SR Fasteners number)."""
+    shs = [Pos(10 + 20 * k, 10, 4) * Box(3, 3, 8, align=MIN) for k in range(n)]
+    return [_items()[0], dict(item=2, qty=n if qty is None else qty, pn='P-2', desc='PIN', shapes=shs)], shs
+
+
+def test_one_row_of_screws_may_go_in_at_two_steps(tmp_path):
+    """the reported fault (PDU/PDM enclosures, 2026-12-26): two M3 screws of one row at step 1, the other two at step 2 was
+    called fitted_again, and the gate made the drawing NOT READY. Rule 25a lets screws of one row move apart, each whole."""
+    items, (a, b, c, d) = _screws(4)
+    two = [dict(no=1, title='FIRST TWO', base=[1], custom=[(2, a, UP), (2, b, UP)]),
+           dict(no=2, title='LAST TWO', base=[1, 2], custom=[(2, c, UP), (2, d, UP)])]
+    assert steps.check([two], items) == ([dict(step=1, fitted=[1], new=[2], hidden=[]), dict(step=2, fitted=[1, 2], new=[2], hidden=[])], [])
+    assert steps.check([two])[1] == []                                    # no BOM rows given: still not a problem
+    import gate
+    rep = asm.make_assembly(dict(title='BOX', pn='T-22', items=items, units='mm', stage_sheets=[two]), str(tmp_path / 'a.pdf'))
+    assert rep['step_problems'] == [] and not [i for i in gate.found(rep) if i.get('key') == 'step_problems' or i.get('rule') == '31a']
+
+
+def test_the_same_screw_twice_or_more_screws_than_the_row_holds_is_still_listed():
+    items, (a, b) = _screws(2)
+    probs = lambda *sts: [(p['step'], p['problem'], p['items']) for p in steps.check([list(sts)], items)[1]]
+    one = dict(no=1, base=[1], custom=[(2, a, UP)])
+    assert probs(one, dict(no=2, base=[1, 2], custom=[(2, a, UP)])) == [(2, 'fitted_again', [2])]              # the same solid
+    same_place = Pos(10, 10, 4) * Box(3, 3, 8, align=MIN)
+    assert probs(one, dict(no=2, base=[1, 2], custom=[(2, same_place, UP)])) == [(2, 'fitted_again', [2])]     # a copy of it, same place
+    assert probs(dict(no=1, base=[1], custom=[(2, a, UP), (2, a, UP)])) == [(1, 'fitted_again', [2])]          # twice in one step
+    third = Pos(50, 10, 4) * Box(3, 3, 8, align=MIN)
+    assert probs(one, dict(no=2, base=[1, 2], custom=[(2, b, UP), (2, third, UP)])) == [(2, 'more_than_qty', [2])]
+    assert probs(dict(no=1, base=[1], move=[(2, UP)]), dict(no=2, base=[1, 2], custom=[(2, a, UP)])) == [(2, 'fitted_again', [2])]   # the row was fitted whole
+    assert probs(one, dict(no=2, base=[1, 2], move=[(2, UP)])) == [(2, 'fitted_again', [2])]                   # the whole row after one copy
+    assert probs(dict(no=1, base=[1], move=[(2, UP)], custom=[(2, a, UP)])) == [(1, 'fitted_again', [2])]
+    # a qty that counts screws not modeled is the limit; a qty that can't be read leaves the modeled solids as the limit
+    more, _ = _screws(2, qty=3); none, _ = _screws(2, qty='AR'); late = dict(no=2, base=[1, 2], custom=[(2, b, UP), (2, third, UP)])
+    assert steps.check([[one, late]], more)[1] == [] and steps.check([[one, late]], none)[1][0]['problem'] == 'more_than_qty'
+    # a new sequence counts from nothing again
+    assert probs(one, dict(no=2, restart=True, base=[1], custom=[(2, a, UP)])) == []
+
+
+def test_screws_fitted_earlier_may_not_vanish_when_the_row_gets_more():
+    """step 2 fits the second screw but leaves the row out of `base`: the first screw is not drawn, so it has vanished."""
+    items, (a, b) = _screws(2)
+    one = dict(no=1, base=[1], custom=[(2, a, UP)])
+    assert steps.check([[one, dict(no=2, base=[1], custom=[(2, b, UP)])]], items)[1] == [dict(step=2, problem='vanished', items=[2])]
+    assert steps.check([[one, dict(no=2, base=[1], custom=[(2, b, UP)], hide=[2])]], items)[1] == []
+    assert steps.check([[one, dict(no=2, base=[1], custom=[(2, b, UP)], hide='rest')]], items)[1] == []
+
+
 def test_part_drawings_with_install_steps_get_the_same_check(tmp_path):
     from build123d import export_step
     f = str(tmp_path / 'p.step'); export_step(Box(80, 60, 4, align=MIN), f)
