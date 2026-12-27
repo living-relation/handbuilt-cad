@@ -1,18 +1,15 @@
 # Changelog
 
-<<<<<<< HEAD
 ## 2026-12-26: No cosmetic threads in assembly drawings
 
 - An assembly drawing no longer draws thread lines (cosmetic threads) in any view, at any size: a screw or a threaded hole there is a plain outline. This is how SolidWorks does it.
 - A person can turn them on for one drawing: for every view, or only for the views named. Turned on, they look as they did before.
 - Part drawings are unchanged. A thread size the engineer wrote on the drawing stays: that is text, not thread lines. The check report still lists every thread.
-=======
 ## 2026-12-26: The parts list has a little space above the title block again
 
 - The parts list stands 3 mm above the title block on sheet 1 again, and now the same 3 mm above the title strip on later sheets. It still stands against the right border and reads bottom to top.
 - A list made automatically always goes to that same place. Rows that don't fit on sheet 1 go on to the next sheet, as before.
 - New: a person can type where sheet 1's list goes (`bom_place`), anywhere on the sheet. The views keep clear of it.
->>>>>>> origin/main
 
 ## 2026-12-26: Threads in bought parts' models draw as the thread symbol
 

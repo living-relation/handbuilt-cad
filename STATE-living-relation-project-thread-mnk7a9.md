@@ -18,6 +18,6 @@ Updated: 2026-12-26 -- Claude (no cosmetic threads in assembly drawings, DRAWING
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 No cosmetic threads in an assembly drawing, unless a person turns them on; 2026-12-26 A maker's modeled thread is taken out a second way when the first fails; 2026-12-26 A scan or a mesh is never the part on a drawing (DECISIONS.md)
+- Latest_ADR: 2026-12-26 No cosmetic threads in an assembly drawing unless a person turns them on; 2026-12-26 A maker's modeled thread is taken out a second way when the first fails; 2026-12-26 A scan or a mesh is never the part on a drawing (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
