@@ -76,8 +76,9 @@ def _number(item):
 def order_problems(sheets):
     """what is wrong with how a drawn parts list reads (DRAWING-RULES 102a), from where its rows and headings really are:
     in every column the numbers go up from the bottom and the headings are under the lowest row; columns go on from left
-    to right and from sheet to sheet. The list touches the border or the title block with a corner on every sheet, no gap
-    between them. [dict(problem, sheet, item)], [] when it is right."""
+    to right and from sheet to sheet. An automatic list has a corner on the border or on the title block on every sheet (it
+    stands against the side border, a little space above the title block); a list whose place a person typed (spec
+    bom_place) may be anywhere. [dict(problem, sheet, item)], [] when it is right."""
     import dwg
     out, last = [], None
     for no, sh in enumerate(sheets, 1):
@@ -96,7 +97,7 @@ def order_problems(sheets):
                 if last is not None and _number(item) < _number(last):
                     out.append(dict(problem=f'does not read from the bottom up: comes after item {last}', sheet=no, item=item))
                 last = item
-        if cols and not _snapped(sh, dwg):
+        if cols and not getattr(sh, 'bom_typed', False) and not _snapped(sh, dwg):      # a typed place may be anywhere
             out.append(dict(problem='is not snapped to the border or the title block with a corner', sheet=no, item=min(sh.anch['bom'], key=_number)))
     return out
 
