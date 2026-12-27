@@ -11,7 +11,7 @@ import dwg  # noqa: E402
 import sheetmetal as SM  # noqa: E402
 
 KEYS = ['mill', 'turn', 'router', 'plasma', 'laser', 'co2_laser', 'laser_engrave', 'waterjet', 'punch', 'press_brake',
-        'weldment', 'fdm', 'mjf', 'sls', 'sla', 'printed', 'pcb', 'harness', 'saw', 'generic']
+        'welded_sheet', 'large_weldment', 'weldment', 'fdm', 'mjf', 'sls', 'sla', 'printed', 'pcb', 'harness', 'saw', 'generic']
 
 
 def test_every_key_is_listed_and_reads_itself():
