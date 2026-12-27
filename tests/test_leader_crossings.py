@@ -35,6 +35,22 @@ def test_leaders_that_run_clear_list_nothing():
     assert dwg.leader_crossings([sh]) == []
 
 
+def test_leaders_that_touch_or_lie_on_each_other_count_like_a_crossing():
+    """two balloons side by side whose level ends meet in the middle read as one line that joins the balloons."""
+    sh = dwg.Sheet()
+    asm.balloon(sh, (100, 150), 1, (125, 130)); asm.balloon(sh, (113.5, 150), 2, (95, 130))      # level ends lie on each other
+    a, b = asm.balloon_lead((100, 150), (125, 130)), asm.balloon_lead((113.5, 150), (95, 130))
+    assert abs(a[1][1] - b[1][1]) < 1e-9 and a[1][0] > b[1][0]      # one height, and each runs past the other's end
+    assert [(c['leader'], c['over']) for c in dwg.leader_crossings([sh])] == [('balloon 1', 'leader of balloon 2')]
+    log = asm.BalloonLog(); log.view('V'); log.add([(1, np.array([100., 150.]), np.array([125., 130.])), (2, np.array([113.5, 150.]), np.array([95., 130.]))], 4.0)
+    assert log.cur['crossings'] == 1      # the count of the view says the same
+    p = np.array([[100., 100.], [120., 130.], [124., 130.]])
+    assert dwg.leaders_meet(p, [[104., 106.], [120., 130.], [130., 130.]])      # one lies on the other
+    assert not dwg.leaders_meet(p, p + (2, -2))      # side by side with paper between them
+    assert not dwg.leaders_meet(p, [[100., 100.], [80., 130.], [76., 130.]])      # two leaders from one tip meet there on purpose
+    assert dwg.leaders_meet(p, [[130., 100.], [100., 120.], [96., 120.]])      # a plain crossing
+
+
 def test_only_a_leader_over_a_text_is_let_through():
     sh = _sheet()
     assert [w for w in draftcheck.text_overlaps(sh) if w['problem'] == 'line_over_text'] == []

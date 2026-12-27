@@ -156,9 +156,6 @@ def _seg_dist(P,a,b):
     t=np.clip(np.sum((P-a)*d,-1)/np.maximum(np.sum(d*d,-1),1e-12),0,1)
     return np.linalg.norm(P-a-d*t[...,None],axis=-1)
 
-def _paths_cross(p,q):
-    return any(_cross(p[i],p[i+1],q[j],q[j+1]) for i in range(len(p)-1) for j in range(len(q)-1))
-
 def over_balloons(C,A,r=4.0,gap=0.3):
     """[(i, j)]: the leader of balloon i runs over balloon j (DRAWING-RULES 27). C: balloon centres, A: leader tips."""
     out=[]
@@ -216,7 +213,7 @@ def _clear_leaders(out,r,box=None,spots=None,over=None):
     return [(num,S[i][at[i]],a) for i,(num,_,a) in enumerate(out)]
 
 def _cross_many(p1,p2,p3,p4):
-    """_cross for many segments p1-p2 against one segment p3-p4."""
+    """which of many segments p1-p2 cross the one segment p3-p4."""
     o=lambda a,b,c:(b[...,0]-a[...,0])*(c[...,1]-a[...,1])-(b[...,1]-a[...,1])*(c[...,0]-a[...,0])
     return (o(p1,p2,p3)*o(p1,p2,p4)<0)&(o(p3,p4,p1)*o(p3,p4,p2)<0)
 
@@ -369,12 +366,8 @@ class BalloonLog:
             for j in range(i+1,len(out)):
                 if np.linalg.norm(C[i]-C[j])<2*r+0.5: v['overlaps']+=1
                 if np.linalg.norm(A[i]-A[j])<TIP_MIN_SEP*0.6: v['crowded']+=1
-                if _paths_cross(balloon_lead(C[i],A[i],r),balloon_lead(C[j],A[j],r)): v['crossings']+=1
+                if leaders_meet(balloon_lead(C[i],A[i],r),balloon_lead(C[j],A[j],r)): v['crossings']+=1      # crossing, touching or lying on each other
     def miss(s,key): s.cur['hidden'].append(key)
-
-def _cross(p1,p2,p3,p4):
-    def o(a,b,c): return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
-    return o(p1,p2,p3)*o(p1,p2,p4)<0 and o(p3,p4,p1)*o(p3,p4,p2)<0
 
 # BOM columns (DRAWING-RULES 102; the owner 2026-12-21): MFR P/N is the maker's part number of a bought item (item key
 # 'mfr'); blank for made parts, assemblies and SR Fasteners parts (their own part number says the size)

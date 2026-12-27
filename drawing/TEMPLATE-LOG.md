@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- 8e232f229dfc 2026-12-27: leaders that touch or lie on each other (closer than 0.5 mm) count as a crossing in the report, in each view's count and for the balloon placer; level ends that face each other keep 3 mm between them (DRAWING-RULES 27a)
 - d31bd13f6af3 2026-12-27: A circuit board in an assembly drawing is a plain rectangular board with its screw holes, connectors, parts that touch another part and tallest parts, never every component; row keys pcb and pcb_show (DRAWING-RULES 16f)
 - 492dfe5d75de 2026-12-27: Bent sheet metal: no radius leaders on a bend; an odd bend gets its inside radius from inside the bend (rule 54a). Standards first (rule 110)
 - e9006ec2c654 2026-12-27: One revision triangle near each view a letter changed (off its upper right corner, never on the view) and one beside the parts list, however many things changed; no leader, no bracket; the rev letter prints at once in a job with no approval step, and the REV box stays empty until approval in a job with one; one letter a day where nobody approves; the revision table is ECR, REV, DESCRIPTION, BY, DATE = 17, 8, 58, 9, 16 mm, the ECR cell blank where there is no number and two numbers stacked on two lines, dates printed MM/DD/YYYY (DRAWING-RULES 4a, 8, 33, 57a, 60) (PR 276)
