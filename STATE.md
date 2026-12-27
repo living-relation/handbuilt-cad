@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 3c4783d
+Last_Verified_SHA: f80b518
 Updated: 2026-12-26 -- Claude (engraved text: a placed line under it, font, size, depth and color, DRAWING-RULES 50d)
 
 ## Current Goal
@@ -13,12 +13,12 @@ Updated: 2026-12-26 -- Claude (engraved text: a placed line under it, font, size
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Take the next job from BACKLOG.md or the owner; no more scan fitting development (DECISIONS.md 2026-12-24).
+- [NEXT] Avoid leader crossings: longer leaders first, then call the item out in a view with more room (DRAWING-RULES 27a).
 - [NEXT] Only the model gives a part's material (SR Tools list A6), once the owner answers Z2 (BACKLOG).
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 Engraved text is called out in full; 2026-12-26 A PR that changes how a sample drawing comes out needs the owner's own words (DECISIONS.md)
+- Latest_ADR: 2026-12-26 Engraved text is called out in full; 2026-12-26 A part made by more than one process has one set of tolerances again; 2026-12-26 A crossed leader is a warning and never a blocker (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

@@ -98,6 +98,7 @@ SHEET_METAL = {
 }
 NOT_GATED = {
     'view_follow_warnings': 'the view is drawn as its parent is; only the setting was not used (14)',
+    'leader_crossings': "the owner, 2026-12-26: a leader over another annotation \"can't be a blocker\"; printed as a warning (27a)",
     'rev_changes': 'every change since the last issue; the ones that need a letter or a triangle are in rev_change_problems (5)',
     'rev_changes_accepted': "named in spec 'rev_same_ok' with the reason (5)",
     'limit_problems': 'the ones nobody accepted are in model_problems (99)',
@@ -108,7 +109,6 @@ NOT_GATED = {
     'notes_refused': 'already left off the drawing (19)', 'notes_trimmed': 'already left off the drawing (19)',
     'chamfers': 'what was called out', 'faceted_edges': 'what was left alone', 'aux_views': 'what was drawn',
     'ortho_warnings': 'the size views fell back to sheet 1 (13c)', 'asm_tol_ignored': 'the generic block was printed (58)',
-    'mach_marked': 'counted with the tolerance block below', 'two_tolerance_sets': 'counted with the tolerance block below',
     'dims_made_ordinate': "counted below when a typed text was dropped",
     'process_confirmed': 'a later drawing may go on with the last answer (58a)',
 }
@@ -137,11 +137,6 @@ def found(ck):
         add('86a', 'unfold', f"flat pattern and model: {w}", 'make the blank and the model agree')
     if (ck.get('sheet_metal') or {}).get('release_ok') is False:
         add('99', 'release_ok', f"{(ck['sheet_metal'].get('mode') or 'draft')} drawing of a model that fails its checks", 'fix the model', RELEASE)
-    two, mach = ck.get('two_tolerance_sets'), ck.get('mach_marked')
-    if two and not mach:
-        add('58b', 'two_tolerance_sets', 'the tolerance block has a MACHINED column and no dimension is marked for it', "ask the engineer which are machined ('mach': True)")
-    if mach and not two:
-        add('58b', 'mach_marked', f"{len(mach)} dimension(s) marked machined and the tolerance block has one set", 'take the mark off, or give both processes')
     for e in ck.get('dims_made_ordinate') or []:
         if e.get('not_printed'):
             add('50', 'dims_made_ordinate', f"typed text {e['not_printed']} is not printed ({e.get('view')}, {e.get('dim')})", "put it on the ordinate's name")
@@ -160,9 +155,9 @@ def found(ck):
         add('30', 'ok', 'the engine says a drawing rule failed', 'read the WARNING lines of the build')
     if ck.get('ok') is False:        # crowded or hidden balloons have no list of their own
         for v in ck.get('balloon_views') or []:
-            bad = [k for k in ('overlaps', 'crowded', 'leaders_over') if v.get(k)] + (['hidden'] if v.get('hidden') and str(v.get('view', '')).startswith('LABELS') else [])
+            bad = [k for k in ('overlaps', 'crowded') if v.get(k)] + (['hidden'] if v.get('hidden') and str(v.get('view', '')).startswith('LABELS') else [])
             if bad:
-                add('27', 'balloon_views', f"balloons in {v.get('view')}: " + ', '.join(f"{v[k]} {'lines over another balloon' if k == 'leaders_over' else k}" for k in bad), 'split the view or spread its balloons')
+                add('27', 'balloon_views', f"balloons in {v.get('view')}: " + ', '.join(f"{v[k]} {k}" for k in bad), 'split the view or spread its balloons')
     return out
 
 
@@ -242,6 +237,10 @@ def verdict(ck, pdf):
     else:
         head = [f"DRAWING READY: {ck.get('pn')}: {'for review; ' + str(len(later)) + ' item(s) before release' if later else 'no open items'}: {pdf}"]
         head += lines(later)
+    over = [f"sheet {c['sheet']}: {c['leader']} over {c['over']}" for c in ck.get('leader_crossings') or []]
+    if over:
+        head.append(f"  - warning, not an open item: leaders cross another annotation in {len(over)} place(s) (rule 27a): {'; '.join(over[:8])}" + ('; ...' if len(over) > 8 else '')
+                    + ". Give the view more room or call the item out in another view if you can.")
     return head + [f"  - note: {n}" for n in ck.get('accept_notes') or []]
 
 

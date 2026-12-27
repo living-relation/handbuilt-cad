@@ -5,6 +5,19 @@
 - Engraved or raised text now stands on a thin line, and that line is dimensioned from the part's edges both ways. The callout gives the letters, the depth, the font and the font size.
 - When the letters have another color than the part, the callout says how they get it and which color: PAINT FILL: WHITE, RAL 9003, or LASER MARK: BLACK.
 - The font, its size and the color come from the CAD sketch or the engineer. A STEP file does not hold them, so a drawing without them is NOT READY and says what is missing. It also asks when the CAD file colors the letters and nobody said why, or when the size can't be right for the letters.
+## 2026-12-26: A part made two ways has one set of tolerances again, the looser of the two
+
+- The title block of a part that is cut, bent, welded or printed and then machined shows one set of tolerances, the looser of its processes. The second column, `MACHINED (MACH)`, is gone, and so is the word `MACH` after a size.
+- A size that must be tighter gets the engineer's own tolerance beside it, which prints as typed.
+- The numbers for each process did not change.
+- An old drawing file that still marks sizes as machined stops with a message, so a tight size can't turn loose without anyone knowing.
+- Nothing to do on a PC.
+
+## 2026-12-26: A crossed leader line no longer stops a drawing
+
+- A leader line that runs over a balloon, a text or another leader is now a warning. Before, a line over a balloon or a text made the drawing NOT READY, which a crowded assembly could not always clear.
+- The build still says where each crossing is, on every kind of drawing, so it can be fixed where there is room.
+- No drawing looks different. A part line or an extension line through a text still stops the drawing.
 
 ## 2026-12-26: Drawings can't change how they look without your own words on record
 
