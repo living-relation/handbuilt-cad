@@ -156,17 +156,18 @@ Set up handbuilt-cad on this PC, then stop for the plugin steps. Skills come onl
 8. Finish with a short report: what you ran, the exit code, which plugin clicks are still mine, and anything you could not run.
 ```
 
-## Updates: one yes or no question
+## Updates: template copies by themselves, the PC on your yes
 
-The plugin itself always updates through claude.ai sync. Two things it leaves behind can go out of date. For each, one session asks you once, and there is nothing to switch on or off.
+The plugin itself always updates through claude.ai sync. A repo's own copy of the drawing template updates by itself too. When this PC's CAD setup is out of date, one session asks you once. There is nothing to switch on or off.
 
 | | This PC | This repo |
 |---|---|---|
 | Covers | the CAD setup, which all your projects on the PC share | the repo's own copy of the drawing template (`hb-drawing-template.json`) |
-| The question | "The CAD setup on this PC is out of date. Update it now?" | "This repo's copy of the CAD drawing template is out of date. Update it now?" |
-| Yes | Claude re-runs the setup with the same parts as last time | Claude updates the copy through that repo's own pull request and checks |
-| No | not asked again until the next version | not asked again until the next version |
-| No answer | in a claude.ai project thread the card says "No answer in 10 minutes = Yes, it installs."; everywhere else the question waits | the question waits |
+| The question | "The CAD setup on this PC is out of date. Update it now?" | none |
+| What happens | on your yes, Claude re-runs the setup with the same parts as last time | Claude updates the copy through that repo's own pull request and checks |
+| What you changed there | does not apply | a part changed in the repo stays as it is; the pull request names it |
+| You say no | not asked again until the next version | tell Claude; that version is skipped |
+| No answer | in a claude.ai project thread the card says "No answer in 10 minutes = Yes, it installs."; everywhere else the question waits | does not apply |
 
 - **One at a time:** one session per PC asks, one setup runs at a time, and setup never runs while a CAD job does. It waits and tells you.
 - **Why the 10 minutes only work in a project thread:** in the Claude Code app or terminal a question card can only time out through a setting that covers every question (`askUserQuestionTimeout`), so the plugin leaves that alone.

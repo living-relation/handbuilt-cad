@@ -27,7 +27,7 @@ Two layers, two words:
 5. Re-run the doctor after a fix and show the new table.
 
 ## One yes/no question, no switch
-There is no automatic update switch (DECISIONS 2026-12-24, one yes/no question, no switch). If the user asks for one, say so and that Claude asks when something is out of date.
+There is no automatic update switch (DECISIONS 2026-12-24, one yes/no question, no switch). If the user asks for one, say so and that Claude asks once when this PC's setup is out of date; a repo's template copy updates by itself.
 
 **This PC:** "The CAD setup on this PC is out of date. Update it now?" a) ⭐ Yes: I update it for you, with the same parts as last time. b) No: I ask again only when the next version is out.
 - One session per PC asks, once: the one the behind notice speaks to. If this chat or the project already asked it, don't ask again.
@@ -37,8 +37,8 @@ There is no automatic update switch (DECISIONS 2026-12-24, one yes/no question, 
 - Everywhere else (AskUserQuestion, Cursor, plain text) the question waits. Never change Claude Code's `askUserQuestionTimeout`; it covers every question.
 - **Refused** (auto mode, a permission check, or your own judgment): that is the answer. No second try and no other way; say so plainly.
 
-**A repo's copy of the drawing template:** "This repo's copy of the CAD drawing template is out of date. Update it now?" with the same Yes and No. Yes goes through that repo's own pull request and checks. No: the same command with `--repo .`, then commit `.handbuilt-cad.json` with the repo's next pull request. This question has no time limit.
+**A repo's copy of the drawing template:** no question (DECISIONS 2026-12-27, a template copy updates without a question). One session updates it through that repo's own pull request and checks. A part someone changed in that repo stays as it is, and the PR and the report name it. Only when the user says by themselves not to update: the same command with `--repo .`, then commit `.handbuilt-cad.json` with the repo's next pull request; it holds until the next version.
 
 ## Hard rules
-- The table is read-only; it leads to a change only on the user's yes, or on the 10-minute rule above. Never a first install. No backups, no force-push, no `--no-verify`.
+- The table is read-only; it leads to a change of this PC only on the user's yes, or on the 10-minute rule above. Never a first install. No backups, no force-push, no `--no-verify`.
 - Outside software (Python, uv, apt packages, CAD apps) may be installed by setup but is never removed by uninstall.

@@ -13,8 +13,8 @@ stamp file named `hb-drawing-template.json` next to their copy:
 
 At each session start, and when HB changes during a session, the handbuilt-cad plugin compares the stamp with the
 newest id here. When HB is newer it tells that session what changed since the stamp, and the session brings its copy up
-to date through that repo's own PR and checks, once the user says yes to one question
-(DECISIONS 2026-12-24, one yes/no question, no switch).
+to date through that repo's own PR and checks, without asking
+(DECISIONS 2026-12-27, a template copy updates without a question). A part changed in that repo stays as it is and is named.
 A stamp id the plugin's own log does not have, matched on or after the log's newest day, may simply be newer than the plugin:
 the session is then sent to this log on GitHub to check, never told to go back.
 `kept_differences` lists deliberate differences that repo's own decisions record.
@@ -23,7 +23,13 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 23680f0aa7b9 2026-12-26: leaders that touch or lie on each other (closer than 0.5 mm) count as a crossing in the report, in each view's count and for the balloon placer; level ends that face each other keep 3 mm between them (DRAWING-RULES 27a)
+- 7c6a67de91a4 2026-12-27: leaders that touch or lie on each other (closer than 0.5 mm) count as a crossing in the report, in each view's count and for the balloon placer; level ends that face each other keep 3 mm between them (DRAWING-RULES 27a)
+- f8ade9972521 2026-12-26: The MATERIAL box prints the model's own material; words typed over it on one drawing print as typed and the check report notes them; never guessed (DRAWING-RULES 42) (PR 283)
+- 61b1a0baa0c4 2026-12-26: A weldment's cut list reads from the bottom up like the BOM: headings at the bottom of the same box, item 1 just above them, the CUT LIST title still on top; spec cut_list_reads 'down' turns one drawing's list around; a list that reads the wrong way is an open item (DRAWING-RULES 93)
+- d3a3a6fcc2f9 2026-12-26: The parts list stands a little space (3 mm) above the title block on sheet 1 again, and the same above the title strip on BOM sheets; an automatic list always goes to that place; a typed place (bom_place) wins (DRAWING-RULES 102a)
+- af47d9949fcb 2026-12-26: a thread in a bought part's model (teeth of spline faces, no cylinder under them) is swapped for the symbol the same way, and the maker's file stays as it is; background text only (DRAWING-RULES 16b) (PR 282) (no copy change)
+- 8389bfa73945 2026-12-26: A scan or a mesh is never the part on a drawing: no drawing is made, and the message says to rebuild it as a real model first (DRAWING-RULES 16d) (PR 275)
+- 762da2d1ead4 2026-12-26: On sheet 1 the parts list stands on the title block's top line against the right border, no gap (it stood 3 mm above); the views and the number of rows on sheet 1 stay the same (DRAWING-RULES 102a)
 - 472c87189781 2026-12-26: Screws of one BOM row may go in at different install steps: the step check counts copies, so only the same copy twice, a whole row twice or more copies than the row holds is listed; earlier copies left out of a later step are refused (DRAWING-RULES 31a) (PR 280)
 - 661ba19031dc 2026-12-26: a crowded assembly view clears its own crossed leaders: longer leaders on a square farther out round the view first, then the item's balloon goes to a front, top or right view with more room; every item keeps one balloon; a view with no crossing is drawn as before (DRAWING-RULES 27a) (PR 271)
 - f180972dd846 2026-12-26: THRU only when the hole goes all the way through: any metal left prints the depth, and a floor under 0.01 mm is listed for the engineer; walls in line with a hole are named (THRU ALL, THRU NEAR SIDE ONLY); a hole, counterbore or countersink is called out only in a view that shows it, and that view is added when missing; FAR SIDE and BOTH SIDES only on a through hole stepped on both faces; two facing blind holes each get their own callout, and a count (2X) covers only the holes its view shows; every countersink prints its own diameter and angle (DRAWING-RULES 21a, 21b, 21d) (PR 270)

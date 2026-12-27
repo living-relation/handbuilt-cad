@@ -441,18 +441,33 @@ def bom_table(sh,items,x1,ytop,colw=BOM_COLS,h=2.0):
     bom_draw(sh,rows,rh,x1,ybase,colw,h)
     return ybase
 
-def bom_plan(rows,rh,ytop1,colw=BOM_COLS,ko1=None,first_cols=None):
+def bom_place(spec,W):
+    """spec bom_place: (x, y) in mm from the sheet's lower left corner, where a person wants the lower right corner of sheet 1's
+    parts list (the owner, 2026-12-26: "the engineer can always drag the bom anywhere they want including in the middle of a
+    sheet"). None when not given. A place that puts the list off the sheet is refused; a list over a view or a block is
+    found by the layout check like anything else (DRAWING-RULES 13a)."""
+    p=spec.get('bom_place')
+    if p is None: return None
+    try: x,y=float(p[0]),float(p[1]); ok=len(p)==2
+    except (TypeError,ValueError,IndexError): ok=False
+    if not ok: raise ValueError(f"bom_place {p!r}: give (x, y) in mm, the lower right corner of the parts list on sheet 1")
+    if not (FRAME_M+W<=x<=PW-FRAME_M+1e-6 and FRAME_M<=y<=PH-FRAME_M-20):
+        raise ValueError(f"bom_place {p!r} puts the parts list off the sheet: x from {FRAME_M+W:.0f} to {PW-FRAME_M:.0f}, y from {FRAME_M:.0f} to {PH-FRAME_M-20:.0f}")
+    return x,y
+
+def bom_plan(rows,rh,ytop1,colw=BOM_COLS,ko1=None,first_cols=None,place1=None):
     """Splits the BOM: (rows on sheet 1, [continuation sheets: [(x1, ybase, rows) per column]]).
-    Sheet 1: on the right border, KEEP_GAP above the title block, up to ytop1. Continuation sheets: the list is snapped, with
-    no gap, into the corner where the right border meets the title strip (the owner, 2026-12-26: "Anywhere it fits as long as
-    it's snapped to the border or title block at one corner"); two columns read left to right and the last one is in that corner.
+    Every sheet: an automatic list goes to the same place, against the right border with a little space (KEEP_GAP) above the
+    title block or strip (the owner, 2026-12-26: "I like a little space between the title block and the bottom of the bom").
+    Sheet 1: up to ytop1. Continuation sheets: two columns read left to right and the last one is against the right border.
     first_cols: at most this many columns on the first continuation sheet (spec ortho_sheet 'bom' keeps the rest of
-    that sheet free for the front / top / right views); those go against the left border, on the title strip's top line."""
+    that sheet free for the front / top / right views); those go against the left border, the same space above the strip.
+    place1: (right edge, bottom) a person typed for sheet 1's list (spec bom_place); its rows then run up to the border."""
     W=sum(colw); x1=PW-FRAME_M; step=W+BOM_COL_GAP
-    n1=bom_fit(rows,rh,ytop1,floor_under(x1-W,x1,ytop1,ko1))
+    n1=bom_fit(rows,rh,PH-FRAME_M-KEEP_GAP,place1[1]) if place1 else bom_fit(rows,rh,ytop1,floor_under(x1-W,x1,ytop1,ko1))
     rest=rows[n1:]; pages=[]
     ytop=PH-FRAME_M-14.0              # under the sheet title
-    ybase=floor_under(FRAME_M,x1,ytop,gap=0.0)      # every column stands on the title strip's top line
+    ybase=floor_under(FRAME_M,x1,ytop)      # every column stands a little space above the title strip
     most=int((x1-BOM_CONT_X0+BOM_COL_GAP+1e-6)//step)      # columns side by side, with room for a triangle left of the first
     if rest and not most: raise ValueError(f"BOM columns {W:.0f} mm wide do not fit on a sheet")
     while rest:
@@ -778,7 +793,8 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     bcol=spec.get('bom_cols',BOM_COLS); bh=spec.get('bom_h',2.0)
     brows,brh=bom_rows(items,bcol,bh)
     bceil=rlr[1]-BOM_REV_ROOM     # sheet 1: from the title block up to here, rev log free to grow down to it
-    rows1,bpages=bom_plan(brows,brh,bceil,bcol,keepouts(1,revrows),first_cols=1 if ortho_req=='bom' else None)
+    bplace=bom_place(spec,sum(bcol))      # a place a person typed for sheet 1's list wins over the automatic one
+    rows1,bpages=bom_plan(brows,brh,bceil,bcol,keepouts(1,revrows),first_cols=1 if ortho_req=='bom' else None,place1=bplace)
     # 'bom' needs a BOM sheet: when the whole BOM fits on sheet 1 the views stay there (reported, not an error)
     ortho_bom=ortho_req=='bom' and bool(bpages)
     ortho_warn=[] if ortho_bom or ortho_req=='main' else ["ortho_sheet 'bom': the whole BOM fits on sheet 1, so there is "
@@ -795,10 +811,12 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     keep_,refused,trimmed=trim_notes(spec['pn'],spec.get('notes')); st_new,r_,t_=trim_step_notes(spec)
     spec.update(st_new,notes=finish_note(dict(spec,notes=keep_))); refused+=r_; trimmed+=t_      # spec is this build's own copy (_resolve_sheet_refs)
     lviews=spec.get('label_views',[])
-    bom_x0=PW-FRAME_M-sum(bcol)
-    bbase=floor_under(bom_x0,PW-FRAME_M,bceil,keepouts(1,revrows))
+    bom_x1=bplace[0] if bplace else PW-FRAME_M; bom_x0=bom_x1-sum(bcol)
+    # automatic: against the right border, a little space above the title block (DRAWING-RULES 102a)
+    bbase=bplace[1] if bplace else floor_under(bom_x0,bom_x1,bceil,keepouts(1,revrows))
+    sh.bom_typed=bool(bplace)
     if rows1:
-        btop=bom_draw(sh,rows1,brh,PW-FRAME_M,bbase,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom}") if bpages else None)
+        btop=bom_draw(sh,rows1,brh,bom_x1,bbase,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom}") if bpages else None)
     else:
         sh.txt(bom_x0,bbase,ref("BILL OF MATERIALS: SEE {sheet:bom}"),h=BOM_NOTE_H,ha='left',va='bottom',bold=True)
         btop=bbase+bom_note_h()

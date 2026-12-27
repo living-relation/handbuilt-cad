@@ -1,11 +1,54 @@
 # Changelog
 
-## 2026-12-26: Leader lines that touch now count as crossed
+## 2026-12-27: Leader lines that touch now count as crossed
 
 - Two balloons side by side could have the level ends of their leader lines meet in the middle. On paper that looked like one line joining the two balloons, and the drawing counted it as no crossing.
 - Leader lines that touch or lie on top of each other now count the same as lines that cross: in the warning under the READY line, in each view's count, and when the drawing decides whether to re-arrange a view's balloons.
 - Level ends that face each other now keep 3 mm of paper between them. Where a row has no room for that, the balloon moves out of the row or goes to a view with more room.
 - A view with no crossed or touching lines is drawn exactly as before. A very crowded view that must keep all its balloons may show one more warning than before, because touching now counts.
+
+## 2026-12-27: A repo's copy of the drawing template updates by itself, with no question
+
+- When the drawing template here changes, a repo that keeps its own copy is brought up to date through that repo's own pull request. Before, Claude asked first, and a question nobody saw left the copy behind.
+- A part that someone changed in that repo stays as it is, and Claude names it.
+- The question about updating the CAD setup on a PC stays as it was.
+
+## 2026-12-26: The MATERIAL box takes the model's material, and a person may type over it
+
+- A part drawing now prints the material the model names. Before, the material was a typed field and the model's own was left out.
+- A person can still type other words for one drawing. They print on that drawing, the model stays as it is, and the check report notes that the words were typed and what the model says.
+- Claude never types a material by itself. When the model names none and nobody typed one, the box stays blank and the drawing is NOT READY. Nothing is guessed.
+- A drawing made the old way, with only a typed material, still prints it. The check report notes that the model names none.
+- A Fusion STEP file carries no material name, so the program that reads the Fusion model passes it along with the file.
+
+## 2026-12-26: Weldment cut lists read from the bottom up
+
+- The cut list on a welded frame drawing now reads like the parts list: its headings are at the bottom, item 1 sits just above them and the numbers go up. The table stays in the same place and has the same size, and its CUT LIST title stays on top.
+- One drawing can turn its own cut list around (headings on top, reading down) with the setting `cut_list_reads: 'down'`. Parts lists have no such setting: they always read from the bottom up.
+- A cut list that reads the wrong way makes the drawing NOT READY.
+## 2026-12-26: The parts list has a little space above the title block again
+
+- The parts list stands 3 mm above the title block on sheet 1 again, and now the same 3 mm above the title strip on later sheets. It still stands against the right border and reads bottom to top.
+- A list made automatically always goes to that same place. Rows that don't fit on sheet 1 go on to the next sheet, as before.
+- New: a person can type where sheet 1's list goes (`bom_place`), anywhere on the sheet. The views keep clear of it.
+
+## 2026-12-26: Threads in bought parts' models draw as the thread symbol
+
+- A thread that a maker modeled tooth by tooth in a bought part (a screw terminal on a circuit board, a connector's coupling thread) now draws as the plain thread symbol, like every other thread. Before, the drawing could not take such a thread out, drew it tooth by tooth and stayed NOT READY.
+- The maker's model file is never changed. The swap happens only inside the drawing.
+- Nothing else on a drawing changes. A thread that already drew as the symbol draws exactly as before.
+- Still to check: the real TE connector model, once the project that reported this sends it. A test shape with the same thread sizes passes.
+
+## 2026-12-26: A scan or a mesh no longer gets a part drawing
+
+- A part drawing is not made when the part is a scan file, a mesh file, or a body made of mesh triangles. Before, it was drawn as an outline and dimensioned as well as it could be, with a warning.
+- The message says in plain words that the part is a scan or a mesh, and that it has to be rebuilt as a real model first.
+- Real models are drawn as before, also ones with curves, splines, lofts, many holes or many small faces. A design made of flat triangles on purpose (a die, a pyramid) is not stopped.
+- A bought part that only comes as a mesh, inside an assembly, is unchanged: outline only, listed, and the drawing waits for a person's yes.
+## 2026-12-26: The parts list on sheet 1 touches the title block
+
+- On sheet 1 of an assembly drawing the parts list stood 3 mm above the title block. It now stands right on it, against the right border, like the list on sheet 2 ("snapped to the border or title block at one corner").
+- Nothing else moved: the views, the balloons and the number of rows on sheet 1 are the same.
 
 ## 2026-12-26: Screws of one parts list row may go in at two build steps
 

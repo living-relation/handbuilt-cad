@@ -44,6 +44,7 @@ A change to the template updates the rule here, its entry in the details, the en
 16a. **Tangent edges:** see 14. [build: test_drawing_rules]
 16b. **A modeled thread is drawn as the thread symbol, never tooth by tooth.** The symbol names no thread: the size stays in the callout, and only where the engineer gives it (21a). A trimetric shows a plain cylinder. [build: test_thread_symbol] [gate: thread_warnings]
 16c. **Drawings come from solids: a body made from a mesh draws as its outline only, and so does a very small part** (under 2 % of the view). Use the real solid; `real_facets` when the flats are the design. [gate: mesh_body_warnings]
+16d. **A scan or a mesh is never the part on a drawing.** No drawing is made of it and nothing is dimensioned: the build stops and says to rebuild it as a real model first. A real model with curves, splines or many small faces is drawn as always. [build: test_mesh_part_refused]
 17. **Renders are smooth-shaded,** no mesh lines: CAD-RULES 6. [person]
 17a. **Nothing left over on a sheet:** no construction sketches, planes, stale circles, old hole marks, dangling notes or obsolete views. [look]
 18. **Name the tool that made the model** in parentheses: CAD-RULES 12. [release: test_release_structure]
@@ -94,7 +95,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 40. **Assembly packages and part drawings.** Every assembly (more than one part) gets a package: build order, where each item goes, critical interfaces. Every made part gets its own drawing, cut-only and bent parts, weldments and welded pieces too; in a personal project machined, printed and welded parts do. Bought parts and fasteners need none. No DXF unless asked. [release: test_release_structure] [look]
 40a. **An open fabrication hold prints as a hold,** and an interface that cannot be made or fitted is never shown as approved. [look]
 41. **Printed parts list.** An assembly with 3D-printed parts gets one page: thumbnail, part number, name, quantity, material. [release: test_release_structure]
-42. **Material on the drawing and BOM:** the real one, never blank: CAD-RULES 27. [gate: blank_materials]
+42. **Material on the drawing and BOM:** the model's own. A person may type over it on one drawing, which is noted; never blank, never guessed: CAD-RULES 27. [gate: blank_materials] [build: test_material_from_model]
 
 ## Title block, units and tolerances
 43. **Units follow the model; the title block follows one template.** [build: test_title_block, test_title_text_fits, test_company_lock] [gate: units_warnings, company_row]
@@ -193,7 +194,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 90. **All-around circle, field-weld flag, intermittent welds** as ISO: `n x l (e)`, e = the gap, not the pitch. [build: test_weldment_sheet]
 91. **Weld quality prints only when the engineer gives it.** [build: test_sheetmetal]
 92. **Weldment tolerance block:** see 58. [build: test_tolerance_table]
-93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. [build: test_sheetmetal, test_weldment_sheet]
+93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. **It reads from the bottom up** like the BOM (102a): headings at the bottom, item 1 just above them, the `CUT LIST` title still on top; spec `cut_list_reads: 'down'` turns it around on that one drawing. [gate: cut_list_order_problems] [build: test_sheetmetal, test_weldment_sheet]
 94. **A weld symbol key** on the weldment sheet; it names no process. [build: test_weldment_sheet]
 95. **Weld symbols go only on the weldment drawing:** see CAD-RULES 31. [look]
 96. **Parts bolted on after welding** are on the parent assembly drawing: see CAD-RULES 31. [look]
@@ -208,7 +209,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 ### Note flags and the BOM
 101. **Numbered note flags are flag pentagons,** each pointing at the feature a note on the same sheet is about. Balloons are circles, revision marks triangles. [gate: note_flag_problems]
 102. **BOM columns:** `ITEM | QTY | PART NUMBER | DESCRIPTION | MFR P/N | MATERIAL / FINISH`; MFR P/N only for bought items. Every part has a row, a part number and a real description. One part number is one row. [build: test_owner_template, test_bom_and_rev_letters]
-102a. **The BOM and the rev log sit at opposite ends of the sheet** so both can grow. **The list reads from the bottom up on every sheet,** lowest item number at the bottom, the column headings under it. On a BOM sheet it is snapped to the border or the title block with a corner, no gap. [gate: bom_order_problems] [build: test_bom_overflow]
+102a. **The BOM and the rev log sit at opposite ends of the sheet** so both can grow. **The list reads from the bottom up on every sheet,** lowest item number at the bottom, the column headings under it. An automatic list always goes to the same place: against the right border, a little space above the title block; a place a person types (`bom_place`) wins. [gate: bom_order_problems] [build: test_bom_overflow]
 102b. **A sub-assembly is one BOM row;** its parts are listed on its own drawing. A flat STEP can't show it: look. [gate: bom_row_problems, bom_tree]
 
 ### Weld table

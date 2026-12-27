@@ -20,3 +20,56 @@ def test_cut_list_key_and_intermittent_weld(tmp_path):
                  '4 x .75 (1.5)'):                                                                       # 90
         assert want in text, want
     assert 'MAG' not in text and 'TIG' not in text                                                       # 94: the key names no process
+
+
+def _cut_list(tmp_path, **more):
+    """the weldment sample's sheet as drawn: (its cut list rows by item, y of the ITEM heading, y of the CUT LIST title, box, report)."""
+    import json
+    import make_sample
+    import dwg
+    s = dict(make_sample.wm201_spec(str(tmp_path)), **more)
+    got = []
+    real = dwg.render
+    dwg_render = lambda sheets, *a, **k: (got.append(sheets[0]), real(sheets, *a, **k))[1]      # noqa: E731
+    SM.render, keep = dwg_render, SM.render
+    try:
+        SM.make_weldment(s, str(tmp_path / 'w.pdf'))
+    finally:
+        SM.render = keep
+    sh = got[0]
+    rows = sh.anch['cut']
+    x0, _, x1, _ = next(iter(rows.values()))
+    box = next(t for t in sh.tables if abs(t[0] - x0) < .01 and abs(t[2] - x1) < .01)
+    y_of = lambda word: next(t[2] for t in sh.items if t[0] == 'tx' and t[3] == word and x0 <= t[1] <= x1)      # noqa: E731
+    return sh, rows, y_of('ITEM'), y_of('CUT LIST'), box, json.load(open(tmp_path / 'w.checks.json'))
+
+
+def test_cut_list_reads_from_the_bottom_up(tmp_path):
+    """DRAWING-RULES 93 (the owner, 2026-12-26, picked "Bottom to top, can be flipped"): headings at the bottom, item 1 just
+    above them, like the parts list."""
+    import bomcheck
+    sh, rows, head, title, box, rep = _cut_list(tmp_path)
+    ys = [rows[k][1] for k in sorted(rows, key=int)]
+    assert abs(title - box[3]) < 4.6                             # the title row is the top row of the box, where it was
+    assert len(ys) > 1 and ys == sorted(ys)                      # item 1 lowest, numbers go up
+    assert head < ys[0] and title > ys[-1]                       # headings under item 1; the CUT LIST title stays on top of the box
+    assert abs(ys[0] - head) < 4.6                               # item 1 sits right on the heading row
+    assert rep['cut_list_reads'] == 'up' and rep['cut_list_order_problems'] == [] and rep['layout_overlaps'] == []
+    assert bomcheck.cut_order_problems(sh, 'down')               # the check reads the sheet: this one does not read down
+    sh.anch['cut']['1'], sh.anch['cut']['2'] = sh.anch['cut']['2'], sh.anch['cut']['1']
+    assert any('comes after' in p['problem'] for p in bomcheck.cut_order_problems(sh, 'up'))      # a list out of order must fail
+
+
+def test_one_drawing_can_turn_its_cut_list_around(tmp_path):
+    """spec cut_list_reads 'down': headings on top, reading down, in the same box; anything else is refused."""
+    import pytest
+    (tmp_path / 'up').mkdir(); (tmp_path / 'down').mkdir()
+    _, _, _, _, box_up, _ = _cut_list(tmp_path / 'up')
+    sh, rows, head, title, box, rep = _cut_list(tmp_path / 'down', cut_list_reads='down')
+    ys = [rows[k][1] for k in sorted(rows, key=int)]
+    assert ys == sorted(ys, reverse=True) and title > head > ys[0]
+    assert rep['cut_list_reads'] == 'down' and rep['cut_list_order_problems'] == []
+    assert box == box_up                                         # the table does not move or change size
+    assert abs(title - box[3]) < 4.6                             # and its title is on top either way
+    with pytest.raises(ValueError, match='cut_list_reads'):
+        _cut_list(tmp_path, cut_list_reads='sideways')

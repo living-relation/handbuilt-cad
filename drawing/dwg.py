@@ -106,6 +106,40 @@ def apply_units(spec,model_file=None,pn=None):
     spec['units']=u; spec['_units_src']=src; spec['_units_warn']=warn
     return set_units(u)
 
+def model_material(spec):
+    """the material the model itself names (DRAWING-RULES 42): spec 'model_material' (read from the model by the program that made
+    or read it: a Fusion body's physical material, a build script's own value), else `material` in the `<step name>.bom.json`
+    written with this STEP. The STEP alone is not read for it: Fusion writes no material name into one. '' when nothing says."""
+    import typed
+    m=spec.get('model_material')
+    if m is None: m=typed.beside_material(spec)
+    return str(m or '').strip()
+
+def resolve_material(spec):
+    """what the MATERIAL box prints (DRAWING-RULES 42; the owner, 2026-12-26: "model by default. User may overwrite in drawing
+    editor"): the model's own material, unless words are typed for this drawing (spec 'material'), which then print exactly as
+    typed, a placeholder such as TBD too. Typed words that differ from the model's, or stand where the model names none, are a
+    note in the check report, never a stop. Nothing from either: '' (the box stays blank). The gate lists a blank or placeholder
+    material (textcheck.blank_materials). A sheet metal part's model material is its gauge line (rules 74, 76), written later
+    by sheetmetal.part_setup when nothing is typed.
+    Returns (text, 'model' | 'typed' | None, notes, the model's words)."""
+    model=model_material(spec); t=str(spec.get('material') or '').strip()
+    if t==spec.get('_material_line'): t=''      # the gauge line an earlier build of this spec wrote, not typing
+    key=lambda v: re.sub(r'[^A-Z0-9]','',v.upper())
+    if spec.get('sheet_metal'):
+        return (t,'typed',[f"MATERIAL prints the typed {t!r}, not the gauge line from the model's material"],model) if t else ('','model',[],model)
+    if t and not model: return t,'typed',[f"MATERIAL {t!r} was typed; the model names no material: set it on the part in the model"],''
+    if t: return t,'typed',([] if key(t)==key(model) else [f"MATERIAL prints the typed {t!r}; the model says {model!r}"]),model
+    return (model,'model',[],model) if model else ('',None,[],'')
+
+def apply_material(spec):
+    """resolve the part's material (resolve_material), write what prints back to spec['material'] and remember where it came
+    from for the check report (spec['_material_src'], ['_material_notes'], ['_model_material']). Returns the text."""
+    text,src,notes,model=resolve_material(spec)
+    for n in notes: print(f"NOTE: {spec.get('pn')}: {n} (DRAWING-RULES 42)")
+    spec['material']=text; spec['_material_src']=src; spec['_material_notes']=notes; spec['_model_material']=model
+    return text
+
 def _tol_num(v,inch):
     s=f"{v:.6f}".rstrip('0').rstrip('.')
     return s[1:] if inch and s.startswith('0.') else s
@@ -1306,6 +1340,42 @@ def mesh_warnings(pn,named):
         print(f"WARNING: {pn}: {w['part']}: "+(f"a mesh of {w['faces']} flat triangles, so only its outline is drawn" if w['kind']=='mesh' else
               "curves cut into flats, so the lines between the flats are left out")+": use the real solid model (or spec 'real_facets': True when the flats are the design) (DRAWING-RULES 16c)")
     return out
+
+class MeshBody(ValueError):
+    """the part to be drawn is a scan or a mesh, not a model: no drawing is made of it (DRAWING-RULES 16d)."""
+
+MESH_FILES=('.stl','.ply','.obj','.3mf','.off','.amf','.glb','.gltf')      # scan and mesh files: never a drawing's model
+_REBUILD=("A scan or a mesh only brings a shape into CAD and is never the finished part: rebuild it as a real model first, "
+          "then draw that model")
+
+def scan_like(solid):
+    """True when a body of mesh triangles (`mesh_made` 'mesh') is a scan or a shape cut into triangles, and not a design of
+    flat faces: at least half of its edges join two flats that turn less than 31 degrees (a curve or a flat cut into
+    triangles). A die, a pyramid or a cut gem has a sharp edge almost everywhere and is not. Large bodies are sampled."""
+    if mesh_made(solid)!='mesh': return False
+    pairs=[(e,fl) for e,fl in _edge_face_map(solid) if len(fl)==2 and not fl[0].IsSame(fl[1])]
+    pairs=pairs[::max(1,len(pairs)//4000)]
+    if not pairs: return True      # loose triangles that share no edge: a scan that was never stitched
+    soft=0
+    for e,fl in pairs:
+        n1,n2=(_face_normal_on_edge(e,f) for f in fl)
+        soft+=math.degrees(math.acos(max(-1.0,min(1.0,float(n1@n2)))))<31
+    return soft>=.5*len(pairs)
+
+def refuse_mesh_file(pn,path):
+    """stop before a scan or mesh file is read as a drawing's model (DRAWING-RULES 16d)."""
+    if str(path).lower().endswith(MESH_FILES):
+        raise MeshBody(f"{pn}: NO DRAWING MADE: {os.path.basename(str(path))} is a scan or mesh file, not a model. {_REBUILD} (DRAWING-RULES 16d)")
+
+def refuse_mesh(pn,shape):
+    """stop when the part a drawing is of is a scan or a mesh (`scan_like`): it is not drawn and not
+    dimensioned (DRAWING-RULES 16d). A model with real curves, splines or many small faces passes; so do flats that are
+    the design (spec 'real_facets')."""
+    for s in (shape.solids() or [shape]):
+        if scan_like(s):
+            raise MeshBody(f"{pn}: NO DRAWING MADE: this part is a scan or a mesh ({len(s.faces())} flat triangles), not a model, and "
+                           f"a mesh can't be dimensioned. {_REBUILD}. When the flat faces are the design, set spec 'real_facets': True "
+                           "(DRAWING-RULES 16d)")
 
 def _why(e):
     """an exception in words; the CAD kernel's own often have no message."""

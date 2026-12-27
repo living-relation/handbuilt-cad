@@ -62,9 +62,10 @@ def test_long_bom_continues_on_a_bom_sheet(tmp_path, captured):
     # every row is drawn exactly once, on sheet 1 or the BOM sheet
     rows = [k for sh in sheets for k in sh.anch['bom']]
     assert sorted(rows) == list(range(1, 61))
-    # sheet 1 stops KEEP_GAP above the title block and says where the BOM goes on
-    tb = dwg.title_block_rect()
-    assert min(r[1] for r in sheets[0].anch['bom'].values()) >= tb[3] + dwg.KEEP_GAP - 1e-6
+    # sheet 1's list stands against the right border, a little space above the title block (the owner, 2026-12-26:
+    # "I like a little space between the title block and the bottom of the bom"), and says where the BOM goes on
+    tb = dwg.title_block_rect(); (t1,) = sheets[0].tables
+    assert abs(t1[1] - tb[3] - dwg.KEEP_GAP) < 1e-6 and abs(t1[2] - tb[2]) < 1e-6
     assert 'BOM CONTINUED ON SHEET 2' in _texts(sheets[0])
     # header row on both sheets; continuation title; sheet count in every title block
     assert _texts(sheets[0]).count('PART NUMBER') == 1 and _texts(sheets[1]).count('PART NUMBER') >= 1
@@ -205,7 +206,7 @@ def test_the_parts_list_reads_up_on_every_sheet(tmp_path, captured, n, pages):
     strip = dwg.cont_block_rect()
     for sh in sheets[1:]:                                                        # snapped into the corner of the right border and the title strip
         t = max(sh.tables, key=lambda q: q[2])
-        assert abs(t[2] - (dwg.PW - dwg.FRAME_M)) < 1e-6 and all(abs(q[1] - strip[3]) < 1e-6 for q in sh.tables)
+        assert abs(t[2] - (dwg.PW - dwg.FRAME_M)) < 1e-6 and all(abs(q[1] - strip[3] - dwg.KEEP_GAP) < 1e-6 for q in sh.tables)
     notes = [it for it in s1.items if it[0] == 'tx' and str(it[3]).startswith('BOM CONTINUED ON')]
     assert len(notes) == bool(pages) and all(t[2] > max(r[3] for r in rows.values()) for t in notes)      # above the top row
 
@@ -248,5 +249,18 @@ def test_a_parts_list_that_is_not_snapped_is_found():
 def test_size_views_sheet_has_its_list_against_the_left_border(tmp_path, captured):
     rep = asm.make_assembly(dict(title="T", pn="T-7", items=_items(60), exploded=EX, ortho_sheet='bom'), str(tmp_path / 't.pdf'))
     (t,) = captured['sheets'][1].tables
-    assert abs(t[0] - dwg.FRAME_M) < 1e-6 and abs(t[1] - dwg.cont_block_rect()[3]) < 1e-6
+    assert abs(t[0] - dwg.FRAME_M) < 1e-6 and abs(t[1] - dwg.cont_block_rect()[3] - dwg.KEEP_GAP) < 1e-6
     assert rep['layout_overlaps'] == [] and rep['bom_order_problems'] == []
+
+
+def test_a_typed_place_for_the_parts_list_wins(tmp_path, captured):
+    """the owner, 2026-12-26: "the engineer can always drag the bom anywhere they want including in the middle of a sheet":
+    spec bom_place gives the lower right corner of sheet 1's list; the automatic place is used only without it."""
+    W = sum(asm.BOM_COLS)
+    rep = asm.make_assembly(dict(title="T", pn="T-8", items=_items(4), exploded=EX, bom_place=(300, 120)), str(tmp_path / 't.pdf'))
+    (t,) = captured['sheets'][0].tables
+    assert abs(t[2] - 300) < 1e-6 and abs(t[1] - 120) < 1e-6 and abs(t[0] - (300 - W)) < 1e-6
+    assert rep['bom_order_problems'] == []                                      # not snapped, and that is allowed here
+    for bad in ((300,), 'left', (50, 120), (300, 5000)):
+        with pytest.raises(ValueError, match='bom_place'):
+            asm.make_assembly(dict(title="T", pn="T-9", items=_items(4), exploded=EX, bom_place=bad), str(tmp_path / 'u.pdf'))

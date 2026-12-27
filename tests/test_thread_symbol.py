@@ -5,8 +5,8 @@ import sys
 
 import numpy as np
 import pytest
-from build123d import (Align, Axis, Box, Compound, Cone, Cylinder, Helix, Location, Plane, Polygon, Pos, RegularPolygon, Rot, chamfer, export_step,
-                       extrude, sweep)
+from build123d import (Align, Axis, Box, Compound, Cone, Cylinder, Face, GeomType, Helix, Line, Location, Plane, Polygon, Pos, RegularPolygon, Rot, Spline,
+                       Wire, chamfer, export_step, extrude, revolve, sweep)
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'drawing'))
 import asm  # noqa: E402
@@ -40,6 +40,27 @@ def nut():
     return s
 
 
+def _turned(r0, r1, z0, z1, spline_at):
+    """a ring r0..r1, z0..z1 whose wall at the radius spline_at is a spline face, as in a maker's model: no cylinder there."""
+    o = r1 if spline_at == r0 else r0; a = spline_at
+    e = [Spline((a, 0, z0), (a, 0, (z0 + z1) / 2), (a, 0, z1)), Line((a, 0, z1), (o, 0, z1)), Line((o, 0, z1), (o, 0, z0)), Line((o, 0, z0), (a, 0, z0))]
+    return revolve(Face(Wire(e)), axis=Axis.Z)
+
+
+@pytest.fixture(scope='module')
+def bush():
+    """a bought terminal's thread, sizes only (M4: ⌀4.00 / 3.24, pitch 0.7, 2.5 long, a wall of 0.2 round it), every face of it a spline."""
+    b = _turned(1.621, 2.2, 0, 2.5, 1.621) + Pos(0, 0, -1) * (Box(7, 7, 1, align=UP) - Cylinder(2.1, 1, align=UP))
+    return max((b - _groove(2.0, 0.7, 2.5 + 1.4, -0.7, False)).solids(), key=lambda q: q.volume)
+
+
+@pytest.fixture(scope='module')
+def shell():
+    """a connector's coupling thread, sizes only (⌀34.72 / 32.60, pitch 1.75, 9.4 long) on a thin shell under a flange, its crest a spline face."""
+    b = _turned(15, 17.36, 0, 9.4, 17.36) + Pos(0, 0, 9.4) * (Cylinder(20, 6, align=UP) - Cylinder(15, 6, align=UP))
+    return max((b - _groove(16.30, 1.75, 9.4 - 1, -1.75, True)).solids(), key=lambda q: q.volume)
+
+
 @pytest.fixture(autouse=True)
 def _fresh():
     TH.forget(); part._STEP_CACHE.clear(); dwg.REAL_FACETS[0] = False
@@ -63,6 +84,39 @@ def test_a_modeled_thread_becomes_a_plain_cylinder(stud, nut):
     assert p.volume == pytest.approx(math.pi * 25 * 20 - (math.pi * 25 - math.pi * (25 + 20 + 16) / 3), rel=1e-3)       # the chamfer is kept
     q, th, left = TH.plain(nut, 'N-1')
     assert left == [] and th[0].internal and q.volume == pytest.approx(15993.8, rel=1e-4)       # teeth gone, chamfer kept
+
+
+def _plain_faces(p):
+    return all(f.geom_type in (GeomType.PLANE, GeomType.CYLINDER, GeomType.CONE) for f in p.faces())
+
+
+def test_a_makers_thread_of_spline_faces_becomes_plain(bush, shell):
+    """threads in bought parts' models (reported by the custom-pdm project, 2026-12-26): no cylinder under the teeth, so the axis
+    came from a fitted helix, a hair off the model's own flat ends, and the kernel lost the body."""
+    for s, internal, major, minor, z0, z1 in ((bush, True, 4.0, 3.242, 0, 2.5), (shell, False, 34.72, 32.6, 0, 9.4)):
+        before = [(f.geom_type, round(f.area, 6)) for f in s.faces()]
+        t = TH.find(s)[0]
+        assert abs(abs(t.a[2]) - 1) < 1e-12 and np.linalg.norm(t.o[:2]) < 1e-9          # the axis of the model's own end circles, not a fit
+        p, th, left = TH.plain(s, 'BUY-1')
+        assert left == [] and len(th) == 1 and _plain_faces(p)
+        t = th[0]; r = t.row()
+        assert r['internal'] is internal and abs(r['major'] - major) < 0.01 and abs(r['minor'] - minor) < 0.01
+        assert sorted(np.round([abs(t.z0), abs(t.z1)], 3)) == [z0, z1]
+        assert [(f.geom_type, round(f.area, 6)) for f in s.faces()] == before           # the maker's model itself is never changed
+    moved = Pos(12, -5, 3) * Rot(30, 40, 50) * bush
+    p, th, left = TH.plain(Compound(children=[Box(60, 40, 1.6), moved, Pos(-12, 5, 0) * Rot(0, 0, 90) * bush]), 'PCB')
+    assert left == [] and len(th) == 2 and all(_plain_faces(q) for q in p.solids())
+
+
+def test_the_second_way_gives_the_same_plain_solid(stud, nut, bush, shell):
+    """fill first, then drill or turn: the way for the model whose teeth the first way can't cut out. Same body either way."""
+    for s in (stud, nut, bush, shell):
+        t = TH.find(s)[0]
+        a, ta = TH._smooth(s, t, ways=('cut_first',)); b, tb = TH._smooth(s, t, ways=('fill_first',))
+        assert b.is_valid and abs(a.volume - b.volume) < 1e-6 * a.volume and _plain_faces(b) and (ta.z0, ta.z1) == (tb.z0, tb.z1)
+        assert not any(TH._near_helix(e, t) for e in b.edges())
+    with pytest.raises(KeyError):
+        TH._smooth(stud, TH.find(stud)[0], ways=('no such way',))
 
 
 def test_the_symbol_side_and_end(stud):
