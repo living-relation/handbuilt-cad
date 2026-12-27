@@ -704,11 +704,29 @@ def dang(deg):
     else: n=next((n for n in range(3) if abs(deg-round(deg,n))<(1e-3 if n<2 else 1e-5)),0)
     return places_text(deg,added_places(deg,n,'angle'))+'°'
 
-ADDED_TOL=re.compile(r"±\s*\.?\d|\+/-\s*\.?\d|\+\s*\.?\d[\d.]*\s*[/\n]?\s*-\s*\.?\d")
+_TN=r"(?:\d+(?:[.,]\d+)?|[.,]\d+)"      # a number as typed in a tolerance: .1, 0.08, 0,1, 0
+_DEC=r"(?:\d*[.,]\d+)"
+_MINUS="[-\u2212\u2013]"
+ADDED_TOL=re.compile("|".join((
+    rf"[±∓]\s*{_TN}", rf"\+\s*/?\s*{_MINUS}\s*{_TN}",                    # ±.1, +/-.1, +-.1
+    rf"(?<![\w.])\+\s*{_TN}", rf"(?<=\d)\+{_TN}",                        # +.1/-0, +0.08/0, 0/+.1, +.2 on its own
+    rf"(?<=[\s/(,]){_MINUS}{_DEC}(?![\d.])", rf"{_TN}\s*/\s*{_MINUS}\s*{_TN}",   # 0/-.1, -.05 on its own
+    rf"\bTOL(?:ERANCE)?\b\.?\s*[:=]?\s*{_TN}")))
+_LEAD_SIZE=rf"^\s*(?:\d+X\s+)?[⌀R↧]?\s*({_TN})"
+_FIT=re.compile(rf"⌀\s*{_TN}\s*(?:(?:[DEFGHKNPS]|JS|[defghjkmnprsu]|js)\d{{1,2}}|[JMR]7)(?![\w.])")      # ⌀9 H7, ⌀9g6; M6 is a thread
 def added_tolerance(text):
-    """does this hand-typed text put a tolerance beside a size (±.05, +.003/-.000)? It is the engineer's to give, never the
-    program's or an agent's (DRAWING-RULES 58)."""
-    return bool(ADDED_TOL.search(str(text or '')))
+    """does this hand-typed text put a tolerance beside a size, however it is written: ±.05, +.003/-.000, +0.08/0, limits (9.98/10.02,
+    10.2 MAX), a fit (⌀9 H7)? It is the engineer's to give, never the program's or an agent's (DRAWING-RULES 58)."""
+    t=str(text or '')
+    if ADDED_TOL.search(t) or _FIT.search(t): return True
+    for m in re.finditer(_LEAD_SIZE,t,re.M):
+        rest=t[m.end():]
+        if m.start()==0 and re.match(r'\s*(MAX|MIN)\b(?!\.)',rest,re.I): return True      # not the last words of a note's line
+        lim=re.match(rf'\s*(?:/|{_MINUS}|TO\b|\n)\s*[⌀R]?\s*({_TN})(?![\d/.]|\s*X\b)',rest,re.I)
+        if lim and re.search('[.,]',m[1]+lim[1]):
+            lo,hi=sorted(float(q.replace(',','.')) for q in (m[1],lim[1]))
+            if .9*hi<=lo<hi: return True      # two sizes this close are the two limits of one
+    return False
 
 OLD_KEYS={'tight_holes':'nothing gets more decimals or a tolerance by its size','inch_places':"a size prints the model's own number",
           'mm_places':"a size prints the model's own number"}

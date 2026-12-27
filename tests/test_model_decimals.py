@@ -179,6 +179,27 @@ def test_an_engineers_own_tolerance_prints_on_any_dimension(tmp_path, monkeypatc
     assert ck['dims_made_ordinate'][0]['not_printed'] == ' ±.5'
 
 
+@pytest.mark.parametrize('text', ['⌀5.0 +0.08/0 THRU', '⌀5 0/+0.08 THRU', '⌀5 -0/+0.08', '⌀5 \u22120/+0.08', '⌀5 +0.08\n0', '⌀5 +0,08/0', '⌀5 +-0.1', '⌀5 +/-.1', '⌀5 ±.1',
+                                  '⌀5 +.003/-.000', '⌀5 +.2 THRU', '⌀5 0/-0.1', '4X ⌀5.0/5.1 THRU', '⌀5.0-5.1', '⌀5.1 MAX', '⌀5 H7 THRU', '⌀5g6', '40.5 TOP ±0.25', '⌀5 TOL .1'])
+def test_a_tolerance_is_seen_however_it_is_typed(text):
+    """rule 58: ST185-FB-117 rev F went out as READY with '⌀5.0 +0.08/0 THRU' on it, because a zero with no sign was not looked for."""
+    assert dwg.added_tolerance(text)
+
+
+@pytest.mark.parametrize('text', ['⌀5.5 THRU', '4X ⌀5.5 X 90°', '⌀6 THRU\n⌴ ⌀12 ↧4 FAR SIDE', '⌀.201 THRU\n1/4-20 UNC-2B THRU', '⌀4.2 THRU\nM5X0.8-6H THRU', '⌀5 M6', '2X R5 ↧6', '.59 B3 LEFT',
+                                  '0,0 (OFF PART)', '2026-12-27', 'A1 - A24: ⌀3 THRU', '1.5/2.5', 'SCALE 1:2', 'ASTM B187/B187M-26a', '.02 MAX. TYP.', 'K = .44, ASSUMED', '3-2.5 HIGH'])
+def test_what_is_no_tolerance_is_left_alone(text):
+    assert not dwg.added_tolerance(text)
+
+
+def test_an_unsigned_zero_holds_the_drawing_until_a_person_accepts_it(tmp_path, monkeypatch):
+    t = _draw(tmp_path, monkeypatch, dims=(), hole_text={('Z', 6.0): '⌀6.02 +0.08/0 THRU'}); ck = _checks(tmp_path)
+    line = 'tolerance beside a size: 2X ⌀6.02 +0.08/0 THRU (sheet 1)'
+    assert '2X ⌀6.02 +0.08/0 THRU' in t and line in [i['text'] for i in ck['open_items']] and not ck['ready']
+    _draw(tmp_path, monkeypatch, dims=(), hole_text={('Z', 6.0): '⌀6.02 +0.08/0 THRU'}, accepted=[dict(item=line, by='TP', why='fit')])
+    assert line not in [i['text'] for i in _checks(tmp_path)['open_items']]
+
+
 def test_a_hole_says_nothing_about_what_goes_in_it(tmp_path, monkeypatch):
     """rule 86b: M4, M5 and M6 tap drill sizes, a press-in nut's hole: each is a hole of its size."""
     p = Box(120, 40, 3)
