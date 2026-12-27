@@ -44,6 +44,7 @@ A change to the template updates the rule here, its entry in the details, the en
 16a. **Tangent edges:** see 14. [build: test_drawing_rules]
 16b. **A modeled thread is drawn as the thread symbol, never tooth by tooth.** The symbol names no thread: the size stays in the callout, and only where the engineer gives it (21a). A trimetric shows a plain cylinder. [build: test_thread_symbol] [gate: thread_warnings]
 16c. **Drawings come from solids: a body made from a mesh draws as its outline only, and so does a very small part** (under 2 % of the view). Use the real solid; `real_facets` when the flats are the design. [gate: mesh_body_warnings]
+16d. **A scan or a mesh is never the part on a drawing.** No drawing is made of it and nothing is dimensioned: the build stops and says to rebuild it as a real model first. A real model with curves, splines or many small faces is drawn as always. [build: test_mesh_part_refused]
 17. **Renders are smooth-shaded,** no mesh lines: CAD-RULES 6. [person]
 17a. **Nothing left over on a sheet:** no construction sketches, planes, stale circles, old hole marks, dangling notes or obsolete views. [look]
 18. **Name the tool that made the model** in parentheses: CAD-RULES 12. [release: test_release_structure]
@@ -54,10 +55,10 @@ A change to the template updates the rule here, its entry in the details, the en
 21. **Walls:** CAD-RULES 7. [person]
 
 ## Holes and threads
-21a. **Call out actual hole and thread geometry.** A thread only where the engineer gives it, printed as written. `THRU` has no depth and only when the hole really goes through. A blind thread shows its real depth, and the hole's own when deeper. Unknown depth: flag it, never invent one. [gate: hole_flags] [build: test_hole_callouts]
-21b. **Counterbores and countersinks print from the side they are cut from;** the other side says `FAR SIDE`, equal ones `BOTH SIDES`. Drill points are not called out. [gate: drafting_warnings]
+21a. **Call out actual hole and thread geometry.** A thread only where the engineer gives it, printed as written. `THRU` only when the hole goes all the way through: any metal left prints the depth. Walls in line with the hole are named: `THRU ALL`, `THRU NEAR SIDE ONLY`. A blind thread shows its real depth, and the hole's own when deeper. Unknown depth: flag it, never invent one. [gate: hole_flags, drafting_warnings] [build: test_hole_callouts, test_thru_or_blind]
+21b. **A counterbore or countersink is called out in a view that shows it,** with the model's own diameter and angle. `FAR SIDE` and `BOTH SIDES` only on a through hole stepped on both faces. Drill points are not called out. [gate: drafting_warnings] [build: test_countersinks, test_hole_visible]
 21c. **A hole in an angled face gets an auxiliary view** square to that face, with an arrow in the parent view; never sized on the oval a standard view shows. No room: another place or sheet. Nothing shows it: a section. Not in bent sheet metal (81). [gate: drafting_warnings]
-21d. **One leader per hole, and only on a hole the view shows.** A far-side hole goes in the view that looks at it; one no view shows gets a section. [gate: drafting_warnings]
+21d. **One leader per hole, and only on a hole the view shows.** A hole on the far face goes in the view that looks at it, never under the callout of a hole in front of it; a count (`2X`) covers only holes that view shows; one no view shows gets a section. [gate: drafting_warnings] [build: test_hole_visible]
 
 ## Files
 22. **STEP is the deliverable;** no STL unless a print job needs it: CAD-RULES 13. [release: test_release_structure]
@@ -73,7 +74,7 @@ A change to the template updates the rule here, its entry in the details, the en
 25c. **Every assembly drawing has an exploded view,** as many as it takes to balloon every BOM item and no more; an install step that moves a part counts. Weldments: 97. [gate: explode_problems]
 26. **No balloons on the first (assembled) 3D view when another view can show them.** Order: exploded view or step, then front / top / right, then the assembled view. Weldments: 97. [build: test_dim_style]
 27. **Balloons never overlap or crowd:** 2 mm between circles, 4 mm between tips. [gate: balloon_views] [build: test_open_bores_text_balloons]
-27a. **Leaders stay off other balloons, texts and leaders where they can.** One that still crosses is a warning, never an open item: it does not stop the drawing. [build: test_leader_crossings]
+27a. **Leaders stay off other balloons, texts and leaders where they can:** longer leaders first, then the item's balloon goes to a view with more room; every item keeps one balloon. One that still crosses is a warning, never an open item. [build: test_leader_crossings, test_balloon_room]
 28. **A note label beside a balloon** says what that part serves (`label_views`). [build: test_drawing_rules] [gate: balloon_views]
 29. **Wire labels at connection points** carry the project's own text; the engine never makes one up. [build: test_drawing_rules]
 30. **Every drawing writes a check report,** `<pdf minus .pdf>.checks.json`, filed beside the PDF. [gate: report, ok] [release: test_release_structure]
@@ -209,7 +210,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 ### Note flags and the BOM
 101. **Numbered note flags are flag pentagons,** each pointing at the feature a note on the same sheet is about. Balloons are circles, revision marks triangles. [gate: note_flag_problems]
 102. **BOM columns:** `ITEM | QTY | PART NUMBER | DESCRIPTION | MFR P/N | MATERIAL / FINISH`; MFR P/N only for bought items. Every part has a row, a part number and a real description. One part number is one row. [build: test_owner_template, test_bom_and_rev_letters]
-102a. **The BOM and the rev log sit at opposite ends of the sheet** so both can grow. **The list reads from the bottom up on every sheet,** lowest item number at the bottom, the column headings under it. On a BOM sheet it is snapped to the border or the title block with a corner, no gap. [gate: bom_order_problems] [build: test_bom_overflow]
+102a. **The BOM and the rev log sit at opposite ends of the sheet** so both can grow. **The list reads from the bottom up on every sheet,** lowest item number at the bottom, the column headings under it. On every sheet it is snapped to the border or the title block with a corner, no gap. [gate: bom_order_problems] [build: test_bom_overflow]
 102b. **A sub-assembly is one BOM row;** its parts are listed on its own drawing. A flat STEP can't show it: look. [gate: bom_row_problems, bom_tree]
 
 ### Weld table

@@ -8,6 +8,47 @@
 - A symbol with a gap is drawn a little larger, so the number never touches its lines. A weld with neither number looks as before.
 - A weldment no longer needs a weld table to carry these numbers.
 - Nothing to do on a PC.
+## 2026-12-26: Threads in bought parts' models draw as the thread symbol
+
+- A thread that a maker modeled tooth by tooth in a bought part (a screw terminal on a circuit board, a connector's coupling thread) now draws as the plain thread symbol, like every other thread. Before, the drawing could not take such a thread out, drew it tooth by tooth and stayed NOT READY.
+- The maker's model file is never changed. The swap happens only inside the drawing.
+- Nothing else on a drawing changes. A thread that already drew as the symbol draws exactly as before.
+- Still to check: the real TE connector model, once the project that reported this sends it. A test shape with the same thread sizes passes.
+
+## 2026-12-26: A scan or a mesh no longer gets a part drawing
+
+- A part drawing is not made when the part is a scan file, a mesh file, or a body made of mesh triangles. Before, it was drawn as an outline and dimensioned as well as it could be, with a warning.
+- The message says in plain words that the part is a scan or a mesh, and that it has to be rebuilt as a real model first.
+- Real models are drawn as before, also ones with curves, splines, lofts, many holes or many small faces. A design made of flat triangles on purpose (a die, a pyramid) is not stopped.
+- A bought part that only comes as a mesh, inside an assembly, is unchanged: outline only, listed, and the drawing waits for a person's yes.
+## 2026-12-26: The parts list on sheet 1 touches the title block
+
+- On sheet 1 of an assembly drawing the parts list stood 3 mm above the title block. It now stands right on it, against the right border, like the list on sheet 2 ("snapped to the border or title block at one corner").
+- Nothing else moved: the views, the balloons and the number of rows on sheet 1 are the same.
+
+## 2026-12-26: Screws of one parts list row may go in at two build steps
+
+- An assembly drawing is no longer called NOT READY because some screws of one parts list row go in at one step and the rest at a later step. The step check counted item numbers only, so the second step looked like the same part fitted twice.
+- Still listed, and still NOT READY: the same screw fitted twice, a whole row fitted twice, and more screws fitted than the row holds.
+- New: when a later step adds screws of a row but leaves the row out of the parts already in place, the screws fitted before are missing from that view. The drawing is refused, as for any part that vanishes between steps.
+- Nothing on a sheet looks different.
+
+## 2026-12-26: Crowded assembly views sort out their own crossed leader lines
+
+- When balloon leader lines cross in an assembly view, the drawing now fixes it by itself. First it gives the leaders more length: the balloons move to a square farther out round the view, the way SOLIDWORKS arranges them. If lines still cross, those items get their balloon in a front, top or right view that has more room.
+- Every item on the parts list still has exactly one balloon. An item that only one view can show stays there, and its crossing is printed as a warning.
+- A view that had no crossed lines is drawn exactly as before. Views where you list the balloons yourself keep all of them.
+- Test drawings with 25 and 40 small parts on a plate went from 12 and 89 crossings to none. Very crowded drawings take about twice as long to build.
+
+## 2026-12-26: A hole says THRU only when it goes all the way through, and is sized only where you can see it
+
+- THRU prints only when the hole really goes all the way through. Any metal left at the bottom, however thin, prints the depth. Before, a floor of 0.001 mm or less was forgiven as a slip in the model and printed THRU. A floor thinner than 0.01 mm is now listed for the engineer, because it is most likely a modeling mistake.
+- A hole, counterbore or countersink is called out only in a view that shows it. A hole on the back or bottom face gets its callout in a view of that face, and that view is added when the drawing has none.
+- BOTH SIDES and FAR SIDE stay for one case: a through hole that is counterbored or countersunk on both faces. Two blind holes that face each other no longer share one callout marked BOTH SIDES; each has its own, in its own view.
+- When a part has walls in line with a hole (a U-bracket), the callout says which walls the hole goes through: `THRU ALL` for every wall, `THRU NEAR SIDE ONLY` for the near wall alone. A plain plate keeps plain `THRU`.
+- Every countersink prints its own diameter and angle, whatever the angle. Before, only 60° to 120° printed and the rest were listed as a problem.
+- A count such as `2X` covers only the holes its own view shows. Equal holes on the opposite face are counted in their own view.
+- Not changed: on bent sheet metal, holes are still sized on the flat pattern only.
 
 ## 2026-12-26: Cursor agents can take the Fusion and harness.design locks
 
