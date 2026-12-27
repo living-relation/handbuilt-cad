@@ -76,8 +76,9 @@ def _number(item):
 def order_problems(sheets):
     """what is wrong with how a drawn parts list reads (DRAWING-RULES 102a), from where its rows and headings really are:
     in every column the numbers go up from the bottom and the headings are under the lowest row; columns go on from left
-    to right and from sheet to sheet. The list touches the border or the title block with a corner on every sheet, no gap
-    between them. [dict(problem, sheet, item)], [] when it is right."""
+    to right and from sheet to sheet. An automatic list has a corner on the border or on the title block on every sheet (it
+    stands against the side border, a little space above the title block); a list whose place a person typed (spec
+    bom_place) may be anywhere. [dict(problem, sheet, item)], [] when it is right."""
     import dwg
     out, last = [], None
     for no, sh in enumerate(sheets, 1):
@@ -96,8 +97,29 @@ def order_problems(sheets):
                 if last is not None and _number(item) < _number(last):
                     out.append(dict(problem=f'does not read from the bottom up: comes after item {last}', sheet=no, item=item))
                 last = item
-        if cols and not _snapped(sh, dwg):
+        if cols and not getattr(sh, 'bom_typed', False) and not _snapped(sh, dwg):      # a typed place may be anywhere
             out.append(dict(problem='is not snapped to the border or the title block with a corner', sheet=no, item=min(sh.anch['bom'], key=_number)))
+    return out
+
+
+def cut_order_problems(sh, reads='up'):
+    """what is wrong with how a drawn cut list reads (DRAWING-RULES 93), from where its rows and headings really are. reads
+    'up' (the default): the item numbers go up from the bottom and the headings are under the lowest row. 'down' (one
+    drawing's own setting): the other way round. [dict(problem, sheet, item)], [] when it is right."""
+    rows = sorted(sh.anch.get('cut', {}).items(), key=lambda q: q[1][1], reverse=(reads != 'up'))
+    if not rows:
+        return []
+    out = []
+    x0, y0, x1, y1 = rows[0][1]
+    heads = [t for t in sh.items if t[0] == 'tx' and t[3] == 'ITEM' and x0 <= t[1] <= x1]
+    way, side = ('from the bottom up', 'under') if reads == 'up' else ('from the top down', 'over')
+    if not heads or any((t[2] > y0) if reads == 'up' else (t[2] < y1) for t in heads):
+        out.append(dict(problem=f'cut list column headings are not {side} item {rows[0][0]}', sheet=1, item=rows[0][0]))
+    last = None
+    for item, _ in rows:
+        if last is not None and _number(item) < _number(last):
+            out.append(dict(problem=f'cut list does not read {way}: comes after item {last}', sheet=1, item=item))
+        last = item
     return out
 
 
