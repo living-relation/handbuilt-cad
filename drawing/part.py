@@ -97,6 +97,20 @@ def zero_corner(v):
     than its partner does (bottom against top, back against front, left against right): then the same edge of the part as the partner's."""
     return np.array([hi if w[int(np.argmax(np.abs(w)))]<0 else lo for w,lo,hi in ((v.r,v.umin,v.umax),(v.u,v.vmin,v.vmax))])
 
+def _covered(spec,solid,p,toward):
+    """is there metal between this point and the eye? A rounded corner under a square upright is drawn as the upright's own
+    edge, and a point near the arc's end sits on that line at a small scale; the line of sight tells the two apart."""
+    got=spec.setdefault('_probe',{})
+    if '_line' not in got: got['_line']=feat._Line(solid)
+    d=np.asarray(toward,float); return got['_line'].metal(np.asarray(p,float),d/np.linalg.norm(d),1e-3,1e5)
+
+def _probe(spec,solid,vn):
+    """the view of that name as it would be drawn, were it on the sheet: once per part and view."""
+    from shapely.strtree import STRtree
+    got=spec.setdefault('_probe',{})
+    if vn not in got: v=View(solid,vn,1.0,name=vn); got[vn]=(v,STRtree([SLine([v.uv2pg(x) for x in q]) for q in v.vis if len(q)>1]))
+    return got[vn][0]
+
 def would_show(side,h,spec,solid):
     """would the view (name, looks at the high end) show this hole's mouth, were it on the sheet? Drawn once per part and view."""
     from shapely.strtree import STRtree
@@ -181,6 +195,13 @@ def _hole_steps(h):
         elif c['span']<math.pi: probs.append((what,'less than half of it is there'))
         else: sinks.append((hi,2*big,ang))
     return bores,sinks,probs
+
+def _seen_once(found):
+    """[(feature, its place on the sheet)] with one entry for each place: two features in line with the view are drawn as one, so a count
+    takes one of them (the owner, 2026-12-26: "everything that it's calling out has to be visible in that view normal to the screen")."""
+    got={}
+    for f,q in found: got.setdefault((round(float(q[0]),1),round(float(q[1]),1)),(f,q))
+    return list(got.values())
 
 def thru_words(h,entry_hi):
     """THRU, and which walls when more of the part stands in line with the hole (DRAWING-RULES 21a): THRU ALL through every wall
@@ -676,10 +697,10 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         sp=spec if ov is None else _sheet_spec(spec,ov,no)
         sp['_labels']=labels; sp['_ord_on']=ord_on
         got=_part_sheet(sp,no,n,info,revrows if no==1 else None,proc)
-        want=sorted({k for q in got[0].holes_far for k in q['want'][-1:]}-set(got[1]))
-        if want and i==0 and not extra and not spec.get('hide_views'):      # holes no view here shows: the view that looks at them, on this sheet when it stays readable
+        hwant={k for q in got[0].holes_far for k in q['want'][-1:]}-set(got[1]); want=sorted(hwant|({r['want'] for r in got[0].radii_far+got[0].chamfers_far}-set(got[1])))
+        if want and i==0 and not extra and not spec.get('hide_views'):      # holes, radii or chamfers no view here shows: the view that looks at them, on this sheet when it stays readable
             sp2=dict(sp,views=list(spec.get('views',['front','top','right']))+want); g2=_part_sheet(sp2,no,n,info,revrows,proc)
-            if g2[0].views_fit and g2[2]>=.6*got[2] and set(want)<=g2[0].holes_on: got=g2; sp['_hole_flags'],sp['_hole_unread'],sp['_hole_thin'],sp['_view_modes']=(sp2.get(k) for k in ('_hole_flags','_hole_unread','_hole_thin','_view_modes'))
+            if g2[0].views_fit and g2[2]>=.6*got[2] and hwant<=g2[0].holes_on and not g2[0].radii_far+g2[0].chamfers_far: got=g2; sp['_hole_flags'],sp['_hole_unread'],sp['_hole_thin'],sp['_view_modes']=(sp2.get(k) for k in ('_hole_flags','_hole_unread','_hole_thin','_view_modes'))
         sh,V,s,sinfo=got
         sheets.append(sh); flags+= [dict(f,sheet=no) if no>1 else f for f in sp.get('_hole_flags') or []]
         if s1 is None: s1=s; spec['_view_stats']={k:getattr(v,'stats',{}) for k,v in V.items()}
@@ -724,7 +745,19 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         used=sorted(got[0].holes_on&set(want))
         if used==want: got[1](); todo=far_todo(); break
         want=used      # leave off the views that show none of them after all
-    solid_=_load_solid(dict(spec)) if todo else None
+    rfar={r['key']:r for s_ in sheets for r in s_.radii_far}; cfar={r['key']:r for s_ in sheets for r in s_.chamfers_far}
+    if rfar or cfar:      # radii and chamfers only the view from the other side shows, when sheet 1 had no room for it (rule 54)
+        rw=sorted({r['want'] for r in [*rfar.values(),*cfar.values()]}); up=[k for k in ('front','top','right') if k=='front' or k in rw or (k=='right' and 'back' in rw)]; got=None
+        try: got=more(dict(views=['front','top','right']+[k for k in rw if k not in up],hide_views=[k for k in ('top','right') if k not in up],hole_callouts=True,
+                           ordinates=False,chamfers=bool(cfar),radii=bool(rfar)),'radii and chamfers the views on sheet 1 do not show','54',_far_only=set(),_radii_only=set(rfar),_chamfers_only=set(cfar))
+        except RuntimeError as e: warned('54',f"no view for the radii and chamfers sheet 1 does not show: {e}",spec['pn'])
+        ok=lambda q,on:not q or (got and {r['want'] for r in q.values()}<=on)
+        if got and ok(rfar,got[0].radii_on) and ok(cfar,got[0].chamfers_on): got[1]()
+        else:      # no room for the view anywhere: listed, so a person gives them one
+            sheets[0].radii_not_shown+=[dict(view=OPPOSITE[r['want']],radius=r['radius'],count=r['count']) for r in rfar.values()]
+            import draftcheck
+            sheets[0].drafting_warnings+=draftcheck.hidden_chamfers([(OPPOSITE[r['want']],r['text'],r['count']) for r in cfar.values()])
+    todo=[dict(q,holes=hs) for q in todo for hs in auxview.one_cut(q['holes'])]      # a section counts the holes it cuts through, and no others
     cuts=[dict(text=(f"{len(q['holes'])}X " if len(q['holes'])>1 and not _re.match(r'\d+X ',q['text']) else '')+q['text'],frame=auxview.straight(q['holes'][0]),hole=q['holes'][0],ids=set(),
                far={h['id'] for h in q['holes']}) for q in todo]
     for t in aux_todo(sheets)+cuts:      # no view can look straight at them: a section along the hole
@@ -1266,7 +1299,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             occ.add((x0_,min(y1_,atx-4),x1_,atx+16) if ax_side=='above' else (x0_,atx-16,x1_,max(y0_,atx+4)))
             occ.add((aty-14,y0_,min(x0_,aty+3),y1_) if ay_side=='left' else (max(x1_,aty-3),y0_,aty+14,y1_))
     # radii
-    sh.radii_not_shown=[]
+    sh.radii_not_shown=[]; sh.radii_far=[]; sh.radii_on=set()
     rlist=[]
     if cuts: rgroups={k:q for k,ii in rgroups.items() if (q:=[i for i in ii if not cuts.arc(i['face'],feat.AX[k[0]])])}      # the corners and round ends of cut-outs
     for (ax,rr),inst in sorted(rgroups.items()):   # an inside and an outside radius of one size are two callouts (DRAWING-RULES 54)
@@ -1276,38 +1309,42 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     for ax,rr,inst,io in rlist:
         if spec.get('radii') is False or proc!='machined' or not spec.get('hole_callouts',True): break
         if rr in spec.get('skip_radii',[]): continue
-        vn=VIEW_FOR_AXIS[ax]
-        if vn not in V: continue
-        v=V[vn]; cpg=np.array([v.cx,v.cy])
-        def arcpt(i):
-            b=i['base']+i['t']*feat.AX[ax]
-            pc=v.P(b); dd=pc-cpg; dd=dd/ (np.linalg.norm(dd)+1e-9)
-            return pc+dd*rr*v.scale, pc
-        def vis_tip(i):
+        main=VIEW_FOR_AXIS[ax]; key=(ax,rr,io); ronly=spec.get('_radii_only')
+        if main not in V or (ronly is not None and key not in ronly): continue
+        def tip_in(v,i):
             """leader tip on the middle part of the arc where the arc itself is drawn in this view, or None. Points come
             from the arc's own faces, never its two ends: an end is tangent to a straight edge, so a covered corner (a
             rounded base corner under a square upright) would pass on the straight edge (the owner 2026-12-22, HB-101)."""
             for f in i['face'].get('faces') or []:
                 for u in (0.5,0.4,0.6,0.3,0.7):
-                    try: q=v.P(np.array(tuple(f.position_at(u,0.5))))
+                    try: p=np.array(tuple(f.position_at(u,0.5))); q=v.P(p); n=np.array(tuple(f.normal_at(Vector(*p))))
                     except Exception: continue
-                    if on_visible(v,q): return q
+                    if on_visible(v,q) and not _covered(spec,solid,p+.02*n,v.c): return q
             return None
-        cand=[(i,vis_tip(i)) for i in inst]; cand=[(i,t) for i,t in cand if t is not None]
-        if not cand:                       # not drawn in the view that faces it: no leader to a hidden feature
-            sh.radii_not_shown.append(dict(view=vn,radius=dlen(min(inst[0]['face']['segs'])),count=len(inst))); continue
-        pick,tip=max(cand,key=lambda it:(it[1]-cpg)@np.array([-1,1.0]))
+        shows=lambda vn:_seen_once([(i,t) for i in inst for t in [tip_in(V[vn] if vn in V else _probe(spec,solid,vn),i)] if t is not None])
+        # a count is of what its view shows (the owner, 2026-12-26; rule 54): the view of the arcs' axis when it shows them all, else the
+        # one looking the other way when that one does, else each view counts its own and none is counted twice
+        m=shows(main); plan=[(main,m)]
+        if len(m)<len(inst):
+            o=shows(OPPOSITE[main]); got_={id(i) for i,_ in m}
+            plan=[(OPPOSITE[main],o)] if len(o)==len(inst) else [(main,m),(OPPOSITE[main],[(i,t) for i,t in o if id(i) not in got_])]
+        rm0=min(inst[0]['face']['segs']); left=len(inst)-sum(len(c) for _,c in plan)
+        if left and ronly is None: sh.radii_not_shown.append(dict(view=main,radius=dlen(rm0),count=left))      # no view can show them: listed, never counted
         ovt=spec.get('radius_text',{}).get(rr)
         if ovt=='skip': continue
-        rm=min(pick['face']['segs'])
-        with placed(view=vn): own='R'+dlen(rm,kind='radius')
-        if ovt and (w:=typed_differs(ovt,[rm],'R')): note_wrong(ovt,'R'+w,own)
-        nn=len(inst); t=(f"{nn}X " if nn>1 and not _re.match(r'\d+X ',ovt or '') else '')+(ovt or own+io)      # the count first, as on every callout (rule 54)
-        right=tip[0]>v.cx
-        pending.append((v,tip,t,right,None))
+        for vn,cand in plan:
+            if not cand or (ronly is not None and vn==main): continue      # an added sheet: sheet 1 has what the standard view shows
+            if vn not in V: sh.radii_far.append(dict(want=vn,key=key,radius=dlen(rm0),count=len(cand))); continue      # the view that shows them is added
+            v=V[vn]; cpg=np.array([v.cx,v.cy])
+            pick,tip=max(cand,key=lambda it:(it[1]-cpg)@np.array([-1,1.0]))
+            rm=min(pick['face']['segs'])
+            with placed(view=vn): own='R'+dlen(rm,kind='radius')
+            if ovt and (w:=typed_differs(ovt,[rm],'R')): note_wrong(ovt,'R'+w,own)
+            nn=len(cand); t=(f"{nn}X " if nn>1 and not _re.match(r'\d+X ',ovt or '') else '')+(ovt or own+io)      # the count first, as on every callout (rule 54)
+            pending.append((v,tip,t,tip[0]>v.cx,None)); sh.radii_on.add(vn)
     # modeled chamfers: dimensioned in the view that faces them, unless the user said they are a break-all-edges callout
     # (spec 'break_edges', the user's own words); unmodeled edges get nothing (DRAWING-RULES 19, the owner 2026-12-22)
-    sh.chamfers=[]; sh.faceted_edges=[]
+    sh.chamfers=[]; sh.faceted_edges=[]; sh.chamfers_hidden=[]; sh.chamfers_far=[]; sh.chamfers_on=set()
     if spec.get('chamfers',True) is not False:
         cg=defaultdict(list); facets=[]
         chs=feat.chamfers(solid,spec.get('chamfer_max',6.0),facets)
@@ -1325,11 +1362,24 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             if spec.get('break_edges') or vn not in V: continue
             if any(float(x)==0 for x in t.split(' X ') if '°' not in x):      # rounds to nothing at the sheet's decimals
                 sh.chamfers[-1].update(shown=False,why='too small to print'); continue
-            v=V[vn]; cpg=np.array([v.cx,v.cy])
-            vis=[(c,v.P(c['c'])) for c in inst]; vis=[(c,q) for c,q in vis if on_visible(v,q)]
-            if not vis: sh.chamfers[-1]['shown']=False; continue
-            c,tip=max(vis,key=lambda cq:(cq[1]-cpg)@np.array([1,1.0]))
-            nn=len(inst); pending.append((v,tip,(f"{nn}X " if nn>1 else '')+t,tip[0]>v.cx,None))
+            conly=spec.get('_chamfers_only')
+            if conly is not None and (ax,t) not in conly: continue
+            def seen(k,c):
+                v=V[k] if k in V else _probe(spec,solid,k); q=v.P(c['c'])
+                try: n=np.array(tuple(c['face'].normal_at(Vector(*c['c']))))
+                except Exception: n=np.zeros(3)
+                return q if on_visible(v,q) and not _covered(spec,solid,c['c']+.02*n,v.c) else None
+            shows=lambda k:_seen_once([(c,q) for c in inst for q in [seen(k,c)] if q is not None])
+            m=shows(vn); o=shows(OPPOSITE[vn]) if len(m)<len(inst) else []; got_={id(c) for c,_ in m}
+            plan=[(OPPOSITE[vn],o)] if len(o)==len(inst) else [(vn,m),(OPPOSITE[vn],[(c,q) for c,q in o if id(c) not in got_])]
+            left=len(inst)-sum(len(c) for _,c in plan)      # a count is of what its view shows (the owner, 2026-12-26; rule 54)
+            if left==len(inst): sh.chamfers[-1]['shown']=False; continue
+            if left and conly is None: sh.chamfers[-1]['not_shown']=left; sh.chamfers_hidden.append((vn,t,left))      # no view can show them: listed, never counted
+            for k,vis in plan:
+                if not vis or (conly is not None and k==vn): continue      # an added sheet: sheet 1 has what the standard view shows
+                if k not in V: sh.chamfers_far.append(dict(want=k,key=(ax,t),text=t,count=len(vis))); continue      # the view that shows them is added
+                v=V[k]; cpg=np.array([v.cx,v.cy]); c,tip=max(vis,key=lambda cq:(cq[1]-cpg)@np.array([1,1.0]))
+                nn=len(vis); pending.append((v,tip,(f"{nn}X " if nn>1 else '')+t,tip[0]>v.cx,None)); sh.chamfers_on.add(k)
     pending+=texts
     place_leaders(sh,occ,pending,ymin=view_floor(sheet_no))
     # section caption: under every dimension below the view, named ordinates included (DRAWING-RULES 67)
@@ -1362,6 +1412,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         print(f"WARNING: {spec.get('pn')}: drafting check failed on sheet {sheet_no}: {e!r}")
         sh.draft=None; sh.drafting_warnings=[draftcheck.failed(e)]
     if spec.get('hole_callouts',True): sh.drafting_warnings+=draftcheck.unread_steps(spec)+draftcheck.thin_floors(spec)
+    sh.drafting_warnings+=draftcheck.hidden_chamfers(sh.chamfers_hidden)
     sh.drafting_warnings+=getattr(sh,'aux_warnings',[])
     sh.drafting_warnings+=[draftcheck._entry('21c','angled_hole_on_oval',vn,t,fix=f"{was}: a standard view shows this hole as an oval, so it can't be "
                                              "sized there: the auxiliary view, or a section through it, gives the size") for vn,t,was in ovals]

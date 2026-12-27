@@ -574,6 +574,20 @@ def straight(h):
     return SimpleNamespace(c=h['d'], back=lambda p: np.asarray(p, float))
 
 
+def one_cut(holes):
+    """holes of one callout, no view shows -> [holes that one section along the first of them cuts through, ...]: a count covers
+    only what its view shows (the owner, 2026-12-26: "everything that it's calling out has to be visible in that view normal
+    to the screen"), and a section shows the holes whose axes lie in its cutting plane."""
+    out = []
+    for h in holes:
+        f = straight(h); r = min(h['segs']); a, b = h['segs'][r]; p = f.back(h['base'] + (a + b) / 2 * h['d'])
+        c = next((c for c in (basis(*dwg.VIEWDIR[k])[0] for k in ('front', 'right', 'top')) if abs(c @ f.c) < 1e-3), None)      # the section looks along c
+        g = next((g for g in out if c is not None and g[0] is not None and abs(abs(g[0] @ c) - 1) < 1e-6 and abs((p - g[1]) @ c) < .01), None)
+        if g: g[2].append(h)
+        else: out.append((c, p, [h]))
+    return [g[2] for g in out]
+
+
 def section_sheet(todo, label):
     """an extra sheet's settings: a section along the hole, which sizes it when no view can look straight at it; None when no
     standard direction cuts along it."""

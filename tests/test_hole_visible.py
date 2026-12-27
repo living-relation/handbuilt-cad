@@ -103,6 +103,16 @@ def test_a_hole_inside_a_box_is_called_out_in_a_section(tmp_path, monkeypatch):
     assert got == [] and bad == [] and 'SECTION A-A' in words and words.count('⌀6 ↧6') == 1
 
 
+def test_a_section_counts_only_the_holes_it_cuts_through(tmp_path, monkeypatch):
+    """the owner, 2026-12-26: "Anytime you use a 2x or 3x on a dimension call out, everything that it's calling out has to be
+    visible in that view normal to the screen". Three equal holes inside a tray: two lie in one cutting plane, the third does not."""
+    hole = lambda y, z: Pos(-30, y, z) * Rot(0, 90, 0) * Cylinder(3, 12)
+    p = Box(80, 60, 40).cut(Pos(0, 0, 5) * Box(60, 40, 40), hole(0, 5), hole(0, -5), hole(12, 5))
+    got, bad, words = run(tmp_path, monkeypatch, p)
+    assert got == [] and bad == [] and 'SECTION A-A' in words and 'SECTION B-B' in words
+    assert words.count('2X ⌀6 ↧6') == 1 and words.count('⌀6 ↧6') == 2 and '3X' not in words
+
+
 def test_a_through_hole_covered_on_the_near_side_is_read_from_the_other(tmp_path, monkeypatch):
     p = B.cut(Pos(20, 0, 0) * Box(10, 30, 60), along_x(-20, 6, 80))               # it ends in a pocket, so the right view can't see it
     got, bad, _ = run(tmp_path, monkeypatch, p)
