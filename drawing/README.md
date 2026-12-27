@@ -4,6 +4,7 @@
 - `sheetmetal.py`, `unfold.py` - sheet metal parts and weldments (DRAWING-RULES 74-103); `unfold.py` lays the formed model flat and gives its bend list (86a). Tests: `tests/test_sheetmetal.py`, `tests/test_unfold.py`.
 - `gate.py` - is this drawing ready? Turns the check report into open items, a READY / NOT READY line and an exit code (DRAWING-RULES 111); `textcheck.py` reads the words typed into a spec (13b, 42, 110). Tests: `tests/test_drawing_gate.py`, `tests/test_drawing_gate_engine.py`.
 - `typed.py` - the decimals the engineer typed, for the printed sizes (DRAWING-RULES 50a). Tests: `tests/test_model_decimals.py`.
+- `scales.py` - the standard scales, and a scale a person types for a sheet or a view (DRAWING-RULES 44a, 44b). Tests: `tests/test_typed_scales.py`.
 - `redline.py` - the light redline of a PROPOSED change on the old drawing, and (`--compare`) the agent-only old / new overlay (DRAWING-RULES 61).
 - `revs.py` - rev letters (A..Z skipping I, L, O, Q, then AA ...), clerical decimals, and the per-model `REVLOG.md`. Tests: `tests/test_revs.py`.
 - `DRAWING-RULES.md` - the drawing rules, a line or two each, with what holds each one; `DRAWING-DETAILS.md` - the numbers, exceptions and history behind them, by the same number.

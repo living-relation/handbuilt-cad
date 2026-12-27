@@ -62,10 +62,10 @@ automations:
     owner: maintainer
   - id: app-lock
     script: tools/app-lock/app-lock.ps1
-    helpers: [tools/app-lock/tests/test-harness-lock.ps1, tools/app-lock/tests/test-fusion-desktop-lock.ps1]
+    helpers: [tools/app-lock/tests/test-harness-lock.ps1, tools/app-lock/tests/test-fusion-desktop-lock.ps1, tools/app-lock/tests/test-waiting-line.ps1]
     trigger: manual (agents, before driving Fusion Desktop or the harness.design desktop app)
     reads: [LOCALAPPDATA handbuilt-cad lock files, harness.design.exe window titles, whether Fusion360.exe runs]
-    writes: [LOCALAPPDATA handbuilt-cad fusion-desktop.lock, harness-design.lock and their logs]
+    writes: [LOCALAPPDATA handbuilt-cad fusion-desktop.lock, harness-design.lock, their logs and waiting lines (.queue)]
     committed: no
     auto_commit: false
     enabled: true

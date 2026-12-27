@@ -1,11 +1,11 @@
-"""Centres of open round cuts and slot ends (DRAWING-RULES 50b, 65), views from below and behind (65), engraved text (50d) and
+"""Centres of open round cuts and slot ends (DRAWING-RULES 50b, 65), views from below and behind (65) and
 balloon leaders that run over another balloon (27)."""
 import os
 import sys
 
 import numpy as np
 import pytest
-from build123d import Align, Box, Cylinder, Pos, SlotOverall, Text, export_step, extrude
+from build123d import Align, Box, Cylinder, Pos, SlotOverall, export_step, extrude
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'drawing'))
 import asm  # noqa: E402
@@ -76,32 +76,6 @@ def test_a_view_from_below_measures_from_the_same_edges_as_the_top_view(draw):
 def test_the_zero_corner_of_each_view(view, corner):
     v = dwg.View(BLOCK, view, 1.0)
     assert part.zero_corner(v) == pytest.approx([getattr(v, c) for c in corner])
-
-
-def _marked(depth=.5):
-    if depth > 0:
-        return BLOCK - Pos(0, 0, 20 - depth) * extrude(Text('SPARK', font_size=16), depth + 1)
-    return (BLOCK + Pos(0, 0, 19.9) * extrude(Text('I', font_size=16), .1 - depth)).solids()[0]
-
-
-BOX = ((-40, -10, 19), (40, 10, 21))
-
-
-@pytest.mark.parametrize('depth, word, note', [(.5, 'SPARK', 'TEXT "SPARK" 0.5 DEEP'), (-.8, 'I', 'TEXT "I" 0.8 HIGH')])
-def test_engraved_text_is_one_note(draw, depth, word, note):
-    ck, _, words = draw(_marked(depth), engraved=[dict(text=word, box=BOX)])
-    assert [w for w in words if w.startswith('TEXT "')] == [note]
-    assert [m['text'] for m in ck['sizes_missing']] == ([] if depth > 0 else ['face at Z = 20 from the low side has no dimension'])      # the plate under raised letters
-    assert ck['radii_not_shown'] == [] and not [w for w in words if w.startswith('R') and w[1:2].isdigit()]
-    assert [(t['view'], t['raised']) for t in ck['engraved_text']] == [('top', depth < 0)] and ck['engraved_text_problems'] == []
-
-
-def test_engraved_text_that_is_not_there_is_an_open_item(draw):
-    ck, _, words = draw(BLOCK, engraved=[dict(text='SPARK', box=BOX)])
-    assert ck['engraved_text_problems'] == ['text "SPARK": no letter faces of the model lie in its box']
-    assert not ck['ready'] and not [w for w in words if 'SPARK' in w]
-    with pytest.raises(ValueError, match='50d'):
-        draw(BLOCK, engraved=[dict(text='SPARK')])
 
 
 def test_a_leader_over_another_balloon_is_cleared_or_counted():

@@ -81,7 +81,7 @@ def visible_candidates(view,item_shs,tree,others=None,occl=None,maxray=80):
     P=sample_pts3d(item_shs,step=0.4)
     if len(P)==0: return np.zeros((0,2))
     uv=np.c_[P@view.r,P@view.u]
-    d,_=tree.query(uv); m=d<0.08
+    d,_=tree.query(uv); m=d<0.08*_giant(view)
     P,uv=P[m],uv[m]
     if len(uv)<BAL_MIN_PTS: return np.zeros((0,2))
     if others is not None and len(others):
@@ -117,11 +117,15 @@ def anchor_for(view,item_shs,tree,ctr_pg=None,others=None,occl=None):
     if not len(c): return None
     return choose_anchors({0:c})[0]
 
+def _giant(view):
+    """how much coarser a view under 1:200 is looked at: 0.05 mm of a ship's hull is far less than a line is wide on the page."""
+    return max(1.0,0.005/view.scale)
+
 def vis_tree(view):
-    pts=[]
+    pts=[]; st=0.05*_giant(view)
     for p in list(view.vis)+list(getattr(view,'tan',[])):
         for a,b in zip(p[:-1],p[1:]):
-            L=np.linalg.norm(b-a); n=max(2,int(L/0.05)+1)
+            L=np.linalg.norm(b-a); n=max(2,int(L/st)+1)
             pts.append(np.linspace(a,b,n))
     return cKDTree(np.vstack(pts))
 
@@ -616,9 +620,10 @@ def stage_chunks(groups):
 def stage_sheet_count(groups):
     return len(stage_chunks(groups))
 
-def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=None):
+def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=None,scale=None):
     """one sheet per group of exploded install steps (2 x n cells), balloons on the parts that move in each step (and the base
-    parts not ballooned yet), dotted lines from each part to its place. notes: {item: text} printed beside its balloon."""
+    parts not ballooned yet), dotted lines from each part to its place. notes: {item: text} printed beside its balloon.
+    scale: a typed scale for these sheets (spec 'step_scale', DRAWING-RULES 44b)."""
     for stages in stage_chunks(groups):
         sh=Sheet()
         n=len(stages); cols=2 if n>1 else 1; rows=math.ceil(n/cols)
@@ -644,14 +649,14 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
             cells.append((st,(cx0,cy0,cx1,cy1),shs,moving,pairs,v,tl,sub,lines,th_,fit))
         # one scale for the sheet: the largest standard scale every step's view fits at. The SCALE box prints it, and a
         # step drawn at its own scale (step key 'scale') says so under its title (DRAWING-RULES 44a)
-        sheet_sc=pick_scale(min((c[-1] for c in cells),default=1.0))
+        room=min((c[-1] for c in cells),default=1.0); sheet_sc=scale or pick_scale(room)
         for st,(cx0,cy0,cx1,cy1),shs,moving,pairs,v,tl,sub,lines,th_,fit in cells:
-            sc=float(st.get('scale') or sheet_sc)
-            if scale_str(sc)!=scale_str(sheet_sc): sub=f"{sub}\nSCALE {scale_str(sc)}"
+            sc=st.get('scale') or sheet_sc
+            if not scales.same(sc,sheet_sc): sub=f"{sub}\nSCALE {scale_str(sc)}"
             sub_y,sl=lines(sub); title_h=th_(sub)
             v.scale=sc; v.w=(v.umax-v.umin)*sc; v.h=(v.vmax-v.vmin)*sc
             v.place((cx0+cx1)/2,(cy0+cy1)/2-4)
-            v.draw(sh)
+            v.draw(sh); scales.note(sh,f"STEP {st['no']}",sc,[v.bbox()],fit,(cx0,cy0,cx1,cy1-title_h))
             explode_lines(sh,v,pairs)
             mv_ids=list(dict.fromkeys([x for x,_ in st.get('move',[])]+[x for x,_,_ in st.get('custom',[])]))
             bb_=st.get('balloon_base',[b for b in st.get('base',[]) if b not in _done])
@@ -676,6 +681,7 @@ def make_assembly(spec,out_pdf,png_prefix=None):
 
 def _make_assembly(spec,out_pdf,png_prefix=None):
     import threads as _TH
+    scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
     REAL_FACETS[0]=bool(spec.get('real_facets')); _TH.forget()
     as_modeled=spec['items']; spec,thr,thr_left=_TH.swapped(spec)      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
@@ -791,7 +797,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         if s<=0 or fi[0]<=0: continue
         cands.append((min(fi[0],np.sqrt(pick_scale(s)*1.4*fi[0])),'L2',A,B,s,fi))
     dim_x=[]   # overall dims whose extension lines still cross a line on every side (checks: dim_crossings)
-    def draw_ortho(sh,A,s,sheet_scale=None):
+    def draw_ortho(sh,A,s,sheet_scale,room):
         """the front / top / right views with their overall reference sizes, centred in region A at scale s"""
         for v in V.values(): v.scale=s; v.w=(v.umax-v.umin)*s; v.h=(v.vmax-v.vmin)*s
         tw=V['front'].w+gx+V['right'].w; th=V['front'].h+gy+V['top'].h
@@ -804,6 +810,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
             V['top'].place(ox+V['front'].w/2,oy+V['front'].h+gy+V['top'].h/2)
             V['right'].place(ox+V['front'].w+gx+V['right'].w/2,oy+V['front'].h/2)
         for v in V.values(): v.draw(sh); sh.rects.append(v.bbox())
+        scales.note(sh,'SHEET',s,[v.bbox() for v in V.values()],room,(0,A[1],PW,PH))
         # overall reference dims
         # from the real edges, on the side whose extension lines cross the fewest lines (DRAWING-RULES 62)
         def at9(v): return lambda sd,pr:{'below':v.bbox()[1]-9,'above':v.bbox()[3]+9,'left':v.bbox()[0]-9,'right':v.bbox()[2]+9}[sd]
@@ -813,12 +820,16 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         overall_dim(sh,rv,'h',f"({size_at('right','X',bb.size.Y)})",('below','above'),at9(rv),dim_x)
         cap_y=fv.bbox()[1]-17 if projection_key(spec.get('projection'))=='third' else V['top'].bbox()[1]-6   # under the lowest view
         # standard views carry no caption; their scale is printed only where it differs from the sheet's (DRAWING-RULES 44)
-        if scale_str(s)!=sheet_scale: sh.txt(fv.cx+ (V['right'].cx-fv.cx)/2,cap_y,f"SCALE {scale_str(s)}",h=3.0,bold=True,va='top')
-    _,lay,A,B,s,(si,horiz)=max(cands,key=lambda c:c[0])
+        if not scales.same(s,sheet_scale): sh.txt(fv.cx+ (V['right'].cx-fv.cx)/2,cap_y,f"SCALE {scale_str(s)}",h=3.0,bold=True,va='top')
+    # a typed scale is kept: of the layouts, the one where it fits (DRAWING-RULES 44b)
+    s_t,iso_t=spec.get('scale'),spec.get('iso_scale'); ex_t=(spec.get('exploded') or {}).get('scale')
+    big=max([q for q in (iso_t,ex_t) if isinstance(q,scales.Typed)],default=None); ty=None if ortho_bom or not isinstance(s_t,scales.Typed) else s_t
+    fit_t=lambda c:min(1.0,c[4]/ty if ty else 1.0,c[5][0]*0.92/big if big else 1.0)      # under 1: not enough room
+    _,lay,A,B,s,(si,horiz)=max(cands,key=lambda c:(round(fit_t(c),9),c[0]))
     ry0=A[1] if A else 70
     if not ortho_bom:
-        s=spec.get('scale',pick_scale(s))
-        draw_ortho(sh,A,s,scale_str(s))
+        room=s; s=s_t or pick_scale(s)
+        draw_ortho(sh,A,s,s,room)
     n=len(isos); am=spec.get('anchor_max',6)
     # the assembled trimetric is ballooned last (DRAWING-RULES 26, the owner 2026-12-22) unless the spec lists its items
     iso_last=(spec.get('iso_balloons') or {}).get('assembled') is None
@@ -827,15 +838,17 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         if horiz: cw=(B[2]-B[0])/n; cell=(B[0]+k*cw,B[1],B[0]+(k+1)*cw,B[3])
         else: chh=(B[3]-B[1])/n; cell=(B[0],B[3]-(k+1)*chh,B[2],B[3]-k*chh)
         # at the sheet scale where that fits, else the largest standard scale that does, printed under the view (DRAWING-RULES 44a)
-        isc=s if (not ortho_bom and s<=si*0.92+1e-9) else pick_scale(si*0.92)
+        own=ex_t if which=='exploded' else iso_t
+        isc=own or (s if (not ortho_bom and s<=si*0.92+1e-9) else pick_scale(si*0.92))
+        if k==0: isc0=isc      # 'bom': the trimetric's scale is sheet 1's
         v.scale=isc; v.w=(v.umax-v.umin)*v.scale; v.h=(v.vmax-v.vmin)*v.scale
         # no caption under the trimetric, lid-removed or exploded view (DRAWING-RULES 44, the owner 2026-12-22: "the view
         # labeling isn't needed"); only a label the spec typed itself is printed. The label still names the view in the checks.
         cap=lbl if lbl not in ISO_LABELS else None
         v.place((cell[0]+cell[2])/2,(cell[1]+cell[3])/2+(5 if cap else 0))
-        v.draw(sh); occ.add(v.bbox())
+        v.draw(sh); occ.add(v.bbox()); scales.note(sh,'EXPLODED VIEW' if exd else 'TRIMETRIC',own,[v.bbox()],si*0.92,(0,B[1],PW,PH))
         if cap: sh.txt(v.cx,cell[1]+8,cap,h=3.2,bold=True,va='top')
-        if not ortho_bom and scale_str(isc)!=scale_str(s):
+        if not scales.same(isc,isc0 if ortho_bom else s):
             sh.txt(v.cx,cell[1]+(3.5 if cap else 6),f"SCALE {scale_str(isc)}",h=2.8,bold=True,va='top')
         if which=='assembled' and iso_last:   # ballooned last, only with what no other view can show (DRAWING-RULES 26)
             iso_last=(lbl,v,drawn,cell); continue
@@ -853,7 +866,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
             sbk={it['item']:it['shapes'] for it in sel}
         balloon_view(sh,v,sbk,log,margin=9,bounds=(cell[0]+1,cell[1]+(10 if cap else 1),cell[2]-1,cell[3]-1),am=am,drawn=drawn)
     if spec.get('notes'): notes_block(sh,14,ry0-2,spec['notes'],h=2.2,width=130)
-    info1=dict(info,scale=scale_str(s if not ortho_bom else isc))   # 'bom': sheet 1 holds only trimetric views, all at one scale
+    info1=dict(info,scale=scale_str(s if not ortho_bom else isc0))   # 'bom': sheet 1 holds only trimetric views, at one scale unless one is typed
     frame(sh,info1,1,nsheets)
     if not ortho_bom: sh.anch['view'].update(V)
     sh.anch['view']['iso']=iso
@@ -872,7 +885,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
             A=(max(cols[-1][0],BOM_CONT_X0+sum(bcol))+BOM_COL_GAP,view_floor(no_),PW-FRAME_M-2,PH-FRAME_M-14)
             sf=min((A[2]-A[0]-gx-26)/(Wf+Wr),(A[3]-A[1]-gy-36)/(Hf+Ht))
             if sf<=0: raise LayoutOverlap(f"{spec['pn']}: ortho_sheet 'bom': no room for the front / top / right views beside the BOM")
-            os_=spec.get('scale',pick_scale(sf)); draw_ortho(sh,A,os_,scale_str(os_))   # the title block carries this scale
+            os_=s_t or pick_scale(sf); draw_ortho(sh,A,os_,os_,sf)   # the title block carries this scale
             sh.anch['view'].update(V); bsc=scale_str(os_); ortho_no=no_
         frame(sh,dict(info,scale=bsc),no_,nsheets)
         sheets.append(sh); bom_sheets.append(no_)
@@ -886,10 +899,10 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         fl=view_floor(len(sheets)+1)
         colw=lv.get('col_w',112); area=(14+colw,fl,PW-14-colw,PH-24)
         sc=min((area[2]-area[0]-28)/(v.umax-v.umin),(area[3]-area[1]-16)/(v.vmax-v.vmin))
-        sc=lv.get('scale') or pick_scale(sc)
+        room=sc; sc=lv.get('scale') or pick_scale(sc)
         v.scale=sc; v.w=(v.umax-v.umin)*sc; v.h=(v.vmax-v.vmin)*sc
         v.place((area[0]+area[2])/2,(area[1]+area[3])/2)
-        v.draw(sh)
+        v.draw(sh); scales.note(sh,f'LABEL VIEW {li+1}',sc,[v.bbox()],room,area)
         log.view(f"LABELS {li+1}")
         ents=_label_entries(v,items,lv,lsh,log)
         column_labels(sh,v,ents,(14,fl,PW-14,PH-16),log=log,th=lv.get('text_h',2.2),col_w=colw)
@@ -897,7 +910,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         sh.txt(PW/2,PH-20,f"{lv.get('view','top').upper()} VIEW  SCALE {scale_str(sc)}",h=2.6,va='top')
         frame(sh,dict(info,scale=scale_str(sc)),len(sheets)+1,nsheets)
         sheets.append(sh)
-    add_stage_sheets(sheets,items,spec.get('stage_sheets',[]),ctx,info,nsheets,log,iso=spec.get('iso','iso'),notes=spec.get('stage_notes'))
+    add_stage_sheets(sheets,items,spec.get('stage_sheets',[]),ctx,info,nsheets,log,iso=spec.get('iso','iso'),notes=spec.get('stage_notes'),scale=spec.get('step_scale'))
     if iso_last:   # what the exploded view and install steps could not show: a front, top or right view, then the trimetric
         live=[it for it in items if it.get('shapes') and not it.get('hide_in_asm') and not it.get('no_balloon')]
         rest=lambda:[it for it in live if it['item'] not in log.ballooned]
@@ -916,6 +929,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     rm.update(_RM.check(spec,rev,rm,revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
     # nothing may touch the title block, tolerance block, rev log or border (tables, notes, views, balloons, triangles)
     lay=[p for i,s in enumerate(sheets) for p in layout_problems(s,i+1)]
+    tsc=typed_scales(sheets,lay)
     # every sheet number printed outside the title block came from an anchor; rev marks placed by anchor, not by number
     srp=ref.drawn_problems(sheets)+[dict(where='rev_marks',text=str(m),problem=m['why']) for m in rm.get('rev_marks_unplaced',[])
                                     if str(m.get('why','')).startswith(('typed sheet','sheet anchor'))]
@@ -928,7 +942,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     szc=size_checks(sheets,info.get('tol'))
     rc=_RC.report(out_pdf,spec,rev,info.get('tol'),szc.get('added_tolerances'),spec.get('notes'),items,revsrc if revsrc and os.path.isfile(str(revsrc)) else None)
     ck=write_checks(out_pdf,spec['pn'],log,spec.get('notes'),info.get('tol'),
-                    dict(not_ballooned=nb,company_row=cr['report'],sheets=len(sheets),sheet_order=sord,bom_sheets=bom_sheets,bom_order_problems=_BC.order_problems(sheets),layout_overlaps=lay,dim_crossings=dim_x,
+                    dict(not_ballooned=nb,company_row=cr['report'],sheets=len(sheets),sheet_order=sord,bom_sheets=bom_sheets,bom_order_problems=_BC.order_problems(sheets),layout_overlaps=lay,**tsc,dim_crossings=dim_x,
                          sheet_refs=ref.refs,sheet_ref_problems=srp,units_source=spec.get('_units_src'),
                          units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
@@ -938,7 +952,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
                          view_follow_warnings=view_follow_warnings(spec),mesh_body_warnings=mesh_warnings(spec['pn'],[(f"item {it['item']}",it.get('shapes') or []) for it in items]),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
-                            f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'")
+                            f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'"+scales.hint(tsc))
     if srp:
         raise SR.SheetRefError(f"{spec['pn']}: sheet references (DRAWING-RULES 13b): {srp}")
     _BC.raise_if_order_problems(spec['pn'],ck['bom_order_problems'])

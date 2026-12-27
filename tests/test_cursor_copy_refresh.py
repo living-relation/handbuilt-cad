@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -233,12 +234,45 @@ class Hook(unittest.TestCase):
         carried = tuple(n + "/" for n in cr.INCLUDE) + cr.FILES
         for needed in ("CAD-RULES.md", "drawing/DRAWING-RULES.md", "drawing/DRAWING-DETAILS.md", "docs/CAD-RULES-DETAILS.md", "SETUP-ID", "SETUP-ID-HISTORY", "drawing/TEMPLATE-LOG.md",
                        "scripts/cad-jobs.ps1", "scripts/cad-jobs.sh",
-                       "drawing/template-copies.json", "hooks/cad_rules_pointer.py", "hooks/setup_check.py"):
+                       "drawing/template-copies.json", "hooks/cad_rules_pointer.py", "hooks/setup_check.py",
+                       "tools/app-lock/app-lock.ps1"):
             self.assertTrue(any(needed == c or needed.startswith(c) for c in carried), needed)
         cursor = json.loads((ROOT / "hooks" / "cursor-hooks.json").read_text(encoding="utf-8"))["hooks"]
         cmds = " ".join(h["command"] for h in cursor["sessionStart"])
         for script in ("cad_rules_pointer.py", "setup_check.py", "plugin_update_announce.py", "drawing_copy_check.py"):
             self.assertIn("${CURSOR_PLUGIN_ROOT}/hooks/" + script, cmds)
+
+    def test_the_lock_script_the_session_note_names_is_in_a_refreshed_copy(self):
+        """The note prints <plugin folder>/tools/app-lock/app-lock.ps1; a Cursor copy made by the refresh must hold that file."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("pointer_hook", ROOT / "hooks" / "cad_rules_pointer.py")
+        hook = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hook)
+        named = hook.PLUGIN / "tools" / "app-lock" / "app-lock.ps1"
+        self.assertIn(str(named), hook.lock_note("CAD-RULES.md"))
+        rel = named.relative_to(hook.PLUGIN).as_posix()
+        self.assertIn(rel, cr.FILES)
+        tmp = Path(tempfile.mkdtemp())
+        folder = tmp / "handbuilt-cad"
+        folder.mkdir()
+        dest = tmp / "home" / ".cursor" / "plugins" / "local" / "handbuilt-cad"
+        write(dest / ".cursor-plugin" / "plugin.json", "{}")
+        write(dest / ".source-commit", OLD + "\n")
+
+        def real_clone(url, into):
+            for name in cr.INCLUDE:
+                shutil.copytree(ROOT / name, into / name, ignore=shutil.ignore_patterns("__pycache__"))
+            for name in cr.FILES:
+                (into / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / name, into / name)
+            return NEW
+        state = cr.background_pass(folder, dest, head_of=lambda u: NEW, clone_to=real_clone)
+        self.assertEqual(state["status"], "refreshed")
+        self.assertEqual((dest / rel).read_bytes(), (ROOT / rel).read_bytes())
+        # A copy stamped current but made before the script was carried is refreshed once more.
+        (dest / rel).unlink()
+        self.assertIn(rel, cr.missing_files(dest))
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":
