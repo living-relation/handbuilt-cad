@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-26: A part made two ways has one set of tolerances again, the looser of the two
+
+- The title block of a part that is cut, bent, welded or printed and then machined shows one set of tolerances, the looser of its processes. The second column, `MACHINED (MACH)`, is gone, and so is the word `MACH` after a size.
+- A size that must be tighter gets the engineer's own tolerance beside it, which prints as typed.
+- The numbers for each process did not change.
+- An old drawing file that still marks sizes as machined stops with a message, so a tight size can't turn loose without anyone knowing.
+- Nothing to do on a PC.
+
 ## 2026-12-26: Drawings can't change how they look without your own words on record
 
 - Six sample drawings (two parts, an assembly with a long parts list, sheet metal, a bent bar, a weldment) are now drawn before and after every change to the drawing tools. If a sheet comes out different, the change can't be merged until your words about it, with the date, are written in the decisions list.

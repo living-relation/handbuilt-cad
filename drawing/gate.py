@@ -108,7 +108,6 @@ NOT_GATED = {
     'notes_refused': 'already left off the drawing (19)', 'notes_trimmed': 'already left off the drawing (19)',
     'chamfers': 'what was called out', 'faceted_edges': 'what was left alone', 'aux_views': 'what was drawn',
     'ortho_warnings': 'the size views fell back to sheet 1 (13c)', 'asm_tol_ignored': 'the generic block was printed (58)',
-    'mach_marked': 'counted with the tolerance block below', 'two_tolerance_sets': 'counted with the tolerance block below',
     'dims_made_ordinate': "counted below when a typed text was dropped",
     'process_confirmed': 'a later drawing may go on with the last answer (58a)',
 }
@@ -137,11 +136,6 @@ def found(ck):
         add('86a', 'unfold', f"flat pattern and model: {w}", 'make the blank and the model agree')
     if (ck.get('sheet_metal') or {}).get('release_ok') is False:
         add('99', 'release_ok', f"{(ck['sheet_metal'].get('mode') or 'draft')} drawing of a model that fails its checks", 'fix the model', RELEASE)
-    two, mach = ck.get('two_tolerance_sets'), ck.get('mach_marked')
-    if two and not mach:
-        add('58b', 'two_tolerance_sets', 'the tolerance block has a MACHINED column and no dimension is marked for it', "ask the engineer which are machined ('mach': True)")
-    if mach and not two:
-        add('58b', 'mach_marked', f"{len(mach)} dimension(s) marked machined and the tolerance block has one set", 'take the mark off, or give both processes')
     for e in ck.get('dims_made_ordinate') or []:
         if e.get('not_printed'):
             add('50', 'dims_made_ordinate', f"typed text {e['not_printed']} is not printed ({e.get('view')}, {e.get('dim')})", "put it on the ordinate's name")
