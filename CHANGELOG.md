@@ -5,6 +5,15 @@
 - Engraved or raised text now stands on a thin line, and that line is dimensioned from the part's edges both ways. The callout gives the letters, the depth, the font and the font size.
 - When the letters have another color than the part, the callout says how they get it and which color: PAINT FILL: WHITE, RAL 9003, or LASER MARK: BLACK.
 - The font, its size and the color come from the CAD sketch or the engineer. A STEP file does not hold them, so a drawing without them is NOT READY and says what is missing. It also asks when the CAD file colors the letters and nobody said why, or when the size can't be right for the letters.
+## 2026-12-26: Sessions waiting for Fusion or harness.design now get the app in order
+
+- A session that asks for the Fusion Desktop or harness.design lock while another one has it is put in a waiting line. Before, whoever asked first after a release got it, so a waiting session could be passed over.
+- When the lock comes free, only the first in line can take it. It gets 2 to 15 minutes, by how often it has been asking, so a session that looks only every few minutes keeps its turn. If it doesn't come, the next one gets its turn.
+- A session that stops asking drops out of the line by itself after 45 minutes, or at once when it says it has left.
+- The status readout lists who is waiting, so a session with several jobs can give the app up between them.
+- A session still running the older script is not held back by the line until its copy updates. Locks it holds are respected as before.
+- Nothing to do on a PC.
+
 ## 2026-12-26: Drawings of any size, and scales you type yourself
 
 - An assembly of any size gets a drawing now. The scales used to stop at 1:200, so anything longer than about 25 m ran off the sheet and was refused. They go on in the standard steps (1:500, 1:1000, 1:2000 and so on) for as long as needed.

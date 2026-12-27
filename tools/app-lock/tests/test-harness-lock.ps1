@@ -34,6 +34,7 @@ try {
     Check 'harness status shows id' ($hs.out -like '*rBjB*') $true
     Check 'harness acquire B refused' (Run acquire -Name harness-design -Holder B -Kind remote).code 2
     Check 'harness checkin B refused' (Run checkin -Name harness-design -Holder B).code 2
+    Check 'B stops waiting (leaves the line)' (Run leave -Name harness-design -Holder B).code 0
     Check 'harness checkin A' (Run checkin -Name harness-design -Holder A -Files 'QjYZ').code 0
     Check 'harness check fresh held' (Run check -Name harness-design).code 1
     Age-Lock $harness 600
