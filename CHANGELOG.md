@@ -13,6 +13,21 @@
 - On machined and cut parts the radius callout's leader leaves the slot's near end and runs outward, instead of crossing the part. A blind slot shows its depth beside the radius.
 - The engineer can pick another style for a drawing: one callout with the distance between the radius centers, one with the overall length, or two dimensions on the slot. The style never depends on how the part is made.
 
+## 2026-12-26: New default tolerance blocks
+
+- The default numbers in the tolerance block changed for most ways of making a part. They now go by decimal places, whatever the part's size, and are looser only where a process can't hold them. Each number has a named shop or engineering source; the ISO classes are no longer the basis.
+- Inch `.X / .XX / .XXX`, all plus or minus (the mm block shows the same amounts):
+  - Machined metal, assemblies, nothing named: `.1 / .01 / .005`, as before.
+  - Router, laser under 1/4 in, punch up to .13 in: `.1 / .01 / .005` (the last was `.008`).
+  - Laser 1/4 in and thicker, waterjet, machined plastic or wood: `.1 / .02 / .010` (was `.2 / .03 / .020`).
+  - Punch over .13 in: `.1 / .02 / .015` (was `.2 / .03 / .020`).
+  - Bent sheet metal: `.1 / .03 / .020` (the first was `.2`).
+  - Welded sheet metal: `.1 / .06 / .030` (was `.2 / .08 / .039`). Plasma: the same (was `.3 / .06 / .039`).
+  - Sawn metal: `.1 / .06 / .030` (was `.1 / .01 / .005`, so this one got looser). Holes drilled in a sawn part take these rows too: a hole that matters needs your own tolerance beside it.
+  - Large weldments: `.2 / .13 / .063`.
+- A laser cut now changes to the looser rows at 1/4 in (it was over .13 in). Waterjet and plasma no longer change with thickness.
+- Weldments come in two kinds now: welded sheet metal and large weldment. The "how is it made" question offers both. A drawing whose saved answer only says "weldment" or "welded" stops and asks which one it is. It never guesses.
+- Not changed: 3D prints (their new numbers come separately), circuit boards, harnesses, engraved marks, angles, and how the block looks.
 ## 2026-12-27: Big assembly drawings are made faster
 
 - Assembly drawings take much less time and come out exactly the same. A sample enclosure with 10 views went from about 2 minutes to 45 seconds. How much a real drawing gains depends on its parts.

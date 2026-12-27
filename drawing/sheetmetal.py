@@ -102,16 +102,14 @@ SHORT = {'HR': 'HOT ROLLED STEEL', 'HRS': 'HOT ROLLED STEEL', 'HR STEEL': 'HOT R
          'AL': 'ALUMINUM', '5052': 'AL 5052', '5052-H32': 'AL 5052-H32', '6061': 'AL 6061', '6061-T6': 'AL 6061-T6', 'CU': 'COPPER',
          'C110': 'COPPER C110', 'C11000': 'COPPER C11000', 'A1011': 'HOT ROLLED STEEL A1011', 'A1008': 'COLD ROLLED STEEL A1008',
          'A653': 'GALVANIZED STEEL A653'}                  # a bare abbreviation, spelled out; nothing else is ever added
-# how the blank is cut (rule 77): sheet cutting, or 'saw' (sawn to length and drilled) and 'machined' (milled), which take
-# the machined tolerance rows. The rows themselves are dwg.TOL_CLASS.
+# how the blank is cut (rule 77): sheet cutting, 'saw' (sawn to length and drilled, the sawn metal rows) or 'machined' (milled, the
+# machined rows). The rows themselves are dwg.TOL_CLASS.
 CUT_PROCESSES = ('laser', 'punch', 'waterjet', 'plasma', 'co2_laser', 'router', 'saw', 'machined')
 STOCK_KINDS = ('sheet', 'bar')            # what the blank is cut from (rule 75); a sawn blank is bar unless the spec says sheet
 CUT_NAMES = {'co2_laser': 'CO2 LASER'}   # how the cut row names a process (else its key in capitals)
 NONMETAL_CUTS = ('router', 'co2_laser')   # their flat cut parts are often plastic or wood: block named CUT PART
-CUT_NO_THICK_FLOOR = ('router',)   # an end mill holds its tolerance through the thickness: no over-.13 floor
 STOCK_SHEETS_IN = ((48, 96), (48, 120), (60, 120))        # US standard sheets; 60 x 120 only when needed
 STOCK_SHEETS_MM = ((1000, 2000), (1250, 2500), (1500, 3000))
-THIN_LIMIT_IN = 0.13                                       # sheet tolerance rows change above this thickness
 ROUNDING_IN = .00002                                       # number noise only (a thickness kept to .001 mm), never extra tolerance
 BAR_SLOP_IN = .0005                                        # rounding allowed on a blank's width against its bar
 
@@ -333,8 +331,9 @@ def bar_size(g, units=None):
 # ---------------------------------------------------------------- tolerance blocks
 def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=True, process=None):
     """sheet-metal tolerance block (rules 58, 77): the one simple block (dwg.tol_block) with the cutting process and,
-    when the part is bent, the press brake combined (each row the looser value); a cut over .13 thick takes
-    ISO 2768-c; bends longer than 24 in: angles ±2°. process: the part's own process note, combined too."""
+    when the part is bent, the press brake combined (each row the looser value); a laser cut in 1/4 in and thicker and a
+    punch cut over .13 in take their thicker rows (dwg.THICK_CUT); bends longer than 24 in: angles ±2°. process: the part's own
+    process note, combined too."""
     if cut not in CUT_PROCESSES:
         raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
     note = ', '.join([cut] + (['press_brake'] if bends else []) + ([str(process)] if process else []))
@@ -342,9 +341,11 @@ def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=
 
 
 def weldment_tol_block(units='in', process=None):
-    """weldment tolerance block (rule 92): the one simple block with the weldment values, combined with any other
-    process the weldment's note names."""
-    return dwg.tol_block(units, ', '.join(['weldment'] + ([str(process)] if process else [])))
+    """weldment tolerance block (rule 92): the one simple block with the values of the kind the process note names
+    ('welded_sheet' or 'large_weldment'), combined with any other process in the note. A note that names neither kind stops
+    with a question (dwg.ProcessQuestion): the program never guesses which of the two a weldment is."""
+    welded = any(dwg.PROCESSES[k][1] == 'welded' for k in dwg.process_keys(process))
+    return dwg.tol_block(units, ', '.join(([] if welded else ['weldment']) + ([str(process)] if process else [])))
 
 
 # ---------------------------------------------------------------- bend math
