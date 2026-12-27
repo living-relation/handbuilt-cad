@@ -31,7 +31,7 @@ Written 2026-12-27 00:10 ET from the main chat's notes; merged so far that night
 - In line now, one after the other: PR 277 (groove angle and root gap on the weld symbol) → 287 (K factor table) → 288 (tolerance blocks by decimal places) → 286 (no cosmetic threads in assembly drawings) → 276 (rev triangles, ECR column, dates).
 - Each after the owner's yes on its picture: PR 289 (location lines and counts, question T2) · 279 (slots, callout text off the part, question U4) · 281 (far side and counts, questions D4, U2, U3) · 290 (bend radius, question I1).
 - On hold: PR 284 (leaders that touch, question U7).
-- Not open yet: the rule that a personal project needs no drawing (the owner's Z3 answer, DECISIONS 2026-12-26) · printed parts dimensioned like machined ones (question U5).
+- Not open yet: printed parts dimensioned like machined ones (question U5).
 
 ## Open questions
 Ask order, kept by the main chat (one question at a time, one card at a time; a thread sends its questions there). Written 2026-12-27: T2 (asked, card open) → D4 → I1 → G1 → U2 → U3 → U4 → U5 → U6 → U7 → U8 → J1 → H19 → U9 → U10 → U11 → U12 → U13 → U14 → U15 → U16 → D3 → U1 → U17 → U18 → U19 → U20 → U21 → U22. Four of them are written in full by the open PR that raised them and arrive here when it merges: D3 (PR 281), J1 (PR 287), I1 (PR 290) and G1 (PR 288: how a 3D print drawing shows its width and height tolerances; picture tolerance-blocks/print-block/proposal.png). A picture path is a project file. Every pick below is the main chat's or a thread's, not the owner's words, unless it says so.

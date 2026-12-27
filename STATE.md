@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: f593406
+Last_Verified_SHA: 9825e11
 Updated: 2026-12-26 -- Claude (counts cover only what a view shows; a through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; thin wall between facing holes gets a section and detail; DRAWING-RULES 21b 21d 21e 54)
 
 ## Current Goal
