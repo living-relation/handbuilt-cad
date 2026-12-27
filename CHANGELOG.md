@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27: Callout text never sits on the part
+
+- On a flat pattern, the text of every hole, slot and radius callout now stands off the blank, beside its nearest clear edge, with the leader running out to it. Until now it was written on the blank next to its feature.
+- Machined part views already kept callout text off the part; that is now a written rule with its own test.
+- When a sheet has no room off the part on any side, the text goes on the part as before and the drawing prints a warning. It never stops the drawing.
+
 ## 2026-12-26: Slots are sized by their end radius and placed by both radius centers, on every part
 
 - A slot prints its end radius, 2X R5, with a location line to each of its two radius centers and a cross on each. Nothing is placed or marked at its middle. This is the way the owner circled as correct.
@@ -7,6 +13,11 @@
 - On machined and cut parts the radius callout's leader leaves the slot's near end and runs outward, instead of crossing the part. A blind slot shows its depth beside the radius.
 - The engineer can pick another style for a drawing: one callout with the distance between the radius centers, one with the overall length, or two dimensions on the slot. The style never depends on how the part is made.
 
+## 2026-12-26: Weldment cut lists read from the bottom up
+
+- The cut list on a welded frame drawing now reads like the parts list: its headings are at the bottom, item 1 sits just above them and the numbers go up. The table stays in the same place and has the same size, and its CUT LIST title stays on top.
+- One drawing can turn its own cut list around (headings on top, reading down) with the setting `cut_list_reads: 'down'`. Parts lists have no such setting: they always read from the bottom up.
+- A cut list that reads the wrong way makes the drawing NOT READY.
 ## 2026-12-26: The parts list has a little space above the title block again
 
 - The parts list stands 3 mm above the title block on sheet 1 again, and now the same 3 mm above the title strip on later sheets. It still stands against the right border and reads bottom to top.
