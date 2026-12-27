@@ -43,7 +43,8 @@ def test_clerical_and_model_bumps():
 def test_dates():
     import datetime
     assert R.to_ddmmyy("2026-10-17") == "17/10/26"
-    assert R.to_ddmmyy("7/3/2026") == "07/03/26"
+    assert R.to_ddmmyy("7/3/26") == "07/03/26" and R.to_ddmmyy("17/3/2026") == "17/03/26"
+    with pytest.raises(R.AmbiguousDate): R.to_ddmmyy("7/3/2026")     # four-digit year, reads both ways: it stops
     assert R.to_ddmmyy(datetime.date(2026, 1, 2)) == "02/01/26"
     with pytest.raises(ValueError): R.to_ddmmyy("Oct 17")
 

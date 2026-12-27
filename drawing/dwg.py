@@ -2199,12 +2199,21 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
         box(x,y0,x+w,y1,lab1 if lab=='UNLESS OTHERWISE SPECIFIED' else lab,v,VALUE_H,b); x+=w
 
 # ---------------- rev log (top right, sheet 1) ----------------
-REVLOG_COLS=(9,66,18,15)     # Rev | Description | By | Date  (108 mm wide)
+REVLOG_PAD=1.0               # clear space each side of the longest text in the ECR, REV, BY and DATE columns (the owner,
+                             # 2026-12-26: "The Rev log columns use too much margin on either side of the cell text. That takes up too much space")
+REVLOG_ECR='ECR-999999'      # the longest change request number the first column holds on one line: "ECR-" and six digits
+REVLOG_COLS=(17,8,58,9,16)   # ECR | Rev | Description | By | Date  (108 mm wide). Each of the four short columns is its longest
+                             # text plus REVLOG_PAD each side (ECR-999999, REV, three initials, MM/DD/YYYY); DESCRIPTION takes the rest
+REVLOG_DESC=2                # index of the DESCRIPTION column (left-aligned, its own text height); BY is the next one
 REVLOG_RH=4.2                # minimum row height; a row grows when its text wraps
 REVLOG_H=(1.8,1.7)           # text height: description, other columns
 REVLOG_HMIN=1.3              # smallest text height the wrap may shrink to
 REVLOG_MAX_H=48.0            # table height cap (mm); past it the text shrinks a step before growing into the views
 REVLOG_LP=1.45               # line pitch / text height
+
+def _revs_mod():
+    import revs
+    return revs
 
 def _wrap(t,w,h):
     """wrap t to column width w (mm) at text height h; never truncates."""
@@ -2222,8 +2231,9 @@ def revlog_layout(rows,max_h=REVLOG_MAX_H):
     while True:
         cells=[];hts=[]
         for e in (rows or [None]):
-            c=('-','(NO REV LOG)','','') if e is None else (e.rev,e.desc,e.by,e.date)
-            ls=[_wrap(x,REVLOG_COLS[k],hd if k==1 else ho) if k in (1,2) else [str(x)] for k,x in enumerate(c)]
+            c=('','-','(NO REV LOG)','','') if e is None else (getattr(e,'ecr',''),e.rev,e.desc,e.by,_revs_mod().to_mmddyyyy(e.date))
+            ls=[_wrap(x,REVLOG_COLS[k],hd if k==REVLOG_DESC else ho) if k in (REVLOG_DESC,REVLOG_DESC+1) else [str(x)] for k,x in enumerate(c)]
+            ls[0]=[t for t in re.split(r'[,;\s]+',str(c[0]).strip()) if t] or ['']      # several ECR numbers on a row: one a line, the row grows
             n=max(len(l) for l in ls)
             cells.append(ls); hts.append(max(REVLOG_RH,n*max(hd,ho)*REVLOG_LP+1.4))
         tot=REVLOG_RH*2+sum(hts)
@@ -2253,17 +2263,17 @@ def revlog_table(sh,rows,x1=PW-10,y1=PH-10):
     sh.line((x0,y1-rh),(x1,y1-rh),'thin')
     sh.items.append(('tx',(x0+x1)/2,y1-rh/2,'REVISIONS',2.2,'center','center',0,True,False,'TEXT'))
     yt=y1-rh
-    for k,hdr in enumerate(('REV','DESCRIPTION','BY','DATE')):
+    for k,hdr in enumerate(('ECR','REV','DESCRIPTION','BY','DATE')):
         sh.items.append(('tx',(xs[k]+xs[k+1])/2,yt-rh/2,hdr,1.8,'center','center',0,True,False,'TEXT'))
     yt-=rh; sh.line((x0,yt),(x1,yt),'thin')
     for ls,r in zip(cells,hts):
         for k,lines in enumerate(ls):
-            h=hd if k==1 else ho; lp=max(hd,ho)*REVLOG_LP
+            h=hd if k==REVLOG_DESC else ho; lp=max(hd,ho)*REVLOG_LP
             ytop=yt-r/2+(len(lines)-1)*lp/2
             for i,t in enumerate(lines):
                 y=ytop-i*lp
-                if k==1: sh.items.append(('tx',xs[k]+1,y,t,h,'left','center',0,False,False,'TEXT'))
-                else: sh.items.append(('tx',(xs[k]+xs[k+1])/2,y,t,h,'center','center',0,k==0,False,'TEXT'))
+                if k==REVLOG_DESC: sh.items.append(('tx',xs[k]+1,y,t,h,'left','center',0,False,False,'TEXT'))
+                else: sh.items.append(('tx',(xs[k]+xs[k+1])/2,y,t,h,'center','center',0,k==REVLOG_DESC-1,False,'TEXT'))
         yt-=r
         if yt>y0+1e-6: sh.line((x0,yt),(x1,yt),'thin')
     for a in xs[1:-1]: sh.line((a,y0),(a,y1-rh),'thin')
@@ -2277,13 +2287,34 @@ def _iso_day(v,what):
     try: return datetime.datetime.strptime(_R.to_ddmmyy(v),"%d/%m/%y").date().isoformat()
     except ValueError: raise ValueError(f"{what}: {v!r} is not a date (use YYYY-MM-DD)") from None
 
-def approval_stamp(spec,rows=(),rev=None):
+def approval_process(spec,revlog_path=None):
+    """whether this job has an approval step at all (DRAWING-RULES 57a). Most jobs have none: a personal project, or anyone using
+    the toolkit on their own (the owner, 2026-12-26: "in cases where there is no actual approval process and it's just me, you can
+    just put the rev on there as soon as it's generated"). A job has one when the spec says so ('approval_process': True / False),
+    or when it carries approval records: spec 'approval_dates' or an APPROVALS.json beside the rev log (a part kept in a vault)."""
+    import revs as _R
+    v=spec.get('approval_process')
+    if v is not None: return bool(v)
+    if spec.get('approval_dates'): return True
+    if revlog_path and os.path.isfile(str(revlog_path)):
+        d=os.path.dirname(os.path.abspath(str(revlog_path))); pn=spec.get('pn')
+        return any(os.path.isfile(os.path.join(d,n)) for n in ([f"{pn}.{_R.APPROVALS_NAME}"] if pn else [])+[_R.APPROVALS_NAME])
+    return False
+
+def rev_box(spec,rev):
+    """what the REV box prints: the letter, or nothing while a job with an approval step waits for its approval (DRAWING-RULES 57a).
+    The rev log and the revision triangles show the letter either way."""
+    return '' if (spec.get('_approval') or {}).get('rev_held') else (rev or '-')
+
+def approval_stamp(spec,rows=(),rev=None,process=True):
     """APPROVED BY and DATE are one stamp, filled together from the engineer's approval (the owner, 2026-12-24: "The person that
     approves it there's initials have to appear in that block and that's the date that gets stamped. There is no date for drawn
-    by"; DRAWING-RULES 43, 57). Not approved (no spec 'approved'): both boxes blank, the drawing is for review; a dated rev log row is listed. Approved: the
+    by"; DRAWING-RULES 43, 57). Not approved (no spec 'approved'): both boxes blank. With an approval step (`process`) the drawing is
+    then for review, the REV box stays empty (`rev_held`) and a dated rev log row is listed; with none, blank boxes mean nothing
+    and nothing is listed (DRAWING-RULES 57a). Approved: the
     date is spec 'approved_date', else this letter's sparkCAD approval (spec 'approval_dates'), else this letter's rev log row;
     none of them: ValueError, never today's date. The rev log row of the revision carries the same date; a row that differs is
-    listed. Returns dict(approved, by, date, revlog_date, problems) for the title block and the check report."""
+    listed. Returns dict(approved, process, rev_held, by, date, revlog_date, problems) for the title block and the check report."""
     import revs as _R
     pn=spec.get('pn'); by=initials_only(spec.get('approved'),'APPROVED BY')
     try: letter=_R.parse_rev(rev)[0] if rev not in (None,'','-') else None
@@ -2294,9 +2325,9 @@ def approval_stamp(spec,rows=(),rev=None):
     spark=next((_iso_day(v,f"{pn}: spec 'approval_dates'") for k,v in (spec.get('approval_dates') or {}).items() if letter and str(k).strip().upper()==letter),'')
     if not by:
         probs=["spec 'approved_date' is set but 'approved' (the approver's initials) is not: both boxes stay blank"] if typed else []
-        if row_day: probs.append(f"rev log row {letter} is dated {row_day} but the drawing is not approved: that date is the approval's, so set "
+        if row_day and process: probs.append(f"rev log row {letter} is dated {row_day} but the drawing is not approved: that date is the approval's, so set "
                                  "'approved' to the approver's initials, or leave the row's date blank until then")
-        return dict(approved=False,by='',date='',revlog_date=row_day,problems=probs)
+        return dict(approved=False,process=bool(process),rev_held=bool(process and letter),by='',date='',revlog_date=row_day,problems=probs)
     day=typed or spark or row_day
     if not day:
         raise ValueError(f"{pn}: APPROVED BY is {by} but there is no approval date: set spec 'approved_date' to the day {by} approved "
@@ -2305,7 +2336,7 @@ def approval_stamp(spec,rows=(),rev=None):
     probs=[]
     if typed and spark and typed!=spark: probs.append(f"spec 'approved_date' {typed} differs from the sparkCAD approval {spark} for rev {letter}")
     if row_day and row_day!=day: probs.append(f"rev log row {letter} says {row_day}, the approval is {day}: the row takes the approval date")
-    return dict(approved=True,by=by,date=day,revlog_date=row_day,problems=probs)
+    return dict(approved=True,process=bool(process),rev_held=False,by=by,date=day,revlog_date=row_day,problems=probs)
 
 def resolve_revlog(spec,step_path=None):
     """Rev log rows for a spec: spec['revlog'] path, else REVLOG.md beside the STEP file, else legacy
@@ -2330,7 +2361,7 @@ def resolve_revlog(spec,step_path=None):
     if rev in (None,'','1') and rows: rev=rows[-1].rev
     _R.check_letter_matches(rev,rows)
     if not rows: warned('8',f"no rev log for {spec.get('pn')} (add <model>.{_R.REVLOG_NAME} or {_R.REVLOG_NAME} beside the model)",when='release')
-    spec['_approval']=approval_stamp(spec,rows,rev)   # APPROVED BY and DATE: one stamp, from the approval (DRAWING-RULES 57)
+    spec['_approval']=approval_stamp(spec,rows,rev,approval_process(spec,p))   # APPROVED BY and DATE: one stamp, from the approval (DRAWING-RULES 57, 57a)
     return rows,rev,src
 
 def overlap_warnings(sh,rect,styles=('vis','dim'),pad=0.5):
@@ -2527,9 +2558,9 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     else: d['ok']=True
     d.update({k:v for k,v in (extra or {}).items() if k!='not_ballooned'})
     ap=d.get('approval')
-    if ap is not None and not ap.get('approved'):     # a note only: it can be built for review, it is not finished (DRAWING-RULES 57)
-        print(f"NOTE: {pn}: not approved yet: APPROVED BY and DATE are blank. The drawing is for review and is not finished until the "
-              "engineer approves it (then set spec 'approved' and 'approved_date' and rebuild; DRAWING-RULES 57)")
+    if ap is not None and not ap.get('approved') and ap.get('process'):     # only a job with an approval step (DRAWING-RULES 57a)
+        print(f"NOTE: {pn}: not approved yet: REV, APPROVED BY and DATE are blank. The drawing is for review and is not finished until the "
+              "engineer approves it (then set spec 'approved' and 'approved_date' and rebuild; DRAWING-RULES 57, 57a)")
     if ap and ap.get('problems'): print(f"WARNING: {pn}: approval stamp (DRAWING-RULES 57): {ap['problems']}")
     if d.get('sheet_ref_problems'):
         d['ok']=False

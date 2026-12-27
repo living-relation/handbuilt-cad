@@ -1,8 +1,13 @@
-"""Revision triangles: the rev letter inside a triangle, drawn next to every item that changed in a full-letter rev.
+"""Revision triangles: the rev letter inside a triangle, drawn next to what changed in a full-letter rev.
 
-Rule (DRAWING-RULES 33): every full-letter revision puts a revision symbol next to each item on the drawing that changed; a changed
-part number also gets one next to its BOM row. Clerical revs (C.01 ...) have none and are not in the rev log. Rev A (a new drawing)
-has nothing that "changed", so it needs none.
+Rule (DRAWING-RULES 33): a full-letter revision puts ONE revision symbol near each view that changed and ONE beside the parts
+list when rows changed, however many things changed there; the rev log's description says what changed (the owner, 2026-12-26,
+on the picture of grouped triangles: "Rev triangles look good however you can still do less. Scratch the { idea. Just put a
+triangle next to the bom somewhere. The Rev table description can cover that item changed to what. Same for changes on views.
+You're putting the triangles too close all over. Just put one near but not directly on the view that was changed. The Rev log
+description cell covers the finer details enough."). SOLIDWORKS leaves the number and the places to the drafter too ("Click to
+place one or more revision symbols on the drawing", help: Adding a Revision).
+Clerical revs (C.01 ...) have none and are not in the rev log. Rev A (a new drawing) has nothing that "changed", so it needs none.
 
 Declaring what changed - `spec['rev_marks']` (a list) and/or `<part no>.REVMARKS.json` beside the rev log
 (`{"accumulate": true, "marks": [...]}`; the file is where the history lives, so old marks survive later revs). One entry per place:
@@ -12,21 +17,28 @@ Declaring what changed - `spec['rev_marks']` (a list) and/or `<part no>.REVMARKS
     {"rev": "C", "note": 3}                      note 3 in the NOTES block
     {"rev": "C", "view": "front", "at": [x,y,z]} a model point (mm) as seen in that view (part drawings: front/top/right/iso;
                                                  assemblies: front/top/right/iso)
+    {"rev": "C", "view": "front"}                the whole view: one triangle on its envelope, for every change in it
     {"rev": "C", "page": [x, y]}                 a page point (mm)
     optional on any: "sheet": "step:3" (default 1; a "bom" mark finds the sheet its row is on, sheet 1 or a BOM sheet;
                      assemblies take a sheet anchor, DRAWING-RULES 13b, and refuse a typed number other than 1),
                      "note_text": "free text for the record"
 
+One triangle per place: every mark of one letter in one view (point marks, a whole-view mark, the balloons round that view)
+shares one triangle, which stands just off the upper right corner of the view's envelope, clear of the view and of its lines
+and dimensions; every `bom` mark of one letter on one parts list shares one, in the margin beside the table; every `note` mark
+of one letter shares one beside the notes. A `page` mark keeps its own. No leader and no bracket.
+
 Old triangles accumulate by default (owner decision N42 = B): when Rev C comes out the Rev B and older triangles stay on the sheet. Set
 `spec['rev_marks_accumulate'] = False` (or `"accumulate": false` in the file) to show only the current letter's. Marks for a letter
 newer than the drawing's rev are ignored.
 
-Placement: the triangle goes in the nearest free spot round its anchor (preferred side first), where it touches no line, text, other
-triangle, the frame, the title block or any table (BOM, cut list, hole / bend / weld tables: the whole table is solid, empty cell
-space included, so a triangle never lands in a cell). A BOM-row mark goes in the margin beside its own row, at the row's height:
-left of the table first, then right; several marks on one row stack outward side by side. Only when that row line has no room does
-it fall back to the nearest free spot. A mark that finds no free spot is reported in `unplaced`, never drawn on top of something.
-`apply()` returns the report that goes into `<pdf>.checks.json`: `rev_marks` {letter: placed count}, `rev_marks_unplaced`,
+Placement: the triangle goes in the nearest free spot round its place (preferred side first), where it touches no line, text,
+other triangle, the frame, the title block or any table (BOM, cut list, hole / bend / weld tables: the whole table is solid, empty
+cell space included, so a triangle never lands in a cell). The parts list triangle goes in the margin beside the table, level with
+the middle changed row: left of the table first, then right; several letters stack outward side by side. Where the full size finds
+no room a smaller one (SMALL) is tried.
+A mark that finds no free spot is reported in `unplaced`, never drawn on top of something.
+`apply()` returns the report that goes into `<pdf>.checks.json`: `rev_marks` {letter: triangles drawn}, `rev_marks_unplaced`,
 `rev_marks_accumulate`, `rev_marks_in_table` (triangles inside a table: always empty unless placement broke). `check()` adds `rev_marks_missing`: the drawing's letter and (accumulate on) every older logged full letter
 after A and after `rev_marks_exempt_through` that has no triangle. Any miss, a triangle inside a table, or a rev-log date that differs from its release record
 (`revlog_date_problems`), makes `ok` false and the build raises RevRecordError.
@@ -42,6 +54,9 @@ import revs as R
 
 ACCUMULATE_DEFAULT = True      # owner decision N42 = B (2026-10-19)
 TRI = 6.4                      # triangle side, mm
+SMALL = 4.6                    # the smaller triangle, tried where the full size finds no room
+DIM_CLEAR = 1.5                # clear space to a dimension, extension or leader line, mm
+VIEW_CLEAR = 1.0               # a view's triangle stays this far outside the view's envelope, mm
 GAP = 0.6                      # clear space round the triangle, mm
 FRAME = (12.0, 12.0)           # keep this far inside the sheet edge
 MARKS_SUFFIX = '.REVMARKS.json'
@@ -99,13 +114,15 @@ class _Obstacles:
     """Everything already on a sheet that a triangle must not touch: lines, text, arrowheads, the frame margin."""
 
     def __init__(self, sh, PW, PH):
-        geoms = []
+        geoms, dims = [], []
         for it in sh.items:
             if it[0] == 'pl':
                 p = it[1]
                 if len(p) >= 2:
                     pts = [tuple(q) for q in (np.vstack([p, p[:1]]) if it[3] else p)]
                     geoms.append(LineString(pts))
+                    if it[2] == 'dim':
+                        dims.append(geoms[-1])
             elif it[0] == 'tx':
                 geoms.append(_text_poly(it))
             elif it[0] == 'tri' and len(it[1]) >= 3:
@@ -115,6 +132,7 @@ class _Obstacles:
         for r in getattr(sh, 'tables', []):            # BOM, cut list, hole / bend / weld tables: solid, cells included
             geoms.append(sbox(*r))
         self.geoms = geoms
+        self.dims = dims; self.dtree = STRtree(dims) if dims else None      # dimension, extension and leader lines: more room
         self.tree = STRtree(geoms) if geoms else None
         self.placed = []
         self.PW, self.PH = PW, PH
@@ -127,6 +145,11 @@ class _Obstacles:
         if self.tree is not None:
             for i in self.tree.query(z):
                 if z.intersects(self.geoms[int(i)]):
+                    return False
+        if self.dtree is not None:
+            w = poly.buffer(DIM_CLEAR)
+            for i in self.dtree.query(w):
+                if w.intersects(self.dims[int(i)]):
                     return False
         return not any(z.intersects(q) for q in self.placed)
 
@@ -147,36 +170,37 @@ def _dirs(pref):
     return out + [(start + 180) % 360]
 
 
-def _find_spot(obs, anchor_rect, pref):
-    """anchor_rect = (x0, y0, x1, y1) of the thing marked (a point is a zero-size rect). Nearest free triangle position."""
+def _find_spot(obs, anchor_rect, pref, side=TRI, keep=None):
+    """anchor_rect = (x0, y0, x1, y1) of the thing marked (a point is a zero-size rect). Nearest free triangle position.
+    keep: an area the triangle must stay out of (a view's envelope: the triangle goes near the view, never on it)."""
     x0, y0, x1, y1 = anchor_rect
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     rx, ry = (x1 - x0) / 2, (y1 - y0) / 2
-    for d in np.arange(0.0, 40.0, 1.0):
+    for d in np.arange(0.0, 60.0 if keep is not None else 40.0, 1.0):
         for a in _dirs(pref):
             ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
             # leave the anchor's own box, then walk d further out along the direction
             t = min(rx / abs(ca) if abs(ca) > 1e-9 else 1e9, ry / abs(sa) if abs(sa) > 1e-9 else 1e9)
             t = 0.0 if t > 1e8 else t
-            r = t + TRI * 0.58 + GAP + d
+            r = t + side * 0.58 + GAP + d
             px, py = cx + ca * r, cy + sa * r
-            poly = _tri_poly(px, py)
-            if obs.free(poly):
+            poly = _tri_poly(px, py, side)
+            if (keep is None or not poly.intersects(keep)) and obs.free(poly):
                 return px, py, poly
     return None
 
 
-def _beside_row(obs, row_rect, table_rect=None):
-    """A BOM-row mark: the nearest free spot on the row's own line, in the margin left of the table first, then right.
+def _beside_row(obs, row_rect, table_rect=None, size=TRI):
+    """A parts list mark: the nearest free spot on the row's own line, in the margin left of the table first, then right.
     Marks already placed on the row push the next one further out, so several letters stack side by side."""
     x0, y0, x1, y1 = table_rect or row_rect
     cy = (row_rect[1] + row_rect[3]) / 2
-    half = TRI / 2 + GAP
+    half = size / 2 + GAP
     for lo, hi in ((0.0, 20.0), (20.0, 60.0)):       # near the table: left, then right; only then further out
         for side in (-1, 1):
             for d in np.arange(lo, hi, 0.5):
                 px = x0 - half - d if side < 0 else x1 + half + d
-                poly = _tri_poly(px, cy)
+                poly = _tri_poly(px, cy, size)
                 if obs.free(poly):
                     return px, cy, poly
     return None
@@ -210,6 +234,8 @@ def _anchor(sh, m, views):
         v = views.get(m['view'])
         if v is None:
             return None
+        if 'at' not in m:                       # the whole view: its envelope
+            return tuple(v.bbox()), 'NE'
         p = v.P(m['at'])
         return (p[0], p[1], p[0], p[1]), 'NE'
     if 'page' in m:
@@ -224,7 +250,8 @@ def _draw(sh, poly, letter):
     pts = [tuple(q) for q in list(poly.exterior.coords)[:-1]]
     sh.pl(pts, 'dim', closed=True)
     c = poly.centroid
-    sh.txt(c.x, c.y - 0.2, letter, h=2.4 if len(letter) == 1 else 1.9, bold=True)
+    k = (poly.bounds[2] - poly.bounds[0]) / TRI     # a smaller triangle takes smaller text
+    sh.txt(c.x, c.y - 0.2 * k, letter, h=(2.4 if len(letter) == 1 else 1.9) * k, bold=True)
 
 
 def _bom_sheet(sheets, m):
@@ -250,17 +277,76 @@ def _sheet_index(sheets, m, anchors):
     return int(s) - 1
 
 
+def _mid_row(g):
+    """the row the parts list triangle sits beside: the middle one of the changed rows."""
+    rows = sorted((r for r in g.get('rows', [])), key=lambda r: -r[1])
+    return rows[(len(rows) - 1) // 2] if rows else g['rect']
+
+
+def _union(rects):
+    return (min(r[0] for r in rects), min(r[1] for r in rects), max(r[2] for r in rects), max(r[3] for r in rects))
+
+
+def _gap(a, b):
+    """clear distance between two rects (0 when they touch or overlap)."""
+    return math.hypot(max(a[0] - b[2], b[0] - a[2], 0.0), max(a[1] - b[3], b[1] - a[3], 0.0))
+
+
+def _view_of(views, rect):
+    """name of the view a balloon belongs to: the one whose envelope is nearest (None with no views on the sheet)."""
+    best = None
+    for name, v in (views or {}).items():
+        try:
+            d = _gap(tuple(v.bbox()), rect)
+        except Exception:
+            continue
+        if best is None or d < best[0]:
+            best = (d, name)
+    return best[1] if best else None
+
+
+def _areas(found, sheets, views_by_sheet):
+    """The triangles to draw (DRAWING-RULES 33): [{sheet, rev, rect, pref, kind, table, marks, rows, where}], in the order the
+    marks were declared. One per changed view, one per parts list and one for the notes, for each letter, however many marks
+    name things there; a page mark keeps its own. found = [(sheet index, mark, anchor rect, preferred side)]."""
+    out, by = [], {}
+    for si, m, rect, pref in found:
+        L = str(m['rev']).upper(); views = views_by_sheet.get(si) or {}
+        if 'bom' in m:
+            t = _table_of(sheets[si], rect)
+            key, g = (si, L, 'bom', t), dict(kind='bom', table=t, pref='W', where='parts list')
+        elif 'note' in m:
+            key, g = (si, L, 'note'), dict(kind='note', pref='E', where='notes')
+        elif 'page' in m:
+            key, g = (si, L, 'page', id(m)), dict(kind='page', pref=pref, where='page point')
+        else:
+            name = m['view'] if 'view' in m else _view_of(views, rect)
+            v = views.get(name)
+            if v is None:                           # a balloon on a sheet with no view record: at the balloon, as before
+                key, g = (si, L, 'item', id(m)), dict(kind='page', pref=pref, where='balloon')
+            else:
+                key, g = (si, L, 'view', name), dict(kind='view', pref='NE', env=tuple(v.bbox()), where=f'view {name}')
+        if key not in by:
+            by[key] = dict(g, sheet=si, rev=L, rects=[], marks=[], table=g.get('table'))
+            out.append(by[key])
+        by[key]['rects'].append(rect); by[key]['marks'].append(m)
+    for g in out:
+        g['rows'] = list(g['rects']) if g['kind'] == 'bom' else []
+        g['rect'] = g.get('env') or _union(g.pop('rects'))
+    return out
+
+
 def apply(spec, sheets, rev, revlog_path=None, PW=431.8, PH=279.4, anchors=None):
     """Draw the triangles for `rev` on `sheets`; returns the checks.json fields (see the module docstring).
     anchors: {sheet anchor: sheet no} (sheetrefs.anchor_map) for marks whose "sheet" names an anchor."""
     marks, acc = load(spec, revlog_path)
-    rep = dict(rev_marks={}, rev_marks_unplaced=[], rev_marks_accumulate=acc)
+    rep = dict(rev_marks={}, rev_marks_unplaced=[], rev_marks_accumulate=acc, rev_marks_grouped=[])
     if not marks or not rev or rev in ('-', ''):
         return rep
     views_by_sheet = {}
     for i, sh in enumerate(sheets):
         views_by_sheet[i] = getattr(sh, 'anch', {}).get('view', {})
-    obs = {}
+    obs, found = {}, []
     for m in select(marks, rev, acc):
         si = _sheet_index(sheets, m, anchors)
         if isinstance(si, str):
@@ -269,21 +355,32 @@ def apply(spec, sheets, rev, revlog_path=None, PW=431.8, PH=279.4, anchors=None)
         if si >= len(sheets):
             rep['rev_marks_unplaced'].append(dict(m, why='no such sheet'))
             continue
-        sh = sheets[si]
-        ob = obs.get(si) or obs.setdefault(si, _Obstacles(sh, PW, PH))
-        a = _anchor(sh, m, views_by_sheet[si])
+        a = _anchor(sheets[si], m, views_by_sheet[si])
         if a is None:
             rep['rev_marks_unplaced'].append(dict(m, why='anchor not on the sheet'))
             continue
-        spot = _beside_row(ob, a[0], _table_of(sh, a[0])) if 'bom' in m else None
+        found.append((si, m, a[0], a[1]))
+    for g in _areas(found, sheets, views_by_sheet):
+        si, sh = g['sheet'], sheets[g['sheet']]
+        ob = obs.get(si) or obs.setdefault(si, _Obstacles(sh, PW, PH))
+        spot = None
+        for side in (TRI, SMALL):
+            if g['kind'] == 'bom':
+                spot = _beside_row(ob, _mid_row(g), g['table'], side)
+            if g['kind'] == 'view':                    # off the envelope's upper right corner first, never on the view
+                x0, y0, x1, y1 = g['rect']
+                spot = _find_spot(ob, (x1, y1, x1, y1), 'NE', side, sbox(x0, y0, x1, y1).buffer(VIEW_CLEAR))
+            spot = spot or _find_spot(ob, g['rect'], g['pref'], side)
+            if spot:
+                break
         if spot is None:
-            spot = _find_spot(ob, *a)
-        if spot is None:
-            rep['rev_marks_unplaced'].append(dict(m, why='no free spot'))
+            rep['rev_marks_unplaced'] += [dict(m, why='no free spot') for m in g['marks']]
             continue
-        _draw(sh, spot[2], str(m['rev']).upper())
+        if len(g['marks']) > 1:
+            rep['rev_marks_grouped'].append(dict(rev=g['rev'], marks=len(g['marks']), where=g['where']))
+        _draw(sh, spot[2], g['rev'])
         ob.placed.append(spot[2])
-        rep['rev_marks'][str(m['rev']).upper()] = rep['rev_marks'].get(str(m['rev']).upper(), 0) + 1
+        rep['rev_marks'][g['rev']] = rep['rev_marks'].get(g['rev'], 0) + 1
     rep['rev_marks_in_table'] = in_tables(sheets)
     return rep
 

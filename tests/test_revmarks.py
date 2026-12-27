@@ -246,3 +246,76 @@ def test_triangle_inside_a_table_fails_the_check():
         RM.raise_if_problems('T', dict(rev_marks_in_table=hit))
     rep = RM.apply(dict(pn='T', rev_marks=[M('B', bom=2)]), [_bom_sheet(4)[0]], 'B')
     assert rep['rev_marks_in_table'] == []
+
+
+def _bom_rows(n):
+    sh = dwg.Sheet(); sh.tables.append((300, 100, 400, 100 + 8 * n))
+    for i in range(1, n + 1):
+        sh.anch['bom'][i] = (300, 100 + 8 * (i - 1), 400, 100 + 8 * i)
+    return sh
+
+
+class _V:
+    def __init__(s, box): s.box = box
+    def bbox(s): return s.box
+    def P(s, p): return (p[0], p[1])
+
+
+def test_one_triangle_beside_the_parts_list_for_a_letter():
+    """the owner, 2026-12-26: "Scratch the { idea. Just put a triangle next to the bom somewhere. The Rev table description can
+    cover that item changed to what." (DRAWING-RULES 33)."""
+    sh = _bom_rows(6); n = len(sh.items)
+    rep = RM.apply(dict(pn='T', rev_marks=[M('B', bom=i) for i in (1, 2, 3, 6)]), [sh], 'B')
+    assert rep['rev_marks'] == {'B': 1} and rep['rev_marks_grouped'] == [dict(rev='B', marks=4, where='parts list')]
+    assert rep['rev_marks_unplaced'] == [] and rep['rev_marks_in_table'] == []
+    (_, t), = sh.revtris
+    assert t.bounds[2] < 300 and 100 <= t.centroid.y <= 148 and t.bounds[2] - t.bounds[0] == pytest.approx(RM.TRI)     # in the margin beside the table
+    assert [it for it in sh.items[n:] if it[0] == 'pl' and not it[3]] == [] and sh.leaders == []                        # no bracket, no leader
+    sh = _bom_rows(6)                                                   # one changed row: the same single triangle
+    assert RM.apply(dict(pn='T', rev_marks=[M('B', bom=4)]), [sh], 'B')['rev_marks'] == {'B': 1}
+    sh = _bom_rows(6)                                                   # another letter gets its own
+    assert RM.apply(dict(pn='T', rev_marks=[M('B', bom=i) for i in (1, 2, 3)] + [M('C', bom=2)]), [sh], 'C')['rev_marks'] == {'B': 1, 'C': 1}
+
+
+def test_one_triangle_near_a_changed_view_never_on_it():
+    """the owner, 2026-12-26: "Same for changes on views. You're putting the triangles too close all over. Just put one near but
+    not directly on the view that was changed. The Rev log description cell covers the finer details enough." """
+    from shapely.geometry import box, LineString
+    sh = dwg.Sheet(); sh.pl([(100, 100), (200, 100), (200, 160), (100, 160)], 'vis', closed=True)
+    sh.pl([(230, 60), (330, 60), (330, 90), (230, 90)], 'vis', closed=True)
+    sh.ext((200, 160), (200, 175)); sh.ext((100, 160), (100, 175))                 # the view's own dimension lines above it
+    sh.anch['view']['front'] = _V((100, 100, 200, 160)); sh.anch['view']['top'] = _V((230, 60, 330, 90))
+    sh.anch['balloon'][7] = [((205, 150), 4.0)]                                     # a balloon beside the front view
+    at = lambda x, y: M('B', view='front', at=[x, y, 0])
+    rep = RM.apply(dict(pn='T', rev_marks=[at(120, 120), at(180, 150), at(150, 110), M('B', item=7), M('B', view='top'), M('C', view='front', at=[150, 130, 0])]), [sh], 'C')
+    assert rep['rev_marks'] == {'B': 2, 'C': 1} and rep['rev_marks_unplaced'] == [] and sh.leaders == []
+    assert dict(rev='B', marks=4, where='view front') in rep['rev_marks_grouped']
+    front, top = box(100, 100, 200, 160), box(230, 60, 330, 90)
+    near = {'front': 0, 'top': 0}
+    for _, t in sh.revtris:
+        assert not t.intersects(front) and not t.intersects(top)                    # never on a view
+        assert t.distance(LineString([(200, 160), (200, 175)])) >= RM.DIM_CLEAR - 1e-6
+        near['front' if t.distance(front) < t.distance(top) else 'top'] += 1
+        assert min(t.distance(front), t.distance(top)) < 25                         # but near it
+    assert near == {'front': 2, 'top': 1}
+    b = next(t for l, t in sh.revtris if l == 'B' and t.distance(front) < t.distance(top))
+    assert b.centroid.x > 150 and b.centroid.y > 130                                # upper right of the view first
+    sh = dwg.Sheet(); sh.anch['note'][1] = (20, 60, 120, 64); sh.anch['note'][2] = (20, 54, 120, 58)      # notes: one for the block
+    assert RM.apply(dict(pn='T', rev_marks=[M('B', note=1), M('B', note=2)]), [sh], 'B')['rev_marks'] == {'B': 1}
+    sh = dwg.Sheet()                                                    # page marks keep their own
+    assert RM.apply(dict(pn='T', rev_marks=[M('B', page=[100, 100]), M('B', page=[110, 104])]), [sh], 'B')['rev_marks'] == {'B': 2}
+
+
+def test_a_smaller_triangle_where_the_full_size_has_no_room():
+    """the owner, 2026-12-26: "You can scale them down if they need to be smaller"."""
+    sh = dwg.Sheet()                                                       # a free band only 6.4 mm high across the sheet
+    sh.keepout = [('wall', (0, 0, 500, 146.8)), ('wall', (0, 153.2, 500, 300))]
+    rep = RM.apply(dict(pn='T', rev_marks=[M('B', page=[200, 150])]), [sh], 'B')
+    assert rep['rev_marks'] == {'B': 1} and sh.revtris[0][1].bounds[2] - sh.revtris[0][1].bounds[0] == pytest.approx(RM.SMALL)
+
+
+def test_a_triangle_keeps_clear_of_dimension_and_extension_lines():
+    sh = dwg.Sheet(); sh.ext((100, 150), (200, 150))                     # an extension line right where the triangle would sit
+    RM.apply(dict(pn='T', rev_marks=[M('B', page=[150, 144])]), [sh], 'B')
+    from shapely.geometry import LineString
+    assert sh.revtris[0][1].distance(LineString([(100, 150), (200, 150)])) >= RM.DIM_CLEAR - 1e-6

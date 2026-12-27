@@ -20,13 +20,14 @@ A change to the template updates the rule here, its entry in the details, the en
 2. **Letters:** A to Z without I, L, O and Q, then AA, AB ... (same skips). [build: test_revs]
 3. **Rev A is for brand-new models only.** An existing model's letter counts its past releases (merged PRs that changed the model; no history: saved versions where it changed). Never convert an old rev number. [person]
 4. **Model change** (fit, form or function): the next letter, decimal reset (C.02 -> D). A changed material, finish, BOM part number or quantity, tolerance, thread, process or weld is one too. Compare the STEP with the last filed one first (CAD-RULES 2). [gate: rev_change_problems] [build: test_step_diff, test_bom_and_rev_letters]
+4a. **One letter a day where nobody approves:** a model changed again on the day its newest letter was made keeps that letter; the change is added to its rev log row and its version folder is filed again. A job with an approval step (57a) takes a letter per release. [build: test_bom_and_rev_letters, test_rev_folders]
 5. **Clerical rev:** layout and wording only, on a released drawing: add a decimal, C -> C.01. Each build is compared with the last issue; one difference may keep the letter when named with its reason (`rev_same_ok`). [gate: rev_change_problems] [build: test_revs, test_bom_and_rev_letters]
 6. **Workflow:** a proposed change is approved on a redline (61), then the model is fixed, then the drawing is made again; the owner gets only the new PDF. Never hand-edit a drawing. [gate: pdf_sha] [release: test_release_structure]
 7. **File names:** each project decides whether they carry rev letters; by default they don't. [person]
 7a. **A template change does not reissue an approved drawing.** It moves to the current template at its next issue for another reason. [person]
 
 ## Rev log
-8. **Every drawing has a rev log**, top right on sheet 1: Rev, Description, By, Date (dd/mm/yy). By = the person who asked for the change (32). [gate: release_warnings]
+8. **Every drawing has a rev log**, top right on sheet 1: ECR, Rev, Description, By, Date. ECR = the change request number, blank where there is none. The date prints MM/DD/YYYY, always 2, 2 and 4 digits, on one line; the rev log file keeps dd/mm/yy. The four short columns are only as wide as their longest text; Description has the rest. By = the person who asked for the change (32). [gate: release_warnings] [build: test_revlog_table]
 9. **One entry per PR or release,** never per edit. [build: test_revs]
 10. **Clerical revs (.01 ...) stay out of the table;** the REV box still shows `D.01`. Rev A's description is always `Initial`. [build: test_revs]
 11. **The table shows the newest 6 rows;** older ones drop off. [build: test_revlog_table]
@@ -45,6 +46,7 @@ A change to the template updates the rule here, its entry in the details, the en
 16b. **A modeled thread is drawn as the thread symbol, never tooth by tooth.** The symbol names no thread: the size stays in the callout, and only where the engineer gives it (21a). A trimetric shows a plain cylinder. [build: test_thread_symbol] [gate: thread_warnings]
 16c. **Drawings come from solids: a body made from a mesh draws as its outline only, and so does a very small part** (under 2 % of the view). Use the real solid; `real_facets` when the flats are the design. [gate: mesh_body_warnings]
 16d. **A scan or a mesh is never the part on a drawing.** No drawing is made of it and nothing is dimensioned: the build stops and says to rebuild it as a real model first. A real model with curves, splines or many small faces is drawn as always. [build: test_mesh_part_refused]
+16e. **No cosmetic threads in an assembly drawing, unless a person turns them on.** An assembly drawing draws no thread lines (16b) in any view, at any size: a threaded part there is a plain outline. A person turns them on with spec `cosmetic_threads`: `True` for every view, or the names of the views that get them (`['front']`, `'iso'`). A part drawing shows its thread lines as before, and a thread size a person wrote stays either way. [build: test_thread_symbol]
 17. **Renders are smooth-shaded,** no mesh lines: CAD-RULES 6. [person]
 17a. **Nothing left over on a sheet:** no construction sketches, planes, stale circles, old hole marks, dangling notes or obsolete views. [look]
 18. **Name the tool that made the model** in parentheses: CAD-RULES 12. [release: test_release_structure]
@@ -82,7 +84,7 @@ A change to the template updates the rule here, its entry in the details, the en
 31a. **Install steps add up.** A step shows what is fitted, what it fits and nothing else; a part left out is named on the sheet (`hide`). No script tests that a part can travel into place: look. [gate: step_problems] [look]
 31b. **Steps show the real build:** fitting order, true insertion path and tool access, in several restrained steps instead of one crowded explosion. Explode lines run between mating features, never through solid material. [look]
 32. **Initials: DRAWN is Rev A's person, BY is the requester, never an agent.** Missing: ask, never make them up. [build: test_initials]
-33. **Revision triangles** beside each item a full letter changed, and its BOM row when the part number, quantity, material or finish changed or the row is new. None for clerical revs and Rev A. Old ones stay unless `rev_marks_accumulate: false`. [gate: rev_marks_missing, rev_marks_in_table, rev_marks_unplaced, rev_change_problems]
+33. **Revision triangles:** one near each view a full letter changed (off its upper right corner, never on the view), and one beside the BOM when a part number, quantity, material or finish changed or a row is new, however many things changed there; the rev log's description says what. No leader, no bracket. None for clerical revs and Rev A. Old ones stay unless `rev_marks_accumulate: false`. [gate: rev_marks_missing, rev_marks_in_table, rev_marks_unplaced, rev_change_problems] [build: test_revmarks]
 
 ## Model structure
 These are about the model; the full rule is in CAD-RULES.md.
@@ -129,6 +131,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 52. **Hole table** for about 6 or more like features that crowd a view: `TAG | X LOC | Y LOC | SIZE`, a full size on every row, same 0,0 as the ordinates. It never replaces dimensions of other features. [gate: htable_problems]
 53. **A slot is sized by the distance between its two radius centers, never by its overall length,** with its width or its end radius, not both. Flat pattern: 81a. Other parts: the end radius and a place for each radius center. An open notch: width, end radius, that radius's center from the edge, spacing. [gate: drafting_warnings] [build: test_slot_centers]
 54. **Inside and outside radii are separate callouts,** count first (`2X R5 INSIDE`), the leader on an arc that shows in that view. [gate: radii_not_shown]
+54a. **A bend's radius gets no leader on the folded views of bent sheet metal:** the bend note and the bend table give the inside radius (78, 83). A bend that differs from the note gets its inside radius, called out from the open side of the bend, over no line of the part. Never an outside radius. [build: test_bend_radius_inside]
 55. **Callouts and notes name only what is on that drawing:** see 105, 106. [gate: naming_warnings]
 62. **Each dimension goes on the side of the view nearest its feature.** Extension lines do not cross the view when there is another way; two extension lines may cross. The value sits in a break in its line; extension lines start 1 mm off the feature and end 1 mm past the arrow. [gate: dim_crossings, drafting_warnings]
 62a. **Every ordinate's line runs to the feature it places,** never stops at the part's outline. It starts on the centre mark, or 1 mm off an edge; text moves out of its way first. [build: test_ordinate_lines]
@@ -152,19 +155,20 @@ These are about the model; the full rule is in CAD-RULES.md.
 106. **Notes name only this part.** Faces by place (`TOP FACE`), not by use. Never "check by fitting the mating part". [gate: naming_warnings]
 107. **An ordinate label sits beside its own feature;** no size repeats on another view. See 49. [gate: drafting_warnings]
 109. **Drafting-practice check on every part drawing:** each entry names the rule, the view, the dimension and the fix. [gate: drafting_warnings]
-110. **Look up drawing practice online first** (Machinery's Handbook, CAD help, shop guides, free standards text) and link it. Name a standard only for text you have read (`standards_read`). Where a source differs from these rules, these rules win: say so in one line. [gate: standards_not_read] [person]
+110. **Industry standards first, then accepted shop practice, then the CAD programs; never assume or guess.** Look them up online (free standards text, Machinery's Handbook, shop guides, CAD help) and link each. Name a standard only for text you have read (`standards_read`) and say which you could not read. Where a source differs from these rules, these rules win: say so in one line. [gate: standards_not_read] [person]
 111. **A drawing with an open item is not ready, and does not go out.** Fix it, or a person accepts that one line by name (`accepted`), never an agent. Shown for a decision, it is called NOT READY. [gate: checks_off, build_warnings, release_warnings] [hook: test_drawing_ready_hook] [release: test_release_structure]
 
 ### Sheet and template
 56. **A sheet with no notes has no NOTES block.** [build: test_part_sheets]
-57. **Title block: APPROVED BY and DATE are one stamp, filled together when the engineer approves.** Never the day it was drawn, never filled in by an agent. The rev log row has the same date. Blank = for review only. [gate: approval] [build: test_approval_stamp]
+57. **Title block: APPROVED BY and DATE are one stamp, filled together when the engineer approves.** Never the day it was drawn, never filled in by an agent. The rev log row has the same date. [gate: approval] [build: test_approval_stamp]
+57a. **No approval step, no waiting:** most jobs have none (a personal project, anyone on their own): the letter prints as soon as the drawing is made, APPROVED BY and DATE may stay blank and nothing holds the drawing for it. A job with one (spec `approval_process`, or approval records) prints no letter in the REV box until approved; its rev log and triangles show the letter. [gate: approval] [build: test_approval_stamp]
 58. **One simple tolerance block:** `.X / .XX / .XXX` and `ANGLES ±1°`, from the locked table in the details, by process (machined metal and assemblies: ±.1 / ±.01 / ±.005). It is the loose, general tolerance. A tolerance beside a dimension is only ever the engineer's own. The engineer's own block (`tol`) wins. [build: test_tolerance_table] [gate: added_tolerances]
 58a. **Ask how a part is made before its first drawing,** once, on a card; assemblies are never asked. [build: test_process_question]
 58b. **A part made by more than one process: one set of tolerances, each row the looser of its processes.** No second column and no mark after a size. A size that must be tighter gets the engineer's own tolerance beside it. [build: test_one_tolerance_set, test_tolerance_table]
 59. **Title block SOURCE shows only the model file name:** see 43. [build: test_title_block]
 
 ### Revisions
-60. **A revision triangle sits right next to the changed item:** see 33. [build: test_revmarks]
+60. **A revision triangle sits near the changed view or beside the changed table, never floating far off and never on the view:** see 33. [build: test_revmarks]
 61. **A redline is a markup for approving a PROPOSED change before it is made:** light marks on only what would change. After the change the owner gets only the new PDF. [build: test_part_sheets] [release: test_release_structure] [person]
 
 ## Sheet metal and weldments

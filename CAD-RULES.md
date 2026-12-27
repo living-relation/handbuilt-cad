@@ -55,7 +55,7 @@ The rules about the model stand here, the rules about the sheet in `drawing/DRAW
 13. **STEP in the models folder, plus .f3d when needed** to keep working on the model. No STL or other model format; a print mesh stays in the parts home. [release: test_release_structure]
 14. **Project naming** rules live in that project, not here; rev letters in file names: DRAWING-RULES 7. [person]
 15. **Capped sections only.** A cut part shows filled cut faces, in renders and drawings; never just the outer skin. Use `tools/render/section.py`. [build: test_sections]
-16. **Version folders:** `$MODELS_DIR/<job>/rev<LETTER>/` (clerical `rev<LETTER>.<NN>/`). `tools/rev.py` makes the next one, never edits an old one. Existing job names stay as they are. [build: test_rev_folders]
+16. **Version folders:** `$MODELS_DIR/<job>/rev<LETTER>/` (clerical `rev<LETTER>.<NN>/`). `tools/rev.py` makes the next one, never edits one of an earlier day (one letter a day where nobody approves: DRAWING-RULES 4a). Existing job names stay as they are. [build: test_rev_folders]
 17. **Initials, never agent names:** see DRAWING-RULES 32. Missing initials stop the tool: ask, never guess. [build: test_initials]
 18. **Revision triangles:** see DRAWING-RULES 33. [gate: rev_marks_missing]
 19. **Retention: two versions per assembly.** Older ones go after the new one is filed and checked (`tools/rev.py <job> --prune --apply`). Never delete a 3D scan. Runs, scans, scripts and notes never go in the models folder. [release: test_release_structure]
