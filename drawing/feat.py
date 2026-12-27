@@ -222,7 +222,8 @@ def mouth(h,hi):
             if (t.mean()>(lo+top)/2)==hi: rim.append(p)
     return (np.vstack(rim) if rim else np.zeros((0,3))),sweep>2*math.pi-0.1
 
-SLIP=1e-3      # mm: metal thinner than this is a slip in the model (two faces that should be one), never a floor or a wall
+EPS=1e-5       # mm: the kernel's own noise. Metal thicker than this is metal: THRU means all the way through (the owner, 2026-12-26)
+THIN=0.01      # mm: a floor or a wall thinner than this is told to the engineer as a likely slip in the model; it still is a floor
 
 class _Line:
     """where straight lines cross the faces of a solid: exact, so a floor is found however thin."""
@@ -243,16 +244,16 @@ class _Line:
     def gaps(self,p,d,t0,t1):
         """[(t, t), ...]: the stretches of air on the line from t0 to t1."""
         ts=[t0,*(t for t,_ in self.cuts(p,d,t0,t1)),t1]
-        return [(a,b) for a,b in zip(ts,ts[1:]) if b-a>SLIP and not self.inside(p+(a+b)/2*d)]
+        return [(a,b) for a,b in zip(ts,ts[1:]) if b-a>EPS and not self.inside(p+(a+b)/2*d)]
     def cuts(self,p,d,t0,t1):
         """[(t, face), ...] in order, for the points p+t*d with t from t0 to t1."""
         from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
         self.x.Perform(gp_Lin(gp_Pnt(*map(float,p)),gp_Dir(*map(float,d))),float(t0),float(t1))
         return sorted(((self.x.WParameter(i),self.x.Face(i)) for i in range(1,self.x.NbPnt()+1)),key=lambda q:q[0])
     def metal(self,p,d,t0,t1):
-        """is there metal anywhere on the line from t0 to t1, SLIP thick or more?"""
+        """is there metal anywhere on the line from t0 to t1? However thin: only the kernel's own noise (EPS) is passed over."""
         ts=[t0,*(t for t,_ in self.cuts(p,d,t0,t1)),t1]
-        return any(b-a>SLIP and self.inside(p+(a+b)/2*d) for a,b in zip(ts,ts[1:]))
+        return any(b-a>EPS and self.inside(p+(a+b)/2*d) for a,b in zip(ts,ts[1:]))
 
 def _apart(line,g):
     """the faces of one axis, parted where solid metal lies across it between two full round holes: two blind holes drilled
@@ -260,7 +261,7 @@ def _apart(line,g):
     def bored(q): return any(sum(c['span'] for c in q if c['kind']=='cyl' and abs(c['r']-r)<1e-3)>2*math.pi-0.05 for r in {c['r'] for c in q if c['kind']=='cyl'})
     out=[[]]; top=None; order=sorted(g,key=lambda c:c['t0'])
     for k,c in enumerate(order):
-        if top is not None and c['t0']>top+SLIP and bored(out[-1]) and bored(order[k:]) and line.metal(g[0]['base'],g[0]['d'],top,c['t0']): out.append([])
+        if top is not None and c['t0']>top+EPS and bored(out[-1]) and bored(order[k:]) and line.metal(g[0]['base'],g[0]['d'],top,c['t0']): out.append([])
         out[-1].append(c); top=c['t1'] if top is None else max(top,c['t1'])
     return out
 
@@ -278,7 +279,7 @@ def _air(line,h):
 
 def _open(line,h,hi):
     """is a hole open at its high or low end? Followed on a line inside its smallest bore, from the air in it (_air) to a little
-    past the end: metal there is a floor, down to SLIP. So is a ball end, which is farther off on that line."""
+    past the end: metal there is a floor, however thin. So is a ball end, which is farther off on that line."""
     from OCP.GeomAbs import GeomAbs_Sphere
     d=h['d'] if hi else -h['d']; r=min(h['segs']); end=h['hi'] if hi else -h['lo']; mid,p=h['air']; mid*=1 if hi else -1
     if line.metal(p,d,mid,end+0.35*r+0.1): return False
@@ -289,10 +290,45 @@ def _open(line,h,hi):
             if np.linalg.norm(q-(q@d)*d)<0.01: return False
     return True
 
+def _lines(h,p):
+    """three lines along the hole, a third of a turn apart, each as far from its axis as the point p."""
+    d=h['d']; w=p-h['base']; w=w-(w@d)*d
+    return [h['base']+w*math.cos(a)+np.cross(d,w)*math.sin(a) for a in (0,2*math.pi/3,4*math.pi/3)]
+
+def _floor(line,h,hi):
+    """how thick the metal that closes this end of a hole is (mm), when it is under THIN; else None."""
+    d=h['d'] if hi else -h['d']; r=min(h['segs']); end=h['hi'] if hi else -h['lo']; mid,p=h['air']; mid*=1 if hi else -1
+    t1=end+0.35*r+0.1+THIN; ts=[mid,*(t for t,_ in line.cuts(p,d,mid,t1)),t1]; thick=0.0
+    for a,b in zip(ts,ts[1:]):
+        if b-a<=EPS: continue
+        if line.inside(p+(a+b)/2*d): thick+=b-a
+        elif thick: return thick if thick<THIN else None
+    return None
+
+def _past(line,h,hi,box):
+    """is more of the part in line with this hole beyond its open end: a wall the hole does not go through (the far wing of a
+    U-bracket, the far wall of a tube)? Nothing can be when the hole ends at the outside of the part."""
+    k='XYZ'.find(h['axis'] or '?'); end=h['hi'] if hi else h['lo']
+    if k>=0 and (end>box[1][k]-0.01 if hi else end<box[0][k]+0.01): return False
+    d=h['d'] if hi else -h['d']; t0=(end if hi else -end)+EPS; t1=t0+float(np.linalg.norm(box[1]-box[0]))+1
+    return any(line.cuts(q,d,t0,t1) and line.metal(q,d,t0,t1) for q in _lines(h,h['air'][1]))
+
+def _walls(line,h):
+    """[(low end, high end)] of each wall this hole goes through: the stretches of bore, parted where the hole crosses open
+    space (between the wings of a U-bracket, a slot, a cross bore). A rounded or odd-shaped step inside one wall is no gap:
+    open space has air beside the bore, all the way out."""
+    runs=sorted([tuple(q) for qs in h['runs'].values() for q in qs]+[tuple(c[:2]) for c in h['cones']]+[tuple(q) for q in h['broken'].values()]); out=[list(runs[0])]
+    d=h['d']; e1=np.cross(d,[1,0,0] if abs(d[0])<0.9 else [0,1,0]); e1/=np.linalg.norm(e1); e2=np.cross(d,e1); rr=max(h['segs'])
+    for a,b in runs[1:]:
+        top=out[-1][1]
+        if a>top+0.05 and any(not line.inside(h['base']+(top+a)/2*d+(rr+(a-top))*(math.cos(t)*e1+math.sin(t)*e2)) for t in np.arange(12)*math.pi/6): out.append([a,b])
+        else: out[-1][1]=max(top,b)
+    return [tuple(q) for q in out]
+
 def analyze(solid,broken=False):
     """(holes, radii, bosses). broken: a hole stays a hole when a wider step of it runs off an edge or an angled face; that step
     is left out of 'segs' and listed in 'broken' {r: (t0, t1)} (holes in angled faces, DRAWING-RULES 21c)."""
-    cf=cyl_faces(solid); line=_Line(solid)
+    cf=cyl_faces(solid); line=_Line(solid); bb=solid.bounding_box(); box=(np.array([bb.min.X,bb.min.Y,bb.min.Z]),np.array([bb.max.X,bb.max.Y,bb.max.Z]))
     holes=[];radii=[];bosses=[]
     # cluster coaxial
     groups=[]
@@ -342,6 +378,9 @@ def analyze(solid,broken=False):
         h['lo']=lo; h['hi']=hi; h['open_lo']=_open(line,h,False); h['open_hi']=_open(line,h,True)
         h['through']=h['open_lo'] and h['open_hi']
         h['dia']=2*rmin; h['len']=t1-t0
+        h['walls']=_walls(line,h)                                                             # more than one: it crosses open space
+        h['past_lo']=h['open_lo'] and _past(line,h,False,box); h['past_hi']=h['open_hi'] and _past(line,h,True,box)      # a wall it stops short of
+        h['thin_lo']=None if h['open_lo'] else _floor(line,h,False); h['thin_hi']=None if h['open_hi'] else _floor(line,h,True)
     return holes,radii,bosses
 
 if __name__=='__main__':
@@ -351,7 +390,7 @@ if __name__=='__main__':
         holes,radii,b=analyze(sol)
         print('==',f, 'bb',sol.bounding_box().min, sol.bounding_box().max)
         for h in sorted(holes,key=lambda h:(h['axis'],h['dia'])):
-            print(f" HOLE {h['axis']} dia={h['dia']:.3f} segs={ {round(2*k,3):(round(v[0],2),round(v[1],2)) for k,v in h['segs'].items()} } cones={[(round(a,2),round(b,2),round(math.degrees(c),1)) for a,b,c in h['cones']]} thru={h['through']} lo/hi open={h['open_lo']},{h['open_hi']} base={np.round(h['base'],2)}")
+            print(f" HOLE {h['axis']} dia={h['dia']:.3f} segs={ {round(2*k,3):(round(v[0],2),round(v[1],2)) for k,v in h['segs'].items()} } cones={[(round(a,2),round(b,2),round(math.degrees(c),1)) for a,b,c in h['cones']]} thru={h['through']} walls={len(h['walls'])} past={h['past_lo']},{h['past_hi']} lo/hi open={h['open_lo']},{h['open_hi']} base={np.round(h['base'],2)}")
         from collections import Counter
         print(' RADII',Counter((r['axis'],round(min(r['segs'])  ,2),r['concave']) for r in radii))
         print(' BOSS',[(bb['axis'],round(2*min(bb['segs']),2)) for bb in b])

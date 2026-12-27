@@ -1,4 +1,6 @@
-"""One leader per hole, and a callout only in a view that shows the hole (the owner, 2026-12-24; DRAWING-RULES 21d)."""
+"""One leader per hole, and a callout only in a view that shows the hole (the owner, 2026-12-24; DRAWING-RULES 21d). A hole on the
+opposite face is never covered by the callout of the one in front of it, and a counterbore or countersink is called out where it is
+seen (the owner, 2026-12-26: "Never dimension a hole that's on the opposite side or face that you can't even see")."""
 import os
 import sys
 
@@ -34,9 +36,35 @@ def run(tmp_path, monkeypatch, solid, **kw):
     return got, [w['problem'] for w in ck['drafting_warnings'] if w['rule'] == '21d'], words
 
 
-def test_two_equal_holes_facing_each_other_get_one_callout(tmp_path, monkeypatch):
+def test_two_equal_holes_facing_each_other_each_get_a_callout_in_their_own_view(tmp_path, monkeypatch):
+    """they used to share one callout, `⌀8 ↧10 BOTH SIDES`, in the view that shows only one of them (reported by Spark Robotic Projects too)."""
     got, bad, words = run(tmp_path, monkeypatch, B.cut(along_x(40, 8, 20), along_x(-40, 8, 20)))
-    assert got == [(1, 'right', '⌀8 ↧10 BOTH SIDES', 1)] and bad == [] and words.count('⌀8') == 1 and 'FROM' not in words
+    assert sorted(got) == [(1, 'left', '⌀8 ↧10', 1), (1, 'right', '⌀8 ↧10', 1)] and bad == [] and 'BOTH SIDES' not in words and 'FROM' not in words
+
+
+def test_a_counterbore_on_the_far_face_only_is_called_out_in_the_view_that_shows_it(tmp_path, monkeypatch):
+    """it used to print `⌴ ⌀12 ↧4 FAR SIDE` in the top view, where it is hidden (reported by Spark Robotic Projects too)."""
+    got, bad, words = run(tmp_path, monkeypatch, B.cut(Cylinder(3, 60), Pos(0, 0, -13) * Cylinder(6, 4)))
+    assert got == [(2, 'bottom', '⌀6 THRU', 1)] and bad == [] and '⌀12 ↧4' in words and 'FAR SIDE' not in words      # sheet 1 would shrink too much
+
+
+def test_different_steps_on_both_faces_stay_one_callout_with_far_side(tmp_path, monkeypatch):
+    got, bad, words = run(tmp_path, monkeypatch, B.cut(Cylinder(3, 60), Pos(0, 0, 14) * Cylinder(6, 4), Pos(0, 0, -13) * Cylinder(5, 4)))
+    assert got == [(1, 'top', '⌀6 THRU', 1)] and bad == [] and '⌀12 ↧3\n' in words and '⌀10 ↧4 FAR SIDE' in words
+
+
+def test_a_far_step_no_view_can_show_keeps_far_side(tmp_path, monkeypatch):
+    """the inner face of a U-bracket's wing: the other wing stands in front of it, so the hole's own view says it."""
+    u = Box(80, 40, 30).cut(Pos(0, 0, 5) * Box(60, 40, 30), along_x(40, 6, 30), along_x(31, 12, 4))
+    got, bad, words = run(tmp_path, monkeypatch, u)
+    assert got == [(1, 'right', '⌀6 THRU NEAR SIDE ONLY', 1)] and bad == [] and '⌀12 ↧3 FAR SIDE' in words
+
+
+def test_a_hole_in_one_wing_of_a_u_bracket_says_so_in_the_view_of_that_wing(tmp_path, monkeypatch):
+    """plain THRU, the same as the hole through both wings beside it (reported by Spark Robotic Projects too)."""
+    u = Box(80, 40, 30).cut(Pos(0, 0, 5) * Box(60, 40, 30), along_x(0, 8, 100, y=-10), along_x(-40, 6, 30, y=10))
+    got, bad, _ = run(tmp_path, monkeypatch, u)
+    assert sorted(got) == [(1, 'left', '⌀6 THRU NEAR SIDE ONLY', 1), (1, 'right', '⌀8 THRU ALL', 1)] and bad == []
 
 
 def test_a_different_hole_on_the_far_face_goes_in_the_view_that_shows_it(tmp_path, monkeypatch):
@@ -69,7 +97,7 @@ def test_a_hole_inside_a_box_is_called_out_in_a_section(tmp_path, monkeypatch):
 def test_a_through_hole_covered_on_the_near_side_is_read_from_the_other(tmp_path, monkeypatch):
     p = B.cut(Pos(20, 0, 0) * Box(10, 30, 60), along_x(-20, 6, 80))               # it ends in a pocket, so the right view can't see it
     got, bad, _ = run(tmp_path, monkeypatch, p)
-    assert (1, 'left', '⌀6 THRU', 1) in got and not any(v == 'right' for _, v, _, _ in got) and bad == []
+    assert (1, 'left', '⌀6 THRU NEAR SIDE ONLY', 1) in got and not any(v == 'right' for _, v, _, _ in got) and bad == []      # the block goes on behind the pocket
 
 
 def test_a_hole_nothing_can_show_is_listed(tmp_path, monkeypatch):

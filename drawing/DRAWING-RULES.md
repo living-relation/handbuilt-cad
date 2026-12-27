@@ -54,10 +54,10 @@ A change to the template updates the rule here, its entry in the details, the en
 21. **Walls:** CAD-RULES 7. [person]
 
 ## Holes and threads
-21a. **Call out actual hole and thread geometry.** A thread only where the engineer gives it, printed as written. `THRU` has no depth and only when the hole really goes through. A blind thread shows its real depth, and the hole's own when deeper. Unknown depth: flag it, never invent one. [gate: hole_flags] [build: test_hole_callouts]
-21b. **Counterbores and countersinks print from the side they are cut from;** the other side says `FAR SIDE`, equal ones `BOTH SIDES`. Drill points are not called out. [gate: drafting_warnings]
+21a. **Call out actual hole and thread geometry.** A thread only where the engineer gives it, printed as written. `THRU` only when the hole goes all the way through: any metal left prints the depth. Walls in line with the hole are named: `THRU ALL`, `THRU NEAR SIDE ONLY`. A blind thread shows its real depth, and the hole's own when deeper. Unknown depth: flag it, never invent one. [gate: hole_flags, drafting_warnings] [build: test_hole_callouts, test_thru_or_blind]
+21b. **A counterbore or countersink is called out in a view that shows it,** with the model's own diameter and angle. `FAR SIDE` and `BOTH SIDES` only on a through hole stepped on both faces. Drill points are not called out. [gate: drafting_warnings] [build: test_countersinks, test_hole_visible]
 21c. **A hole in an angled face gets an auxiliary view** square to that face, with an arrow in the parent view; never sized on the oval a standard view shows. No room: another place or sheet. Nothing shows it: a section. Not in bent sheet metal (81). [gate: drafting_warnings]
-21d. **One leader per hole, and only on a hole the view shows.** A far-side hole goes in the view that looks at it; one no view shows gets a section. [gate: drafting_warnings]
+21d. **One leader per hole, and only on a hole the view shows.** A hole on the far face goes in the view that looks at it, never under the callout of a hole in front of it; one no view shows gets a section. [gate: drafting_warnings] [build: test_hole_visible]
 
 ## Files
 22. **STEP is the deliverable;** no STL unless a print job needs it: CAD-RULES 13. [release: test_release_structure]

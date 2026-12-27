@@ -43,7 +43,6 @@ def _lookup_thread_depth(spec, *keys):
             except (TypeError, ValueError): pass
     return None
 
-SINK_DEG=(59.0,121.0)     # the full angles that are countersinks (60, 82, 90, 100, 110, 120); a narrower cone is a taper
 DRILL_DEG=(116.0,142.0)   # drill points: the floor a drill leaves where it steps to a wider bore, never called out
 SINK_MIN=0.3              # mm deep or wide: a cone smaller than this both ways is a broken edge (DRAWING-RULES 19)
 
@@ -98,10 +97,21 @@ def zero_corner(v):
     than its partner does (bottom against top, back against front, left against right): then the same edge of the part as the partner's."""
     return np.array([hi if w[int(np.argmax(np.abs(w)))]<0 else lo for w,lo,hi in ((v.r,v.umin,v.umax),(v.u,v.vmin,v.vmax))])
 
+def would_show(side,h,spec,solid):
+    """would the view (name, looks at the high end) show this hole's mouth, were it on the sheet? Drawn once per part and view."""
+    from shapely.strtree import STRtree
+    vn,hi=side; got=spec.setdefault('_probe',{})
+    if vn not in got: v=View(solid,vn,1.0,name=vn); got[vn]=(v,STRtree([SLine([v.uv2pg(x) for x in q]) for q in v.vis if len(q)>1]))
+    v,tree=got[vn]; rim=feat.mouth(h,hi)[0]
+    if not len(rim): return True
+    rim=[SPoint(v.P(p)) for p in rim[::max(1,len(rim)//24)]]
+    return len(set(tree.query(rim,predicate='dwithin',distance=0.4)[0]))>=len(rim)/2
+
 def hole_views(V,spec,solid,secslot=None):
     """{hole id: dict(view, hi, want)}: the one view each hole's callout goes on, and which end of the hole that view looks at.
-    A hole is called out only where its mouth is seen (DRAWING-RULES 21d): the view of its axis, else the one looking the
-    other way. view None: no view on this sheet shows it; want names the views that may ([]: only a section can)."""
+    A hole, counterbore or countersink is called out only where it is seen (DRAWING-RULES 21d): the view of its axis, else the
+    one looking the other way. A through hole stepped at one end only goes in the view that looks at that end, when one can
+    show it. view None: no view on this sheet shows it; want names the views that may ([]: only a section can)."""
     from shapely.strtree import STRtree
     out={}; drawn={}
     for h in feat.analyze(solid)[0]:
@@ -111,7 +121,10 @@ def hole_views(V,spec,solid,secslot=None):
         if main not in V and spec.get('_far_only') is None: continue
         near=_near_hi(ax,spec); sides=[(main,near),(OPPOSITE.get(main),not near)]
         if not h['through']: sides=[q for q in sides if q[1]==h['open_hi']]
-        sides=[q for q in sides if q[0]]
+        sides=[q for q in sides if q[0]]; first=None
+        if h['through']:      # a counterbore or countersink on one end only: the view that looks at that end shows it
+            ends={q[0] for q in (lambda b,k,_:b+k)(*_hole_steps(h))}
+            if len(ends)==1: sides.sort(key=lambda q:q[1] not in ends); first=sides[0] if sides[0][1] in ends else None
         def seen(vn,hi):      # at least half of the mouth is drawn in visible lines
             v=V[vn]; rim=feat.mouth(h,hi)[0]
             if not len(rim): return True
@@ -119,23 +132,22 @@ def hole_views(V,spec,solid,secslot=None):
             rim=[SPoint(v.P(p)) for p in rim[::max(1,len(rim)//24)]]
             return len(set(drawn[vn].query(rim,predicate='dwithin',distance=0.4)[0]))>=len(rim)/2
         got=next((q for q in sides if q[0] in V and seen(*q)),None)
+        if first and got and got!=first and first[0] in VIEWDIR and first[0] not in V and would_show(first,h,spec,solid): got=None; sides=[first]
         want=[] if got else [vn for vn,_ in sides if vn in VIEWDIR and (vn not in V or vn==secslot)]
         out[h['id']]=dict(view=got[0],hi=got[1],want=[]) if got else dict(view=None,hi=sides[-1][1] if sides else near,want=want)
     return out
 
 def _split_views(gl,where,far):
-    """callout groups [((axis, text), holes)] -> [((axis, text), holes, view)] with only the holes that view shows. A blind hole on
-    the far face that matches the one in front of it on the same line is covered by that one's callout, which then ends in
-    BOTH SIDES; the others go to `far`."""
+    """callout groups [((axis, text), holes)] -> [((axis, text), holes, view)] with only the holes that view shows; the others
+    go to `far`, for the view that looks at them. A hole on the far face is never covered by the callout of the one in front
+    of it (the owner, 2026-12-26: BOTH SIDES is for the steps of one through hole, DRAWING-RULES 21b)."""
     out=[]
     for (ax,t),inst in gl:
         by=defaultdict(list); hid=[i for i in inst if i['hole']['id'] in where and where[i['hole']['id']]['view'] is None]
         for i in inst:
             w=where.get(i['hole']['id'])
             if w is None or w['view'] is None: continue
-            h=i['hole']; twin=None if h['through'] else next((q for q in hid if not q['hole']['through'] and q['entry_hi']!=i['entry_hi'] and np.linalg.norm(q['hole']['base']-h['base'])<0.01),None)
-            if twin: hid=[q for q in hid if q is not twin]
-            by[w['view'],t if twin is None else t+('\n' if '\n' in t else ' ')+'BOTH SIDES'].append(i)
+            by[w['view'],t].append(i)
         out+=[((ax,u),ii,vn) for (vn,u),ii in by.items()]
         for want in dict.fromkeys(tuple(where[q['hole']['id']]['want']) for q in hid):
             far+=[dict(axis=ax,text=t,want=want,holes=[q['hole'] for q in hid if tuple(where[q['hole']['id']]['want'])==want])]
@@ -166,10 +178,28 @@ def _hole_steps(h):
             if not DRILL_DEG[0]<=ang<=DRILL_DEG[1]: probs.append((what,'it is the floor of a wider bore'))
         elif not meets and abs(tb-(h['hi'] if hi else h['lo']))>0.05: probs.append((what,'it opens inside the part, not on an outside face'))
         elif max(c['t1']-c['t0'],big-small)<=SINK_MIN: probs.append((what,'broken edge'))
-        elif not SINK_DEG[0]<=ang<=SINK_DEG[1]: probs.append((what,'a taper' if ang<SINK_DEG[0] else 'wider than any countersink'))
         elif c['span']<math.pi: probs.append((what,'less than half of it is there'))
         else: sinks.append((hi,2*big,ang))
     return bores,sinks,probs
+
+def thru_words(h,entry_hi):
+    """THRU, and which walls when more of the part stands in line with the hole (DRAWING-RULES 21a): THRU ALL through every wall
+    of several (both wings of a U-bracket); NEAR SIDE ONLY or FAR SIDE ONLY when it stops short of a wall behind or in front."""
+    n=len(h['walls']); behind,front=(h['past_lo'],h['past_hi']) if entry_hi else (h['past_hi'],h['past_lo'])
+    if not behind and not front: return 'THRU' if n==1 else 'THRU ALL'
+    if n>1: return f'THRU {n} WALLS'
+    return 'THRU ONE WALL' if behind and front else 'THRU NEAR SIDE ONLY' if behind else 'THRU FAR SIDE ONLY'
+
+def wall_bores(h,entry_hi):
+    """[(radius, near wall?)], near first: a through hole of two walls with one plain bore in each, of two sizes (a wide hole in
+    one wing of a U-bracket, a small one in the other). Else None."""
+    if not h['through'] or len(h['walls'])!=2 or len(h['segs'])!=2 or h['cones'] or h['broken']: return None
+    out=[]
+    for a,b in h['walls']:
+        r=[k for k,(t0,t1) in h['segs'].items() if t0>a-0.05 and t1<b+0.05]
+        if len(r)!=1: return None
+        out.append((r[0],(a+b>h['lo']+h['hi'])==entry_hi))
+    return sorted(out,key=lambda q:not q[1]) if out[0][0]!=out[1][0] else None
 
 def on_axis(h,world=lambda p:p):
     """point -> is it on this hole's axis (a point on it picks one hole of several)."""
@@ -212,7 +242,7 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
     holes,radii,_=feat.analyze(solid,broken=only is not None)
     if only is not None: holes=[h for h in holes if h['axis']=='Z' and h['id'] in only]; radii=[]
     unread=[]     # cones and bores no callout gives: (axis, words, why), one per hole
-    groups=defaultdict(list); flags=[]; by_size=Counter()
+    groups=defaultdict(list); flags=[]; by_size=Counter(); thin=[]; walls_on=not spec.get('_blank')      # on a blank every hole is through its one sheet
     for h in holes:
       with placed(at=on_axis(h,world),view=(seen or {}).get(h['id'])):      # zeros added to one hole of several
           ks=sorted(h['segs']); r0=ks[0]; d0=2*r0
@@ -228,6 +258,10 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
           far = t0 if entry_hi else t1
           depth=abs(entry-far)
           bores,sinks,probs=_hole_steps(h); level=True
+          thru=thru_words(h,entry_hi) if walls_on else 'THRU'; two=wall_bores(h,entry_hi) if walls_on and only is None else None
+          if two: bores=[]; sinks=[]; probs=[]      # no counterbore: a hole of its own through each wall
+          for t_ in (h['thin_lo'],h['thin_hi']):
+              if t_ is not None: thin.append((ax,f"⌀{dlen(d0)} hole",round(t_,5)))
           if only is not None:
               sq={e:feat.mouth(h,e)[1] for e in (True,False)}; why='its mouth is not square to the hole or runs off an edge, so it differs round the rim'
               probs+=[(f"⌀{dlen(d)} counterbore",why) for hi,d,_ in bores if not sq[hi]]+[(f"⌀{dlen(d)} X {dang(a_)} countersink",why) for hi,d,a_ in sinks if not sq[hi]]
@@ -243,7 +277,7 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
               if tdep is None: tdep=_lookup_thread_depth(spec, dk, d0)
               if h['through']:
                   # Through holes: THRU only, no depth (plain or tapped).
-                  lines.append(f"{tn} THRU")
+                  lines.append(f"{tn} {thru}")
               else:
                   # Blind: always the actual thread depth. Never invent or cap at 1.5D/2D.
                   D=_thread_major_mm(tn, d0)
@@ -259,7 +293,9 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
                       if tdep+1e-9 < 1.5*D:
                           flags.append(dict(kind='thread_under_1_5D',thread=tn,thread_depth=tdep,major=D,min=1.5*D,axis=ax))
           else:
-              lines.append(size(d0) + (" THRU" if h['through'] else deep(depth)))
+              lines.append(size(d0) + (f" {thru}" if h['through'] else deep(depth)))
+          if two:      # the wide one in the near wall is seen, and the small one through it
+              lines=[(lines[0].rsplit(' THRU',1)[0] if abs(r_-r0)<1e-6 else size(2*r_))+' THRU '+('NEAR' if nr else 'FAR')+' SIDE ONLY' for r_,nr in two]
           for side in (entry_hi,not entry_hi):     # the near side's steps, then the far side's, each named (DRAWING-RULES 21b)
               fs='' if side==entry_hi else ' FAR SIDE'
               for t in [f"⌴ {size(d)} ↧{dlen(dp,kind='depth')}" for hi,d,dp in bores if hi==side]+[f"⌵ {size(d)} X {dang(a_)}" for hi,d,a_ in sinks if hi==side]:
@@ -289,6 +325,7 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
     if only is None: unread+=[(c['axis'],f"⌀{dlen(2*max(c['r0'],c['r1']))} X {dang(2*c['half'])} cone",'it has no straight bore') for c in feat.lone_cones(solid)]
     if spec.get('break_edges'): unread=[u for u in unread if u[2]!='broken edge']     # the user's own note covers those
     spec['_hole_unread']=[(ax,w,why,n) for (ax,w,why),n in Counter(unread).items()]
+    spec['_hole_thin']=[(ax,w,t_,n) for (ax,w,t_),n in Counter(thin).items()]
     return groups,rgroups,flags
 
 def place_leaders(sh,occ,pending,ymin=66):
@@ -641,7 +678,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         want=sorted({k for q in got[0].holes_far for k in q['want'][-1:]}-set(got[1]))
         if want and i==0 and not extra and not spec.get('hide_views'):      # holes no view here shows: the view that looks at them, on this sheet when it stays readable
             sp2=dict(sp,views=list(spec.get('views',['front','top','right']))+want); g2=_part_sheet(sp2,no,n,info,revrows,proc)
-            if g2[0].views_fit and g2[2]>=.6*got[2] and set(want)<=g2[0].holes_on: got=g2; sp['_hole_flags'],sp['_hole_unread'],sp['_view_modes']=(sp2.get(k) for k in ('_hole_flags','_hole_unread','_view_modes'))
+            if g2[0].views_fit and g2[2]>=.6*got[2] and set(want)<=g2[0].holes_on: got=g2; sp['_hole_flags'],sp['_hole_unread'],sp['_hole_thin'],sp['_view_modes']=(sp2.get(k) for k in ('_hole_flags','_hole_unread','_hole_thin','_view_modes'))
         sh,V,s,sinfo=got
         sheets.append(sh); flags+= [dict(f,sheet=no) if no>1 else f for f in sp.get('_hole_flags') or []]
         if s1 is None: s1=s; spec['_view_stats']={k:getattr(v,'stats',{}) for k,v in V.items()}
@@ -1302,7 +1339,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     except Exception as e:      # never lose a drawing over the check itself
         print(f"WARNING: {spec.get('pn')}: drafting check failed on sheet {sheet_no}: {e!r}")
         sh.draft=None; sh.drafting_warnings=[draftcheck.failed(e)]
-    if spec.get('hole_callouts',True): sh.drafting_warnings+=draftcheck.unread_steps(spec)
+    if spec.get('hole_callouts',True): sh.drafting_warnings+=draftcheck.unread_steps(spec)+draftcheck.thin_floors(spec)
     sh.drafting_warnings+=getattr(sh,'aux_warnings',[])
     sh.drafting_warnings+=[draftcheck._entry('21c','angled_hole_on_oval',vn,t,fix=f"{was}: a standard view shows this hole as an oval, so it can't be "
                                              "sized there: the auxiliary view, or a section through it, gives the size") for vn,t,was in ovals]

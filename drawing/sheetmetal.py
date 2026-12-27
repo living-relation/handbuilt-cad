@@ -667,7 +667,7 @@ def formed_callouts(spec, proc, sm, typed):
         return []
     solid = _P._load_solid(dict(spec)); r = sm.get('_model'); back = sm.get('_flat_side') == 'opposite'
     text = {k: v for k, v in (spec.get('hole_text') or {}).items() if v != 'skip'}
-    sp = dict(spec, hole_text=text, sheet_metal=None); sp.pop('hole_view', None)
+    sp = dict(spec, hole_text=text, sheet_metal=None, _blank=True); sp.pop('hole_view', None)
     same = lambda p: np.asarray(p, float)
     todo = [(solid, same, [h for h in feat.analyze(solid)[0] if h['axis']], sp, None)]
     todo += [(f.solid, f.back, hs, dict(sp, hole_text={('Z', k[1]): t for k, t in text.items() if k[0] == 'ANGLED'}), {h['id'] for h in hs})
