@@ -22,7 +22,7 @@ from bomcheck import words
 
 FOLDER = re.compile(r'rev[A-Z]+(\.\d{2})?$')
 FIELDS = ('material', 'finish', 'tolerances', 'threads', 'process', 'welds')
-WELD_KEYS = ('kind', 'side', 'size', 'other_size', 'length', 'all_around', 'field', 'places', 'process', 'contour', 'angle', 'gap')
+WELD_KEYS = ('kind', 'side', 'size', 'other_size', 'length', 'all_around', 'field', 'places', 'process', 'contour', 'angle', 'gap', 'other_angle')
 
 
 class RevLetterError(ValueError):
