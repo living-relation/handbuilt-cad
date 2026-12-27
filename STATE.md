@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (screws of one BOM row may go in at two install st
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 The install step check counts the copies of a BOM row, not only its item number; 2026-12-26 THRU means all the way through and a hole is called out only where it is seen; 2026-12-26 The Cursor copy of the plugin carries the app lock script (DECISIONS.md)
+- Latest_ADR: 2026-12-26 The install step check counts the copies of a BOM row; 2026-12-26 THRU means all the way through and a hole is called out only where it is seen; 2026-12-26 The Cursor copy of the plugin carries the app lock script (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
