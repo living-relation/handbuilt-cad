@@ -1724,6 +1724,12 @@ def centermark(sh,c,r,arc=False):
     if L<=0: return
     sh.line(c-[L,0],c+[L,0],'thin'); sh.line(c-[0,L],c+[0,L],'thin')
 
+def slot_marks(sh,a,b,r):
+    """the centre marks of a slot: its two radius centres (a, b on the page; r its page radius), which its length runs between, and
+    its middle, which places it (DRAWING-RULES 53). A short slot's marks are smaller, so they never touch."""
+    a,b=np.asarray(a,float),np.asarray(b,float); r=min(r,.2*np.linalg.norm(b-a)/CMARK_FRAC)
+    for q in (a,(a+b)/2,b): centermark(sh,q,r,arc=True)
+
 def beside(lines,k,c,near,least=1.0):
     """[(from, to), ...] along a straight line at x = c (k 0) or y = c (k 1): where a drawn edge runs along it, no farther off than
     near, for least mm or more."""

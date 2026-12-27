@@ -7,6 +7,14 @@
 - A typed scale that does not fit is never changed for you: the drawing is held, and the message says the largest scale there is room for.
 - Drawings that already fitted come out the same as before.
 
+## 2026-12-26: Slots are sized between their radius centers
+
+- On a flat pattern a slot now reads its width and the distance between its two radius centers, for example `SLOT 6.0 X 14.0 CENTER TO CENTER THRU`. Before, it gave the overall length, which nobody can set a cutter or a punch to.
+- A cross marks each radius center and the middle of the slot. The slot is still placed by its middle.
+- Slots in a bent part are sized on the flat pattern only. A bent part whose blank was supplied and could not be matched with the model used to print the slot's end radius on the formed views; that is gone.
+- If an engineer types a slot size with an overall length, the build lists it so a person can change it.
+- Machined parts are not changed: a slot there keeps its end radius and a place for each radius center.
+
 ## 2026-12-26: A part made two ways has one set of tolerances again, the looser of the two
 
 - The title block of a part that is cut, bent, welded or printed and then machined shows one set of tolerances, the looser of its processes. The second column, `MACHINED (MACH)`, is gone, and so is the word `MACH` after a size.
