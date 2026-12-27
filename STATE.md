@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: e7de626
+Last_Verified_SHA: f80b518
 Updated: 2026-12-26 -- Claude (crowded views clear their own crossed leaders, DRAWING-RULES 27a)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-26 -- Claude (crowded views clear their own crossed leaders, DR
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A crowded assembly view clears its own crossed leaders; 2026-12-26 A leader over another annotation is a warning and never a blocker; 2026-12-26 A PR that changes how a sample drawing comes out needs the owner's own words (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A crowded assembly view clears its own crossed leaders; 2026-12-26 A part made by more than one process has one set of tolerances again; 2026-12-26 A crossed leader is a warning and never a blocker (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

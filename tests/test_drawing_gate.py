@@ -40,8 +40,7 @@ def test_every_sheet_metal_entry_stops_a_drawing(key):
     assert not _open(sheet_metal={key: ["bad"]})["ready"] and _open(sheet_metal={key: []})["ready"]
 
 
-@pytest.mark.parametrize("kw", [dict(ok=False), dict(two_tolerance_sets=True, mach_marked=[]), dict(mach_marked=[dict(text="2 (MACH)")]),
-                                dict(dims_made_ordinate=[dict(view="top", dim="lin", not_printed="±.05")]),
+@pytest.mark.parametrize("kw", [dict(ok=False), dict(dims_made_ordinate=[dict(view="top", dim="lin", not_printed="±.05")]),
                                 dict(sheet_metal=dict(unfold=dict(reason="no bend found"))), dict(bom_tree="not checked: no assembly STEP"),
                                 dict(ok=False, balloon_views=[dict(view="LABELS 1", overlaps=2, crowded=0, hidden=0)])])
 def test_what_has_no_list_of_its_own_stops_a_drawing_too(kw):
