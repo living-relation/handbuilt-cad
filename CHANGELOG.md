@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-26: Drawings of any size, and scales you type yourself
+
+- An assembly of any size gets a drawing now. The scales used to stop at 1:200, so anything longer than about 25 m ran off the sheet and was refused. They go on in the standard steps (1:500, 1:1000, 1:2000 and so on) for as long as needed.
+- You can type any scale, such as 1:12 or 3:4, for a whole sheet or for one view. It is drawn and printed exactly as typed. A view that differs from its sheet has its scale under it.
+- A typed scale that does not fit is never changed for you: the drawing is held, and the message says the largest scale there is room for.
+- Drawings that already fitted come out the same as before.
+
 ## 2026-12-26: Slots are sized between their radius centers
 
 - On a flat pattern a slot now reads its width and the distance between its two radius centers, for example `SLOT 6.0 X 14.0 CENTER TO CENTER THRU`. Before, it gave the overall length, which nobody can set a cutter or a punch to.

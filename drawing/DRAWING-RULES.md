@@ -110,7 +110,8 @@ These are about the model; the full rule is in CAD-RULES.md.
 
 ### Views
 44. **Standard views carry no label, on part and assembly drawings alike.** Sections and details keep their captions. [build: test_part_sheets]
-44a. **The SCALE box prints the scale that sheet is drawn at, never words.** The front view and every view projected from it share it. A view at another scale prints `SCALE n:n` under it. All steps on a step sheet share one scale. A sheet with only tables prints sheet 1's scale. [build: test_scale_box]
+44a. **The SCALE box prints the scale that sheet is drawn at, never words.** The front view and every view projected from it share it. A view at another scale prints `SCALE n:n` under it. All steps on a step sheet share one scale. A sheet with only tables prints sheet 1's scale. The standard steps never end, so an assembly of any size gets a drawing. [build: test_scale_box, test_typed_scales]
+44b. **A person can type any scale, for a sheet or for one view** (`'1:12'`). It is drawn and printed exactly as typed. When it does not fit, the drawing is not ready and says the largest scale there is room for; never swap it. [gate: typed_scale_problems] [build: test_typed_scales]
 45. **Sheet 1 is the display sheet:** the standard views, one trimetric, only the overall sizes. Detailed views go on sheets 2+ (`extra_sheets`), one large view per sheet is fine. A view repeats only for a section, a detail or room (`repeated_views`). [build: test_part_sheets] [look]
 46. **Sections project in line with the view that carries the cutting line.** Third angle; first angle on request. A section drawn turned shows a curved arrow and the degrees. [gate: build_warnings] [build: test_part_sheets, test_sections]
 47. **Snap features** (tabs, bumps, clips) get a detail of the face and a sectioned detail of the profile, dimensioned; never a note or an over-the-bumps size. [gate: drafting_warnings]

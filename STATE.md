@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 2eb3408
-Updated: 2026-12-26 -- Claude (flat pattern slots sized between their radius centers, DRAWING-RULES 53, 65, 81a)
+Last_Verified_SHA: fc8d373
+Updated: 2026-12-26 -- Claude (scales for an assembly of any size, typed scales, DRAWING-RULES 44b)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (flat pattern slots sized between their radius cen
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A slot is sized by the distance between its two radius centers; 2026-12-26 A part made by more than one process has one set of tolerances again; 2026-12-26 A crossed leader is a warning and never a blocker (DECISIONS.md)
+- Latest_ADR: 2026-12-26 Scales for an assembly of any size and typed scales; 2026-12-26 A slot is sized by the distance between its two radius centers; 2026-12-26 A part made by more than one process has one set of tolerances again (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
