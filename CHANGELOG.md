@@ -7,6 +7,12 @@
 - Level ends that face each other now keep 3 mm of paper between them. Where a row has no room for that, the balloon moves out of the row or goes to a view with more room.
 - A view with no crossed or touching lines is drawn exactly as before. A very crowded view that must keep all its balloons may show one more warning than before, because touching now counts.
 
+## 2026-12-27: A personal project no longer needs drawings
+
+- Drawings are required only for a design that goes into a PDM system, such as sparkCAD. There, filing still fails when a part we make has no drawing.
+- In a personal project Claude makes the drawings you ask for. Filing a version there no longer warns about a part with no drawing, and machined, printed and welded parts no longer need one either.
+- When a folder has no drawing at all and nothing marks the project as personal, filing still warns, because nothing says whose design it is.
+
 ## 2026-12-27: A repo's copy of the drawing template updates by itself, with no question
 
 - When the drawing template here changes, a repo that keeps its own copy is brought up to date through that repo's own pull request. Before, Claude asked first, and a question nobody saw left the copy behind.

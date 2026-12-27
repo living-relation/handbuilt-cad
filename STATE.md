@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 4721f40
+Last_Verified_SHA: 241c7e4
 Updated: 2026-12-27 -- Claude (leaders that touch count as a crossing, DRAWING-RULES 27a)
 
 ## Current Goal
