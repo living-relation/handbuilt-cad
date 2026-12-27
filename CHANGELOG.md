@@ -8,6 +8,11 @@
 - A line in the table that can't be read stops the drawing and names the line, so a value you typed is never skipped without a word.
 - Nothing on a drawing looks different when you have no table. With a table, the K in the bend table is yours; the line under it still reads `ASSUMED, NOT FROM THE MODEL` until the owner picks its wording.
 - Not in this change: checking that a bend stays inside the drawing's tolerance block.
+## 2026-12-26: The parts list has a little space above the title block again
+
+- The parts list stands 3 mm above the title block on sheet 1 again, and now the same 3 mm above the title strip on later sheets. It still stands against the right border and reads bottom to top.
+- A list made automatically always goes to that same place. Rows that don't fit on sheet 1 go on to the next sheet, as before.
+- New: a person can type where sheet 1's list goes (`bom_place`), anywhere on the sheet. The views keep clear of it.
 
 ## 2026-12-26: Threads in bought parts' models draw as the thread symbol
 
