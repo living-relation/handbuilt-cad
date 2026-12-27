@@ -7,6 +7,14 @@
 - A typed scale that does not fit is never changed for you: the drawing is held, and the message says the largest scale there is room for.
 - Drawings that already fitted come out the same as before.
 
+## 2026-12-26: A part made two ways has one set of tolerances again, the looser of the two
+
+- The title block of a part that is cut, bent, welded or printed and then machined shows one set of tolerances, the looser of its processes. The second column, `MACHINED (MACH)`, is gone, and so is the word `MACH` after a size.
+- A size that must be tighter gets the engineer's own tolerance beside it, which prints as typed.
+- The numbers for each process did not change.
+- An old drawing file that still marks sizes as machined stops with a message, so a tight size can't turn loose without anyone knowing.
+- Nothing to do on a PC.
+
 ## 2026-12-26: A crossed leader line no longer stops a drawing
 
 - A leader line that runs over a balloon, a text or another leader is now a warning. Before, a line over a balloon or a text made the drawing NOT READY, which a crowded assembly could not always clear.
