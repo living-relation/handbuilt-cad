@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 1b531bb
+Last_Verified_SHA: 5cdd7f2
 Updated: 2026-12-26 -- Claude (a scan or a mesh gets no part drawing, DRAWING-RULES 16d)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2026-12-26 -- Claude (a scan or a mesh gets no part drawing, DRAWING-RU
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A scan or a mesh is never the part on a drawing; 2026-12-26 The install step check counts the copies of a BOM row; 2026-12-26 A crowded assembly view clears its own crossed leaders (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A scan or a mesh is never the part on a drawing; 2026-12-26 The parts list on sheet 1 stands on the title block with no gap; 2026-12-26 The install step check counts the copies of a BOM row (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
