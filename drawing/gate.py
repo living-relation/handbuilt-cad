@@ -108,6 +108,7 @@ NOT_GATED = {
     'decimals_not_given': 'a STEP does not say how many decimals to show; sizes print as modeled (50a)',
     'shown_decimals_fewer': 'the CAD program shows fewer decimals; they print as shown (50a)',
     'repeated_views': 'allowed for a section, a detail or room (45)',
+    'radius_leaders_over_part': 'a bend with no clear room in its open side: the inside radius is placed as any other callout; printed as a note (54a)',
     'notes_refused': 'already left off the drawing (19)', 'notes_trimmed': 'already left off the drawing (19)',
     'chamfers': 'what was called out', 'faceted_edges': 'what was left alone', 'aux_views': 'what was drawn',
     'ortho_warnings': 'the size views fell back to sheet 1 (13c)', 'asm_tol_ignored': 'the generic block was printed (58)',

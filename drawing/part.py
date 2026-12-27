@@ -329,28 +329,48 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
     return groups,rgroups,flags
 
 def place_leaders(sh,occ,pending,ymin=66):
+    """the text and leader of every callout waiting in `pending`: (view, tip, text, right, hole[, air]). air: the page direction from
+    the tip into the open side of a bend's inside radius; that callout then stays in the open space inside the bend, its leader and
+    text over no line of the part (DRAWING-RULES 54a). With no room there it is placed as any other callout and listed in
+    sh.radius_leaders_over_part."""
     from shapely.geometry import box as B, LineString as L
     from shapely.ops import unary_union
-    for (v,tip,t,right,hole) in sorted(pending,key=lambda p:p[4] is not None):      # those with one place to point at first; hole: (centre, page radius) when the leader ends on a hole's edge, pointing at its centre
-        best=None; c,r0=hole or (tip,0.0)
+    sh.radius_leaders_over_part=[]
+    for (v,tip,t,right,hole,*air) in sorted(pending,key=lambda p:p[4] is not None):      # those with one place to point at first; hole: (centre, page radius) when the leader ends on a hole's edge, pointing at its centre
+        c,r0=hole or (tip,0.0)
         R=[B(*q) for q in occ.rects]; have=unary_union([L(ld.path) for ld in sh.leaders])      # no leader over another one
-        for dx in range(8,150,5):
-            for dy in range(-100,101,4):
-                for rr in (True,False):
-                    tx=tip[0]+(dx if rr else -dx); ty=tip[1]+dy
-                    r=text_rect(tx+(1 if rr else -1),ty,t,TH,'left' if rr else 'right','center')
-                    if r[0]<12 or r[2]>PW-12 or r[3]>PH-12 or r[1]<ymin: continue
-                    cost=math.hypot(dx,dy)+(0 if rr==right else 10)+abs(dy)*0.2
-                    if best and cost>=best[0]: continue
-                    path=bent(c,(tx,ty),1 if rr else -1,r0)
-                    if lead_problem(path): continue      # an angled part, then a level one (DRAWING-RULES 108a)
-                    cost+=(lead_cost(path) if hole else 0)+2*(dy<0)      # text above its feature where both are clear
-                    rb=B(r[0]-1.5,r[1]-1.5,r[2]+1.5,r[3]+1.5)
-                    ov=sum(1 for q in R if q.intersects(rb))
-                    seg=L(path)
-                    cr=sum(1 for q,qq in zip(R,occ.rects) if not (qq[0]<=tip[0]<=qq[2] and qq[1]<=tip[1]<=qq[3]) and (qq[2]-qq[0])<200 and seg.intersects(q))
-                    cost+=ov*1000+cr*150+150*(have.intersects(seg)+have.intersects(rb))
-                    if best is None or cost<best[0]: best=(cost,tx,ty,r,1 if rr else -1)
+        air=air[0] if air else None
+        drawn=unary_union([L([v.uv2pg(x) for x in p]) for p in list(v.vis)+list(v.hid) if len(p)>1]) if air is not None else None
+        own=lambda qq:qq[0]<=tip[0]<=qq[2] and qq[1]<=tip[1]<=qq[3]      # the box of the view the tip is in
+        def find(inside):
+            best=None
+            for dx in range(8,150,5):
+                for dy in range(-100,101,4):
+                    for rr in (True,False):
+                        tx=tip[0]+(dx if rr else -dx); ty=tip[1]+dy
+                        r=text_rect(tx+(1 if rr else -1),ty,t,TH,'left' if rr else 'right','center')
+                        if r[0]<12 or r[2]>PW-12 or r[3]>PH-12 or r[1]<ymin: continue
+                        cost=math.hypot(dx,dy)+(0 if rr==right else 10)+abs(dy)*0.2
+                        if best and cost>=best[0]: continue
+                        path=bent(c,(tx,ty),1 if rr else -1,r0)
+                        if lead_problem(path): continue      # an angled part, then a level one (DRAWING-RULES 108a)
+                        cost+=(lead_cost(path) if hole else 0)+2*(dy<0)      # text above its feature where both are clear
+                        rb=B(r[0]-1.5,r[1]-1.5,r[2]+1.5,r[3]+1.5)
+                        seg=L(path)
+                        if inside:
+                            d=path[1]-path[0]; n_=np.linalg.norm(d)
+                            if d@air<=0.2*n_: continue      # it leaves the arc into the open side, never into the metal
+                            if drawn.intersects(L([path[0]+d/n_*0.3,*path[1:]])) or drawn.intersects(rb): continue
+                        ov=sum(1 for q,qq in zip(R,occ.rects) if q.intersects(rb) and not (inside and own(qq)))
+                        cr=sum(1 for q,qq in zip(R,occ.rects) if not own(qq) and (qq[2]-qq[0])<200 and seg.intersects(q))
+                        cost+=ov*1000+cr*150+150*(have.intersects(seg)+have.intersects(rb))
+                        if best is None or cost<best[0]: best=(cost,tx,ty,r,1 if rr else -1)
+            return best
+        best=find(True) if air is not None else None
+        if air is not None and (best is None or best[0]>=150):      # no clear place in the open side of the bend
+            best=find(False); sh.radius_leaders_over_part.append(dict(text=t))
+            print(f"NOTE: {t}: no clear room in the open side of the bend, so its leader is placed as any other callout (DRAWING-RULES 54a)")
+        elif best is None: best=find(False)
         occ.add(best[3]); leader(sh,c,best[1:3],t,side=best[4],r=r0)
 
 def seg_hits(a,b,rects):
@@ -797,7 +817,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     dcx=[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,'dim_crossings',[])]   # DRAWING-RULES 62
     per=lambda a:[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,a,[])]
     szm=_SM.bent_missing(spec,_load_solid(dict(spec)),sheets) if sm else sizes_missing(spec,_load_solid(dict(spec)),sheets) if getattr(sheets[0],'size_ord',False) else []
-    edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),faceted_edges=per('faceted_edges'),aux_views=per('aux_views'),
+    edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),radius_leaders_over_part=per('radius_leaders_over_part'),chamfers=per('chamfers'),faceted_edges=per('faceted_edges'),aux_views=per('aux_views'),
                  dims_made_ordinate=per('converted_dims'),sizes_missing=szm,
                  **size_checks(sheets,info.get('tol')))
     import draftcheck
@@ -1307,6 +1327,10 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         if ovt and (w:=typed_differs(ovt,[rm],'R')): note_wrong(ovt,'R'+w,own)
         nn=len(inst); t=(f"{nn}X " if nn>1 and not _re.match(r'\d+X ',ovt or '') else '')+(ovt or own+io)      # the count first, as on every callout (rule 54)
         right=tip[0]>v.cx
+        if process_kind(spec.get('process'))=='bent' and pick['face'].get('concave') and not io:      # a bend's inside radius: text and leader in the open side of the bend, off the part (rule 54a)
+            b=pick['base']+pick['t']*feat.AX[ax]; air=v.P(b)-tip
+            if np.linalg.norm(air)>1e-6:
+                air=air/np.linalg.norm(air); pending.append((v,tip,t,air[0]>0,None,air)); continue
         pending.append((v,tip,t,right,None))
     # modeled chamfers: dimensioned in the view that faces them, unless the user said they are a break-all-edges callout
     # (spec 'break_edges', the user's own words); unmodeled edges get nothing (DRAWING-RULES 19, the owner 2026-12-22)
