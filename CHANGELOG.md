@@ -11,6 +11,14 @@
 - The revision table prints its dates month/day/year with four-digit years, such as 04/03/2026. The title block date is unchanged, and rev log files are read as before.
 - The ECR, REV, BY and DATE columns are only as wide as their longest text, so DESCRIPTION gets the rest of the same 108 mm table.
 - A date typed into a rev log with slashes and a four-digit year that could be read two ways (03/04/2026) now stops the run and asks for year-month-day. One that reads only one way (25/03/2026, 03/25/2026) is taken that way.
+## 2026-12-26: The MATERIAL box takes the model's material, and a person may type over it
+
+- A part drawing now prints the material the model names. Before, the material was a typed field and the model's own was left out.
+- A person can still type other words for one drawing. They print on that drawing, the model stays as it is, and the check report notes that the words were typed and what the model says.
+- Claude never types a material by itself. When the model names none and nobody typed one, the box stays blank and the drawing is NOT READY. Nothing is guessed.
+- A drawing made the old way, with only a typed material, still prints it. The check report notes that the model names none.
+- A Fusion STEP file carries no material name, so the program that reads the Fusion model passes it along with the file.
+
 ## 2026-12-26: Weldment cut lists read from the bottom up
 
 - The cut list on a welded frame drawing now reads like the parts list: its headings are at the bottom, item 1 sits just above them and the numbers go up. The table stays in the same place and has the same size, and its CUT LIST title stays on top.
