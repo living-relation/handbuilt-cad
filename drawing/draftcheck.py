@@ -28,7 +28,7 @@ view, dim and fix. A warning, never a failed build: the agent fixes each one bef
     hole_step_not_called_out  21b  a countersink, taper or wider bore was found in a hole and its callout does not give it
     no_model_note     64  sizes are left to the 3D model and no note says so
     text_overlap     13a  text is printed over other text
-    line_over_text   13a  a leader, an extension line or the part itself runs through a text
+    line_over_text   13a  an extension line or the part itself runs through a text (a leader: 27a, a warning)
     angle_text_close  72  other text is closer than `angle_gap` page mm to an angle's text
 
 Section views and details are not tested for 48-50 and 62-63 (they are drawn to show what a standard view cannot). One
@@ -289,17 +289,17 @@ def angle_text(sh, gap=ANGLE_GAP):
 
 
 def text_overlaps(sh):
-    """rule 13a: dimension, callout and note text printed over other text, or with a line drawn through it (a leader, an
+    """rule 13a: dimension, callout and note text printed over other text, or with a line drawn through it (an
     extension line, the part; one-letter marks such as a table origin's X and Y sit on lines on purpose). One entry for each kind with the first ten. Text round an angle is `angle_text`'s."""
     from shapely.geometry import LineString
     from shapely.strtree import STRtree
     f0, f1 = getattr(sh, 'frame_span', (0, 0))
     ang = getattr(sh, 'ang_texts', [])
-    tx = []; lines = []
+    tx = []; lines = []; led = dwg.leader_lines(sh)      # a leader over a text is a warning of its own (27a, dwg.leader_crossings)
     for i, it in enumerate(sh.items):
         if f0 <= i < f1:
             continue
-        if it[0] == 'pl' and len(it[1]) > 1:
+        if it[0] == 'pl' and len(it[1]) > 1 and i not in led:
             lines.append(LineString(np.vstack([it[1], it[1][:1]]) if it[3] else it[1]))
         if it[0] != 'tx' or not str(it[3]).strip() or any(it is q for q in ang):
             continue
@@ -317,7 +317,7 @@ def text_overlaps(sh):
                 hits.append(t)
         if hits:
             out.append(_entry('13a', 'line_over_text', None, hits[0], count=len(hits), items=hits[:10],
-                              fix='move the text or the leader clear, or give the crowded features a larger view or a detail'))
+                              fix='move the text clear, or give the crowded features a larger view or a detail'))
     return out
 
 
