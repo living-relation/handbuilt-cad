@@ -2,7 +2,7 @@
 
 ## 2026-12-26: Fewer revision triangles, and rev letters without an approval step
 
-- A changed item still gets its own revision triangle. When 3 or more of the same letter would crowd each other, one triangle stands for the group. For 3 or more neighbouring parts list rows it sits at the point of a tall bracket drawn over those rows.
+- A changed item still gets its own revision triangle. When 3 or more of the same letter would crowd each other, one triangle stands for the group and points at the changed area with a leader. For 3 or more neighbouring parts list rows it sits at the point of a tall bracket drawn over those rows.
 - A triangle that finds no room at full size is drawn smaller.
 - A drawing in a job with no approval step (the normal case: personal projects, anyone working alone) prints its rev letter as soon as it is made. APPROVED BY and DATE may stay blank, and nothing calls the drawing unfinished because of it.
 - One letter a day there: a model changed again on the day its newest letter was made keeps that letter. The change is added to that letter's row in the rev log.

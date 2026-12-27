@@ -23,7 +23,8 @@ Declaring what changed - `spec['rev_marks']` (a list) and/or `<part no>.REVMARKS
                      assemblies take a sheet anchor, DRAWING-RULES 13b, and refuse a typed number other than 1),
                      "note_text": "free text for the record"
 
-Groups: GROUP_MIN (3) or more marks of one letter within AREA mm of each other on a sheet share one triangle; 3 or more
+Groups: GROUP_MIN (3) or more marks of one letter within AREA mm of each other on a sheet share one triangle, which stands off
+to a side with a bent leader to the middle of the changed area; 3 or more
 neighbouring rows of one parts list share one, at the point of a tall bracket drawn over those rows in the margin; a whole-view
 mark takes every point mark of its letter in that view. Fewer stay one per mark. `spec['rev_marks_area']` sets the distance
 (0 = never group).
@@ -56,6 +57,7 @@ ACCUMULATE_DEFAULT = True      # owner decision N42 = B (2026-10-19)
 TRI = 6.4                      # triangle side, mm
 SMALL = 4.6                    # the smaller triangle, tried where the full size finds no room
 AREA = 15.0                    # triangles of one letter this close on a sheet crowd each other, mm
+DIM_CLEAR = 1.5                # clear space to a dimension, extension or leader line, mm
 GROUP_MIN = 3                  # this many crowded ones (or neighbouring parts list rows) become one triangle for the group
 GAP = 0.6                      # clear space round the triangle, mm
 FRAME = (12.0, 12.0)           # keep this far inside the sheet edge
@@ -114,13 +116,15 @@ class _Obstacles:
     """Everything already on a sheet that a triangle must not touch: lines, text, arrowheads, the frame margin."""
 
     def __init__(self, sh, PW, PH):
-        geoms = []
+        geoms, dims = [], []
         for it in sh.items:
             if it[0] == 'pl':
                 p = it[1]
                 if len(p) >= 2:
                     pts = [tuple(q) for q in (np.vstack([p, p[:1]]) if it[3] else p)]
                     geoms.append(LineString(pts))
+                    if it[2] == 'dim':
+                        dims.append(geoms[-1])
             elif it[0] == 'tx':
                 geoms.append(_text_poly(it))
             elif it[0] == 'tri' and len(it[1]) >= 3:
@@ -130,6 +134,7 @@ class _Obstacles:
         for r in getattr(sh, 'tables', []):            # BOM, cut list, hole / bend / weld tables: solid, cells included
             geoms.append(sbox(*r))
         self.geoms = geoms
+        self.dims = dims; self.dtree = STRtree(dims) if dims else None      # dimension, extension and leader lines: more room
         self.tree = STRtree(geoms) if geoms else None
         self.placed = []
         self.PW, self.PH = PW, PH
@@ -142,6 +147,11 @@ class _Obstacles:
         if self.tree is not None:
             for i in self.tree.query(z):
                 if z.intersects(self.geoms[int(i)]):
+                    return False
+        if self.dtree is not None:
+            w = poly.buffer(DIM_CLEAR)
+            for i in self.dtree.query(w):
+                if w.intersects(self.dims[int(i)]):
                     return False
         return not any(z.intersects(q) for q in self.placed)
 
@@ -274,6 +284,22 @@ def _mid_row(g):
     return rows[(len(rows) - 1) // 2] if rows else g['rect']
 
 
+def _led_spot(obs, g, side):
+    """A crowd inside a view: its one triangle stands off to a side with a bent leader to the middle of the changed area, so it
+    shows what it stands for (the owner, 2026-12-26: "it's better to use a leader or an extended bracket { with a leader to show
+    a group of items changed"; the leader bends, DRAWING-RULES 108a). (px, py, triangle, leader path) or None."""
+    import dwg
+    x0, y0, x1, y1 = g['rect']; tip = ((x0 + x1) / 2, (y0 + y1) / 2); rx, ry = (x1 - x0) / 2, (y1 - y0) / 2
+    for d in np.arange(0.0, 30.0, 2.0):
+        for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+            px, py = tip[0] + sx * (rx + 12 + d), tip[1] + sy * (ry + 8 + d)
+            poly = _tri_poly(px, py - side * 0.144, side)
+            path = dwg.bent(tip, (px - sx * (side / 4 + 0.7), py), sx)        # ends at the triangle's flank, half way up
+            if dwg.lead_problem(path) is None and obs.free(poly):
+                return px, py, poly, path
+    return None
+
+
 def _union(rects):
     return (min(r[0] for r in rects), min(r[1] for r in rects), max(r[2] for r in rects), max(r[3] for r in rects))
 
@@ -392,6 +418,10 @@ def apply(spec, sheets, rev, revlog_path=None, PW=431.8, PH=279.4, anchors=None)
                 spot = _bracket_spot(ob, g, side)
                 if spot:
                     sh.pl(spot[3], 'dim'); ob.placed.append(spot[4])
+            if not spot and not g['bom'] and not g['whole'] and len(g['marks']) >= GROUP_MIN:
+                spot = _led_spot(ob, g, side)         # a crowd in a view: one triangle, a leader to the changed area
+                if spot:
+                    sh.leader(spot[3], name=f"rev {g['rev']} triangle")
             if not spot and g['bom']:
                 spot = _beside_row(ob, _mid_row(g), g['table'], side)
             spot = spot or _find_spot(ob, g['rect'], g['pref'], side)
@@ -401,7 +431,7 @@ def apply(spec, sheets, rev, revlog_path=None, PW=431.8, PH=279.4, anchors=None)
             rep['rev_marks_unplaced'] += [dict(m, why='no free spot') for m in g['marks']]
             continue
         if len(g['marks']) > 1:
-            rep['rev_marks_grouped'].append(dict(rev=g['rev'], marks=len(g['marks']), bracket=bool(g['span'] and len(spot) > 3)))
+            rep['rev_marks_grouped'].append(dict(rev=g['rev'], marks=len(g['marks']), bracket=bool(g['span'] and len(spot) > 4), leader=bool(not g['span'] and len(spot) == 4)))
         _draw(sh, spot[2], g['rev'])
         ob.placed.append(spot[2])
         rep['rev_marks'][g['rev']] = rep['rev_marks'].get(g['rev'], 0) + 1

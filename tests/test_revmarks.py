@@ -271,7 +271,7 @@ def test_one_triangle_per_item_until_they_crowd():
     assert rep['rev_marks'] == {'B': 2} and rep['rev_marks_grouped'] == []
     sh = _bom_rows(6); n = len(sh.items)                                # three neighbouring rows: one triangle and a tall bracket
     rep = RM.apply(dict(pn='T', rev_marks=[M('B', bom=i) for i in (2, 3, 4)] + [M('B', bom=6)]), [sh], 'B')
-    assert rep['rev_marks'] == {'B': 2} and rep['rev_marks_grouped'] == [dict(rev='B', marks=3, bracket=True)]
+    assert rep['rev_marks'] == {'B': 2} and rep['rev_marks_grouped'] == [dict(rev='B', marks=3, bracket=True, leader=False)]
     assert rep['rev_marks_unplaced'] == [] and rep['rev_marks_in_table'] == []
     brace = next(it[1] for it in sh.items[n:] if it[0] == 'pl' and not it[3])
     assert brace[:, 1].min() == pytest.approx(108.4) and brace[:, 1].max() == pytest.approx(131.6)      # over rows 2 to 4, no further
@@ -287,7 +287,11 @@ def test_one_triangle_per_item_until_they_crowd():
     assert RM.apply(dict(pn='T', rev_marks=[M('B', page=[100, 100]), M('B', page=[110, 104])]), [sh], 'B')['rev_marks'] == {'B': 2}
     sh = dwg.Sheet()
     rep = RM.apply(dict(pn='T', rev_marks=[M('B', page=[100, 100]), M('B', page=[110, 104]), M('B', page=[120, 100]), M('B', page=[250, 200])]), [sh], 'B')
-    assert rep['rev_marks'] == {'B': 2} and rep['rev_marks_grouped'] == [dict(rev='B', marks=3, bracket=False)]
+    assert rep['rev_marks'] == {'B': 2} and rep['rev_marks_grouped'] == [dict(rev='B', marks=3, bracket=False, leader=True)]
+    (ld,) = sh.leaders                                                  # the group's triangle points at the changed area with a bent leader
+    assert tuple(ld.tip) == pytest.approx((110, 102)) and dwg.lead_problem(ld.path) is None and dwg.leaders_not_bent([sh]) == []
+    grp = min((p for _, p in sh.revtris), key=lambda p: p.centroid.distance(__import__('shapely.geometry').geometry.Point(110, 102)))
+    assert grp.distance(__import__('shapely.geometry').geometry.Point(*ld.path[-1])) < 1.0                  # the leader ends at the triangle
     sh = dwg.Sheet()                                                    # rev_marks_area 0: never grouped
     assert RM.apply(dict(pn='T', rev_marks_area=0, rev_marks=[M('B', page=[100 + 5 * i, 100]) for i in range(4)]), [sh], 'B')['rev_marks'] == {'B': 4}
 
@@ -310,3 +314,10 @@ def test_a_smaller_triangle_where_the_full_size_has_no_room():
     sh.keepout = [('wall', (0, 0, 500, 146.8)), ('wall', (0, 153.2, 500, 300))]
     rep = RM.apply(dict(pn='T', rev_marks=[M('B', page=[200, 150])]), [sh], 'B')
     assert rep['rev_marks'] == {'B': 1} and sh.revtris[0][1].bounds[2] - sh.revtris[0][1].bounds[0] == pytest.approx(RM.SMALL)
+
+
+def test_a_triangle_keeps_clear_of_dimension_and_extension_lines():
+    sh = dwg.Sheet(); sh.ext((100, 150), (200, 150))                     # an extension line right where the triangle would sit
+    RM.apply(dict(pn='T', rev_marks=[M('B', page=[150, 144])]), [sh], 'B')
+    from shapely.geometry import LineString
+    assert sh.revtris[0][1].distance(LineString([(100, 150), (200, 150)])) >= RM.DIM_CLEAR - 1e-6
