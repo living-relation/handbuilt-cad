@@ -8,6 +8,24 @@
 - A drawing made the old way, with only a typed material, still prints it. The check report notes that the model names none.
 - A Fusion STEP file carries no material name, so the program that reads the Fusion model passes it along with the file.
 
+## 2026-12-26: Threads in bought parts' models draw as the thread symbol
+
+- A thread that a maker modeled tooth by tooth in a bought part (a screw terminal on a circuit board, a connector's coupling thread) now draws as the plain thread symbol, like every other thread. Before, the drawing could not take such a thread out, drew it tooth by tooth and stayed NOT READY.
+- The maker's model file is never changed. The swap happens only inside the drawing.
+- Nothing else on a drawing changes. A thread that already drew as the symbol draws exactly as before.
+- Still to check: the real TE connector model, once the project that reported this sends it. A test shape with the same thread sizes passes.
+
+## 2026-12-26: A scan or a mesh no longer gets a part drawing
+
+- A part drawing is not made when the part is a scan file, a mesh file, or a body made of mesh triangles. Before, it was drawn as an outline and dimensioned as well as it could be, with a warning.
+- The message says in plain words that the part is a scan or a mesh, and that it has to be rebuilt as a real model first.
+- Real models are drawn as before, also ones with curves, splines, lofts, many holes or many small faces. A design made of flat triangles on purpose (a die, a pyramid) is not stopped.
+- A bought part that only comes as a mesh, inside an assembly, is unchanged: outline only, listed, and the drawing waits for a person's yes.
+## 2026-12-26: The parts list on sheet 1 touches the title block
+
+- On sheet 1 of an assembly drawing the parts list stood 3 mm above the title block. It now stands right on it, against the right border, like the list on sheet 2 ("snapped to the border or title block at one corner").
+- Nothing else moved: the views, the balloons and the number of rows on sheet 1 are the same.
+
 ## 2026-12-26: Screws of one parts list row may go in at two build steps
 
 - An assembly drawing is no longer called NOT READY because some screws of one parts list row go in at one step and the rest at a later step. The step check counted item numbers only, so the second step looked like the same part fitted twice.

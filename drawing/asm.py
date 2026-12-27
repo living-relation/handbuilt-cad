@@ -450,9 +450,10 @@ def bom_table(sh,items,x1,ytop,colw=BOM_COLS,h=2.0):
 
 def bom_plan(rows,rh,ytop1,colw=BOM_COLS,ko1=None,first_cols=None):
     """Splits the BOM: (rows on sheet 1, [continuation sheets: [(x1, ybase, rows) per column]]).
-    Sheet 1: on the right border, KEEP_GAP above the title block, up to ytop1. Continuation sheets: the list is snapped, with
-    no gap, into the corner where the right border meets the title strip (the owner, 2026-12-26: "Anywhere it fits as long as
-    it's snapped to the border or title block at one corner"); two columns read left to right and the last one is in that corner.
+    Every sheet: the list is snapped, with no gap, into the corner where the right border meets the title block or strip (the
+    owner, 2026-12-26: "Anywhere it fits as long as it's snapped to the border or title block at one corner"). Sheet 1: up to
+    ytop1, and as many rows as before the gap was closed (the floor below still counts KEEP_GAP), so no row changes sheets.
+    Continuation sheets: two columns read left to right and the last one is in that corner.
     first_cols: at most this many columns on the first continuation sheet (spec ortho_sheet 'bom' keeps the rest of
     that sheet free for the front / top / right views); those go against the left border, on the title strip's top line."""
     W=sum(colw); x1=PW-FRAME_M; step=W+BOM_COL_GAP
@@ -804,8 +805,9 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     lviews=spec.get('label_views',[])
     bom_x0=PW-FRAME_M-sum(bcol)
     bbase=floor_under(bom_x0,PW-FRAME_M,bceil,keepouts(1,revrows))
-    if rows1:
-        btop=bom_draw(sh,rows1,brh,PW-FRAME_M,bbase,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom}") if bpages else None)
+    if rows1:      # the list stands on the title block's top line, no gap (DRAWING-RULES 102a); the views above keep their room
+        bfloor=floor_under(bom_x0,PW-FRAME_M,bceil,keepouts(1,revrows),gap=0.0)
+        btop=bom_draw(sh,rows1,brh,PW-FRAME_M,bfloor,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom}") if bpages else None)+bbase-bfloor
     else:
         sh.txt(bom_x0,bbase,ref("BILL OF MATERIALS: SEE {sheet:bom}"),h=BOM_NOTE_H,ha='left',va='bottom',bold=True)
         btop=bbase+bom_note_h()

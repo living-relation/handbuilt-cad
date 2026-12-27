@@ -1331,6 +1331,42 @@ def mesh_warnings(pn,named):
               "curves cut into flats, so the lines between the flats are left out")+": use the real solid model (or spec 'real_facets': True when the flats are the design) (DRAWING-RULES 16c)")
     return out
 
+class MeshBody(ValueError):
+    """the part to be drawn is a scan or a mesh, not a model: no drawing is made of it (DRAWING-RULES 16d)."""
+
+MESH_FILES=('.stl','.ply','.obj','.3mf','.off','.amf','.glb','.gltf')      # scan and mesh files: never a drawing's model
+_REBUILD=("A scan or a mesh only brings a shape into CAD and is never the finished part: rebuild it as a real model first, "
+          "then draw that model")
+
+def scan_like(solid):
+    """True when a body of mesh triangles (`mesh_made` 'mesh') is a scan or a shape cut into triangles, and not a design of
+    flat faces: at least half of its edges join two flats that turn less than 31 degrees (a curve or a flat cut into
+    triangles). A die, a pyramid or a cut gem has a sharp edge almost everywhere and is not. Large bodies are sampled."""
+    if mesh_made(solid)!='mesh': return False
+    pairs=[(e,fl) for e,fl in _edge_face_map(solid) if len(fl)==2 and not fl[0].IsSame(fl[1])]
+    pairs=pairs[::max(1,len(pairs)//4000)]
+    if not pairs: return True      # loose triangles that share no edge: a scan that was never stitched
+    soft=0
+    for e,fl in pairs:
+        n1,n2=(_face_normal_on_edge(e,f) for f in fl)
+        soft+=math.degrees(math.acos(max(-1.0,min(1.0,float(n1@n2)))))<31
+    return soft>=.5*len(pairs)
+
+def refuse_mesh_file(pn,path):
+    """stop before a scan or mesh file is read as a drawing's model (DRAWING-RULES 16d)."""
+    if str(path).lower().endswith(MESH_FILES):
+        raise MeshBody(f"{pn}: NO DRAWING MADE: {os.path.basename(str(path))} is a scan or mesh file, not a model. {_REBUILD} (DRAWING-RULES 16d)")
+
+def refuse_mesh(pn,shape):
+    """stop when the part a drawing is of is a scan or a mesh (`scan_like`): it is not drawn and not
+    dimensioned (DRAWING-RULES 16d). A model with real curves, splines or many small faces passes; so do flats that are
+    the design (spec 'real_facets')."""
+    for s in (shape.solids() or [shape]):
+        if scan_like(s):
+            raise MeshBody(f"{pn}: NO DRAWING MADE: this part is a scan or a mesh ({len(s.faces())} flat triangles), not a model, and "
+                           f"a mesh can't be dimensioned. {_REBUILD}. When the flat faces are the design, set spec 'real_facets': True "
+                           "(DRAWING-RULES 16d)")
+
 def _why(e):
     """an exception in words; the CAD kernel's own often have no message."""
     return f"{type(e).__name__}: {e}".rstrip(': ')
