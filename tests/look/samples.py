@@ -49,6 +49,19 @@ def inch_block(out):
                         extra_sheets=[dict(views=['front', 'top', 'right'], hide_views=['right'])]), os.path.join(out, 'inch_block.pdf'))
 
 
+def hole_walls(out):
+    """a milled U-bracket: a hole through both wings, one through the near wing only, and a base hole counterbored from below, so the
+    words for walls (THRU ALL, THRU NEAR SIDE ONLY) and a callout in the view that shows the step are in a sample (rules 21a, 21b)."""
+    from build123d import Box, Cylinder, Pos, Rot, export_step
+    import part
+    u = Box(80, 50, 40) - Pos(0, 0, 6) * Box(60, 50, 40)
+    u -= Pos(0, -12, 6) * Rot(0, 90, 0) * Cylinder(4, 100) + Pos(-40, 12, 6) * Rot(0, 90, 0) * Cylinder(3, 30)
+    u -= Pos(0, 0, -17) * Cylinder(3, 10) + Pos(0, 0, -19) * Cylinder(5, 2)
+    step = os.path.join(out, 'hole_walls.step'); export_step(u.solids()[0], step)
+    part.make_part(dict(file=step, pn='LOOK-4', title='SAMPLE U-BRACKET', material='6061-T6', process='milled', process_confirmed=True, units='mm',
+                        model_units='mm'), os.path.join(out, 'hole_walls.pdf'))
+
+
 def assembly(out):
     """an assembly whose parts list runs on to a second sheet, with a rev log, rev triangles, an exploded view and a build step sheet."""
     from build123d import Align, Box, Cylinder, Pos
@@ -81,7 +94,7 @@ def _example(spec, out, name, weld=False):
     (sheetmetal.make_weldment if weld else part.make_part)(getattr(make_sample, spec)(out), os.path.join(out, name + '.pdf'))
 
 
-SAMPLES = dict(plate=plate, inch_block=inch_block, assembly=assembly, sheet_metal=sheet_metal, bent_bar=bent_bar, weldment=weldment)
+SAMPLES = dict(plate=plate, inch_block=inch_block, hole_walls=hole_walls, assembly=assembly, sheet_metal=sheet_metal, bent_bar=bent_bar, weldment=weldment)
 
 
 def main(engine, out, names):

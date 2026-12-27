@@ -1,4 +1,6 @@
-"""THRU only on holes that go through: two blind holes facing each other are two holes, and a thin floor is a floor (DRAWING-RULES 21a)."""
+"""THRU only on holes that go all the way through: two blind holes facing each other are two holes, and any floor is a floor, however
+thin (the owner, 2026-12-26: "Through means literally all the way through"). Where more of the part stands in line with a hole, the
+callout says which walls it goes through (DRAWING-RULES 21a)."""
 import math
 import os
 import sys
@@ -64,17 +66,49 @@ def test_true_through_holes_stay_through():
         assert holes(s) == sorted([(8, True), (round(d, 1), True)])
     assert holes(Cylinder(30, 20).cut(Cylinder(20, 30), Pos(25, 0, 0) * Rot(0, 90, 0) * Cylinder(3, 20))) == [(6, True), (40, True)]
     slit = Pos(-10, 0, 0) * Box(2, 30, 60)                                                                # it ends in a narrow slot
-    assert callouts(bore(30, 8, 78), slit)[0][0] == '⌀8 THRU'
+    assert callouts(bore(30, 8, 78), slit)[0][0] == '⌀8 THRU NEAR SIDE ONLY'                               # the block goes on behind the slot
 
 
 def test_a_gap_of_air_keeps_one_through_hole():
-    assert callouts(bore(0, 8, 80), Box(20, 60, 20)) == [('⌀8 THRU', 1)]                       # a clevis
-    assert callouts(bore(0, 8, 80), Cylinder(9, 40)) == [('⌀18 THRU', 1), ('⌀8 THRU', 1)]       # a wider cross bore
+    assert callouts(bore(0, 8, 80), Box(20, 60, 20)) == [('⌀8 THRU ALL', 1)]                       # a clevis: through both ears
+    assert callouts(bore(0, 8, 80), Cylinder(9, 40)) == [('⌀18 THRU', 1), ('⌀8 THRU ALL', 1)]       # a wider cross bore
 
 
 def test_a_solid_plate_between_two_drilled_plates_parts_them():
     s = [Pos(x, 0, 5) * Box(10, 60, 30) for x in (-12, 12)]
-    assert callouts(bore(30, 8, 26), bore(-30, 8, 26), *s) == [('⌀8 THRU', 2)]
+    assert callouts(bore(30, 8, 26), bore(-30, 8, 26), *s) == [('⌀8 THRU FAR SIDE ONLY', 1), ('⌀8 THRU NEAR SIDE ONLY', 1)]      # both read from +X here
+
+
+U = Box(60, 40, 30).cut(Pos(0, 0, 5) * Box(40, 40, 30))        # a machined U-bracket: wings at x = -30 .. -20 and 20 .. 30
+
+
+@pytest.mark.parametrize('tools, text', [
+    ((bore(0, 8, 80),), '⌀8 THRU ALL'),                                          # through both wings
+    ((bore(30, 8, 30),), '⌀8 THRU NEAR SIDE ONLY'),                              # the wing the right view looks at
+    ((bore(-30, 8, 30),), '⌀8 THRU FAR SIDE ONLY'),                              # the other wing, were it called out from the right
+    ((bore(30, 12, 30), bore(-30, 6, 30)), '⌀12 THRU NEAR SIDE ONLY\n⌀6 THRU FAR SIDE ONLY')])      # a wide hole, and a small one seen through it
+def test_walls_in_line_with_a_hole_are_named(tools, text):
+    """a plain THRU on a U-bracket would put the hole through both wings (the owner, 2026-12-26); reported by Spark Robotic Projects too."""
+    s = U.cut(*tools).solids()[0]
+    assert [t for _, t in part.hole_callouts(s, 'machined', dict(units='mm'))[0]] == [text]
+
+
+def test_a_plain_plate_keeps_a_plain_thru():
+    assert callouts(bore(0, 8, 80)) == [('⌀8 THRU', 1)]
+    assert callouts(Cylinder(3, 60), Pos(0, 0, 14) * Cylinder(6, 4)) == [('⌀6 THRU\n⌴ ⌀12 ↧3', 1)]
+
+
+def test_a_tapped_hole_names_its_walls_too():
+    s = U.cut(bore(30, 3.3, 30)).solids()[0]
+    assert [t for _, t in part.hole_callouts(s, 'machined', dict(units='mm', threads={3.3: 'M4X0.7'}))[0]] == ['M4X0.7 THRU NEAR SIDE ONLY']
+
+
+def test_a_rounded_mouth_is_no_second_wall():
+    from build123d import Axis, GeomType, fillet
+    p = Box(40, 40, 20) - Cylinder(5, 20)
+    p = fillet(p.edges().filter_by(GeomType.CIRCLE).sort_by(Axis.Z)[-1:], 2)
+    (h,), _, _ = feat.analyze(p.solids()[0])
+    assert h['through'] and len(h['walls']) == 1
 
 
 def test_steps_on_both_ends_of_a_real_through_hole_stay_with_it():
@@ -88,14 +122,26 @@ def test_angled_blind_holes_across_a_round_part():
     assert [h['through'] for _, hs in auxview.holes(p) for h in hs] == [False, False]
 
 
-@pytest.mark.parametrize('skin, text', [(.00015, '⌀8 THRU'), (.0009, '⌀8 THRU'), (.002, '⌀8 ↧59.998'), (.005, '⌀8 ↧59.995')])
-def test_a_slip_in_the_model_is_not_a_floor(skin, text):
-    """two faces 0.00015 mm apart that should be one leave a skin over the exit (a flange at Spark Robotic Projects)."""
-    assert callouts(bore(30, 8, 2 * (60 - skin))) == [(text, 1)]
+@pytest.mark.parametrize('skin', [.00015, .0005, .0009, .002, .005])
+def test_metal_left_is_a_floor_however_thin_and_the_engineer_is_told(skin):
+    """under 0.001 mm used to print THRU, as a slip in the model. Metal is left, so the depth prints; a floor under 0.01 mm is listed."""
+    s = Box(60, 40, 30).cut(bore(30, 8, 2 * (60 - skin))).solids()[0]; spec = dict(units='mm')
+    (_, t), = part.hole_callouts(s, 'machined', spec)[0]
+    assert 'THRU' not in t and t.startswith('⌀8 ↧') and spec['_hole_thin'] == [('X', '⌀8 hole', pytest.approx(skin, abs=1e-5), 1)]
+    import draftcheck
+    w, = draftcheck.thin_floors(spec)
+    assert (w['rule'], w['problem'], w['view']) == ('21a', 'hole_floor_thin', 'right') and 'not THRU' in w['fix']
 
 
-def test_a_slip_between_two_bores_is_not_a_wall():
-    assert callouts(bore(30, 8, 60), bore(-30, 8, 60 - .0003)) == [('⌀8 THRU', 1)]
+def test_a_floor_of_real_thickness_is_not_listed():
+    s = Box(60, 40, 30).cut(bore(30, 8, 2 * 59)).solids()[0]; spec = dict(units='mm')
+    assert [t for _, t in part.hole_callouts(s, 'machined', spec)[0]] == ['⌀8 ↧59'] and spec['_hole_thin'] == []
+
+
+def test_a_hair_of_metal_between_two_bores_is_a_wall():
+    spec = dict(units='mm'); s = Box(60, 40, 30).cut(bore(30, 8, 60), bore(-30, 8, 60 - .0003)).solids()[0]
+    got = part.hole_callouts(s, 'machined', spec)[0]
+    assert all(t.startswith('⌀8 ↧') for _, t in got) and sum(map(len, got.values())) == 2 and sum(q[3] for q in spec['_hole_thin']) == 2
 
 
 def test_an_exit_through_two_faces_a_hair_apart():

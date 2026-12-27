@@ -74,6 +74,15 @@ def unread_steps(spec):
             for ax, what, why, n in spec.get('_hole_unread') or []]
 
 
+def thin_floors(spec):
+    """blind holes whose floor, or the wall to the hole facing them, is thinner than feat.THIN: the depth prints, never THRU
+    (DRAWING-RULES 21a), and the engineer is told, because metal that thin is most likely a slip in the model."""
+    view = dict(dict(Z='top', X='right', Y='front'), **(spec.get('hole_view') or {}))
+    return [_entry('21a', 'hole_floor_thin', view[ax], (f"{n}X " if n > 1 else '') + what, floor_mm=t,
+                   fix=f"{t:g} mm of metal closes this hole, so it prints its depth, not THRU: if it should go through, fix the model")
+            for ax, what, t, n in spec.get('_hole_thin') or []]
+
+
 def two_leaders(sh, V, recs):
     """rule 21d: a hole gets one leader in a view. A typed size on a hole that already has a callout is a second one."""
     from auxview import SIZED
