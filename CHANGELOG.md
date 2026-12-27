@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-26: The parts list on sheet 1 touches the title block
+
+- On sheet 1 of an assembly drawing the parts list stood 3 mm above the title block. It now stands right on it, against the right border, like the list on sheet 2 ("snapped to the border or title block at one corner").
+- Nothing else moved: the views, the balloons and the number of rows on sheet 1 are the same.
+
 ## 2026-12-26: Screws of one parts list row may go in at two build steps
 
 - An assembly drawing is no longer called NOT READY because some screws of one parts list row go in at one step and the rest at a later step. The step check counted item numbers only, so the second step looked like the same part fitted twice.
