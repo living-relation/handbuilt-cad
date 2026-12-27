@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26: The parts list has a little space above the title block again
+
+- The parts list stands 3 mm above the title block on sheet 1 again, and now the same 3 mm above the title strip on later sheets. It still stands against the right border and reads bottom to top.
+- A list made automatically always goes to that same place. Rows that don't fit on sheet 1 go on to the next sheet, as before.
+- New: a person can type where sheet 1's list goes (`bom_place`), anywhere on the sheet. The views keep clear of it.
+
 ## 2026-12-26: The parts list on sheet 1 touches the title block
 
 - On sheet 1 of an assembly drawing the parts list stood 3 mm above the title block. It now stands right on it, against the right border, like the list on sheet 2 ("snapped to the border or title block at one corner").
