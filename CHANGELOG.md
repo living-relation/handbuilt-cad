@@ -1,14 +1,17 @@
 # Changelog
 
-## 2026-12-26: Fewer revision triangles, rev letters without an approval step, month/day/year dates
+## 2026-12-26: Fewer revision triangles, rev letters without an approval step, an ECR column and month/day/year dates
 
-- A changed item still gets its own revision triangle. When 3 or more of the same letter would crowd each other, one triangle stands for the group and points at the changed area with a leader. For 3 or more neighbouring parts list rows it sits at the point of a tall bracket drawn over those rows.
+- Revision triangles: one near each view that changed (off its upper right corner, never on the view) and one beside the parts list, however many things changed there. The revision table's description says what changed. No more triangle on every changed spot and row.
 - A triangle that finds no room at full size is drawn smaller.
 - A drawing in a job with no approval step (the normal case: personal projects, anyone working alone) prints its rev letter as soon as it is made. APPROVED BY and DATE may stay blank, and nothing calls the drawing unfinished because of it.
 - One letter a day there: a model changed again on the day its newest letter was made keeps that letter. The change is added to that letter's row in the rev log.
 - A job that does have an approval step prints no letter in the REV box until it is approved. Its rev log and triangles still show the letter.
-- The revision table prints its dates month/day/year with four-digit years, such as 04/03/2026, in a wider DATE column. The title block date is unchanged, and rev log files are read as before.
+- The revision table has a new first column, ECR, for the change request number (up to ECR-999999 on one line). It is blank where there is none.
+- The revision table prints its dates month/day/year with four-digit years, such as 04/03/2026. The title block date is unchanged, and rev log files are read as before.
+- The ECR, REV, BY and DATE columns are only as wide as their longest text, so DESCRIPTION gets the rest of the same 108 mm table.
 - A date typed into a rev log with slashes and a four-digit year that could be read two ways (03/04/2026) now stops the run and asks for year-month-day. One that reads only one way (25/03/2026, 03/25/2026) is taken that way.
+
 ## 2026-12-26: Threads in bought parts' models draw as the thread symbol
 
 - A thread that a maker modeled tooth by tooth in a bought part (a screw terminal on a circuit board, a connector's coupling thread) now draws as the plain thread symbol, like every other thread. Before, the drawing could not take such a thread out, drew it tooth by tooth and stayed NOT READY.

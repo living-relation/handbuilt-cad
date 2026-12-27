@@ -27,7 +27,7 @@ A change to the template updates the rule here, its entry in the details, the en
 7a. **A template change does not reissue an approved drawing.** It moves to the current template at its next issue for another reason. [person]
 
 ## Rev log
-8. **Every drawing has a rev log**, top right on sheet 1: Rev, Description, By, Date. The date prints MM/DD/YYYY, always 2, 2 and 4 digits, on one line; the rev log file keeps dd/mm/yy. By = the person who asked for the change (32). [gate: release_warnings] [build: test_revlog_table]
+8. **Every drawing has a rev log**, top right on sheet 1: ECR, Rev, Description, By, Date. ECR = the change request number, blank where there is none. The date prints MM/DD/YYYY, always 2, 2 and 4 digits, on one line; the rev log file keeps dd/mm/yy. The four short columns are only as wide as their longest text; Description has the rest. By = the person who asked for the change (32). [gate: release_warnings] [build: test_revlog_table]
 9. **One entry per PR or release,** never per edit. [build: test_revs]
 10. **Clerical revs (.01 ...) stay out of the table;** the REV box still shows `D.01`. Rev A's description is always `Initial`. [build: test_revs]
 11. **The table shows the newest 6 rows;** older ones drop off. [build: test_revlog_table]
@@ -83,7 +83,7 @@ A change to the template updates the rule here, its entry in the details, the en
 31a. **Install steps add up.** A step shows what is fitted, what it fits and nothing else; a part left out is named on the sheet (`hide`). No script tests that a part can travel into place: look. [gate: step_problems] [look]
 31b. **Steps show the real build:** fitting order, true insertion path and tool access, in several restrained steps instead of one crowded explosion. Explode lines run between mating features, never through solid material. [look]
 32. **Initials: DRAWN is Rev A's person, BY is the requester, never an agent.** Missing: ask, never make them up. [build: test_initials]
-33. **Revision triangles** beside each item a full letter changed, and its BOM row when the part number, quantity, material or finish changed or the row is new, until they crowd: 3 or more close together share one, and 3 or more neighbouring BOM rows share one behind a tall bracket. None for clerical revs and Rev A. Old ones stay unless `rev_marks_accumulate: false`. [gate: rev_marks_missing, rev_marks_in_table, rev_marks_unplaced, rev_change_problems] [build: test_revmarks]
+33. **Revision triangles:** one near each view a full letter changed (off its upper right corner, never on the view), and one beside the BOM when a part number, quantity, material or finish changed or a row is new, however many things changed there; the rev log's description says what. No leader, no bracket. None for clerical revs and Rev A. Old ones stay unless `rev_marks_accumulate: false`. [gate: rev_marks_missing, rev_marks_in_table, rev_marks_unplaced, rev_change_problems] [build: test_revmarks]
 
 ## Model structure
 These are about the model; the full rule is in CAD-RULES.md.
@@ -165,7 +165,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 59. **Title block SOURCE shows only the model file name:** see 43. [build: test_title_block]
 
 ### Revisions
-60. **A revision triangle sits right next to the changed item, or its group:** see 33. [build: test_revmarks]
+60. **A revision triangle sits near the changed view or beside the changed table, never floating far off and never on the view:** see 33. [build: test_revmarks]
 61. **A redline is a markup for approving a PROPOSED change before it is made:** light marks on only what would change. After the change the owner gets only the new PDF. [build: test_part_sheets] [release: test_release_structure] [person]
 
 ## Sheet metal and weldments

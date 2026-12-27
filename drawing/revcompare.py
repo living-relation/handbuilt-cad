@@ -179,10 +179,10 @@ def report(out_pdf, spec, rev, tol=None, added=(), notes=None, items=None, revlo
     old, now = R.letter_to_index(R.base_letter(was)), R.letter_to_index(R.base_letter(rev))
     have = {str(m['bom']) for m in marks if 'bom' in m and old < R.letter_to_index(str(m['rev'])) <= now}
     for d in diffs:
-        if d.get('item') and d['item'] not in have:      # its own triangle, or its group's: the engine draws either from this mark (33)
+        if d.get('item') and not have:      # one triangle beside the parts list stands for every row the letter changed (33)
             why = _accepted(spec, d)
             if why: out['rev_changes_accepted'].append(dict(d, why=why))
-            else: out['rev_change_problems'].append(f"{_say(d)}: its BOM row needs a triangle: rev_marks {{'rev': '{R.base_letter(rev)}', 'bom': {d['item']}}}")
+            else: out['rev_change_problems'].append(f"{_say(d)}: the parts list needs its triangle: rev_marks {{'rev': '{R.base_letter(rev)}', 'bom': {d['item']}}}")
     return out
 
 

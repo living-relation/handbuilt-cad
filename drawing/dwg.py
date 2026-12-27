@@ -2096,9 +2096,11 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
         box(x,y0,x+w,y1,lab1 if lab=='UNLESS OTHERWISE SPECIFIED' else lab,v,VALUE_H,b); x+=w
 
 # ---------------- rev log (top right, sheet 1) ----------------
-REVLOG_ECR_CHARS=12          # longest ECR number the first column holds on one line (PLACEHOLDER until the ECR app's format is known)
-REVLOG_ECR_W=round(REVLOG_ECR_CHARS*1.7*0.82+3)      # same per-character allowance as _wrap, plus 1.5 mm each side
-REVLOG_COLS=(REVLOG_ECR_W,9,63,14,22)     # ECR | Rev | Description | By | Date  (DATE holds MM/DD/YYYY on one line, DRAWING-RULES 8)
+REVLOG_PAD=1.0               # clear space each side of the longest text in the ECR, REV, BY and DATE columns (the owner,
+                             # 2026-12-26: "The Rev log columns use too much margin on either side of the cell text. That takes up too much space")
+REVLOG_ECR='ECR-999999'      # the longest change request number the first column holds on one line: "ECR-" and six digits
+REVLOG_COLS=(17,8,58,9,16)   # ECR | Rev | Description | By | Date  (108 mm wide). Each of the four short columns is its longest
+                             # text plus REVLOG_PAD each side (ECR-999999, REV, three initials, MM/DD/YYYY); DESCRIPTION takes the rest
 REVLOG_DESC=2                # index of the DESCRIPTION column (left-aligned, its own text height); BY is the next one
 REVLOG_RH=4.2                # minimum row height; a row grows when its text wraps
 REVLOG_H=(1.8,1.7)           # text height: description, other columns
