@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 1112950
+Last_Verified_SHA: 71cb524
 Updated: 2026-12-27 -- Claude (open drawing questions and the merge order of the open PRs are in BACKLOG.md; six of the owner's answers of 2026-12-26 written into DECISIONS.md)
 
 ## Current Goal
@@ -13,7 +13,7 @@ Updated: 2026-12-27 -- Claude (open drawing questions and the merge order of the
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Merge the open drawing PRs in the order written in BACKLOG.md under "Merge order", each on the main chat's turn (first 283, 277, 287, 288, 286, 276).
+- [NEXT] Merge the open drawing PRs in the order written in BACKLOG.md under "Merge order", each on the main chat's turn (first 277, 287, 288, 286, 276).
 - [NEXT] Ask the owner the questions in BACKLOG.md under "Open questions" in the order written there, one card at a time (T2 is open).
 
 ## Pointers

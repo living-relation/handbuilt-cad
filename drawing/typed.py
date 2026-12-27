@@ -38,8 +38,8 @@ def _unused(spec, why):
         kept.append(why)
 
 
-def _beside(spec, say=True):
-    """what `<step name>.bom.json` beside the STEP says, {} when it is missing or was written with another STEP."""
+def _beside(spec, say=True, keys=('typed_sizes', 'shown_decimals')):
+    """what `<step name>.bom.json` beside the STEP says, {} when it is missing, has none of `keys` or was written with another STEP."""
     if not isinstance(spec.get('file'), (str, Path)):
         return {}
     step = Path(spec['file']); side = step.with_suffix('.bom.json')
@@ -49,13 +49,19 @@ def _beside(spec, say=True):
         doc = {}
         if say:
             _unused(spec, f"{side.name} can't be read, so its typed sizes are not used: {e}")
-    if not isinstance(doc, dict) or not (doc.get('typed_sizes') or doc.get('shown_decimals')):
+    if not isinstance(doc, dict) or not any(doc.get(k) for k in keys):
         return {}
     if str(doc.get('step_sha256') or '').lower() != hashlib.sha256(step.read_bytes()).hexdigest():
         if say:
             _unused(spec, f"{side.name} was not written with this {step.name}, so its typed sizes are not used")
         return {}
     return doc
+
+
+def beside_material(spec):
+    """`material` in the file beside the STEP: the model's own material, as the program that wrote the file read it from the model
+    (DRAWING-RULES 42). '' when the file is missing, older than the STEP or names none."""
+    return str(_beside(spec, say=False, keys=('material',)).get('material') or '').strip()
 
 
 def load(spec):
