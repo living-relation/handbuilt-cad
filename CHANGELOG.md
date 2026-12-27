@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27: Slow drawings really go faster in cloud sessions
+
+- After a yes to "draw it faster", a cloud session with 4 cores still drew one view at a time. It now draws up to 3 at once and keeps one core free. The drawing comes out exactly the same.
+- Other long CAD jobs in a cloud session get the same room.
+- Nothing changes on your own PCs: they keep the same cores and memory free for Fusion and your other programs.
+
 ## 2026-12-26: Fewer revision triangles, rev letters without an approval step, an ECR column and month/day/year dates
 
 - Revision triangles: one near each view that changed (off its upper right corner, never on the view) and one beside the parts list, however many things changed there. The revision table's description says what changed. No more triangle on every changed spot and row.

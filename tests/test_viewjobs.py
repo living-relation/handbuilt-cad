@@ -120,6 +120,20 @@ def test_room_comes_from_the_computer_or_the_job(tmp_path, monkeypatch):
     assert VJ._budget() == (2, 5 * JB.GB)
 
 
+def test_a_4_core_cloud_machine_draws_views_side_by_side(monkeypatch, capsys):
+    """reported 2026-12-27: with a yes to 'fast' such a machine still drew 0 views ahead."""
+    sys.path.insert(0, str(ROOT / 'tools'))
+    import job_budget as JB
+    for k in ('HBCAD_SHARE', 'HBCAD_RESERVE_CORES', 'HBCAD_RESERVE_RAM_GB', 'HBCAD_MAX_THREADS'): monkeypatch.delenv(k, raising=False)
+    b = Compound(spec()['items'][0]['shapes']); on = {}
+    monkeypatch.setattr(JB, 'snapshot', lambda own=0, host=True: JB.Snapshot(cores=4, ram_avail=15 * JB.GB, ram_total=16 * JB.GB, load=0.0, **on))
+    with VJ.session(): VJ.start(dict(pn='X', speed='fast'), lambda: [(b, v, None) for v in ('front', 'top', 'iso')])
+    assert '0 drawn ahead, up to 0 at once' in capsys.readouterr().out      # a PC that size: the user's programs keep the cores
+    on['cloud'] = True
+    with VJ.session(): VJ.start(dict(pn='X', speed='fast'), lambda: [(b, v, None) for v in ('front', 'top', 'iso')])
+    assert '3 drawn ahead, up to 3 at once' in capsys.readouterr().out
+
+
 def test_old_views_go(tmp_path):
     k = tmp_path / 'k'; k.mkdir(); now = 1e9
     for name, days in (('new.view', 1), ('old.view', 90), ('half.tmp', 2), ('mine.txt', 900)):
