@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 241c7e4
+Last_Verified_SHA: f443b90
 Updated: 2026-12-27 -- Claude (a slot is its end radius and a place for each radius center; a callout's words never stand on the part, DRAWING-RULES 53, 53a, 81a, 108b)
 
 ## Current Goal
@@ -19,6 +19,6 @@ Updated: 2026-12-27 -- Claude (a slot is its end radius and a place for each rad
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-27 A callout's words never stand on the part; 2026-12-26 A slot is its end radius and a place for each of its two radius centers; 2026-12-27 A template copy updates without a question (DECISIONS.md)
+- Latest_ADR: 2026-12-27 A callout's words never stand on the part; 2026-12-26 A slot is its end radius and a place for each of its two radius centers; 2026-12-26 A location line stops at the first feature it places (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

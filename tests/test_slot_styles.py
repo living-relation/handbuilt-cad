@@ -38,7 +38,7 @@ def test_two_dimensions_give_a_blind_slots_depth(draw):  # noqa: F811
 
 def test_a_blind_slots_depth_stands_beside_its_radius(draw):  # noqa: F811
     ck, got, words = draw(BLOCK - slot(10, 5, 40, 12, z=14) - slot(10, -15, 40, 12, z=14))
-    assert said(words) == ['4X R6 ↧6'] and got['top', 'x'] == ['0', '46', '74'] and ck['sizes_missing'] == [] and ck['ready']
+    assert said(words) == ['4X R6 ↧6'] and got['top', 'x'] == ['0', '2X 46', '2X 74'] and ck['sizes_missing'] == [] and ck['ready']      # two slots in line: each place counts both (62b)
 
 
 def test_a_leaning_slot_keeps_its_callout_in_the_separate_style(draw):  # noqa: F811

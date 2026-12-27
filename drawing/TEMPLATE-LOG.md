@@ -23,7 +23,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 92cc37433437 2026-12-27: A slot is its end radius and a place for each radius center, on every part and flat pattern; a callout's words never stand on the part (DRAWING-RULES 53, 53a, 65, 81a, 108b) (PR 279)
+- c7f11972d847 2026-12-27: A slot is its end radius and a place for each radius center, on every part and flat pattern; a callout's words never stand on the part (DRAWING-RULES 53, 53a, 65, 81a, 108b) (PR 279)
+- dcfed5111fae 2026-12-27: A location line stops at the first feature it places; its value carries the count of the features that share the place, count first (DRAWING-RULES 62b)
 - 3a62217d3641 2026-12-27: A drawing for every made part is required only for a design that goes into a PDM system; a personal project gets the drawings the owner asks for (DRAWING-RULES 40) (PR 292) (no copy change)
 - f8ade9972521 2026-12-26: The MATERIAL box prints the model's own material; words typed over it on one drawing print as typed and the check report notes them; never guessed (DRAWING-RULES 42) (PR 283)
 - 61b1a0baa0c4 2026-12-26: A weldment's cut list reads from the bottom up like the BOM: headings at the bottom of the same box, item 1 just above them, the CUT LIST title still on top; spec cut_list_reads 'down' turns one drawing's list around; a list that reads the wrong way is an open item (DRAWING-RULES 93)

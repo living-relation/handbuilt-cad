@@ -902,8 +902,8 @@ def bend_ordinates(bends, x0=0.0, y0=0.0):
 def flat_ordinates(face, bb, bends, V, s, across=None):
     """the ordinates of a blank (rules 62a, 81, 81a): ([across], [up]), each a list of {'v': the place from 0,0; 'text'; 'q': where on
     the other axis its line starts, from 0,0; 'centre': it starts on a centre mark; 'far': its value goes above (across) or
-    right (up) instead of below or left}. A line starts at the feature farthest from its value and runs through every other one
-    that shares it. A place goes below or left, beside the 0,0 corner, unless its line would run farther over the blank or over
+    right (up) instead of below or left; 'n': how many features share the place (the outline is one, a slot or cut-out is one)}. A line
+    stops at the first feature it places, the one nearest its value; the value prints the count for the rest (rule 62b). A place goes below or left, beside the 0,0 corner, unless its line would run farther over the blank or over
     more openings than on the other side. V: the blank's view at scale s. across: Unfolded.across for a blank unfolded here: a place
     that depends on a bend is worked out, so it prints the normal decimals (rule 50a)."""
     from shapely.geometry import LineString as SLine
@@ -936,12 +936,12 @@ def flat_ordinates(face, bb, bends, V, s, across=None):
         got = []
         for v, t, sp in rows:
             qs = sorted((q, m) for _, q, m, _ in sp); own = {i for *_, i in sp}; edge = v <= .05 or v >= size[k] - .05
-            (qa, ma), (qb, mb) = (qs[0], qs[0]) if edge else (qs[-1], qs[0])      # where its line starts: for below / left, for above / right
+            (qa, ma), (qb, mb) = (qs[0], qs[0]) if edge else (qs[0], qs[-1])      # where its line stops, at the first feature: for below / left, for above / right
             far = not edge and cost(v, own, qb, True) + 8 < cost(v, own, qa, False)
-            got.append(dict(v=v, text=t, bent=any(abs(v - q) <= .05 for q in bent), q=qb if far else qa, centre=mb if far else ma, far=int(far)))
+            got.append(dict(v=v, text=t, bent=any(abs(v - q) <= .05 for q in bent), q=qb if far else qa, centre=mb if far else ma, far=int(far), n=1 if edge else len(own)))
         for v, n in bend_ordinates(bends, *low)[k]:            # bend lines: always above and right
             q = max(float(p[1 - k] - low[1 - k]) for b in bends for p in (b['p0'], b['p1']) if abs(p[k] - low[k] - v) <= .06)
-            got.append(dict(v=v, text=f"{dwg.size_at('flat pattern', 'XY'[k], v, n, exact=not across)} {n}", q=q, centre=False, far=1))
+            got.append(dict(v=v, text=f"{dwg.size_at('flat pattern', 'XY'[k], v, n, exact=not across)} {n}", q=q, centre=False, far=1, n=1))
         out.append(got)
     return out
 
@@ -1053,7 +1053,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     said = []; taken = []; leads = []; ring = [tuple(P(v.X, v.Y)) for v in _blank_ring(flat)]; cut = list(zip(ring, ring[1:] + ring[:1]))
     lines_ = [(P(*b['p0']), P(*b['p1'])) for b in bends]; dots = [(pc, rp) for pc, rp, kd in marks if kd == 'hole'] + [(on(q), 2.5) for c in cuts for q in [q for q, _ in c.centers] + (c.ends or [])]      # and the centre marks of arcs
     rows = [[dict(r, pt=org + np.array([r['v'], r['q']] if k == 0 else [r['q'], r['v']]) * s) for r in plan[k]] for k in (0, 1)]
-    ords = [((r['pt'][0], y1), (r['pt'][0], y1 + 10 + _tw(r['text'], 2.4))) for r in rows[0] if r['far']] + [((x1, r['pt'][1]), (x1 + 12 + _tw(r['text'], 2.4), r['pt'][1])) for r in rows[1] if r['far']]
+    wide = lambda r: _tw(dwg.counted(r['n'], r['text']), 2.4)      # a value as it prints, its count included (62b)
+    ords = [((r['pt'][0], y1), (r['pt'][0], y1 + 10 + wide(r))) for r in rows[0] if r['far']] + [((x1, r['pt'][1]), (x1 + 12 + wide(r), r['pt'][1])) for r in rows[1] if r['far']]
     runs = [(tuple(r['pt']), (r['pt'][0], y1 if r['far'] else y0) if k == 0 else (x1 if r['far'] else x0, r['pt'][1])) for k in (0, 1) for r in rows[k]]      # the ordinates' lines over the blank
     openings = [_page_poly(c.poly, on) for c in cuts]
     tx, ty = sm.get('bend_table_at', (max(262, x1 + 12 + right_w + 5), 228))
@@ -1066,10 +1067,10 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     for k, at in ((0, (y0 - 12, y1 + 10)), (1, (x0 - 12, x1 + 12))):
         for far in (0, 1):
             last = -1e9; sg = 1 if far else -1; edge = ((y0, y1), (x0, x1))[k][far]
-            if ends := [at[far] + sg * (_tw(r_['text'], 2.4) + 3) for r_ in rows[k] if r_['far'] == far]:      # the strip its values stand in: a callout rather stands clear of it
+            if ends := [at[far] + sg * (wide(r_) + 3) for r_ in rows[k] if r_['far'] == far]:      # the strip its values stand in: a callout rather stands clear of it
                 strip = (min(edge, *ends), max(edge, *ends)); bands.append(_sbox(x0, strip[0], x1, strip[1]) if k == 0 else _sbox(strip[0], y0, strip[1], y1))
             for r_ in sorted((r_ for r_ in rows[k] if r_['far'] == far), key=lambda r_: r_['pt'][k]):
-                c = r_['pt'][k]; pos = max(c, last + 2.4 * 1.25); last = pos; e = at[far] + sg * (_tw(r_['text'], 2.4) + 1)
+                c = r_['pt'][k]; pos = max(c, last + 2.4 * 1.25); last = pos; e = at[far] + sg * (wide(r_) + 1)
                 room_ = [_sbox(pos - 3, min(at[far], e), pos + 3, max(at[far], e + sg)), _sline((c, edge), (c, at[far] - sg * 3)).buffer(1.5), _sline((c, at[far] - sg * 3), (pos, at[far])).buffer(1.5)]
                 keep += room_ if k == 0 else [_flip(q) for q in room_]
     for b in bends:
@@ -1134,7 +1135,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         for far in (0, 1):
             rr = [r for r in rows[k] if r['far'] == far]
             if rr:
-                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [r['text'] for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']})
+                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [dwg.counted(r['n'], r['text']) for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']})
     dwg.break_at_text(sh)
     sh.txt(x0 - 3, y0 - 3, zero, h=2.2, ha='right', va='top')
     if sm.get('grain'):                                    # only a direction the engineer set (rule 85)

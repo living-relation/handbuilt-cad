@@ -133,6 +133,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 55. **Callouts and notes name only what is on that drawing:** see 105, 106. [gate: naming_warnings]
 62. **Each dimension goes on the side of the view nearest its feature.** Extension lines do not cross the view when there is another way; two extension lines may cross. The value sits in a break in its line; extension lines start 1 mm off the feature and end 1 mm past the arrow. [gate: dim_crossings, drafting_warnings]
 62a. **Every ordinate's line runs to the feature it places,** never stops at the part's outline. It starts on the centre mark, or 1 mm off an edge; text moves out of its way first. [build: test_ordinate_lines]
+62b. **An ordinate's line stops at the first feature it places,** the one nearest its value; it never runs on to the next one or across the view. When more features share the place, the value carries their count, count first (`2X 60`). A slot or cut-out is one feature. [build: test_ordinate_lines]
 63. **A leader ends on the feature it names.** [gate: drafting_warnings]
 108. **Every annotation leader ends in one small closed filled arrowhead,** never a dot, a ring or a bare end. [build: test_leader_arrows]
 108a. **Every annotation leader leaves its feature at an angle and ends in a level line** to its text, balloon or flag; never one straight line. A hole's leader points at the hole's centre. [gate: leaders_not_bent] [build: test_leader_arrows]

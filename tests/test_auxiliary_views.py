@@ -154,8 +154,8 @@ def test_an_angled_face_is_drawn_square_with_its_holes_placed_and_its_angle_give
     assert v['direction'] == pytest.approx([.7071, 0, .7071], abs=1e-4) and problems(ck) == [] and ck['layout_overlaps'] == []
     assert '45°' in words and 'SCALE' not in words.split('VIEW A')[1].split('\n')[1]
     items = keep['tmp'].items
-    got = sorted(it[3] for it in items if it[0] == 'tx' and re.fullmatch(r'[\d.]+', it[3]))
-    assert got == ['0', '0', '12.7', '13', '36.7', '37']                       # 49.5 x 50 face, holes 24 apart
+    got = sorted(it[3] for it in items if it[0] == 'tx' and re.fullmatch(r'(2X )?[\d.]+', it[3]))
+    assert got == ['0', '0', '2X 12.7', '2X 13', '2X 36.7', '2X 37']           # 49.5 x 50 face, holes 24 apart: each place is shared by two holes (rule 62b)
     assert {round(it[7]) for it in items if it[0] == 'tx' and it[3] in got} == {45, -45} and all(it[7] == 0 for it in items if it[0] == 'tx' and it[3] not in got)
     edges = np.vstack([it[1] for it in items if it[0] == 'pl' and it[2] == 'vis'])
     w = edges @ np.array([[1, 1], [1, -1]]) / math.sqrt(2)

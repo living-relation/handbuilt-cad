@@ -85,6 +85,27 @@ def test_every_flat_pattern_callout_stands_off_the_blank(tmp_path, monkeypatch):
     assert json.load(open(tmp_path / 'p.checks.json'))['callouts_on_part'] == []
 
 
+def test_a_callout_keeps_clear_of_a_location_value_with_its_count(tmp_path, monkeypatch):
+    """a location value prints with its count in front (`2X 60.0`, rule 62b): the room kept for it is as long as it prints, so no
+    callout is set over its far end."""
+    import re
+
+    import pymupdf
+    from shapely.ops import unary_union
+    rooms = []; real = SM._callout_spot
+
+    def spy(*a, **k):
+        if k.get('outside'):
+            rooms.append(unary_union(list(k['taken'])))
+        return real(*a, **k)
+    monkeypatch.setattr(SM, '_callout_spot', spy)
+    H.draw(tmp_path, H.angle(cut(30, 40, SlotOverall(26, 8)), H.hole(60, 18, 6), H.hole(20, 60, 4), H.hole(70, 60, 4)))
+    with pymupdf.open(tmp_path / 'p.pdf') as d:
+        w = d[-1].get_text('words'); k = 25.4 / 72; ph = d[-1].rect.height * k
+    counted = [box(min(a[0], b[0]) * k, ph - max(a[3], b[3]) * k, max(a[2], b[2]) * k, ph - min(a[1], b[1]) * k) for a, b in zip(w, w[1:]) if re.fullmatch(r'\dX', a[4]) and re.fullmatch(r'[\d.]+', b[4])]
+    assert rooms and counted and all(q.buffer(-.4).within(r) for q in counted for r in rooms)
+
+
 def test_every_machined_part_callout_stands_off_its_view(tmp_path, monkeypatch):
     up = (Align.CENTER, Align.CENTER, Align.MIN); got = leaders(monkeypatch, part); sheets = []; real = part.place_leaders
     monkeypatch.setattr(part, 'place_leaders', lambda sh, *a, **k: (sheets.append(sh), real(sh, *a, **k))[1])

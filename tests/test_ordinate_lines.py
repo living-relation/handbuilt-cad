@@ -1,5 +1,5 @@
 """Every ordinate's line runs to the feature it places (DRAWING-RULES 62a). The owner, 2026-12-24, on the sample panel: "Why do all of
-these dimension lines go nowhere how am I supposed to tell what they are dimensioning?" """
+these dimension lines go nowhere how am I supposed to tell what they are dimensioning?" It stops at the first one and its value counts the rest (62b). """
 import os
 import sys
 
@@ -51,9 +51,26 @@ def test_every_line_starts_on_its_feature():
             assert min(np.linalg.norm(np.array(c) - at) for c in centres) < 1e-6 if r['centre'] else np.linalg.norm(P - at, axis=1).min() < 1e-6, r
 
 
-def test_a_line_runs_through_every_feature_that_shares_it():
-    (X, Y), _ = plan(blank(*(HOLE(x, y) for x in (10, 150) for y in (10, 90))))
-    assert X['10']['q'] == pytest.approx(90) and X['150']['q'] == pytest.approx(90) and Y['10']['q'] == pytest.approx(150) and all(r['centre'] for r in (X['10'], Y['90']))
+def test_a_line_stops_at_the_first_feature_and_its_value_counts_the_rest():
+    """the owner, 2026-12-26: "Stop the extension line at the first primary feature you're marking. If there's another one further
+    down that it applies to, add Xn for the total number of features that dim applies to ... Don't connect them with the line."
+    The count goes first, as SolidWorks prints it (the owner, the same night)."""
+    (X, Y), _ = plan(blank(*(HOLE(x, y) for x in (10, 150) for y in (10, 90)), Pos(80, 50) * SlotOverall(30, 8), HOLE(69, 80)))      # the slot's radius centres: X 69 and 91 (rule 53)
+    assert X['10']['q'] == pytest.approx(10) and X['150']['q'] == pytest.approx(10) and Y['10']['q'] == pytest.approx(10) and all(r['centre'] for r in (X['10'], Y['90']))
+    assert [X[t]['n'] for t in ('0', '10', '150', '200')] == [1, 2, 2, 1] and Y['90']['n'] == 2
+    assert Y['50']['n'] == 1 and X['91']['n'] == 1 and X['69']['n'] == 2 and X['69']['q'] == pytest.approx(80 if X['69']['far'] else 50)      # a slot is one feature, its two radius centres at one height too; a slot and a hole on one line are two
+    assert dwg.counted(2, '60') == '2X 60' and dwg.counted(1, '60') == '60' and dwg.counted(4, '⌀5 THRU') == '4X ⌀5 THRU'
+
+
+def test_a_far_side_line_stops_at_the_first_feature_from_that_side():
+    (X, Y), _ = plan(blank(HOLE(100, 20), HOLE(100, 90), HOLE(100, 96), Pos(100, 8) * Rectangle(60, 8), Pos(100, 50) * Rectangle(60, 30)))
+    assert X['100']['far'] == 1 and X['100']['q'] == pytest.approx(96) and X['100']['n'] == 3      # the three holes; the cut-outs are placed by their sides
+
+
+def test_the_flat_pattern_prints_the_count_on_the_value(tmp_path):
+    flat = blank(*(HOLE(x, y) for x in (10, 150) for y in (10, 90)))
+    sh = Sheet(); SM.flat_pattern_sheet(sh, flat, [], '16 GA', 1.5, dict(pn='P-1', title='PLATE', material='CRS', drawn='DG'), 1, 1, {})
+    words = [str(it[3]) for it in sh.items if it[0] == 'tx']; assert {'2X 10', '2X 150', '2X 90', '0', '200', '100'} <= set(words) and '10' not in words
 
 
 def test_a_place_goes_on_the_far_side_only_when_its_line_is_clearer_there():
@@ -109,5 +126,15 @@ def test_a_machined_plate_shows_both_holes_on_a_line(tmp_path, monkeypatch):
     export_step(b.solids()[0], str(tmp_path / 'p.step')); got = []
     monkeypatch.setattr(part, 'ordinate', lambda sh, pts, axis, base, at, vals, **kw: (got.append((axis, np.array(pts), vals, kw)), ordinate(sh, pts, axis, base, at, vals, **kw)))
     part.make_part(dict(file=str(tmp_path / 'p.step'), pn='P-1', title='BLOCK', process='cnc_mill', process_confirmed=True, model_units='mm', material='6061-T6', drawn='DG'), str(tmp_path / 'p.pdf'))
-    across = next(g for g in got if g[0] == 'x' and '15' in g[2]); i, j = across[2].index('15'), across[2].index('0')
-    s = (across[1][i][0] - across[1][j][0]) / 15; assert (across[1][i][1] - across[1][j][1]) / s == pytest.approx(55) and i in across[3]['centers'] and j not in across[3]['centers']
+    across = next(g for g in got if g[0] == 'x' and '2X 15' in g[2]); i, j = across[2].index('2X 15'), across[2].index('0')
+    s = (across[1][i][0] - across[1][j][0]) / 15; assert (across[1][i][1] - across[1][j][1]) / s == pytest.approx(15) and i in across[3]['centers'] and j not in across[3]['centers']      # it stops at the first hole
+    assert {'0', '2X 15', '2X 105'} <= set(across[2]) and {'0', '2X 15', '2X 55'} <= set(next(g for g in got if g[0] == 'y' and '2X 55' in g[2])[2])
+
+
+def test_a_slot_on_a_machined_plate_is_one_feature(tmp_path, monkeypatch):
+    b = Box(120, 70, 20) - Pos(0, 10, 0) * extrude(SlotOverall(36, 10), 20, both=True) - Pos(-45, 10, 0) * Cylinder(4, 40)
+    export_step(b.solids()[0], str(tmp_path / 'p.step')); got = []
+    monkeypatch.setattr(part, 'ordinate', lambda sh, pts, axis, base, at, vals, **kw: (got.append((axis, vals)), ordinate(sh, pts, axis, base, at, vals, **kw)))
+    part.make_part(dict(file=str(tmp_path / 'p.step'), pn='P-1', title='BLOCK', process='cnc_mill', process_confirmed=True, model_units='mm', material='6061-T6', drawn='DG'), str(tmp_path / 'p.pdf'))
+    up = next(v for a, v in got if a == 'y' and any('45' in t for t in v)); assert '2X 45' in up      # the hole and the slot; never 3X for the slot's two radius centres
+    assert not any(t.startswith(('2X', '3X')) for a, v in got if a == 'x' for t in v)

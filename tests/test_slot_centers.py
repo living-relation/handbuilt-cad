@@ -45,7 +45,7 @@ def test_a_machined_slot_is_one_callout_with_no_radius_and_no_overall_length(dra
 
 @pytest.mark.parametrize('tools, want, x', [
     ([slot(10, 5, 40, 12)], ['2X R6'], ['0', '46', '74']),
-    ([slot(-20, 15, 30, 8), slot(-20, -15, 30, 8)], ['4X R4'], ['0', '19', '41']),
+    ([slot(-20, 15, 30, 8), slot(-20, -15, 30, 8)], ['4X R4'], ['0', '2X 19', '2X 41']),      # two slots in line: each place counts both (rule 62b)
     ([slot(10, 5, 40, 12, z=14)], ['2X R6 ↧6'], ['0', '46', '74']),      # a blind slot: its depth beside the radius
     ([slot(0, 0, 24, 8, a=90), slot(0, 0, 28, 12, z=12, a=90)], ['2X R4', '2X R6 ↧8'], ['0', '50']),
 ])
