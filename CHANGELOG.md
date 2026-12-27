@@ -9,6 +9,9 @@
 - A supplied flat pattern sizes holes on its other face only when every hole of that size is cut from that face; otherwise the callout says `SEE SHEET` as before.
 - Machined and printed parts: two blind holes drilled toward each other with a thin wall between their bottoms get an added sheet with a section along both and a detail of the wall, with no sizes. Thin is under 0.8 mm in a machined or cut part and under 1.5 mm in a printed one (our pick, from what CNC shops advise as the least wall).
 - A section that finds no room is listed and holds the drawing.
+- The other-face sheet shows the bend lines with their names. Bend places and directions stay on the flat pattern sheet.
+- A bent part with a countersink or counterbore is no longer held as "one face is cut back more than the other". That check was a false alarm for a hole stepped on one face; a pocket or a slanted edge on one face is still listed.
+- A size the engineer types on an ordinate drawing, with an end where its view draws no line (the floor inside a closed box seen from outside), is now printed as a warning and listed in the check report. It never holds the drawing, because an engineer typed it. Before, nothing said so.
 
 ## 2026-12-26: A count such as 4X covers only what its own view shows, on radii, chamfers and sections too
 

@@ -794,7 +794,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                                    callout_sheet=next((i for i,s_ in enumerate([spec]+[_sheet_spec(spec,o,1) for o in extra],1) if s_.get('hole_callouts',True)),1))
         sheets.append(fsh); res.pop('view',None)
         if _SM.far_face(sm_calls):
-            osh=Sheet(); res['hole_callouts']=res['hole_callouts']+_SM.flat_far_sheet(osh,flat,dict(info,revlog=None),no+1,n,sm,sm_calls,no); res['other_face_sheet']=no+1; sheets.append(osh)
+            osh=Sheet(); res['hole_callouts']=res['hole_callouts']+_SM.flat_far_sheet(osh,flat,dict(info,revlog=None),no+1,n,sm,sm_calls,no,bends,info['units']); res['other_face_sheet']=no+1; sheets.append(osh)
         bb=flat.bounding_box()
         sm_ck=dict(res,gauge=g['name'],material=g['material'],nonstandard=bool(g.get('nonstandard')),cut=sm['cut'],
                    stock_warnings=sm.get('_warnings',[]),thickness_in=round(g['t'],4),tol_in=g['tol'] if g['stock_tol'] else None,material_words=g['words'],material_spec=g['spec'] or None,
@@ -843,7 +843,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     per=lambda a:[dict(r,sheet=i+1) for i,s_ in enumerate(sheets) for r in getattr(s_,a,[])]
     szm=_SM.bent_missing(spec,_load_solid(dict(spec)),sheets) if sm else sizes_missing(spec,_load_solid(dict(spec)),sheets) if getattr(sheets[0],'size_ord',False) else []
     edge_ck=dict(notes_refused=notes_refused,notes_trimmed=notes_trimmed,radii_not_shown=per('radii_not_shown'),chamfers=per('chamfers'),faceted_edges=per('faceted_edges'),aux_views=per('aux_views'),
-                 dims_made_ordinate=per('converted_dims'),sizes_missing=szm,
+                 dims_made_ordinate=per('converted_dims'),typed_hidden_warnings=per('typed_hidden'),sizes_missing=szm,
                  **size_checks(sheets,info.get('tol')))
     import draftcheck
     try: dfw=draftcheck.drawing(spec,_load_solid(dict(spec)),sheets[:1+len(extra)],szm+edge_ck['radii_not_shown'])
@@ -1146,7 +1146,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         """these page places across (i 0) or up (i 1) a view are given: the model positions they stand for."""
         w=(v.r,v.u)[i]; k=int(np.argmax(np.abs(w)))
         if abs(abs(w[k])-1)<1e-6: sh.size_cover['XYZ'[k]]+=[float(q[i]*w[k]) for q in uvs]
-    recs=[]; ovals=[]; pending=[]; sh.aux_noted=set(); angled=auxview.angled(solid)
+    recs=[]; typed_ord=[]; ovals=[]; pending=[]; sh.aux_noted=set(); angled=auxview.angled(solid)
     told=(spec.get('sheet_metal') or {}).get('_told') or set()      # holes the flat pattern sheet sizes and places
     cuts=(spec.get('sheet_metal') or {}).get('_cuts'); moved=(spec.get('sheet_metal') or {}).get('_cut_moved') or ()      # slots and cut-outs: the same
     vn_ok=lambda d:d[1] in V and d[1]!=secslot
@@ -1158,6 +1158,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         if kind=='lin' and ord_on and vn_ok(d):
             v=V[d[1]]; ord_uv[d[1]]+=[v.uv(d[2]),v.uv(d[3])]   # an ordinate drawing: the two ends become ordinate lines
             o=(d[6] if len(d)>6 else None) or {}; sh.converted_dims.append(dict(view=d[1],dim=o.get('name','lin')))
+            typed_ord.append((d[1],o.get('name') or 'typed size',[d[2],d[3]],o))
             if o.get('text') or o.get('suffix'):      # a typed tolerance between two features says nothing about 0,0
                 sh.converted_dims[-1]['not_printed']=str(o.get('text') or o.get('suffix'))
                 print(f"WARNING: {spec.get('pn')}: {sh.converted_dims[-1]['not_printed']!r} is not printed: this drawing uses ordinates. Put it on "
@@ -1227,6 +1228,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             for e in (a,b): sh.line(e,q+(q-e)/(np.linalg.norm(q-e)+1e-9)*1.0)
     import dimview      # sections and details are the owner's exceptions (DRAWING-RULES 49); a warning, never a fail
     sh.unclear_dims=dimview.check(sh,V,solid,recs,skip_views=(secslot,) if secslot else (),spec=spec)
+    sh.typed_hidden=dimview.typed_hidden(V,solid,typed_ord,(secslot,) if secslot else (),spec)      # listed, never held: an engineer typed it (DRAWING-RULES 49)
+    for w in sh.typed_hidden: print(f"WARNING: {spec.get('pn')}: the typed size {w['dim']!r} runs to a point where the {w['view']} view draws no line, at {tuple(w['point'])}: type it in the view that shows the feature, or in a section (DRAWING-RULES 49)")
     sh.edge_ords={vn:{a:sorted({round(float(q[k]),3) for q in qs}|{round(float(zero_corner(V[vn])[k]),3)}) for k,a in enumerate('xy')}
                   for vn,qs in ord_uv.items()}   # the unnamed ordinates on edges, not holes (draftcheck near_equal)
     flat_slots=(spec.get('sheet_metal') or {}).get('_flat_slots')      # a blank nobody could match with the model sizes these slots: by size (DRAWING-RULES 81a)
@@ -1494,16 +1497,16 @@ def _detail_body(sh,pv,dt,px,py):
     if fl is not None: cy=min(cy,fl-2.0)
     sh.txt(px,cy,f"{dt.get('caption') or 'DETAIL '+lab}\nSCALE {scale_str(sc)}",h=3.5,bold=True,va='top')
 
-def _obstacles(sh):
+def _obstacles(sh,hatch=True):
     """what a detail and its leader must not touch: lines (ordinate extension lines excepted: a leader may cross them),
-    hatches, triangles, text (ordinate values and names included) and reserved boxes."""
+    hatches (hatch=False: not those), triangles, text (ordinate values and names included) and reserved boxes."""
     from shapely.geometry import box as sbox
     G=[]; skip=getattr(sh,'ord_lines',set())
     for it in sh.items:
         if it[0]=='pl' and len(it[1])>1:
             if id(it) in skip: continue
             p=it[1]; G.append(SLine(np.vstack([p,p[:1]]) if it[3] else p))
-        elif it[0]=='ha':
+        elif it[0]=='ha' and hatch:
             try: G.append(SPoly(it[1][0]).buffer(0))
             except Exception: pass
         elif it[0]=='tri': G.append(SPoly(it[1]))
@@ -1604,16 +1607,16 @@ def draw_detail(sh,pv,dt):
     sh.circle(cpg,Rp,'detail')
     sh.pl(path,'thin')
     # label on the parent circle, away from leader and geometry
-    G2=_obstacles(sh); tree2=STRtree(G2); bestl=None
+    ins=bool(dt.get('inside')); G2=_obstacles(sh,hatch=not ins); tree2=STRtree(G2); bestl=None      # inside a cut the letter stands on the hatch, on a white patch, clear of every line
     for ang in np.linspace(0,2*np.pi,24,endpoint=False):
         v=np.array([np.cos(ang),np.sin(ang)])
         if v@u>0.5: continue
-        q=cpg+v*(Rp+3.2)
-        bx=sbox(q[0]-2.2,q[1]-2.7,q[0]+2.2,q[1]+2.7)
+        q=cpg+v*(Rp+(4.2 if ins else 3.2)); m=1.0 if ins else 0.0
+        bx=sbox(q[0]-2.2-m,q[1]-2.7-m,q[0]+2.2+m,q[1]+2.7+m)
         n=sum(G2[k].intersects(bx) for k in tree2.query(bx))
         sc_=n*100-(v@np.array([0.6,0.8]))
         if bestl is None or sc_<bestl[0]: bestl=(sc_,q)
-    sh.txt(*bestl[1],lab,h=4.5,bold=True)
+    sh.txt(*bestl[1],lab,h=4.5,bold=True,bg=ins)
     _detail_body(sh,pv,dt,px,py)
     dt['_placed']=(px,py)
 

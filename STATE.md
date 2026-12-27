@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 1b531bb
-Updated: 2026-12-26 -- Claude (a count covers only what its own view shows on radii and chamfers and sections; DRAWING-RULES 21d and 54)
+Updated: 2026-12-26 -- Claude (counts cover only what a view shows; a countersink on a flat pattern's other face gets its own view; thin wall between facing holes gets a section and detail; DRAWING-RULES 21d 21e 54 81)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-26 -- Claude (a count covers only what its own view shows on ra
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A count on a radius or a chamfer or a section covers only what its own view shows; 2026-12-26 The install step check counts the copies of a BOM row; 2026-12-26 A crowded assembly view clears its own crossed leaders (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A countersink cut from the face a flat pattern does not show is sized in a second view of the blank; 2026-12-26 A count on a radius or a chamfer or a section covers only what its own view shows; 2026-12-26 The install step check counts the copies of a BOM row (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

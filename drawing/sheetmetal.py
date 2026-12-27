@@ -1177,7 +1177,7 @@ def far_face(callouts):
     return [c for c in callouts if c.get('far') and not c['see'] and c['xy']]
 
 
-def flat_far_sheet(sh, flat, info, sheet_no, n_sheets, sm, callouts, flat_sheet):
+def flat_far_sheet(sh, flat, info, sheet_no, n_sheets, sm, callouts, flat_sheet, bends=(), units=None):
     """the blank seen from its other face (rule 81): a hole counterbored or countersunk on that face only is sized here, where
     the step is seen (the owner, 2026-12-26: "You have to have another view to show the other hole and dimension it
     separately"). Hole places and every other size stay on the FLAT PATTERN sheet. Returns [{'text', 'qty'}]."""
@@ -1190,6 +1190,13 @@ def flat_far_sheet(sh, flat, info, sheet_no, n_sheets, sm, callouts, flat_sheet)
     x0, y0, x1, y1 = V.bbox(); at = lambda xy: V.P((bb.min.X + xy[0], bb.min.Y + xy[1], bb.min.Z)); cx = (x0 + x1) / 2
     sub = f"(OPPOSITE SIDE TO THE FLAT PATTERN, SHEET {flat_sheet})"
     sh.txt(cx, y1 + 33, title, h=3.8, bold=True); sh.txt(cx, y1 + 28, sub, h=2.4)
+    lines_ = []
+    for b in bends:                          # the bend lines as the flat pattern has them, each with its name; their places and the bend table are on that sheet
+        p, q = (V.P((*b[k][:2], bb.min.Z)) for k in ('p0', 'p1')); d = (q - p) / max(np.linalg.norm(q - p), 1e-9); horiz = abs(d[0]) > abs(d[1])
+        sh.line(p - d * 4, q + d * 4, bend_style(units)); lines_.append((p, q))
+        if d[0 if horiz else 1] < 0:
+            p, d = q, -d
+        lab = p - d * (6 if horiz else 7); sh.txt(lab[0], lab[1], b['id'], h=2.6, bold=True, ha='right' if horiz else 'center')
     marks = [m for m in circle_marks(flat, V) if m[2] == 'hole']; mine = far_face(callouts); own = flat is sm.get('_unfolded'); groups = {}
     for pc, rp, _ in marks:
         centermark(sh, pc, rp); d = float(rp * 2 / s)
@@ -1208,10 +1215,10 @@ def flat_far_sheet(sh, flat, info, sheet_no, n_sheets, sm, callouts, flat_sheet)
     dots = [(pc, rp) for pc, rp, _ in marks] + [q for qs in groups.values() for q in qs]
     for i, (t, qs) in enumerate(sorted(groups.items())):
         qs = sorted(qs, key=lambda q: (q[0][1], q[0][0])); n = len(qs); txt = (f"{n}X " if n > 1 else '') + t; r = qs[0][1]
-        tip, off = _callout_spot([q[0] for q in qs], r, txt, (12 + 6 * i, 10 + 5 * i), (x0, y0, x1, y1), [], dots, taken=taken, leads=leads, outline=cut)
+        tip, off = _callout_spot([q[0] for q in qs], r, txt, (12 + 6 * i, 10 + 5 * i), (x0, y0, x1, y1), lines_, dots, taken=taken, leads=leads, outline=cut)
         leader(sh, tip, tip + np.asarray(off[:2], float), txt, h=2.5, side=_side(off), r=r)
         taken.append(_callout_box(tip, off, txt, 2.5)); leads.append(list(_callout_lead(tip, off, r).coords)); said.append(dict(text=t, qty=n))
-    notes_block(sh, 14, 64, [f"THIS VIEW SIZES ONLY WHAT IS CUT FROM THIS FACE. HOLE PLACES AND ALL OTHER SIZES ARE ON SHEET {flat_sheet}."], h=2.3, width=128)
+    notes_block(sh, 14, 64, [f"THIS VIEW SIZES ONLY WHAT IS CUT FROM THIS FACE. HOLE PLACES, BENDS AND ALL OTHER SIZES ARE ON SHEET {flat_sheet}" + ("; BEND DIRECTIONS ARE AS SEEN THERE." if bends else ".")], h=2.3, width=128)
     return said
 
 

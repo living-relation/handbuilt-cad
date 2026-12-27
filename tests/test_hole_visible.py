@@ -203,3 +203,19 @@ def test_holes_that_are_not_bottom_to_bottom_are_no_thin_wall():
     assert pair(facing_holes(.5, off=8)) == []                                      # side by side: they do not line up
     assert pair(Box(60, 40, 20).cut(Cylinder(3, 20))) == []                         # one through hole
     assert pair(Box(60, 40, 20).cut(Pos(0, 0, 5) * Cylinder(3, 10), Pos(20, 0, 5) * Cylinder(3, 10))) == []      # two from one face
+
+
+def test_a_typed_size_that_runs_to_a_point_where_its_view_draws_no_line_is_a_warning_and_never_holds_the_drawing(tmp_path, capsys):
+    """a tray closed all round: its floor, 5 above the bottom, is behind the front wall in the front view. The typed size still
+    prints as ordinate lines, and the check report lists the hidden end. An engineer typed it, so nothing is held."""
+    import gate
+    tray = Box(80, 50, 30).cut(Pos(0, 0, 2.5) * Box(70, 40, 25)).solids()[0]
+    ck, _ = draw(tmp_path, tray, dims=[('lin', 'front', (-35, -25, 0), (-35, -25, 5), 'v', -1)])
+    assert [(w['view'], w['sheet']) for w in ck['typed_hidden_warnings'] if w['point'][2] == 5] == [('front', 1)]
+    assert len(ck['typed_hidden_warnings']) == 1
+    assert 'runs to a point where the front view draws no line' in capsys.readouterr().out
+    assert not [i for i in gate.found(ck) if 'typed' in str(i).lower() and 'hides' in str(i)] and 'typed_hidden_warnings' in gate.NOT_GATED
+    ck, _ = draw(tmp_path, tray, dims=[('lin', 'front', (-40, -25, 0), (-40, -25, 30), 'v', -1)])           # both ends on the outline
+    assert ck['typed_hidden_warnings'] == []
+    ck, _ = draw(tmp_path, tray, dims=[('lin', 'front', (-35, -25, 0), (-35, -25, 5), 'v', -1, dict(clear_ok=True))])
+    assert ck['typed_hidden_warnings'] == []
