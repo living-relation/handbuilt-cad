@@ -7,7 +7,7 @@ import sys
 
 import numpy as np
 import pytest
-from build123d import Box, Pos, Rot, SlotOverall, extrude
+from build123d import Axis, Box, Pos, Rot, SlotOverall, extrude, fillet
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'drawing'))
 import cutouts as CO  # noqa: E402
@@ -28,6 +28,13 @@ CC = dict(slot_style='center_to_center')
 
 def said(words):
     return sorted(w for w in words if w.startswith('SLOT') or re.match(r'\dX SLOT|(\dX )?R\d', w))
+
+
+def test_a_slots_radius_is_counted_apart_from_equal_corners(draw):  # noqa: F811
+    """the owner, 2026-12-27, on a plate with four R5 corners and an R5 slot: "Apart, as pictured" (the card said beside it: "4X R5 at
+    the corners, 2X R5 at the slot."). The slot is its own feature: never one 6X, and no INSIDE or OUTSIDE word to tell them apart."""
+    _, _, words = draw(fillet(BLOCK.edges().filter_by(Axis.Z), 6) - slot(10, 5, 40, 12))
+    assert said(words) == ['2X R6', '4X R6']
 
 
 @pytest.mark.parametrize('tools, want', [

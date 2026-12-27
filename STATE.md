@@ -19,6 +19,6 @@ Updated: 2026-12-27 -- Claude (a slot is its end radius and a place for each rad
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-27 A blind slot's depth is written beside its end radius; 2026-12-27 A callout's words never stand on the part; 2026-12-26 A slot is its end radius and a place for each of its two radius centers (DECISIONS.md)
+- Latest_ADR: 2026-12-27 A slot's end radius is counted apart from other corners of the same size; 2026-12-27 A blind slot's depth is written beside its end radius; 2026-12-27 A callout's words never stand on the part (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
