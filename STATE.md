@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 5cdd7f2
-Updated: 2026-12-26 -- Claude (a scan or a mesh gets no part drawing, DRAWING-RULES 16d)
+Last_Verified_SHA: c4ea230
+Updated: 2026-12-26 -- Claude (threads in bought parts' models draw as the thread symbol, DRAWING-RULES 16b)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2026-12-26 -- Claude (a scan or a mesh gets no part drawing, DRAWING-RU
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A scan or a mesh is never the part on a drawing; 2026-12-26 The parts list on sheet 1 stands on the title block with no gap; 2026-12-26 The install step check counts the copies of a BOM row (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A maker's modeled thread is taken out a second way when the first fails; 2026-12-26 A scan or a mesh is never the part on a drawing; 2026-12-26 The parts list on sheet 1 stands on the title block with no gap (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
