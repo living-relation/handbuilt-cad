@@ -6,6 +6,25 @@
 - The engineer can pick another style for a drawing: the overall length (SLOT 10 X 36 OVERALL THRU), the end radius (2X R5 THRU) with a place for each radius center, or the width and the center distance as two dimension lines on the slot. The center marks can be all three, the two ends, or the middle only.
 - The style never depends on how the part is made. These are the choices SolidWorks gives in its drawing settings.
 
+## 2026-12-26: The parts list has a little space above the title block again
+
+- The parts list stands 3 mm above the title block on sheet 1 again, and now the same 3 mm above the title strip on later sheets. It still stands against the right border and reads bottom to top.
+- A list made automatically always goes to that same place. Rows that don't fit on sheet 1 go on to the next sheet, as before.
+- New: a person can type where sheet 1's list goes (`bom_place`), anywhere on the sheet. The views keep clear of it.
+
+## 2026-12-26: Threads in bought parts' models draw as the thread symbol
+
+- A thread that a maker modeled tooth by tooth in a bought part (a screw terminal on a circuit board, a connector's coupling thread) now draws as the plain thread symbol, like every other thread. Before, the drawing could not take such a thread out, drew it tooth by tooth and stayed NOT READY.
+- The maker's model file is never changed. The swap happens only inside the drawing.
+- Nothing else on a drawing changes. A thread that already drew as the symbol draws exactly as before.
+- Still to check: the real TE connector model, once the project that reported this sends it. A test shape with the same thread sizes passes.
+
+## 2026-12-26: A scan or a mesh no longer gets a part drawing
+
+- A part drawing is not made when the part is a scan file, a mesh file, or a body made of mesh triangles. Before, it was drawn as an outline and dimensioned as well as it could be, with a warning.
+- The message says in plain words that the part is a scan or a mesh, and that it has to be rebuilt as a real model first.
+- Real models are drawn as before, also ones with curves, splines, lofts, many holes or many small faces. A design made of flat triangles on purpose (a die, a pyramid) is not stopped.
+- A bought part that only comes as a mesh, inside an assembly, is unchanged: outline only, listed, and the drawing waits for a person's yes.
 ## 2026-12-26: The parts list on sheet 1 touches the title block
 
 - On sheet 1 of an assembly drawing the parts list stood 3 mm above the title block. It now stands right on it, against the right border, like the list on sheet 2 ("snapped to the border or title block at one corner").

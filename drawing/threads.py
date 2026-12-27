@@ -204,6 +204,21 @@ def _exact(solid, t):
         r, a, q, x = min(cyl, key=lambda c: min(abs(c[0] - t.rmin), abs(c[0] - t.rmax)))
         if min(abs(r - t.rmin), abs(r - t.rmax)) < 0.02 * t.rmax:
             t.o, t.a, t.x = q + a * ((t.o - q) @ a), a, x      # x: where that cylinder's seam is, so the plain one's falls on it
+    if t.x is None:                 # a maker's thread of spline faces has no cylinder of its own: the circles at its ends are exact
+        from OCP.BRepAdaptor import BRepAdaptor_Curve
+        from OCP.GeomAbs import GeomAbs_Circle
+        best = None
+        for e in solid.edges():
+            c = BRepAdaptor_Curve(e.wrapped)
+            if c.GetType() != GeomAbs_Circle:
+                continue
+            ci = c.Circle(); d = _v(ci.Axis().Direction()); q = _v(ci.Location()) - t.o; z = q @ t.a; off = np.linalg.norm(q - t.a * z)
+            if abs(d @ t.a) > 1 - 1e-6 and off < 0.01 * t.rmax and t.z0 - 2 * (t.pitch or 1) < z < t.z1 + 2 * (t.pitch or 1) and \
+                    0.5 * t.rmin < ci.Radius() < 2 * t.rmax and (best is None or off < best[0]):
+                best = (off, d if d @ t.a > 0 else -d, _v(ci.Location()))
+        if best:
+            _, a, q = best
+            z0 = (t.at(t.z0) - q) @ a; t.z0, t.z1 = z0, z0 + (t.z1 - t.z0); t.o, t.a = q, a
     near = lambda r: min((c[0] for c in cyl if abs(c[0] - r) < 0.01 * r), key=lambda x: abs(x - r), default=r)
     t.rmin, t.rmax = near(t.rmin), near(t.rmax)
     return t
@@ -238,8 +253,9 @@ def _cones(solid, t):
     return out
 
 
-def _smooth(solid, t):
-    """(the solid with the thread as a plain cylinder, the thread with its full length)."""
+def _smooth(solid, t, ways=('cut_first', 'fill_first')):
+    """(the solid with the thread as a plain cylinder, the thread with its full length). Two ways to get there; the second is for
+    the threads the first can't take out."""
     from build123d import Axis, Face, Plane, Polyline, Wire, Vector, revolve
     from shapely.geometry import Polygon, box
     z0, z1 = _extent(solid, t); cones = _cones(solid, t)
@@ -268,12 +284,45 @@ def _smooth(solid, t):
         pts = [pl.from_local_coords(Vector(r, z, 0)) for r, z in list(g.exterior.coords)[:-1]]
         return revolve(Face(Wire(Polyline(*pts, close=True).edges())), axis=ax)
     vol = solid.volume
-    s = (solid - ring(room)) + ring(fill)
-    s = s.clean() if hasattr(s, 'clean') else s
-    sols = s.solids()
-    if len(sols) != 1 or not sols[0].is_valid or not 0.5 < sols[0].volume / vol < 2 or any(_near_helix(e, t) for e in sols[0].edges()):
+
+    def good(s):
+        """the one valid body with no tooth left, or None. A crumb the kernel leaves beside it (under a millionth of the part) is dropped."""
+        s = s.clean() if hasattr(s, 'clean') else s
+        sols = [q for q in s.solids() if q.volume > 1e-6 * vol]
+        if len(sols) != 1 or not sols[0].is_valid or not 0.5 < sols[0].volume / vol < 2 or any(_near_helix(e, t) for e in sols[0].edges()):
+            return None
+        return sols[0]
+
+    def cut_first():               # everything in the thread's ring goes, then comes back plain
+        return (solid - ring(room)) + ring(fill)
+
+    def fill_first(past=False):
+        """a maker's model (teeth of spline faces, no cylinder under them): the plain metal goes in over the teeth first, then the bore
+        is drilled or the outside turned to size. No face of the new metal lies on a face of the teeth, which is where the kernel
+        loses the body. `past`: the tool runs on past an open end, for the model whose end face the tool's own end can't lie on."""
+        e = max(0.02, 0.25 * depth); open_ = lambda z, rs: past and not any(k(p) for r in rs for p in _ring_pts(t.o, t.a, z, r))
+        if t.internal:             # a plug down to the axis, then the bore drilled
+            rs = (0.3 * lo, 0.6 * lo, 0.95 * lo); plug = fill.union(box(0, z0, lo, z1)); a, b = 0, lo
+        else:                      # a sleeve that stands proud of the crests, then turned down to them
+            rs = (hi + 0.2 * e, hi + 0.8 * e); plug = box(lo, z0, hi + e, z1); a, b = hi, hi + e
+        tool = plug.difference(fill).union(box(a, z0 - (e if open_(z0 - e, rs) else 0), b, z1 + (e if open_(z1 + e, rs) else 0)))
+        s = solid + ring(plug)
+        s = s.clean() if hasattr(s, 'clean') else s
+        for g in getattr(tool, 'geoms', [tool]):
+            if g.geom_type == 'Polygon' and g.area > 1e-9:
+                s = s - ring(g)
+        return s
+    out = None
+    for way in [f for w in ways for f in dict(cut_first=[cut_first], fill_first=[fill_first, lambda: fill_first(True)])[w]]:
+        try:
+            out = good(way())
+        except Exception:
+            out = None
+        if out is not None:
+            break
+    if out is None:
         raise ValueError('the plain solid is not one valid body')
-    return sols[0], Thread(t.o, t.a, z0, z1, t.rmin, t.rmax, t.internal, t.pitch)
+    return out, Thread(t.o, t.a, z0, z1, t.rmin, t.rmax, t.internal, t.pitch)
 
 
 def _near_helix(e, t):
