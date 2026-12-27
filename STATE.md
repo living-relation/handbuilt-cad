@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 9abc2f5
-Updated: 2026-12-26 -- Claude (a location line stops at the first feature, its value carries the count, DRAWING-RULES 62b)
+Updated: 2026-12-27 -- Claude (a location line stops at the first feature, its value carries the count, DRAWING-RULES 62b)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (a location line stops at the first feature, its v
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A location line stops at the first feature it places; 2026-12-26 A personal project needs no drawing; 2026-12-26 Slots located by their radius centers and callout text off the part (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A location line stops at the first feature it places; 2026-12-27 A template copy updates without a question; 2026-12-26 A personal project needs no drawing (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
