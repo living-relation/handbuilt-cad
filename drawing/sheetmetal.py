@@ -1085,14 +1085,14 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             find = lambda t, **kw: _callout_spot(pts, r, t, usual, (x0, y0, x1, y1), lines_, dots, **dict(dict(ords=ords, taken=taken, leads=leads, outline=cut, openings=openings), **kw))
             two = re.sub(r'^(\S.*?\d( WIDE)?) (X \d|X \.\d)', r'\1\n\3', txt, count=1)      # a cut-out's size on two lines, where one line finds no room
             three = txt.replace(' CENTER TO CENTER', '\nCENTER TO CENTER', 1)
-            got, txt = next(((g, t) for t in dict.fromkeys((txt, two, three)) if (g := find(t, outside=True, soft=runs, floor=68., taken=taken + keep, bands=bands))), (None, txt))      # its words off the blank, to the side (rule 108b)
-            if not got:                                    # no side has room: on the blank, a warning
-                got, txt = next(((g, t) for kw in (dict(soft=runs), dict(soft=runs, back=True), dict(soft=runs, least=True)) for t in dict.fromkeys((txt, two, three)) if (g := find(t, clear_only=True, **kw))), (None, txt))      # off the ordinates' lines wherever there is room (rule 62a)
-                tip, off = got or find(txt)
-                if _sbox(x0, y0, x1, y1).intersects(_callout_box(tip, off, txt, 2.5)):
+            got, txt = next(((g, t) for kw in (dict(soft=runs), dict(soft=runs, back=True), dict(soft=runs, least=True)) for t in dict.fromkeys((txt, two, three)) if (g := find(t, clear_only=True, **kw))), (None, txt))      # off the ordinates' lines wherever there is room (rule 62a)
+            tip, off = got or find(txt)
+            if _sbox(x0, y0, x1, y1).intersects(_callout_box(tip, off, txt, 2.5)):      # that place is on the blank: its words go off it, to the nearest clear side (rule 108b)
+                out, t = next(((g, t) for t in dict.fromkeys((txt, two, three)) if (g := find(t, outside=True, soft=runs, floor=68., taken=taken + keep, bands=bands))), (None, txt))
+                if out:
+                    (tip, off), txt = out, t
+                else:                                      # no side has room: on the blank, a warning
                     sh.on_part.append(txt)
-            else:
-                tip, off = got
         leader(sh, tip, tip + np.asarray(off[:2], float), txt, h=2.5, side=_side(off), r=r)
         taken.append(_callout_box(tip, off, txt, 2.5)); leads.append(list(_callout_lead(tip, off, r).coords))
     two_dims = []
