@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- 0f4cdca53335 2026-12-26: Which K a bent part is laid flat with: the part's, the model's, the user's own k-factors.csv table, then the usual K; no sheet changes without a table (DRAWING-RULES 83a)
 - af47d9949fcb 2026-12-26: a thread in a bought part's model (teeth of spline faces, no cylinder under them) is swapped for the symbol the same way, and the maker's file stays as it is; background text only (DRAWING-RULES 16b) (PR 282) (no copy change)
 - 8389bfa73945 2026-12-26: A scan or a mesh is never the part on a drawing: no drawing is made, and the message says to rebuild it as a real model first (DRAWING-RULES 16d) (PR 275)
 - 762da2d1ead4 2026-12-26: On sheet 1 the parts list stands on the title block's top line against the right border, no gap (it stood 3 mm above); the views and the number of rows on sheet 1 stay the same (DRAWING-RULES 102a)

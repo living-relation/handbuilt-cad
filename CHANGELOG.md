@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-26: Your own K factors for bent parts, in a table you can edit
+
+- A bent part is still laid flat with the usual K factor (.40 steel, .42 aluminum, .45 stainless) when nothing else is set. New: you can keep your own values in a small table, one line per metal and thickness, and edit it in Notepad or Excel.
+- The table is a file named `k-factors.csv` in your project, or in your models folder for every project on that PC. A starter copy comes with the plugin. It is never kept inside the plugin, so an update can't overwrite it.
+- Which K is used, in this order: the K given for that one part, the K of the model's own sheet metal rule when it is known, your table, then the usual K.
+- A line in the table that can't be read stops the drawing and names the line, so a value you typed is never skipped without a word.
+- Nothing on a drawing looks different when you have no table. With a table, the K in the bend table is yours; the line under it still reads `ASSUMED, NOT FROM THE MODEL` until the owner picks its wording.
+- Not in this change: checking that a bend stays inside the drawing's tolerance block.
+
 ## 2026-12-26: Threads in bought parts' models draw as the thread symbol
 
 - A thread that a maker modeled tooth by tooth in a bought part (a screw terminal on a circuit board, a connector's coupling thread) now draws as the plain thread symbol, like every other thread. Before, the drawing could not take such a thread out, drew it tooth by tooth and stayed NOT READY.
