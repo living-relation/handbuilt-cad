@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26: No cosmetic threads in assembly drawings
+
+- An assembly drawing no longer draws thread lines (cosmetic threads) in any view, at any size: a screw or a threaded hole there is a plain outline. This is how SolidWorks does it.
+- A person can turn them on for one drawing: for every view, or only for the views named. Turned on, they look as they did before.
+- Part drawings are unchanged. A thread size the engineer wrote on the drawing stays: that is text, not thread lines. The check report still lists every thread.
+
 ## 2026-12-26: Groove angle and root gap now print on the weld symbol
 
 - A butt weld's root gap prints inside its weld symbol, and its groove angle just beyond the symbol's open end. Before, both were only in the weld table.
