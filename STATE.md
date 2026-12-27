@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 75e1b6c
+Last_Verified_SHA: 4aefa93
 Updated: 2026-12-26 -- Claude (THRU only all the way through; holes sized where they are seen, DRAWING-RULES 21a, 21b, 21d)
 
 ## Current Goal
@@ -19,6 +19,6 @@ Updated: 2026-12-26 -- Claude (THRU only all the way through; holes sized where 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 THRU means all the way through and a hole is called out only where it is seen; 2026-12-26 A part made by more than one process has one set of tolerances again; 2026-12-26 A crossed leader is a warning and never a blocker (DECISIONS.md)
+- Latest_ADR: 2026-12-26 THRU means all the way through and a hole is called out only where it is seen; 2026-12-26 The app lock serves waiting sessions in order; 2026-12-26 Scales for an assembly of any size and typed scales (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

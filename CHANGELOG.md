@@ -9,6 +9,30 @@
 - Every countersink prints its own diameter and angle, whatever the angle. Before, only 60° to 120° printed and the rest were listed as a problem.
 - Not changed: on bent sheet metal, holes are still sized on the flat pattern only.
 
+## 2026-12-26: Sessions waiting for Fusion or harness.design now get the app in order
+
+- A session that asks for the Fusion Desktop or harness.design lock while another one has it is put in a waiting line. Before, whoever asked first after a release got it, so a waiting session could be passed over.
+- When the lock comes free, only the first in line can take it. It gets 2 to 15 minutes, by how often it has been asking, so a session that looks only every few minutes keeps its turn. If it doesn't come, the next one gets its turn.
+- A session that stops asking drops out of the line by itself after 45 minutes, or at once when it says it has left.
+- The status readout lists who is waiting, so a session with several jobs can give the app up between them.
+- A session still running the older script is not held back by the line until its copy updates. Locks it holds are respected as before.
+- Nothing to do on a PC.
+
+## 2026-12-26: Drawings of any size, and scales you type yourself
+
+- An assembly of any size gets a drawing now. The scales used to stop at 1:200, so anything longer than about 25 m ran off the sheet and was refused. They go on in the standard steps (1:500, 1:1000, 1:2000 and so on) for as long as needed.
+- You can type any scale, such as 1:12 or 3:4, for a whole sheet or for one view. It is drawn and printed exactly as typed. A view that differs from its sheet has its scale under it.
+- A typed scale that does not fit is never changed for you: the drawing is held, and the message says the largest scale there is room for.
+- Drawings that already fitted come out the same as before.
+
+## 2026-12-26: Slots are sized between their radius centers
+
+- On a flat pattern a slot now reads its width and the distance between its two radius centers, for example `SLOT 6.0 X 14.0 CENTER TO CENTER THRU`. Before, it gave the overall length, which nobody can set a cutter or a punch to.
+- A cross marks each radius center and the middle of the slot. The slot is still placed by its middle.
+- Slots in a bent part are sized on the flat pattern only. A bent part whose blank was supplied and could not be matched with the model used to print the slot's end radius on the formed views; that is gone.
+- If an engineer types a slot size with an overall length, the build lists it so a person can change it.
+- Machined parts are not changed: a slot there keeps its end radius and a place for each radius center.
+
 ## 2026-12-26: A part made two ways has one set of tolerances again, the looser of the two
 
 - The title block of a part that is cut, bent, welded or printed and then machined shows one set of tolerances, the looser of its processes. The second column, `MACHINED (MACH)`, is gone, and so is the word `MACH` after a size.
