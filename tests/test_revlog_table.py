@@ -85,3 +85,6 @@ def test_ecr_number_is_the_first_column_and_may_be_blank(tmp_path):
     assert [it[3] for it in heads] == ['ECR', 'REV', 'DESCRIPTION', 'BY', 'DATE']
     cells = D.revlog_layout(rows)[0]
     assert [c[0] for c in cells] == [[''], ['ECR-999999']] and D._tw('ECR-999999', D.REVLOG_H[1]) <= D.REVLOG_COLS[0] - 2 * D.REVLOG_PAD
+    two = [R.RevEntry('C', 'New latch', 'DG', '21/12/26', 'ECR-22, ECR-45')]       # two numbers on a row stack on two lines, the row grows
+    cells, hts, _, _ = D.revlog_layout(two)
+    assert cells[0][0] == ['ECR-22', 'ECR-45'] and hts[0] > D.REVLOG_RH
