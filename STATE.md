@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: c38e4b6
-Updated: 2026-12-27 -- Claude (bent sheet metal: no radius leaders on a bend, DRAWING-RULES 54a; standards first, 110)
+Updated: 2026-12-27 -- Claude (the project's goal and finish list are in GOAL.md)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -14,7 +14,7 @@ Updated: 2026-12-27 -- Claude (bent sheet metal: no radius leaders on a bend, DR
 
 ## Next Single Step
 - [NEXT] Merge the open drawing PRs in the order written in BACKLOG.md under "Merge order", each on the main chat's turn.
-- [NEXT] Ask the owner the questions in BACKLOG.md under "Open questions" in the order written there, one card at a time (T2 is open).
+- [NEXT] Ask the owner the questions in BACKLOG.md under "Open questions" in the order written there, one card at a time.
 
 ## Pointers
 - Branch_States: none
