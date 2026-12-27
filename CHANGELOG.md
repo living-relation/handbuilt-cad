@@ -10,6 +10,13 @@
 - A covered corner is no longer taken for a shown one at small scales.
 - Not changed: counts on a flat pattern and in the view of an angled face. They already counted only that view's own features.
 
+## 2026-12-26: Crowded assembly views sort out their own crossed leader lines
+
+- When balloon leader lines cross in an assembly view, the drawing now fixes it by itself. First it gives the leaders more length: the balloons move to a square farther out round the view, the way SOLIDWORKS arranges them. If lines still cross, those items get their balloon in a front, top or right view that has more room.
+- Every item on the parts list still has exactly one balloon. An item that only one view can show stays there, and its crossing is printed as a warning.
+- A view that had no crossed lines is drawn exactly as before. Views where you list the balloons yourself keep all of them.
+- Test drawings with 25 and 40 small parts on a plate went from 12 and 89 crossings to none. Very crowded drawings take about twice as long to build.
+
 ## 2026-12-26: A hole says THRU only when it goes all the way through, and is sized only where you can see it
 
 - THRU prints only when the hole really goes all the way through. Any metal left at the bottom, however thin, prints the depth. Before, a floor of 0.001 mm or less was forgiven as a slip in the model and printed THRU. A floor thinner than 0.01 mm is now listed for the engineer, because it is most likely a modeling mistake.

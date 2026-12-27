@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: d4f1e94
+Last_Verified_SHA: 1b531bb
 Updated: 2026-12-26 -- Claude (a count covers only what its own view shows on radii and chamfers and sections; DRAWING-RULES 21d and 54)
 
 ## Current Goal
@@ -13,12 +13,11 @@ Updated: 2026-12-26 -- Claude (a count covers only what its own view shows on ra
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Avoid leader crossings: longer leaders first, then call the item out in a view with more room (DRAWING-RULES 27a).
 - [NEXT] Only the model gives a part's material (SR Tools list A6), once the owner answers Z2 (BACKLOG).
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-26 A count on a radius or a chamfer or a section covers only what its own view shows; 2026-12-26 THRU means all the way through and a hole is called out only where it is seen; 2026-12-26 The Cursor copy of the plugin carries the app lock script (DECISIONS.md)
+- Latest_ADR: 2026-12-26 A count on a radius or a chamfer or a section covers only what its own view shows; 2026-12-26 A crowded assembly view clears its own crossed leaders; 2026-12-26 THRU means all the way through and a hole is called out only where it is seen (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
