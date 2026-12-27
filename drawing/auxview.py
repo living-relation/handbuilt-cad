@@ -13,7 +13,7 @@ still left is listed as `angled_hole_not_called_out`; it never goes on the oval 
 A hole that is not square to the face it goes into (or goes into a round one) gets a view straight into the hole instead. Its face is not
 parallel to that view, so nothing but the hole is sized there.
 
-Spec: `aux_at` {'A': (x, y)} places a view (page centre), `aux_scale` sets their scale, `aux_views: False` leaves them off a
+Spec: `aux_at` {'A': (x, y)} places a view (page centre), `aux_scale` sets their scale (one, or {'A': '2:1'}), `aux_views: False` leaves them off a
 sheet (True on an extra sheet puts them there), `hole_text` {('ANGLED', dia): text or 'skip'} words one callout by hand.
 """
 import math
@@ -522,7 +522,8 @@ def _place(sh, V, std, aux, spec, proc, letters, keep, angs):
     if aux.parent is not None:
         p = aux.parent.P(aux.world()); lane = [LineString([p, p + aux.n * ARROW_ROOM]).buffer(5, cap_style='flat')]
     hit = _Hits(part._obstacles(sh) + [box(*v.bbox()) for v in V.values()] + [box(*r) for _, r in keep] + lane)
-    for sc in [spec['aux_scale']] if spec.get('aux_scale') else ok:
+    asked = spec.get('aux_scale'); asked = asked.get(label) if isinstance(asked, dict) else asked
+    for sc in [asked] if asked else ok:
         lays = [t for side in (1, -1) if (t := aux.draw(sc, label, s0, side, ords))]
         spots = [(t, want) for t in lays[:1]] if want else []
         if not want and aux.edge_on:
@@ -536,6 +537,8 @@ def _place(sh, V, std, aux, spec, proc, letters, keep, angs):
     else:
         return False
     letters.pop(0); _paste(sh, tmp, at)
+    x0, y0, x1, y1 = _extent(tmp); at_ = (x0 + at[0], y0 + at[1], x1 + at[0], y1 + at[1])
+    dwg.scales.view_box(sh, f'VIEW {label}', at_); dwg.scales.note(sh, f'VIEW {label}', asked, [at_])
     ids = {i['hole']['id'] for i in aux.seen}
     if aux.flat and ords and aux.edge_on:
         on = next(k for k, v in std.items() if v is aux.parent)

@@ -174,8 +174,10 @@ def test_slots_need_a_width_and_a_place(tmp_path):
             ('ord', 'top', 'v', 'left', (-40, -20, 6), [((0, 5, 6), 'SLOT CTR')], {'origin_name': 'EDGE'})]
     assert _kinds(_draw(tmp_path, f, ords, notes=[])) == ['no_model_note', 'slot_no_width']
     assert _draw(tmp_path, f, ords + [('note', 'top', (24, 5, 6), 'R4.0', 30, 25)], notes=[]) == []
-    table = ('htable', 'top', (-40, -20, 6), [('A1', (10, 5, 6))], {'at': (300, 140), 'size_of': {'A': 'SLOT 8.0 x 28.0 THRU'}})
+    table = ('htable', 'top', (-40, -20, 6), [('A1', (10, 5, 6))], {'at': (300, 140), 'size_of': {'A': 'SLOT 8 X 20 CENTER TO CENTER THRU'}})
     assert _draw(tmp_path, f, [table], notes=[]) == []
+    table[4]['size_of']['A'] = 'SLOT 8.0 x 28.0 THRU'      # its overall length (the owner, 2026-12-26)
+    assert _kinds(_draw(tmp_path, f, [table], notes=[])) == ['slot_overall']
 
 
 def test_ribs_and_open_notches_are_not_slots():
