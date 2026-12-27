@@ -93,10 +93,10 @@ These are about the model; the full rule is in CAD-RULES.md.
 37. **AP242 STEP, plus .f3d when needed:** CAD-RULES 13, 23. [release: test_release_structure]
 38. **One source-of-truth assembly:** CAD-RULES 24. [person]
 39. **Retention: two versions per assembly:** CAD-RULES 16, 19. [release: test_release_structure]
-40. **Assembly packages and part drawings.** Every assembly (more than one part) gets a package: build order, where each item goes, critical interfaces. Every made part gets its own drawing, cut-only and bent parts, weldments and welded pieces too; in a personal project machined, printed and welded parts do. Bought parts and fasteners need none. No DXF unless asked. [release: test_release_structure] [look]
+40. **Assembly packages and part drawings.** Every assembly (more than one part) gets a package: build order, where each item goes, critical interfaces. Every made part gets its own drawing, cut-only and bent parts, weldments and welded pieces too. Bought parts and fasteners need none. All of this is required for a design that goes into a PDM system (sparkCAD); a personal project gets the drawings the owner asks for. No DXF unless asked. [release: test_release_structure] [look]
 40a. **An open fabrication hold prints as a hold,** and an interface that cannot be made or fitted is never shown as approved. [look]
 41. **Printed parts list.** An assembly with 3D-printed parts gets one page: thumbnail, part number, name, quantity, material. [release: test_release_structure]
-42. **Material on the drawing and BOM:** the real one, never blank: CAD-RULES 27. [gate: blank_materials]
+42. **Material on the drawing and BOM:** the model's own. A person may type over it on one drawing, which is noted; never blank, never guessed: CAD-RULES 27. [gate: blank_materials] [build: test_material_from_model]
 
 ## Title block, units and tolerances
 43. **Units follow the model; the title block follows one template.** [build: test_title_block, test_title_text_fits, test_company_lock] [gate: units_warnings, company_row]
@@ -133,6 +133,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 55. **Callouts and notes name only what is on that drawing:** see 105, 106. [gate: naming_warnings]
 62. **Each dimension goes on the side of the view nearest its feature.** Extension lines do not cross the view when there is another way; two extension lines may cross. The value sits in a break in its line; extension lines start 1 mm off the feature and end 1 mm past the arrow. [gate: dim_crossings, drafting_warnings]
 62a. **Every ordinate's line runs to the feature it places,** never stops at the part's outline. It starts on the centre mark, or 1 mm off an edge; text moves out of its way first. [build: test_ordinate_lines]
+62b. **An ordinate's line stops at the first feature it places,** the one nearest its value; it never runs on to the next one or across the view. When more features share the place, the value carries their count, count first (`2X 60`). A slot or cut-out is one feature. [build: test_ordinate_lines]
 63. **A leader ends on the feature it names.** [gate: drafting_warnings]
 108. **Every annotation leader ends in one small closed filled arrowhead,** never a dot, a ring or a bare end. [build: test_leader_arrows]
 108a. **Every annotation leader leaves its feature at an angle and ends in a level line** to its text, balloon or flag; never one straight line. A hole's leader points at the hole's centre. [gate: leaders_not_bent] [build: test_leader_arrows]
@@ -182,6 +183,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 81a. **Slots and cut-outs in bent sheet metal are sized and placed on the flat pattern sheet too:** a slot by `SLOT 6 X 14 CENTER TO CENTER THRU`, width by the distance between its radius centers, at its middle, never on the formed views; a rectangle by an ordinate to each of its four sides and one corner radius, never a note. [build: test_flat_cutouts] [gate: cutouts_not_sized]
 82. **Bend lines** run past the blank, tagged B1, B2: thin phantom on inch sheets, thin continuous on metric. [build: test_sheetmetal]
 83. **Bend table on the flat pattern sheet.** K is the engineer's; the usual K prints as `ASSUMED, NOT FROM THE MODEL`. [build: test_sheetmetal]
+83a. **Which K:** the K given for the part, then the model's own K, then the user's K factor table (`k-factors.csv` in their project or models folder), then the usual K. Only the first two print alone. [build: test_k_table]
 84. **Reliefs, tabs and notches are sized once,** by the flat pattern's ordinates. [look]
 85. **Grain arrow only when the engineer sets a grain direction.** [build: test_sheetmetal]
 86. **Design limits, checked on the flat pattern:** hole size, hole to edge, hole to bend, flange length, bend relief (numbers in the details). Nothing tied to one shop's tooling. [gate: model_problems]
@@ -193,9 +195,10 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 88. **Fillet sizes always carry their letter:** `z` (leg) on inch drawings, `a` (throat) allowed on metric. [build: test_sheetmetal]
 89. **The tail carries the weld process only when the engineer gives it.** [build: test_sheetmetal]
 90. **All-around circle, field-weld flag, intermittent welds** as ISO: `n x l (e)`, e = the gap, not the pitch. [build: test_weldment_sheet]
+90a. **Groove angle and root gap print on the weld symbol only,** never in a table: the gap inside the symbol, once; the angle beyond its open end, on each welded side; neither touches a line or other text. [build: test_weld_groove]
 91. **Weld quality prints only when the engineer gives it.** [build: test_sheetmetal]
-92. **Weldment tolerance block:** see 58. [build: test_tolerance_table]
-93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. [build: test_sheetmetal, test_weldment_sheet]
+92. **Weldment tolerance block:** see 58; the process note says welded sheet metal or large weldment, else the drawing stops and asks. [build: test_tolerance_table]
+93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. **It reads from the bottom up** like the BOM (102a): headings at the bottom, item 1 just above them, the `CUT LIST` title still on top; spec `cut_list_reads: 'down'` turns it around on that one drawing. [gate: cut_list_order_problems] [build: test_sheetmetal, test_weldment_sheet]
 94. **A weld symbol key** on the weldment sheet; it names no process. [build: test_weldment_sheet]
 95. **Weld symbols go only on the weldment drawing:** see CAD-RULES 31. [look]
 96. **Parts bolted on after welding** are on the parent assembly drawing: see CAD-RULES 31. [look]
@@ -214,7 +217,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 102b. **A sub-assembly is one BOM row;** its parts are listed on its own drawing. A flat STEP can't show it: look. [gate: bom_row_problems, bom_tree]
 
 ### Weld table
-103. **A weldment can carry a weld table** (`weld_table: True`): W1, W2 boxed in the symbol's tail; identical welds share one row. [build: test_sheetmetal]
+103. **A weldment can carry a weld table** (`weld_table: True`): W1, W2 boxed in the symbol's tail; identical welds share one row; no groove angle or root gap column (90a). [build: test_sheetmetal, test_weld_groove]
 
 ### Fastener part numbers
 104. **Every fastener row in a BOM carries its SR Fasteners smart part number** (CAD-RULES 22), never a standard code or a store number. Stainless by default; another finish says who asked. A fastener SR Fasteners does not offer is a maker part. [build: test_fastener_pns] [gate: fastener_finish_warnings]

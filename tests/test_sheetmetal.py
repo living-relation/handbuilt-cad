@@ -150,9 +150,12 @@ def test_a_real_gauge_converted_to_mm_still_matches():
 
 
 def test_weldment_tolerance_block_is_the_simple_block():
-    t = SM.weldment_tol_block('in')
-    assert t == dwg.tol_block('in', 'weldment') and '.XX   ±.08' in t and 'ISO' not in t and "'" not in t
-    dwg.check_tol(t, 'in'); dwg.check_tol(SM.weldment_tol_block('mm'), 'mm')
+    t = SM.weldment_tol_block('in', 'welded_sheet')
+    assert t == dwg.tol_block('in', 'welded_sheet') and '.XX   ±.06' in t and 'ISO' not in t and "'" not in t
+    assert '.XX   ±.13' in SM.weldment_tol_block('in', 'large_weldment')
+    dwg.check_tol(t, 'in'); dwg.check_tol(SM.weldment_tol_block('mm', 'large_weldment'), 'mm')
+    with pytest.raises(dwg.ProcessQuestion):      # the kind is never guessed
+        SM.weldment_tol_block('in', 'laser cut, welded')
 
 
 def test_bend_math():
@@ -224,7 +227,7 @@ def test_sample_part_and_weldment(tmp_path):
     assert wk['ok'] and wk['weld_system'] == 'ISO 2553:2019 system B' and wk['welds'] == 3
     assert wk['not_ballooned_items'] == [] and wk['layout_overlaps'] == []
     assert [r[0] for r in wk['cut_list']] == ['1', '2', '3', '4'] and wk['cut_list'][2][5:] == ['45°', '45°']
-    assert wk['tol_block'] == dwg.tol_block('in', 'weldment') or wk['tol_block'].startswith('DIMENSIONS ARE IN')
+    assert wk['tol_block'] == dwg.tol_block('in', 'laser cut, welded_sheet')
 
 
 def test_relief_check_on_the_flat_pattern():
@@ -278,25 +281,23 @@ def test_user_typing_edits_and_adds_to_generated_notes():
 
 
 def test_weld_table_numbers_and_merges_identical_welds(tmp_path):
-    """rule 103: W1, W2 ... in the symbol tails; identical welds share a row and add their places; groove angle and
-    root gap only in the table; the table touches no block."""
+    """rule 103: W1, W2 ... in the symbol tails; identical welds share a row and add their places; the table touches no
+    block. Groove angle and root gap are on the symbol (rule 90a, tests/test_weld_groove.py)."""
     import make_sample
     z = ('z', .08 * IN)
     welds = [dict(kind='fillet', size=z, places=2), dict(kind='V', angle=60, gap=1.6), dict(kind='fillet', size=z, places=2),
              dict(kind='fillet', side='both', size=z)]
     dwg.set_units('in'); nums, rows = SM.weld_rows(welds, '135', 'in')
     assert nums == ['W1', 'W2', 'W1', 'W3']
-    assert rows[0][:7] == ['W1', 'FILLET', 'ARROW', 'z.08', 'FULL', '4', '135']
-    assert rows[1][7:] == ['60°', '.063'] and rows[2][2] == 'BOTH'
+    assert rows[0] == ['W1', 'FILLET', 'ARROW', 'z.08', 'FULL', '4', '135']
+    assert rows[1][:3] == ['W2', 'SINGLE V', 'ARROW'] and rows[2][2] == 'BOTH'
     s = make_sample.wm201_spec(str(tmp_path))
     s['welds'][1] = dict(s['welds'][1], kind='V', angle=60, gap=1.6)
-    with pytest.raises(SM.WeldSymbolError):                                    # angle and gap need the weld table
-        SM.make_weldment(dict(s), str(tmp_path / 'x.pdf'))
     s['weld_table'] = True
     SM.make_weldment(s, str(tmp_path / 'w.pdf'))
     ck = json.load(open(tmp_path / 'w.checks.json'))
     assert ck['ok'] and ck['layout_overlaps'] == [] and ck['weld_numbers'] == ['W1', 'W2', 'W3']
-    assert ck['weld_table'][1][7:] == ['60°', '.063']
+    assert ck['weld_table'][1] == ['W2', 'SINGLE V, ALL AROUND', 'ARROW', '-', 'FULL', '2', '-']
 
 
 def _bar(**kw):
@@ -487,8 +488,8 @@ def test_copper_sheet_needs_the_user_to_confirm_its_thickness():
 def test_every_cut_choice_has_a_tolerance_block():
     for c in SM.CUT_PROCESSES:
         assert dwg.process_keys(c), c
-    for c in ('saw', 'machined'):
-        assert SM.sheet_tol_block('mm', 3.0, cut=c, bends=False) == dwg.tol_block('mm', 'mill')
+    assert SM.sheet_tol_block('mm', 3.0, cut='machined', bends=False) == dwg.tol_block('mm', 'mill')
+    assert SM.sheet_tol_block('mm', 3.0, cut='saw', bends=False) == dwg.tol_block('mm', 'saw') != dwg.tol_block('mm', 'mill')
 
 
 def test_copper_bar_drawing(tmp_path):

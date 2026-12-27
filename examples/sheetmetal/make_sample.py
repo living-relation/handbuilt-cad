@@ -74,7 +74,7 @@ def wm201_spec(out):
             ('v', 'top', (G.PLW, 0, G.PT), (G.PLW, G.PLD, G.PT), 9),
             ('v', 'top', (G.PLW, 0, G.PT), (G.PLW, G.YC - G.TS / 2, G.ZT), 19)]
     return dict(file=step, pn='WM-201', title='BASE FRAME WELDMENT', model_units='in', items=items, revs=_revs(),
-                process='laser cut, welded', process_confirmed=True,   # asked before the first drawing (DRAWING-RULES 58a)
+                process='laser cut, welded_sheet', process_confirmed=True,   # asked before the first drawing (DRAWING-RULES 58a)
                 welds=welds, dims=dims)
 
 

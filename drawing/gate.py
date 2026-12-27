@@ -60,6 +60,7 @@ GATED = {
     'not_ballooned': ('25', 'part has no balloon in any view', 'show it in an exploded or label view', REVIEW),
     'explode_problems': ('25a', 'exploded view does not follow the parts list', 'explode the rows of the BOM, not their pieces', REVIEW),
     'bom_order_problems': ('102a', 'parts list does not read from the bottom up, or is not snapped to a corner', 'give the items in number order, lowest first', REVIEW),
+    'cut_list_order_problems': ('93', 'cut list does not read the way it is set to', "it reads from the bottom up; only spec 'cut_list_reads': 'down' turns one drawing's list around", REVIEW),
     'bom_row_problems': ('102b', 'sub-assembly is not one BOM row', 'list the sub-assembly as one row', REVIEW),
     'step_problems': ('31a', 'install step does not add up', 'fix that step in stage_sheets', REVIEW),
     'rev_change_problems': ('5', 'changed since the last issue', "take the next full letter, mark the BOM row, or name the change in spec 'rev_same_ok'", REVIEW),
@@ -67,7 +68,7 @@ GATED = {
     'rev_marks_in_table': ('33', 'revision triangle inside a table', 'move it', REVIEW),
     'rev_marks_unplaced': ('33', 'revision triangle could not be placed', "fix its anchor in spec 'rev_marks'", REVIEW),
     'revlog_date_problems': ('12a', 'rev log date differs from the release record', 'use the release date', REVIEW),
-    'blank_materials': ('42', 'material is blank', "give the real material (the BOM item's 'mat', a part's 'material')", REVIEW),
+    'blank_materials': ('42', 'material is blank', "set it on the part in the model (spec 'model_material'; a BOM row's 'mat' comes from its part), or a person types it for this drawing (spec 'material')", REVIEW),
     'typed_sizes_unused': ('50a', 'typed sizes file', 'write it again with this STEP, or remove it', REVIEW),
     'units_warnings': ('43', 'units', 'check the model units', REVIEW),
     'unclear_dims': ('49', 'dimension in a view that does not show its feature clearly', 'move it to the view that shows the feature, or give it a clear name', REVIEW),
@@ -99,6 +100,7 @@ SHEET_METAL = {
 }
 NOT_GATED = {
     'typed_scales': 'the scales a person typed; one that does not fit is in typed_scale_problems (44b)',
+    'material_notes': 'the owner, 2026-12-26: "model by default. User may overwrite in drawing editor"; a person\'s typed material prints and is only noted (42)',
     'view_follow_warnings': 'the view is drawn as its parent is; only the setting was not used (14)',
     'leader_crossings': "the owner, 2026-12-26: a leader over another annotation \"can't be a blocker\"; printed as a warning (27a)",
     'rev_changes': 'every change since the last issue; the ones that need a letter or a triangle are in rev_change_problems (5)',
