@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27: A typed tolerance is never missed because of how it is written
+
+- A hole callout such as ⌀5.0 +0.08/0 THRU went out as READY with nobody's initials against it, because the check only knew ±.1 and +.1/-.0. It now also sees a zero with no sign, +.1 on its own, two limits (5.0/5.1), MAX or MIN, and a fit such as H7.
+- Such a drawing now says NOT READY until the tolerance is taken off or accepted with the initials of the engineer who gave it. That includes one carried over from the last revision.
+- Nothing on the sheets looks different.
+
 ## 2026-12-27: Callout text never sits on the part
 
 - On a flat pattern, a hole, slot or radius callout whose text was written on the blank now stands off it, beside the nearest clear edge, with the leader running out to it. A callout that already stood off the blank stays where it was.
