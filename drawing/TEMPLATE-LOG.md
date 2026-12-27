@@ -23,7 +23,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 6d5684906621 2026-12-26: a thread in a bought part's model (teeth of spline faces, no cylinder under them) is swapped for the symbol the same way, and the maker's file stays as it is; background text only (DRAWING-RULES 16b) (PR 282) (no copy change)
+- af47d9949fcb 2026-12-26: a thread in a bought part's model (teeth of spline faces, no cylinder under them) is swapped for the symbol the same way, and the maker's file stays as it is; background text only (DRAWING-RULES 16b) (PR 282) (no copy change)
+- 8389bfa73945 2026-12-26: A scan or a mesh is never the part on a drawing: no drawing is made, and the message says to rebuild it as a real model first (DRAWING-RULES 16d) (PR 275)
 - 762da2d1ead4 2026-12-26: On sheet 1 the parts list stands on the title block's top line against the right border, no gap (it stood 3 mm above); the views and the number of rows on sheet 1 stay the same (DRAWING-RULES 102a)
 - 472c87189781 2026-12-26: Screws of one BOM row may go in at different install steps: the step check counts copies, so only the same copy twice, a whole row twice or more copies than the row holds is listed; earlier copies left out of a later step are refused (DRAWING-RULES 31a) (PR 280)
 - 661ba19031dc 2026-12-26: a crowded assembly view clears its own crossed leaders: longer leaders on a square farther out round the view first, then the item's balloon goes to a front, top or right view with more room; every item keeps one balloon; a view with no crossing is drawn as before (DRAWING-RULES 27a) (PR 271)
