@@ -131,6 +131,20 @@ def test_a_changed_row_needs_its_triangle(tmp_path):
     assert _run(tmp_path, new, old, rev='D', rev_marks=[dict(rev='D', bom=2)])['rev_change_problems'] == []
 
 
+def test_one_letter_a_day_where_nobody_approves(tmp_path, _run=_run):
+    """the owner, 2026-12-26: "we can make it so we can only create one letter revision per day or per session" (DRAWING-RULES 4a)."""
+    import datetime
+    day = datetime.date.today().isoformat(); old = dict(_rec(), rev='C')
+    (tmp_path / 'filed.checks.json').write_text(json.dumps(dict(pn='T-1', rev_record=old))); old = None
+    ap = dict(approved=False, process=False, revlog_date=day); _run0 = _run
+    _run = lambda *a, **k: _run0(*a, previous_checks=str(tmp_path / 'filed.checks.json'), **k)
+    ck = _run(tmp_path, None, old, rev='C', material='7075', _approval=ap)                    # letter C was made today: it takes the change
+    assert ck['rev_change_problems'] == [] and 'one letter a day' in ck['rev_changes_accepted'][0]['why']
+    assert _run(tmp_path, None, old, rev='C', material='7075', _approval=dict(ap, revlog_date='2026-12-01'))['rev_change_problems']   # an older letter is closed
+    assert _run(tmp_path, None, old, rev='C', material='7075', _approval=dict(ap, process=True))['rev_change_problems']               # a job with an approval step
+    assert _run(tmp_path, None, old, rev='C.01', material='7075', _approval=ap)['rev_change_problems']                                 # never under a decimal
+
+
 def test_the_last_issue_is_found(tmp_path):
     spec = dict(pn='T-1', material='6061-T6')
     put = lambda p, **d: (p.parent.mkdir(parents=True, exist_ok=True), p.write_text(json.dumps(dict(dict(pn='T-1'), **d))))

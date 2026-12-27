@@ -151,8 +151,8 @@ def found(ck):
     if ap is not None:
         for p in ap.get('problems') or []:
             add('57', 'approval', f"approval stamp: {p}", 'initials and date go in together')
-        if not ap.get('approved'):
-            add('57', 'approval', 'not approved yet: APPROVED BY and DATE are blank', 'the engineer approves it', RELEASE)
+        if not ap.get('approved') and ap.get('process'):     # a job with no approval step is never held for one (57a)
+            add('57', 'approval', 'not approved yet: REV, APPROVED BY and DATE are blank', 'the engineer approves it', RELEASE)
     if str(ck.get('bom_tree') or '').startswith('not checked') or 'not found among the BOM rows' in str(ck.get('bom_tree') or ''):
         add('102b', 'bom_tree', f"sub-assemblies and BOM rows: {ck['bom_tree']}", 'give the assembly STEP, so its sub-assemblies can be read')
     if ck.get('ok') is False and not out:

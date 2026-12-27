@@ -2,7 +2,8 @@
 
 Every check report keeps `rev_record`: the material, finish, tolerances, threads, process, welds and BOM rows that revision
 was issued with. The next build compares itself with the last issue it can find:
-  same letter (C -> C.01, or C built again after it was filed) with any of those changed    the drawing is refused
+  same letter (C -> C.01, or C built again after it was filed) with any of those changed    the drawing is refused,
+      unless the job has no approval step and that letter was made today: one letter a day (DRAWING-RULES 4a)
   a new letter, and a BOM row changed with no triangle beside it                            the drawing is refused
 The owner, 2026-12-19, on what a clerical rev is: "no model changes, no bom part number, qty, material, or finish changes, no
 physical properties of the design changing, no changes to fit, form, or function of the design".
@@ -13,6 +14,7 @@ in the version folders beside this one (rev<LETTER>[.NN]/, also their drawings/)
 spec `rev_same_ok: [{'what': 'finish', 'item': 3, 'why': 'color only'}]` accepts one difference, with the reason; it is
 printed in the report. A color on its own takes no letter.
 """
+import datetime
 import json
 import os
 import re
@@ -20,6 +22,7 @@ import re
 import revs as R
 from bomcheck import words
 
+SAME_DAY = 'same day: one letter a day where nobody approves (DRAWING-RULES 4a)'
 FOLDER = re.compile(r'rev[A-Z]+(\.\d{2})?$')
 FIELDS = ('material', 'finish', 'tolerances', 'threads', 'process', 'welds')
 WELD_KEYS = ('kind', 'side', 'size', 'other_size', 'length', 'all_around', 'field', 'places', 'process', 'contour', 'angle', 'gap', 'other_angle')
@@ -161,8 +164,10 @@ def report(out_pdf, spec, rev, tol=None, added=(), notes=None, items=None, revlo
     if not diffs:
         return out
     if R.base_letter(was) == R.base_letter(rev):
+        ap = spec.get('_approval') or {}       # one letter a day where nobody approves (DRAWING-RULES 4a): today's letter takes today's changes
+        today = (not ap.get('process') and not R.is_clerical(rev) and ap.get('revlog_date') == datetime.date.today().isoformat()) and SAME_DAY
         for d in diffs:
-            why = _accepted(spec, d)
+            why = _accepted(spec, d) or today
             if why: out['rev_changes_accepted'].append(dict(d, why=why))
             else: out['rev_change_problems'].append(f"{_say(d)}: takes the next full letter, {R.next_letter(R.base_letter(rev))}, on the model and the "
                                                     f"drawing (rev {was} was issued without it)")
@@ -174,10 +179,10 @@ def report(out_pdf, spec, rev, tol=None, added=(), notes=None, items=None, revlo
     old, now = R.letter_to_index(R.base_letter(was)), R.letter_to_index(R.base_letter(rev))
     have = {str(m['bom']) for m in marks if 'bom' in m and old < R.letter_to_index(str(m['rev'])) <= now}
     for d in diffs:
-        if d.get('item') and d['item'] not in have:
+        if d.get('item') and not have:      # one triangle beside the parts list stands for every row the letter changed (33)
             why = _accepted(spec, d)
             if why: out['rev_changes_accepted'].append(dict(d, why=why))
-            else: out['rev_change_problems'].append(f"{_say(d)}: its BOM row needs a triangle: rev_marks {{'rev': '{R.base_letter(rev)}', 'bom': {d['item']}}}")
+            else: out['rev_change_problems'].append(f"{_say(d)}: the parts list needs its triangle: rev_marks {{'rev': '{R.base_letter(rev)}', 'bom': {d['item']}}}")
     return out
 
 
