@@ -16,7 +16,7 @@ The pass reads main's newest commit (`git ls-remote <repo> HEAD`) and the commit
 (`.source-commit` in the copy; none counts as stale). When they differ it shallow-clones main into
 %LOCALAPPDATA%\\handbuilt-cad\\cursor-refresh-tmp, replaces the folders install-plugins copies (.cursor-plugin, skills,
 commands, hooks) with the clone's, copies the single files the Cursor hooks read (FILES: the CAD rules, the setup id,
-the drawing rules, template log and copy list), writes `.source-commit`, and deletes the temp clone. A copy whose
+the drawing rules, template log and copy list, and the app lock script the session note names), writes `.source-commit`, and deletes the temp clone. A copy whose
 commit is current but which lacks one of those files (made by an older version of this script) is refreshed once
 more. It touches only this plugin's own copy: no other plugin, no Cursor settings, nothing outside that folder and
 the temp folder.
@@ -41,13 +41,15 @@ PLUGIN = Path(__file__).resolve().parents[1]
 REPO = "https://github.com/living-relation/handbuilt-cad"
 INCLUDE = (".cursor-plugin", "skills", "commands", "hooks")  # the same list as install-plugins.ps1 / .sh
 # Single files the Cursor hooks read from the plugin folder: the CAD rules the pointer hook names, the setup id
-# the setup check compares with its history and its running-CAD-job check, and the drawing template log and copy list the drawing copy check reads. Without
-# them those hooks have nothing to say in Cursor. Only this refresh brings them: install-plugins makes the base
+# the setup check compares with its history and its running-CAD-job check, the drawing template log and copy list the drawing copy check reads, and
+# the app lock script whose path the pointer hook prints. Without them those hooks have nothing to say in Cursor, or name a file that is not there. Only this refresh brings them: install-plugins makes the base
 # copy with no commit stamp, so the first Cursor session's pass adds them. (Adding them to install-plugins.ps1
 # would change SETUP-ID and make every PC re-run setup for nothing.)
 FILES = ("CAD-RULES.md", "SETUP-ID", "SETUP-ID-HISTORY", "scripts/cad-jobs.ps1", "scripts/cad-jobs.sh",
          "drawing/DRAWING-RULES.md", "drawing/DRAWING-DETAILS.md", "docs/CAD-RULES-DETAILS.md", "drawing/TEMPLATE-LOG.md",
-         "drawing/template-copies.json")
+         "drawing/template-copies.json",
+         # The app lock script: the session note names it inside the plugin folder, so a Cursor agent must find it there.
+         "tools/app-lock/app-lock.ps1")
 STAMP = ".source-commit"
 STATE_NAME = "cursor-copy-refresh.json"
 LOCK_NAME = "cursor-copy-refresh.lock"

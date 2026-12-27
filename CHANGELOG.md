@@ -7,7 +7,14 @@
 - BOTH SIDES and FAR SIDE stay for one case: a through hole that is counterbored or countersunk on both faces. Two blind holes that face each other no longer share one callout marked BOTH SIDES; each has its own, in its own view.
 - When a part has walls in line with a hole (a U-bracket), the callout says which walls the hole goes through: `THRU ALL` for every wall, `THRU NEAR SIDE ONLY` for the near wall alone. A plain plate keeps plain `THRU`.
 - Every countersink prints its own diameter and angle, whatever the angle. Before, only 60° to 120° printed and the rest were listed as a problem.
+- A count such as `2X` covers only the holes its own view shows. Equal holes on the opposite face are counted in their own view.
 - Not changed: on bent sheet metal, holes are still sized on the flat pattern only.
+
+## 2026-12-26: Cursor agents can take the Fusion and harness.design locks
+
+- The plugin's copy in Cursor now holds the app lock script. Before, the session note in Cursor pointed at a script that was not in that copy, so a Cursor agent could not take a lock.
+- Each PC's Cursor copy gets the script by itself within about 30 minutes of the next session start.
+- Nothing to do on a PC.
 
 ## 2026-12-26: Engraved text is fully called out and placed
 
