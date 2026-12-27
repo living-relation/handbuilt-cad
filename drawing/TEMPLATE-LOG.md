@@ -23,7 +23,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 99baebb22610 2026-12-26: a leader over a balloon, a text or another leader is a warning, never an open item, on every kind of drawing; no drawing looks different (DRAWING-RULES 27, 27a)
+- 88b25969a1dc 2026-12-26: a crowded assembly view clears its own crossed leaders: longer leaders on a square farther out round the view first, then the item's balloon goes to a front, top or right view with more room; every item keeps one balloon; a view with no crossing is drawn as before (DRAWING-RULES 27a)
+- 99baebb22610 2026-12-26: a leader over a balloon, a text or another leader is a warning, never an open item, on every kind of drawing; no drawing looks different (DRAWING-RULES 27, 27a) (PR 266)
 - 23298ce4107c 2026-12-26: Rule 108a (every leader bends) and rules 24, 27, 28, 68, 71 and 101 are in the short list form; their full text is in DRAWING-DETAILS.md (no copy change) (PR 262)
 - fa535a19d623 2026-12-26: Rule 102a (the parts list reads from the bottom up) is in the short list form; its full text is in DRAWING-DETAILS.md (no copy change) (PR 262)
 - 2603ac685bd7 2026-12-26: The rule list is one or two lines a rule, each with what holds it; the full text moved word for word to DRAWING-DETAILS.md, numbers unchanged; 17a, 31b and 40a were only in the cad-drawing skill (DRAWING-RULES 17a, 31b, 40a)
