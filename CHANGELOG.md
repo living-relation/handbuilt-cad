@@ -22,6 +22,14 @@
 - A covered corner is no longer taken for a shown one at small scales.
 - Not changed: counts on a flat pattern and in the view of an angled face. They already counted only that view's own features.
 
+## 2026-12-26: Your own K factors for bent parts, in a table you can edit
+
+- A bent part is still laid flat with the usual K factor (.40 steel, .42 aluminum, .45 stainless) when nothing else is set. New: you can keep your own values in a small table, one line per metal and thickness, and edit it in Notepad or Excel.
+- The table is a file named `k-factors.csv` in your project, or in your models folder for every project on that PC. A starter copy comes with the plugin. It is never kept inside the plugin, so an update can't overwrite it.
+- Which K is used, in this order: the K given for that one part, the K of the model's own sheet metal rule when it is known, your table, then the usual K.
+- A line in the table that can't be read stops the drawing and names the line, so a value you typed is never skipped without a word.
+- Nothing on a drawing looks different when you have no table. With a table, the K in the bend table is yours; the line under it still reads `ASSUMED, NOT FROM THE MODEL` until the owner picks its wording.
+- Not in this change: checking that a bend stays inside the drawing's tolerance block.
 ## 2026-12-26: A location line stops at the first feature, and its number carries the count
 
 - A location line (the thin line from a number at the side of a view to the hole or slot it places) now stops at the first feature it reaches. Before, it ran on through every hole at that place, from hole to hole across the view.

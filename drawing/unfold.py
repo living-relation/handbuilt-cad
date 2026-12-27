@@ -296,7 +296,8 @@ def _wide(region, w=WIDE):
 
 # ---------------------------------------------------------------- unfold
 def unfold(solid, k):
-    """Unfolded blank and bends of a formed sheet metal solid; k: the K factor of the bend table. Raises UnfoldError."""
+    """Unfolded blank and bends of a formed sheet metal solid; k: the K factor of the bend table, or a function that
+    gives it for the model's thickness in mm (a K table row is picked by thickness). Raises UnfoldError."""
     from shapely.ops import unary_union
     sols = solid.solids()
     if len(sols) != 1:
@@ -307,6 +308,7 @@ def unfold(solid, k):
         for e in f.edges:
             near.setdefault(e, []).append(i)
     t = _thickness(faces, solid)
+    k = k(t) if callable(k) else k
     skins = [i for i, f in enumerate(faces) if f.t is not None and abs(f.t - t) < TOL]
     up = [i for i in skins if faces[i].n[2] > SMOOTH]
     if not up:
