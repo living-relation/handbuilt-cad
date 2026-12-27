@@ -1937,7 +1937,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     revrows, rev, revsrc = resolve_revlog(spec, spec.get('file'))
     proc_ck = dwg.check_process(spec, 'weldment', rev)   # asked before the first drawing (DRAWING-RULES 58a)
     import threads
-    dwg.REAL_FACETS[0] = bool(spec.get('real_facets')); threads.forget()
+    dwg.REAL_FACETS[0] = bool(spec.get('real_facets')); threads.forget(); dwg.forget_solids()
     items_, thr, thr_left = threads.swapped(dict(items=spec['items']))      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
     shapes = [s for it in items_['items'] for s in (it.get('shapes') or [])]
     asm = Compound(children=shapes)

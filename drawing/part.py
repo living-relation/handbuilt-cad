@@ -640,7 +640,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     refuse_mesh_file(spec['pn'],spec['file'])      # a scan or mesh file is never a drawing's model (DRAWING-RULES 16d)
     apply_units(spec,spec['file'])   # units follow the model's STEP file, never assumed (DRAWING-RULES 43); converted only when printed
     apply_material(spec)             # the model's material, unless a person typed over it for this drawing (DRAWING-RULES 42)
-    REAL_FACETS[0]=bool(spec.get('real_facets'))
+    REAL_FACETS[0]=bool(spec.get('real_facets')); forget_solids()
     refuse_mesh(spec['pn'],_load_solid(dict(spec)))      # a part made of mesh triangles is not drawn or dimensioned (DRAWING-RULES 16d)
     feat.TEXT[:]=[]; lettering.rows(spec)
     projection_key(spec.get('projection'))   # third angle by default, first on request (DRAWING-RULES 46): fail early on a bad value
