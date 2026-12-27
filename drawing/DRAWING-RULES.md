@@ -157,7 +157,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 57. **Title block: APPROVED BY and DATE are one stamp, filled together when the engineer approves.** Never the day it was drawn, never filled in by an agent. The rev log row has the same date. Blank = for review only. [gate: approval] [build: test_approval_stamp]
 58. **One simple tolerance block:** `.X / .XX / .XXX` and `ANGLES ±1°`, from the locked table in the details, by process (machined metal and assemblies: ±.1 / ±.01 / ±.005). It is the loose, general tolerance. A tolerance beside a dimension is only ever the engineer's own. The engineer's own block (`tol`) wins. [build: test_tolerance_table] [gate: added_tolerances]
 58a. **Ask how a part is made before its first drawing,** once, on a card; assemblies are never asked. [build: test_process_question]
-58b. **A part made by more than one process: both tolerance sets in the one block,** the tighter one only for dimensions the engineer marks `MACH`. Two drawings only when both can't fit. [build: test_two_tolerance_sets] [gate: two_tolerance_sets, mach_marked]
+58b. **A part made by more than one process: one set of tolerances, each row the looser of its processes.** No second column and no mark after a size. A size that must be tighter gets the engineer's own tolerance beside it. [build: test_one_tolerance_set, test_tolerance_table]
 59. **Title block SOURCE shows only the model file name:** see 43. [build: test_title_block]
 
 ### Revisions
