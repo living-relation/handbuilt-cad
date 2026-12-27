@@ -46,7 +46,8 @@ def draw(tmp_path, solid, sm=None, **kw):
     spec.update(kw); part.make_part(spec, out, None, None)
     ck = json.load(open(tmp_path / 'p.checks.json'))
     with pymupdf.open(out) as d:
-        words = d[-1].get_text()
+        words = [t for t in (p.get_text() for p in d) if 'FLAT PATTERN, OTHER FACE' not in t][-1]
+        ck['sheet_metal']['other_face_words'] = next((t for t in (p.get_text() for p in d) if 'FLAT PATTERN, OTHER FACE' in t), None)
     return {c['text']: c['qty'] for c in ck['sheet_metal']['hole_callouts']}, ck['sheet_metal'], words
 
 
@@ -62,17 +63,59 @@ def test_threads_print_with_the_size_to_cut(tmp_path):
     assert got == {'⌀3.3 THRU\nM4X0.7 THRU': 1}
 
 
-@pytest.mark.parametrize('inner, text', [(True, '⌀3.4 THRU\n⌵ ⌀6.0 X 90°'), (False, '⌀3.4 THRU\n⌵ ⌀6.0 X 90° FAR SIDE')])
-def test_a_countersink_is_worded_from_the_side_the_blank_shows(tmp_path, inner, text):
-    """the flange's inner face continues the base's top face, so it is the near side of the blank."""
-    solid = angle(in_flange(3.4, 6, inner))
-    assert draw(tmp_path, solid)[0] == {text: 1}
+CSK = '⌀3.4 THRU\n⌵ ⌀6.0 X 90°'
+
+
+def test_a_countersink_on_the_face_the_blank_shows_is_sized_there(tmp_path):
+    """the flange's inner face continues the base's top face, so it is the face the flat pattern shows."""
+    got, ck, words = draw(tmp_path, angle(in_flange(3.4, 6, True)))
+    assert got == {CSK: 1} and 'other_face_sheet' not in ck and ck['other_face_words'] is None and '⌀6.0 X 90°' in words
+
+
+def test_a_countersink_on_the_other_face_is_sized_in_a_view_of_that_face(tmp_path):
+    """the owner, 2026-12-26: "You have to have another view to show the other hole and dimension it separately." No FAR SIDE
+    note: the flat pattern places the hole, and a second view of the blank, from its other face, sizes it with its countersink."""
+    got, ck, words = draw(tmp_path, angle(in_flange(3.4, 6, False), hole(20, 15, 5), hole(20, 55, 5)))
+    other = ck['other_face_words']
+    assert got == {CSK: 1, '⌀5.0 THRU': 2} and ck['other_face_sheet'] == 3
+    assert 'FAR SIDE' not in words + other and '⌀3.4' not in words and '2X ⌀5.0 THRU' in words
+    assert '⌀3.4 THRU' in other and '⌀6.0 X 90°' in other and '⌀5.0' not in other           # only what is cut from that face
+    assert 'SHEET 2' in other and '3 OF 3' in other.replace('\n', ' ')
+
+
+def test_equal_countersinks_on_the_two_faces_are_counted_face_by_face(tmp_path):
+    """a count covers only the holes its own view shows (DRAWING-RULES 54): two on this face, one on the other."""
+    from build123d import Location
+    low, high = Location((0, -20, 0)), Location((0, 20, 0))
+    got, ck, words = draw(tmp_path, angle(in_flange(3.4, 6, True), in_flange(3.4, 6, True).moved(low), in_flange(3.4, 6, False).moved(high)))
+    assert ck['hole_callouts'] == [dict(text=CSK, qty=2), dict(text=CSK, qty=1)]
+    assert '2X ⌀3.4 THRU' in words and '2X' not in ck['other_face_words']
+
+
+def test_the_rim_of_a_countersink_is_drawn_in_the_view_that_sizes_it(tmp_path, monkeypatch):
+    """the unfolded blank is a plain sheet with holes: the rim is drawn where the countersink is sized, and only there."""
+    import dwg
+    from build123d import Location
+    seen = []; real = dwg.Sheet.circle
+    monkeypatch.setattr(dwg.Sheet, 'circle', lambda self, c, r, sty='thin', n=72: (seen.append((id(self), round(float(r), 2))), real(self, c, r, sty, n))[1])
+    _, ck, _ = draw(tmp_path, angle(in_flange(3.4, 6, False), in_flange(3.4, 6, True).moved(Location((0, -20, 0)))))
+    a, b = (float(q) for q in ck['flat_scale'].split(':'))
+    rims = [sheet for sheet, r in seen if r == round(3.0 * a / b, 2)]
+    assert len(rims) == 2 and len(set(rims)) == 2                                          # one on each sheet
 
 
 def test_a_supplied_blank_of_the_other_face_swaps_the_sides(tmp_path):
     solid = angle(in_flange(3.4, 6), hole(20, 15, 5)); flat, bends = TU._other_face(U.unfold(solid, .42))
     got, ck, _ = draw(tmp_path, solid, sm=dict(flat=flat, bends=bends))
-    assert ck['side'] == 'opposite' and got == {'⌀3.4 THRU\n⌵ ⌀6.0 X 90° FAR SIDE': 1, '⌀5.0 THRU': 1}
+    assert ck['side'] == 'opposite' and got == {CSK: 1, '⌀5.0 THRU': 1} and ck['other_face_sheet'] == 3
+    assert '⌀6.0 X 90°' in ck['other_face_words'] and 'FAR SIDE' not in ck['other_face_words']
+
+
+def test_a_supplied_blank_never_guesses_which_of_two_equal_holes_is_countersunk_from_the_other_face(tmp_path):
+    from build123d import Location
+    solid = angle(in_flange(3.4, 6, False), in_flange(3.4, 6, True).moved(Location((0, -20, 0)))); r = U.unfold(solid, .42)
+    got, ck, _ = draw(tmp_path, solid, sm=dict(flat=r.flat, bends=r.bends))
+    assert got == {'⌀3.4 THRU, SEE SHEET 1': 2} and ck['holes_see_sheet'] == ['3.4'] and 'other_face_sheet' not in ck
 
 
 def test_a_supplied_blank_never_guesses_between_two_callouts(tmp_path, capsys):

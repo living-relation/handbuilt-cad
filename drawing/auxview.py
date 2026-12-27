@@ -611,6 +611,19 @@ def section_sheet(todo, label):
     return None
 
 
+def wall_sheet(a, b, gap, p, labels):
+    """an extra sheet's settings for two blind holes drilled toward each other with little stock between their bottoms: a section
+    along both, and a detail of that section at the wall, so the pair is not taken for one through hole and drilled through (the
+    owner, 2026-12-26). No sizes here: each hole is sized in the view that shows it. None when no standard direction cuts along them."""
+    f = straight(a); free = [c for c in LETTERS if c not in labels]
+    for slot, up in (('front', 'top'), ('right', 'front'), ('top', 'front')):
+        if abs(basis(*dwg.VIEWDIR[slot])[0] @ f.c) < 1e-3:
+            r = 1.25 * max(min(a['segs']), min(b['segs'])) + gap; at = tuple(float(x) for x in p)
+            return dict(section=dict(slot=slot, origin=at, label=f'{free[0]}-{free[0]}'), hide_views=[k for k in ('front', 'top', 'right') if k not in (slot, up)], dims=[], aux_views=False, chamfers=False,
+                        details=[dict(parent=slot, label=free[1], center=at, radius=r, inside=True, scale=dwg.pick_scale(min(max(3.0 / gap, 2), 40 / r)))])
+    return None
+
+
 SIZED = re.compile(r'⌀|↧|⌴|⌵|\bM\d|#\d')
 
 

@@ -692,6 +692,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'))   # by process and material (DRAWING-RULES 58)
     if sm:      # hole sizes and places go on the flat pattern, where the holes are made; the formed views don't repeat them (DRAWING-RULES 81)
         sm_calls=_SM.formed_callouts(spec,proc,sm,_SM.typed_sizes([spec]+extra)); sm['_told']=_SM.flat_tells(sm_calls,sm)
+        n+=bool(_SM.far_face(sm_calls))      # the blank's other face, when a counterbore or countersink is cut from it alone (DRAWING-RULES 81)
         _SM.cutouts_told([spec]+extra,sm)
     sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
     labels=auxview.used_labels([spec]+extra); ord_on=bool(spec.get('ordinates',proc=='machined'))
@@ -773,6 +774,12 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
             sh.holes_done|=t['far']; keep()
             spec.setdefault('_section_holes',[]).extend((h['axis'],auxview.mid(h),t['text'].split('\n')[0]) for h in t['holes'])      # it places them too (sizes_missing)
         elif sh.aux_noted: sh.aux_noted|=t['ids']; keep()
+    for a_,b_,gap,p_ in feat.facing(feat.analyze(_load_solid(dict(spec)))[0],feat.WALL.get(pkind,feat.WALL_METAL)) if spec.get('hole_callouts',True) and not sm else []:
+        ov=auxview.wall_sheet(a_,b_,gap,p_,labels)      # two blind holes bottom to bottom, little stock between them: a section shows both, a detail the wall (DRAWING-RULES 21e)
+        if ov is None: continue
+        try: sh,keep=more(ov,'a section and its detail at the thin wall between two holes','21e')
+        except RuntimeError as e: warned('21e',f"no section at the thin wall between two holes: {e}",spec['pn']); continue
+        keep(); spec.setdefault('_thin_walls',[]).append(dict(axis=a_['axis'],wall_mm=round(gap,3),section=ov['section']['label'],detail=ov['details'][0]['label'],sheet=len(sheets)))
     for q in far_todo(): spec.setdefault('_holes_hidden',[]).append((VIEW_FOR_AXIS[q['axis']],q['text'].split('\n')[0],len(q['holes'])))
     spec['_revlog_src']=revsrc
     if extra: spec['_hole_flags']=flags
@@ -786,6 +793,8 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                                    callouts=sm_calls,
                                    callout_sheet=next((i for i,s_ in enumerate([spec]+[_sheet_spec(spec,o,1) for o in extra],1) if s_.get('hole_callouts',True)),1))
         sheets.append(fsh); res.pop('view',None)
+        if _SM.far_face(sm_calls):
+            osh=Sheet(); res['hole_callouts']=res['hole_callouts']+_SM.flat_far_sheet(osh,flat,dict(info,revlog=None),no+1,n,sm,sm_calls,no); res['other_face_sheet']=no+1; sheets.append(osh)
         bb=flat.bounding_box()
         sm_ck=dict(res,gauge=g['name'],material=g['material'],nonstandard=bool(g.get('nonstandard')),cut=sm['cut'],
                    stock_warnings=sm.get('_warnings',[]),thickness_in=round(g['t'],4),tol_in=g['tol'] if g['stock_tol'] else None,material_words=g['words'],material_spec=g['spec'] or None,
@@ -859,6 +868,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         extra_ck['repeated_views']=rep    # allowed only for room or to carry a section / detail (DRAWING-RULES 45)
         print(f"NOTE: {spec['pn']}: views on more than one sheet {rep}: only for a section, detail or room (DRAWING-RULES 45)")
     if spec.get('_hole_flags'): extra_ck['hole_flags']=spec['_hole_flags']
+    if spec.get('_thin_walls'): extra_ck['thin_walls']=spec['_thin_walls']      # each got a section and a detail (DRAWING-RULES 21e)
     if log is not None:
         want=[it['item'] for it in spec['stage_items'] if it.get('shapes') and not it.get('no_balloon')]
         extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]
@@ -1581,6 +1591,13 @@ def draw_detail(sh,pv,dt):
                 u=d/Ld
                 if hit(SLine([v2,c-u*(Rd+1.0)]),1.5): continue
                 best=(cost,c,[a,v,v2,c-u*(Rd+0.3)])
+    if best is None and dt.get('inside'):      # a detail the engine adds in the middle of a cut (DRAWING-RULES 21e): its leader has to leave through its own view's lines, and crosses nothing else
+        vb=sbox(*pv.bbox()).buffer(1.0); far=[g for g in G if not vb.contains(g)]; ftree=STRtree(far)
+        for c in sorted(FP,key=lambda c:np.linalg.norm(c-cpg)):
+            d=c-cpg; Ld=np.linalg.norm(d); u=d/Ld
+            if Ld<=Rp+Rd+8: continue
+            run=SLine([cpg+u*(Rp+1.2),c-u*(Rd+1.0)]).buffer(1.5)
+            if not any(far[k].intersects(run) for k in ftree.query(run)): best=(Ld,c,[cpg+u*(Rp+0.3),c-u*(Rd+0.3)]); break
     if best is None:
         raise RuntimeError(f"no clear spot for detail {lab}: give the detail 'at': (x, y), its page centre (DRAWING-RULES 68)")
     _,c,path=best; px,py=c; u=(path[1]-path[0]); u=u/np.linalg.norm(u)

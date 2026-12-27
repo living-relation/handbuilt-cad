@@ -667,6 +667,7 @@ def formed_callouts(spec, proc, sm, typed):
     if not spec.get('file'):
         return []
     solid = _P._load_solid(dict(spec)); r = sm.get('_model'); back = sm.get('_flat_side') == 'opposite'
+    own = load_flat(sm) is sm.get('_unfolded')            # the model's own blank: each hole is told by its place
     text = {k: v for k, v in (spec.get('hole_text') or {}).items() if v != 'skip'}
     sp = dict(spec, hole_text=text, sheet_metal=None, _blank=True); sp.pop('hole_view', None)
     same = lambda p: np.asarray(p, float)
@@ -684,13 +685,21 @@ def formed_callouts(spec, proc, sm, typed):
                     if xy:
                         near[h['id']] = hi != back; break
                 at.setdefault(h['id'], []).append(xy)
+        rims, far = {}, set()
+        for h in hs:      # the counterbores and countersinks by the face of the blank they are cut from; all on the face the flat pattern does not show: they are sized in a view of that face (rule 81)
+            if h['id'] not in near or not h['through']:
+                continue
+            steps = [(hi == near[h['id']], d) for hi, d, _ in (lambda b_, k_, _: b_ + k_)(*_P._hole_steps(h))]
+            rims[h['id']] = steps
+            if sm.get('_flat_side') and len(at[h['id']]) == 1 and at[h['id']][0] and steps and not any(n for n, _ in steps):
+                near[h['id']] = not near[h['id']]; far.add(h['id'])
         for (_, t), ii in _P.hole_callouts(body, proc, s, only=only, near=near, world=world)[0].items():
             for i in ii:
                 h = i['hole']
                 if h['through'] and h['id'] not in late:
                     walls = at[h['id']]                   # which wall of two a counterbore is in can't be said on the blank
                     out += [dict(xy=xy, d=2 * min(h['segs']), text=t, own=i['own'], thread=i['thread'], steps=i['steps'],
-                                 see=len(walls) > 1 and i['steps'], hole=h, back=world) for xy in walls]
+                                 see=len(walls) > 1 and i['steps'], hole=h, back=world, far=h['id'] in far, rims=rims.get(h['id'], [])) for xy in walls]
     for rec in typed:
         t = rec['text']
         if not re.search(r'⌀\s*[\d.]|\bM\d|\d-\d+\s*UN', t):
@@ -703,6 +712,10 @@ def formed_callouts(spec, proc, sm, typed):
                 for e in alike if n > 1 else [e for e in out if e['hole'] is h]:
                     e.update(say if n in (1, len(alike), len({q['hole']['id'] for q in alike})) else dict(see=True))
                 break
+    if not own:                                           # a supplied blank tells its holes by size: all of one size on that face, or none is told
+        for c in out:
+            if c['far'] and any(abs(e['d'] - c['d']) < .02 and (e['text'], e['far']) != (c['text'], True) for e in out):
+                c['see'] = True
     return out
 
 
@@ -1017,7 +1030,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             sh.line(on(a), on(b), 'dim')
     for pc, rp, kind in marks:
         centermark(sh, pc, rp, arc=(kind != 'hole'))
-    groups = {}; own_blank = flat is sm.get('_unfolded'); see = set()
+    groups = {}; own_blank = flat is sm.get('_unfolded'); see = set(); rim = {}
+    _rims(sh, callouts if own_blank else (), lambda xy: P(bb.min.X + xy[0], bb.min.Y + xy[1]), s, True)
 
     def say(pc, d):
         """the callout of one hole: its size, and all the formed part's sheets say about it (rule 81)."""
@@ -1025,20 +1039,25 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         c = next((c for c in alike if own_blank and c['xy'] and math.dist(P(bb.min.X + c['xy'][0], bb.min.Y + c['xy'][1]), pc) < .05), None)
         if c is None and alike:                           # a supplied blank, or a hole in a bend: told by size alone
             c = alike[0]
-            if len({q['text'] for q in alike}) > 1 or (c['steps'] and (not seen or not c['xy'])):
+            if len({(q['text'], bool(q.get('far'))) for q in alike}) > 1 or (c['steps'] and (not seen or not c['xy'])):
                 c = dict(c, see=True)
+        if c and c.get('far') and not c['see']:           # sized on the sheet that shows its counterbore or countersink (rule 81)
+            return None
         with dwg.placed(view='flat pattern', at=_P.on_axis(c['hole'], c['back']) if c else lambda p: False):
             first = f"⌀{dlen(d, kind='diameter')} THRU"
         if c is None:
             return first
         if c['see']:
             see.add(dlen(d)); return f"{first}, SEE SHEET {callout_sheet}"
-        if c['own']:
-            return c['text']
-        return '\n'.join([first] + c['text'].split('\n')[0 if c['thread'] else 1:])      # tapped: the size to cut, then the thread
+        t = c['text'] if c['own'] else '\n'.join([first] + c['text'].split('\n')[0 if c['thread'] else 1:])      # tapped: the size to cut, then the thread
+        if own_blank and c['xy']:
+            rim[t] = max([d] + [q for n, q in c.get('rims') or () if n])       # the leader ends on the rim drawn round the hole
+        return t
     for pc, rp, kind in marks:
         if kind == 'hole':
             d = float(rp * 2 / s); t = say(pc, d)
+            if t is None:
+                continue
             groups.setdefault(next((k for k in groups if k[1] == t and abs(k[0] - d) < 1e-3), (d, t)), []).append(pc)
     said = []; taken = []; leads = []; ring = [tuple(P(v.X, v.Y)) for v in _blank_ring(flat)]; cut = list(zip(ring, ring[1:] + ring[:1]))
     lines_ = [(P(*b['p0']), P(*b['p1'])) for b in bends]; dots = [(pc, rp) for pc, rp, kd in marks if kd == 'hole'] + [(on(q), 2.5) for c in cuts for q in [q for q, _ in c.centers] + (c.ends or [])]      # and the centre marks of arcs
@@ -1067,7 +1086,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         pts = sorted(pts, key=lambda p: (p[1], p[0]))
         n = len(pts); txt = (f"{n}X " if n > 1 else '') + t; said.append(dict(text=t, qty=n))
         co = sm.get('callout_off', {}); off = next((co[k] for k in (dlen(dia), dwg.fmt(dia, 2)) if k in co), None)
-        put_callout(pts, dia * s / 2, txt, off, (12 + 6 * i, 10 + 5 * i))
+        put_callout(pts, rim.get(t, dia) * s / 2, txt, off, (12 + 6 * i, 10 + 5 * i))
     # slots and cut-outs: one callout for each kind, then one for each arc size of the odd shapes (rule 81a)
     words = {}; cut_said = []; kinds = {}; arcs = {}
     for c, t in sm.get('_cut_words') or []:
@@ -1141,6 +1160,57 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     return dict(blank=[round(W / IN, 3), round(H / IN, 3)], flat_scale=scale_str(s), bends=[b['id'] for b in bends],
                 bend_line_style=sty, side=seen or 'unknown', origin_on_part=off0 is None, formed_sheets=list(formed), view=V, hole_callouts=said, holes_see_sheet=sorted(see),
                 cutout_callouts=cut_said, cutouts_not_sized=[f"at X {dlen(q[0])}, Y {dlen(q[1])}" for c in cuts if c.odd for q in [np.array(c.poly.centroid.coords[0]) - low]])
+
+
+def _rims(sh, callouts, at, s, near):
+    """the rim of each counterbore and countersink cut from the face a flat view shows: the unfolded blank is a plain sheet
+    with its holes, so the rim is drawn here, where it is sized (rule 81)."""
+    for c in callouts:
+        for d in sorted({d for n, d in c.get('rims') or () if n == near and c['xy']}):
+            sh.circle(at(c['xy']), d * s / 2, 'vis')
+
+
+def far_face(callouts):
+    """the callouts for the view of the blank's other face: holes whose counterbores or countersinks are all on that face."""
+    return [c for c in callouts if c.get('far') and not c['see'] and c['xy']]
+
+
+def flat_far_sheet(sh, flat, info, sheet_no, n_sheets, sm, callouts, flat_sheet):
+    """the blank seen from its other face (rule 81): a hole counterbored or countersunk on that face only is sized here, where
+    the step is seen (the owner, 2026-12-26: "You have to have another view to show the other hole and dimension it
+    separately"). Hole places and every other size stay on the FLAT PATTERN sheet. Returns [{'text', 'qty'}]."""
+    import part as _P
+    bb = flat.bounding_box(); W, H = bb.size.X, bb.size.Y
+    room = min(200 / max(W, 1), 120 / max(H, 1)); s = sm.get('flat_scale') or pick_scale(room)
+    frame(sh, dict(info, scale=scale_str(s)), sheet_no, n_sheets)
+    V = View(flat, 'bottom', s); V.place(max(130, dwg.FRAME_M + 30 + W * s / 2), min(160, PH - dwg.FRAME_M - 44 - H * s / 2)); V.draw(sh)
+    title = 'FLAT PATTERN, OTHER FACE'; dwg.scales.note(sh, title, s, [V.bbox()], room)
+    x0, y0, x1, y1 = V.bbox(); at = lambda xy: V.P((bb.min.X + xy[0], bb.min.Y + xy[1], bb.min.Z)); cx = (x0 + x1) / 2
+    sub = f"(OPPOSITE SIDE TO THE FLAT PATTERN, SHEET {flat_sheet})"
+    sh.txt(cx, y1 + 33, title, h=3.8, bold=True); sh.txt(cx, y1 + 28, sub, h=2.4)
+    marks = [m for m in circle_marks(flat, V) if m[2] == 'hole']; mine = far_face(callouts); own = flat is sm.get('_unfolded'); groups = {}
+    for pc, rp, _ in marks:
+        centermark(sh, pc, rp); d = float(rp * 2 / s)
+        c = next((c for c in mine if abs(c['d'] - d) < .02 and (not own or math.dist(at(c['xy']), pc) < .05)), None)      # the model's own blank tells a hole by its place, a supplied one by its size
+        if c is None:
+            continue
+        rims = sorted({q for n, q in c['rims'] if not n})
+        for q in rims:                                    # the blank is a plain sheet with holes: the rim is drawn where it is sized
+            sh.circle(pc, q * s / 2, 'vis')
+        with dwg.placed(view='flat pattern', at=_P.on_axis(c['hole'], c['back'])):
+            first = f"⌀{dlen(d, kind='diameter')} THRU"
+        t = c['text'] if c['own'] else '\n'.join([first] + c['text'].split('\n')[0 if c['thread'] else 1:])
+        groups.setdefault(t, []).append((pc, max([d] + rims) * s / 2))
+    half = max(_tw(sub, 2.4), 40) / 2 + 2; taken = [_sbox(cx - half, y1 + 26, cx + half, y1 + 38)]; leads = []; said = []
+    ring = [tuple(V.P((v.X, v.Y, bb.min.Z))) for v in _blank_ring(flat)]; cut = list(zip(ring, ring[1:] + ring[:1]))
+    dots = [(pc, rp) for pc, rp, _ in marks] + [q for qs in groups.values() for q in qs]
+    for i, (t, qs) in enumerate(sorted(groups.items())):
+        qs = sorted(qs, key=lambda q: (q[0][1], q[0][0])); n = len(qs); txt = (f"{n}X " if n > 1 else '') + t; r = qs[0][1]
+        tip, off = _callout_spot([q[0] for q in qs], r, txt, (12 + 6 * i, 10 + 5 * i), (x0, y0, x1, y1), [], dots, taken=taken, leads=leads, outline=cut)
+        leader(sh, tip, tip + np.asarray(off[:2], float), txt, h=2.5, side=_side(off), r=r)
+        taken.append(_callout_box(tip, off, txt, 2.5)); leads.append(list(_callout_lead(tip, off, r).coords)); said.append(dict(text=t, qty=n))
+    notes_block(sh, 14, 64, [f"THIS VIEW SIZES ONLY WHAT IS CUT FROM THIS FACE. HOLE PLACES AND ALL OTHER SIZES ARE ON SHEET {flat_sheet}."], h=2.3, width=128)
+    return said
 
 
 def _clear_place(at, lines, room):
