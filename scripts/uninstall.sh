@@ -57,6 +57,9 @@ for LF in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
     keep "an untagged 'export SIM_VENV' line in $LF (older setup; delete it by hand if you want)"; fi
 done
 
+echo "Views kept from slow drawings (drawing/viewjobs.py makes them again when needed):"
+V="${XDG_CACHE_HOME:-$HOME/.cache}/handbuilt-cad/views"; if [ -d "$V" ]; then remove_path "$V"; else echo "  none"; fi
+
 echo "WSL link to this clone:"
 for l in "$HOME/projects/handbuilt-cad"; do
   if [ -L "$l" ] && [ "$(readlink -f "$l")" = "$ROOT" ]; then remove_path "$l (the link only; the clone stays)"

@@ -8,6 +8,39 @@
 - A symbol with a gap is drawn a little larger, so the number never touches its lines. A weld with neither number looks as before.
 - A weldment no longer needs a weld table to carry these numbers.
 - Nothing to do on a PC.
+## 2026-12-27: Big assembly drawings are made faster
+
+- Assembly drawings take much less time and come out exactly the same. A sample enclosure with 10 views went from about 2 minutes to 45 seconds. How much a real drawing gains depends on its parts.
+- When a drawing would still take more than about 10 minutes, Claude asks you first whether to speed it up. Yes: several views are drawn at once, never using more of the computer than it has free, and finished views are kept, so the next time only views with a changed part are drawn. No: it runs as before, and the question does not come back for that drawing.
+
+## 2026-12-26: Your own K factors for bent parts, in a table you can edit
+
+- A bent part is still laid flat with the usual K factor (.40 steel, .42 aluminum, .45 stainless) when nothing else is set. New: you can keep your own values in a small table, one line per metal and thickness, and edit it in Notepad or Excel.
+- The table is a file named `k-factors.csv` in your project, or in your models folder for every project on that PC. A starter copy comes with the plugin. It is never kept inside the plugin, so an update can't overwrite it.
+- Which K is used, in this order: the K given for that one part, the K of the model's own sheet metal rule when it is known, your table, then the usual K.
+- A line in the table that can't be read stops the drawing and names the line, so a value you typed is never skipped without a word.
+- Nothing on a drawing looks different when you have no table. With a table, the K in the bend table is yours; the line under it still reads `ASSUMED, NOT FROM THE MODEL` until the owner picks its wording.
+- Not in this change: checking that a bend stays inside the drawing's tolerance block.
+
+## 2026-12-26: A location line stops at the first feature, and its number carries the count
+
+- A location line (the thin line from a number at the side of a view to the hole or slot it places) now stops at the first feature it reaches. Before, it ran on through every hole at that place, from hole to hole across the view.
+- When two or more features share that place, the number says how many: `2X 60`. The count goes first, as on every callout.
+- A slot or a cut-out is one feature, so a line through a slot's two round ends gets no count.
+- The same on machined parts, flat patterns and auxiliary views. Callouts (`4X ⌀5 THRU`, `2X R5`) did not change.
+
+## 2026-12-27: A personal project no longer needs drawings
+
+- Drawings are required only for a design that goes into a PDM system, such as sparkCAD. There, filing still fails when a part we make has no drawing.
+- In a personal project Claude makes the drawings you ask for. Filing a version there no longer warns about a part with no drawing, and machined, printed and welded parts no longer need one either.
+- When a folder has no drawing at all and nothing marks the project as personal, filing still warns, because nothing says whose design it is.
+
+## 2026-12-27: A repo's copy of the drawing template updates by itself, with no question
+
+- When the drawing template here changes, a repo that keeps its own copy is brought up to date through that repo's own pull request. Before, Claude asked first, and a question nobody saw left the copy behind.
+- A part that someone changed in that repo stays as it is, and Claude names it.
+- The question about updating the CAD setup on a PC stays as it was.
+
 ## 2026-12-26: The MATERIAL box takes the model's material, and a person may type over it
 
 - A part drawing now prints the material the model names. Before, the material was a typed field and the model's own was left out.
@@ -16,11 +49,13 @@
 - A drawing made the old way, with only a typed material, still prints it. The check report notes that the model names none.
 - A Fusion STEP file carries no material name, so the program that reads the Fusion model passes it along with the file.
 
+
 ## 2026-12-26: Weldment cut lists read from the bottom up
 
 - The cut list on a welded frame drawing now reads like the parts list: its headings are at the bottom, item 1 sits just above them and the numbers go up. The table stays in the same place and has the same size, and its CUT LIST title stays on top.
 - One drawing can turn its own cut list around (headings on top, reading down) with the setting `cut_list_reads: 'down'`. Parts lists have no such setting: they always read from the bottom up.
 - A cut list that reads the wrong way makes the drawing NOT READY.
+
 ## 2026-12-26: The parts list has a little space above the title block again
 
 - The parts list stands 3 mm above the title block on sheet 1 again, and now the same 3 mm above the title strip on later sheets. It still stands against the right border and reads bottom to top.

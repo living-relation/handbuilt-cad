@@ -2,7 +2,7 @@
 import collections, contextlib, math, datetime, os, re, sys, json, hashlib, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from settings import title_info, company_text, company_row
-import gate, scales
+import gate, scales, viewjobs
 from scales import STD_SCALES, pick_scale, scale_str
 from build123d import *
 import matplotlib; matplotlib.use('Agg')
@@ -1048,14 +1048,30 @@ def _ocp(mod,*names):
         if hasattr(mod,n): return getattr(mod,n)
     raise AttributeError(names)
 
-def _face_normal_on_edge(edge,face):
-    """outward normal of face at the middle of edge (via the edge's pcurve on that face)."""
+class _ByShape:
+    """a small dict whose keys are CAD kernel shapes: the same shape at the same place is the same key."""
+    def __init__(s): s.d={}
+    def get(s,k):
+        """[key, value] of k, or None."""
+        return next((e for e in s.d.get(hash(k),()) if e[0].IsSame(k)),None)
+    def put(s,k,v): s.d.setdefault(hash(k),[]).append([k,v]); return v
+
+class _Surfaces(_ByShape):
+    """the surface reader of each face, made once: making one walks round the whole outline of its face, which for the wall of an
+    enclosure with hundreds of holes was most of the time of a view when it was done again for every edge."""
+    def __call__(s,face):
+        from OCP.BRepAdaptor import BRepAdaptor_Surface
+        e=s.get(face)
+        return e[1] if e else s.put(face,BRepAdaptor_Surface(face))
+
+def _face_normal_on_edge(edge,face,surf=None):
+    """outward normal of face at the middle of edge (via the edge's pcurve on that face). surf: a _Surfaces to share."""
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.BRepLProp import BRepLProp_SLProps
     from OCP.TopAbs import TopAbs_REVERSED
     from OCP.GeomAbs import GeomAbs_Plane
-    sa=BRepAdaptor_Surface(face)
+    sa=surf(face) if surf else BRepAdaptor_Surface(face)
     if sa.GetType()==GeomAbs_Plane:
         d=sa.Plane().Axis().Direction(); n=np.array([d.X(),d.Y(),d.Z()])
     else:
@@ -1104,26 +1120,28 @@ def soft_edges(shape,cam,deg=SOFT_EDGE_DEG,kinds=False):
     Returns (list of edges, n_planar_facets); with kinds=True the list holds (edge, kind) pairs,
     kind 'seam' | 'facet' (two planes) | 'tangent' (a blend: at least one curved face)."""
     from OCP.BRep import BRep_Tool
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.GeomAbs import GeomAbs_Plane
+    surf=_Surfaces()
     isclosed=_ocp(BRep_Tool,'IsClosed_s','IsClosed')
     c=np.asarray(cam,float); c=c/np.linalg.norm(c); cosd=math.cos(math.radians(deg))
     out=[]; nfacet=0; pairs=list(_edge_face_map(shape))
-    if len(pairs)>=18: rows=facet_curves(pairs)      # a curve cut into flats: its lines are facet lines at any angle (DRAWING-RULES 16c)
+    if len(pairs)>=18: rows=facet_curves(pairs,surf)      # a curve cut into flats: its lines are facet lines at any angle (DRAWING-RULES 16c)
     else: rows=[]
-    row=lambda e: any(e.IsSame(q) for q in rows)
+    in_row=_ByShape()
+    for q in rows: in_row.put(q,True)
+    row=lambda e: in_row.get(e) is not None
     for e,fl in pairs:
         seam=(len(fl)==1 and isclosed(e,fl[0])) or (len(fl)==2 and fl[0].IsSame(fl[1]))
         if seam:   # seam line of a closed surface: never drawn, unless it lies on the silhouette (HLR's outline sits on it)
-            n=_face_normal_on_edge(e,fl[0])
+            n=_face_normal_on_edge(e,fl[0],surf)
             if n is not None and abs(n@c)>1e-3: out.append((e,'seam'))
             continue
         if len(fl)!=2: continue
-        n1=_face_normal_on_edge(e,fl[0]); n2=_face_normal_on_edge(e,fl[1])
+        n1=_face_normal_on_edge(e,fl[0],surf); n2=_face_normal_on_edge(e,fl[1],surf)
         if n1 is None or n2 is None or (n1@n2<cosd and not (rows and row(e))): continue
         d1,d2=n1@c,n2@c
         if d1*d2<0 or abs(d1)<1e-6 or abs(d2)<1e-6: continue   # silhouette / edge-on: keep
-        if BRepAdaptor_Surface(fl[0]).GetType()==GeomAbs_Plane and BRepAdaptor_Surface(fl[1]).GetType()==GeomAbs_Plane:
+        if surf(fl[0]).GetType()==GeomAbs_Plane and surf(fl[1]).GetType()==GeomAbs_Plane:
             nfacet+=1; out.append((e,'facet'))
         else: out.append((e,'tangent'))
     return (out if kinds else [e for e,_ in out]),nfacet
@@ -1278,14 +1296,32 @@ class _NearestFace:
 SMALL_PART=0.02     # a part under 2 % of the longest side of what its view shows draws as an outline (DRAWING-RULES 16c)
 REAL_FACETS=[False]      # spec 'real_facets': this drawing's flats are the design, not a mesh
 
+_SOLID_FACTS=_ByShape()      # solid -> what outline_solids found out about it: every view of a drawing asks again about the same parts
+_MESH_FACTS=_ByShape()       # the same solid wherever it was moved to (install steps, the many copies of one screw) -> [(turn, mesh_made)]
+
+def forget_solids():
+    """drop what is remembered about solids (each drawing starts with nothing, so a long session does not keep old models)."""
+    _SOLID_FACTS.d.clear(); _MESH_FACTS.d.clear()
+
+def _longest_side(s):
+    e=_SOLID_FACTS.get(s.wrapped)
+    return e[1] if e else _SOLID_FACTS.put(s.wrapped,max(s.bounding_box().size))
+
+def _mesh_made(s):
+    """mesh_made of a solid, worked out once per part and turn: it depends on the angles between faces only, not on the place."""
+    from OCP.TopLoc import TopLoc_Location
+    t=s.wrapped.Location().Transformation(); turn=tuple(t.Value(i,j) for i in (1,2,3) for j in (1,2,3))
+    home=s.wrapped.Located(TopLoc_Location()); e=_MESH_FACTS.get(home); known=e[1] if e else _MESH_FACTS.put(home,{})
+    if turn not in known: known[turn]=mesh_made(s)
+    return known[turn]
+
 def outline_solids(shape):
     """{index: why} of the solids of a view that draw as their outline only: 'mesh' (made of triangles) or 'small'."""
     sols=shape.solids(); out={}
-    side=lambda q: max(q.bounding_box().size)
-    big=side(shape)*SMALL_PART if len(sols)>1 else 0
+    big=max(shape.bounding_box().size)*SMALL_PART if len(sols)>1 else 0
     for i,s in enumerate(sols):
-        if not REAL_FACETS[0] and mesh_made(s)=='mesh': out[i]='mesh'
-        elif big and side(s)<big: out[i]='small'
+        if not REAL_FACETS[0] and _mesh_made(s)=='mesh': out[i]='mesh'
+        elif big and _longest_side(s)<big: out[i]='small'
     return out
 
 def mesh_made(solid):
@@ -1297,16 +1333,15 @@ def mesh_made(solid):
     if len(flat)==len(fs) and sum(len(f.edges())==3 for f in fs)>=.6*len(fs): return 'mesh'
     return 'facets' if len(flat)>=6 and facet_curves(_edge_face_map(solid)) else None
 
-def facet_curves(pairs):
+def facet_curves(pairs,surf=None):
     """the edges between the flats of a curve that was cut into flats: rows of 6 or more flat faces that turn by the same angle, up to
     31 degrees each and 80 degrees or more together. [edge]"""
     if REAL_FACETS[0]: return []
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.GeomAbs import GeomAbs_Plane
-    turn=[]
+    surf=surf or _Surfaces(); turn=[]
     for e,fl in pairs:
-        if len(fl)!=2 or fl[0].IsSame(fl[1]) or any(BRepAdaptor_Surface(f).GetType()!=GeomAbs_Plane for f in fl): continue
-        n1,n2=(_face_normal_on_edge(e,f) for f in fl); a=math.degrees(math.acos(max(-1.0,min(1.0,float(n1@n2)))))
+        if len(fl)!=2 or fl[0].IsSame(fl[1]) or any(surf(f).GetType()!=GeomAbs_Plane for f in fl): continue
+        n1,n2=(_face_normal_on_edge(e,f,surf) for f in fl); a=math.degrees(math.acos(max(-1.0,min(1.0,float(n1@n2)))))
         if .5<a<31: ax=np.cross(n1,n2); turn.append((e,hash(fl[0]),hash(fl[1]),a,ax/np.linalg.norm(ax)))
     left=list(turn); out=[]
     while left:
@@ -1386,6 +1421,7 @@ def drop_covered(vis,shape,c,r,u,tol=1e-3,eps=0.05,min_len=0.05,found=None):
     from shapely.geometry import LineString as _L
     from shapely.strtree import STRtree
     from shapely.ops import unary_union
+    from shapely import intersection as _meet, length as _lengths
     L=[_L(p) if len(p)>=2 else None for p in vis]
     idx=[i for i,g in enumerate(L) if g is not None and g.length>tol]
     if not idx: return vis,0
@@ -1407,7 +1443,9 @@ def drop_covered(vis,shape,c,r,u,tol=1e-3,eps=0.05,min_len=0.05,found=None):
         g=L[i]
         if g is None or g.length<=tol: out.append(p); continue
         near=[idx[k] for k in tree.query(g.buffer(tol)) if idx[k]!=i]
-        cover=unary_union([buf.setdefault(j,L[j].buffer(tol)) for j in near]) if near else None
+        around=[buf[j] if j in buf else buf.setdefault(j,L[j].buffer(tol)) for j in near]
+        # lines that only touch this one at an end cover next to nothing even when added up: no need to join their outlines first
+        cover=unary_union(around) if near and _lengths(_meet(g,around)).sum()>=min_len*0.99 else None
         if cover is not None and g.intersection(cover).length>=min_len:
             rest=g.difference(cover)
             pieces=[q for q in (rest.geoms if hasattr(rest,'geoms') else [rest]) if isinstance(q,_L) and q.length>=min_len]
@@ -1568,6 +1606,10 @@ def circle_marks(shape,view_obj,min_sweep_deg=150.0,min_r=0.5):
         found[key]=(pc,rp,kind) if old is None else (old[0],min(rp,old[1]),'hole' if 'hole' in (kind,old[2]) else 'arc')
     return list(found.values())
 
+def view_defl(shape,scale=1.0):
+    """how close the points of a view's curves follow the curve (mm). Over 100 m a curve needs no more points than one of 100 m: they print the same."""
+    bb=shape.bounding_box(optimal=False); return 0.01/max(scale,0.2)*max(1.0,max(*bb.size)/1e5)
+
 class View:
     """A placed view. world->uv via basis; uv->page via center & scale."""
     def __init__(s,shape,view,scale,hidden=False,name='',defl=None,section=None,polys=None,soft_deg=None,mode=None,threads=None):
@@ -1579,10 +1621,8 @@ class View:
             s.vis,s.hid,(s.c,s.r,s.u)=polys[:3]
             if len(polys)>3: s.tan=list(polys[3])
         else:
-            if not defl:      # over 100 m a curve needs no more points than one of 100 m: they print the same
-                bb=shape.bounding_box(optimal=False); defl=0.01/max(scale,0.2)*max(1.0,max(*bb.size)/1e5)
-            s.vis,s.hid,(s.c,s.r,s.u),s.tan=project(shape,view,hidden,defl,SOFT_EDGE_DEG if soft_deg is None else soft_deg,
-                                                   return_tangent=True,mode=s.mode)
+            s.vis,s.hid,(s.c,s.r,s.u),s.tan=viewjobs.project(shape,view,hidden,defl or view_defl(shape,scale),
+                                                            SOFT_EDGE_DEG if soft_deg is None else soft_deg,s.mode)
             s.stats=dict(LAST_PROJECT_STATS)
             if s.mode in ('shaded','shaded_edges'): s.shade=shade_faces(shape,s.c,s.r,s.u)
         allp=np.vstack(s.vis+s.hid+s.tan) if (s.vis or s.hid or s.tan) else np.zeros((1,2))
@@ -1831,11 +1871,17 @@ def ext_runs(lines,k,c,a,e,gap=EXT_GAP):
         at=f
     return out+[(at,e)] if w*(e-at)>0 or not out else out
 
+def counted(n,text):
+    """a size or a place that n equal features share: the count goes first ('2X 60', '4X ⌀5 THRU'), as SolidWorks prints it."""
+    return f"{n}X {text}" if n>1 else text
+
 def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8,lines=(),centers=()):
     """ordinate dims: pts page points, axis 'x' (vertical ext lines to y=at) or 'y'; a value may be given already
     printed (a string). Each line runs from its point, on the feature, out to its value (DRAWING-RULES 62a): from the centre
-    mark itself for a point listed in centers (its index), EXT_GAP off an edge. lines: the view's drawn lines, so an extension
-    line breaks where an edge runs along it."""
+    mark itself for a point listed in centers (its index), EXT_GAP off an edge. Its point is the first feature at that place,
+    the one nearest the value: the line never runs on to the next one or across the view, and the value carries the count of
+    the features that share the place (`counted`, DRAWING-RULES 62b). lines: the view's drawn lines, so an extension line
+    breaks where an edge runs along it."""
     # base_pg: page coordinate of datum, vals: values
     k=0 if axis=='x' else 1; j=1-k
     order=np.argsort([p[k] for p in pts])
