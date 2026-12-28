@@ -102,3 +102,27 @@ def test_stand_in_without_rec_still_checked(tmp_path, monkeypatch):
     d = _draw(tmp_path, step, [
         ('ord', 'front', 'u', 'below', (-50, -20, 0), [((-5, 20, 12), 'POCKET LEFT')], {'origin_name': 'END'})])
     assert [(x['dim'], x['problem']) for x in d['unclear_dims']] == [('POCKET LEFT', 'hidden')]
+
+
+def _box_base(tmp_path):
+    """an open box base 307 x 214 x 60, wall 3, a ledge on the outside of its front wall (top at 40) and two ribs across the
+    inside, 50 and 150 mm behind the front face, whose tops (39 and 38.6) line up with the ledge but are covered by the wall."""
+    from build123d import Align, Box, Pos, export_step
+    m = (Align.CENTER, Align.CENTER, Align.MIN)
+    s = Box(307, 214, 60, align=m) - Pos(0, 0, 3) * Box(301, 208, 60, align=m)
+    s += Pos(0, -108, 0) * Box(100, 4, 40, align=m)
+    s += Pos(0, -57, 0) * Box(301, 4, 39, align=m)
+    s += Pos(0, 43, 0) * Box(301, 4, 38.6, align=m)
+    step = str(tmp_path / "b.step")
+    export_step(s, step)
+    return step
+
+
+def test_edges_covered_by_solid_do_not_count(tmp_path):
+    """an edge the view does not print can't be read as the measured one (ST185-FB-101, 2026-12-27: no ordinate on the side of
+    a box base could pass); the same edge drawn dashed still counts."""
+    step = _box_base(tmp_path)
+    dims = [('ord', 'front', 'v', 'left', (-153.5, -107, 0), [((-50, -110, 40), 'LEDGE TOP')], {'origin_name': 'BOTTOM'})]
+    assert _draw(tmp_path, step, dims)['unclear_dims'] == []
+    d = _draw(tmp_path, step, dims, view_mode='hidden lines visible')['unclear_dims']
+    assert 'behind' in [x['problem'] for x in d]

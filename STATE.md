@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: d64f84a
-Updated: 2026-12-27 -- Claude (a typed tolerance such as +0.08/0 holds the drawing until a person accepts it, DRAWING-RULES 58; question P1 on flat pattern names is in BACKLOG.md)
+Last_Verified_SHA: fb0caab
+Updated: 2026-12-27 -- Claude (an edge the view does not print no longer blocks a dimension, DRAWING-RULES 49; the typed flat pattern words wait for P1 in BACKLOG.md)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
