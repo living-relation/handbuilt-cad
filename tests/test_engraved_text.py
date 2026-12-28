@@ -71,8 +71,8 @@ def test_font_and_size_are_asked_for_never_guessed(draw):
 
 
 def test_no_ordinates_gives_plain_sizes_to_the_line(draw):
-    ck, _, words, _ = draw(cut(), ROW, process='FDM PLA')
-    assert '(25.4)' in words and '(24.5)' in words and ck['engraved_text_problems'] == []
+    ck, _, words, _ = draw(cut(), ROW, ordinates=False)
+    assert '25.4' in words and '24.5' in words and ck['engraved_text_problems'] == []
 
 
 def test_text_that_is_not_there_is_an_open_item(draw):

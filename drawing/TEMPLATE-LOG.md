@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- da8ced585ee6 2026-12-28: A part is dimensioned the same however it is made: a 3D printed, cast or molded part gets every hole, slot and radius with its place and no parentheses the engineer did not type; a purchased part keeps its lighter sheet (DRAWING-RULES 50e)
 - 245d2d063419 2026-12-27: a signed voltage, current, temperature or wire size is no typed tolerance (DRAWING-RULES 58) (no copy change)
 - 3f8415f28c86 2026-12-27: the check for two edges that look like one counts only edges the view prints (DRAWING-RULES 49) (no copy change)
 - bb735b89ceef 2026-12-27: a typed tolerance is held however it is written: +0.08/0, 0/+.1, limits, MAX or MIN, a fit; the sheets look the same (DRAWING-RULES 58)
