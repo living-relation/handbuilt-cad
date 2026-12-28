@@ -180,14 +180,17 @@ def test_an_engineers_own_tolerance_prints_on_any_dimension(tmp_path, monkeypatc
 
 
 @pytest.mark.parametrize('text', ['⌀5.0 +0.08/0 THRU', '⌀5 0/+0.08 THRU', '⌀5 -0/+0.08', '⌀5 \u22120/+0.08', '⌀5 +0.08\n0', '⌀5 +0,08/0', '⌀5 +-0.1', '⌀5 +/-.1', '⌀5 ±.1',
-                                  '⌀5 +.003/-.000', '⌀5 +.2 THRU', '⌀5 0/-0.1', '4X ⌀5.0/5.1 THRU', '⌀5.0-5.1', '⌀5.1 MAX', '⌀5 H7 THRU', '⌀5g6', '40.5 TOP ±0.25', '⌀5 TOL .1'])
+                                  '⌀5 +.003/-.000', '⌀5 +.2 THRU', '⌀5 0/-0.1', '4X ⌀5.0/5.1 THRU', '⌀5.0-5.1', '⌀5.1 MAX', '⌀5 H7 THRU', '⌀5g6', '40.5 TOP ±0.25', '⌀5 TOL .1',
+                                  '⌀5 +0.1 mm', '⌀5 +0.1 THRU', '14 +1', '14 ±1 A', '14 +0.1/0 W', 'TOP ±.25 W', 'SLOT +.1 A', '5 ±.1 V-GROOVE', '5 +.1 V GROOVE', '5 +.1 VIEW A', '12 V, ⌀5 +0.08/0 THRU', '+12 V PIN ⌀5 +0.1'])
 def test_a_tolerance_is_seen_however_it_is_typed(text):
     """rule 58: ST185-FB-117 rev F went out as READY with '⌀5.0 +0.08/0 THRU' on it, because a zero with no sign was not looked for."""
     assert dwg.added_tolerance(text)
 
 
 @pytest.mark.parametrize('text', ['⌀5.5 THRU', '4X ⌀5.5 X 90°', '⌀6 THRU\n⌴ ⌀12 ↧4 FAR SIDE', '⌀.201 THRU\n1/4-20 UNC-2B THRU', '⌀4.2 THRU\nM5X0.8-6H THRU', '⌀5 M6', '2X R5 ↧6', '.59 B3 LEFT',
-                                  '0,0 (OFF PART)', '2026-12-27', 'A1 - A24: ⌀3 THRU', '1.5/2.5', 'SCALE 1:2', 'ASTM B187/B187M-26a', '.02 MAX. TYP.', 'K = .44, ASSUMED', '3-2.5 HIGH'])
+                                  '0,0 (OFF PART)', '2026-12-27', 'A1 - A24: ⌀3 THRU', '1.5/2.5', 'SCALE 1:2', 'ASTM B187/B187M-26a', '.02 MAX. TYP.', 'K = .44, ASSUMED', '3-2.5 HIGH',
+                                  'K-FAN 86 > Switched +12 V plug DT06-12SA (glove box) 4', '+12V', 'PIN 4 +12 VDC', '+3.3V', '+12/-12 V', '±15 V SUPPLY', 'FUSED +10 A', '+/-12 V',
+                                  '-40 TO +85 °C', 'BATT + 10 AWG', 'B+ 12 V', '-1.5 V'])
 def test_what_is_no_tolerance_is_left_alone(text):
     assert not dwg.added_tolerance(text)
 

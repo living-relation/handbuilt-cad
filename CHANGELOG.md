@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27: A voltage in a wire label is no longer read as a tolerance
+
+- A label such as Switched +12 V held the drawing for a tolerance nobody typed. The check now leaves signed volts, amps, watts, hertz, temperatures and wire sizes alone.
+- Every real typed tolerance, such as +0.08/0 or +0.1 mm, is still caught, also when a voltage stands in the same text.
+
 ## 2026-12-27: An edge you can't see no longer blocks a dimension
 
 - The check that asks "could a reader mistake this edge for another one?" also counted edges deep inside or behind the part that the view never prints. On the side of a large box base no dimension could pass.
