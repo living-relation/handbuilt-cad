@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-28: Tighter general tolerances in mm for metal, assemblies and printed nylon
+
+- Metal parts and every assembly drawing: a whole size ±0.5, one decimal ±0.25, two decimals ±0.15 (was ±2 / ±0.3 / ±0.13, and ±2 / ±1.5 / ±0.76 on sawn metal). A bar that is sawn and then bent gets the same numbers.
+- Nylon printed by MJF or SLS: ±0.5 / ±0.4 / ±0.30, across and in height.
+- Inch sheets: sawn metal is now .1 / .01 / .005 like milled metal; printed nylon .1 / .02 / .012; the rest is unchanged.
+- Bent sheet metal, plasma, thick laser cuts, waterjet, welded parts, other plastics and other prints keep their numbers.
+
 ## 2026-12-26: A through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; the wall between two facing holes gets a section and a detail when the engineer asks
 
 - A through hole with a counterbore or countersink only on a face the sheet does not show is sized in the view that shows the hole, and that step ends in `FAR SIDE`: `⌀6 THRU` over `⌴ ⌀12 ↧4, FAR SIDE`. Before, a sheet was added with a view of that face. When the sheet already has a view of that face, the callout is there and prints no `FAR SIDE`, as before.

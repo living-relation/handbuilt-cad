@@ -24,20 +24,23 @@ NOT_PRINTED = ['machined', 'CNC 6061-T6', 'milled', None, '', 'assembly', 'purch
 # length (XY) row set and a height (Z) row set (DRAWING-RULES 58c).
 # A value here changes ONLY with a named source and the owner's yes, in a DECISIONS.md line.
 LOCKED_STD = {
+    'METAL': (0.5, 0.25, 0.15), 'NYLON PRINT': (0.5, 0.4, 0.3),      # the owner's mm numbers, 2026-12-28
     'CAD': (2.0, 0.3, 0.13), 'PCB': (2.0, 0.3, 0.2), 'CUT .010': (2.0, 0.5, 0.25), 'PUNCH .015': (2.0, 0.5, 0.38),
     'BENT': (2.0, 0.8, 0.5), 'ROUGH': (2.0, 1.5, 0.76), 'LARGE WELDMENT': (5.0, 3.2, 1.6),
     'PRINT XY': (2.0, 0.8, 0.5), 'FDM XY': (2.0, 0.8, 0.64), 'SLA Z': (2.0, 0.8, 0.64), 'MJF Z': (2.0, 1.0, 0.76), 'LAYER Z': (2.0, 1.0, 0.89),
 }
 LOCKED_CLASS = {
-    'generic': 'CAD', 'mill': 'CAD', 'turn': 'CAD', 'router': 'CAD', 'laser': 'CAD', 'co2_laser': 'CAD', 'punch': 'CAD',
-    'pcb': 'PCB', 'waterjet': 'CUT .010', 'press_brake': 'BENT', 'welded_sheet': 'ROUGH', 'plasma': 'ROUGH', 'saw': 'ROUGH',
+    'generic': 'METAL', 'mill': 'METAL', 'turn': 'METAL', 'saw': 'METAL', 'router': 'METAL', 'laser': 'METAL', 'punch': 'METAL', 'co2_laser': 'CAD',
+    'pcb': 'PCB', 'waterjet': 'CUT .010', 'press_brake': 'BENT', 'welded_sheet': 'ROUGH', 'plasma': 'ROUGH',
     'large_weldment': 'LARGE WELDMENT',
     'mjf': 'PRINT XY', 'sls': 'PRINT XY', 'sla': 'PRINT XY', 'fdm': 'FDM XY', 'printed': 'FDM XY',
 }
+LOCKED_IN = {'METAL': (.1, .01, .005), 'NYLON PRINT': (.1, .02, .012)}
 LOCKED_PRINT_Z = {'mjf': 'MJF Z', 'sls': 'LAYER Z', 'sla': 'SLA Z', 'fdm': 'LAYER Z', 'printed': 'LAYER Z'}
 LOCKED_THICK = {'laser': (0.25, True, 'CUT .010'), 'co2_laser': (0.25, True, 'CUT .010'), 'punch': (0.13, False, 'PUNCH .015')}
 # row -> inch (.X, .XX, .XXX) and mm (X, X.X, X.XX) as printed
 PRINTED_ROWS = {
+    'METAL': (('.1', '.01', '.005'), ('0.5', '0.25', '0.15')), 'NYLON PRINT': (('.1', '.02', '.012'), ('0.5', '0.4', '0.30')),
     'CAD': (('.1', '.01', '.005'), ('2', '0.3', '0.13')), 'PCB': (('.1', '.01', '.008'), ('2', '0.3', '0.20')),
     'CUT .010': (('.1', '.02', '.010'), ('2', '0.5', '0.25')), 'PUNCH .015': (('.1', '.02', '.015'), ('2', '0.5', '0.38')),
     'BENT': (('.1', '.03', '.020'), ('2', '0.8', '0.50')), 'ROUGH': (('.1', '.06', '.030'), ('2', '1.5', '0.76')),
@@ -57,6 +60,7 @@ LOCK_MSG = ("Tolerance block values are LOCKED (DRAWING-RULES 58). Change one on
 def test_values_are_locked():
     assert dwg.TOL_STD == LOCKED_STD, LOCK_MSG
     assert dwg.TOL_CLASS == LOCKED_CLASS and dwg.PRINT_Z == LOCKED_PRINT_Z, LOCK_MSG
+    assert dwg.TOL_IN == LOCKED_IN and dwg.NOT_METAL == {'router': 'CAD', 'saw': 'ROUGH'} and dwg.NYLON_KEYS == ('mjf', 'sls', 'printed'), LOCK_MSG
     assert dwg.THICK_CUT == LOCKED_THICK and dwg.SOFT_CLASS == 'CUT .010' and dwg.ANGLE_TOL == 1.0 and dwg.ANGLE_TOL_LONG == 2.0, LOCK_MSG
     rules = open(os.path.join(HERE, '..', 'drawing', 'DRAWING-DETAILS.md'), encoding='utf-8').read()
     for name, (i, m) in PRINTED_ROWS.items():   # the rules table shows the same row and the same values
@@ -92,7 +96,24 @@ def test_shared_processes_combine_to_the_loosest_row(u):
     assert rows(dwg.tol_block(u, 'laser cut, machined')) == rows(dwg.tol_block(u, 'laser')) == rows(dwg.tol_block(u, 'mill'))
     assert rows(dwg.tol_block(u, 'waterjet, press_brake')) == list(
         ('.1', '.03', '.020') if u == 'in' else ('2', '0.8', '0.50'))
-    assert rows(dwg.tol_block(u, 'saw, drilled')) == list(('.1', '.06', '.030') if u == 'in' else ('2', '1.5', '0.76'))
+    assert rows(dwg.tol_block(u, 'saw, drilled')) == rows(dwg.tol_block(u, 'mill'))
+
+
+@pytest.mark.parametrize('u', [0, 1])
+def test_metal_and_printed_nylon_take_the_owners_numbers(u):
+    """the owner, 2026-12-28: metal ±0.5 / ±0.25 / ±0.15 like his sawn and hand-bent copper strap, printed nylon ±0.5 / ±0.4 / ±0.3, on
+    assembly drawings too. Bent sheet, plasma, thick cuts and welded parts keep their looser rows."""
+    unit = ('in', 'mm')[u]; R = lambda p, m=None, **k: rows(dwg.tol_block(unit, p, m, **k)); row = lambda n: list(PRINTED_ROWS[n][u])
+    for p, m in (('assembly', None), (None, None), ('mill', '6061-T6'), ('saw', None), ('saw, press_brake', 'COPPER C110'), ('router', '6061-T6'), ('laser', '304')):
+        assert R(p, m) == row('METAL'), (p, m)
+    assert rows(SM.sheet_tol_block(unit, cut='saw', process='saw, press_brake')) == row('METAL')       # the strap: sawn, then bent
+    assert R('laser, press_brake') == R('laser, saw, press_brake') == row('BENT')                       # a bent sheet stays looser
+    assert R('router', 'MDF') == row('CAD') and R('saw', 'DELRIN') == row('ROUGH')                      # not metal: as before
+    for p, m in (('mjf', 'PA12'), ('MJF, PA12', None), ('sls', 'Nylon 12'), ('3D printed', 'PA-12'), ('mjf, mill', 'PA12'), ('MJF', 'PA12-GF')):
+        assert R(p, m) == row('NYLON PRINT'), (p, m)
+        assert columns(dwg.tol_block(unit, p, m, build_dir=True)) == [row('NYLON PRINT')] * 2, (p, m)
+    for p, m, z in (('fdm', 'NYLON', 'LAYER Z'), ('mjf', 'TPU', 'MJF Z'), ('sla', 'RESIN', 'SLA Z'), ('mjf', 'PA120X', 'MJF Z')):
+        assert R(p, m) == row(z), (p, m)
 
 
 @pytest.mark.parametrize('note', ['weldment', 'laser cut, press brake, welded', 'WELDED', 'hand welded', 'plasma, weldment'])
@@ -121,10 +142,10 @@ def test_the_two_weldment_kinds_read_and_take_their_rows(note, key):
 @pytest.mark.parametrize('p', PRINTED)
 def test_printing_words_pick_a_print_block(p):
     assert dwg.process_kind(p) == 'printed'
-    method = dwg.print_keys(p)
+    method = dwg.print_keys(p); mat = 'NYLON' if 'PA' in p.upper().replace('PART', '') else None
     assert len(method) == 1 and method[0] in LOCKED_PRINT_Z      # one method: a named one wins over the plain word 'printed'
     for u in ('in', 'mm'):
-        assert rows(dwg.tol_block(u, p)) == rows(dwg.tol_block(u, method[0]))
+        assert rows(dwg.tol_block(u, p)) == rows(dwg.tol_block(u, method[0], mat))
 
 
 @pytest.mark.parametrize('p', ['FFF', 'fdm', 'FDM PLA'])
@@ -182,7 +203,7 @@ def test_machined_plastic_and_wood_are_looser(u):
 
 
 def test_tolerance_decimals_match_the_row_and_no_two_rows_share_a_value():
-    """the owner, 2026-12-22: "If the number of places is one (X.X) the tolerance must be one place also ... Never mix
+    """The owner's own mm numbers of 2026-12-28 (±0.5 on X, ±0.25 on X.X) are the one exception to the decimals. the owner, 2026-12-22: "If the number of places is one (X.X) the tolerance must be one place also ... Never mix
     them up. Never list 2 tolerances of the same range." Every process, every pair and triple, thin and thick."""
     import itertools
     keys = sorted(dwg.TOL_CLASS)
@@ -192,7 +213,7 @@ def test_tolerance_decimals_match_the_row_and_no_two_rows_share_a_value():
                 for mat in (None, 'DELRIN'):
                     p = ', '.join(combo)
                     for i, m in zip(columns(dwg.tol_block('in', p, mat, t_mm)), columns(dwg.tol_block('mm', p, mat, t_mm))):
-                        _rows_ok(p, i, m)
+                        _rows_ok(p, i, m, bool(set(dwg.tol_classes(p, mat, t_mm)) & set(LOCKED_IN)))
 
 
 def columns(t):
@@ -201,10 +222,12 @@ def columns(t):
     return [list(c) for c in zip(*cells)]
 
 
-def _rows_ok(p, i, m):
+def _rows_ok(p, i, m, own_inch=False):
     assert [len(v.split('.')[1]) for v in i] == [1, 2, 3], (p, i)
-    assert '.' not in m[0] and [len(v.split('.')[1]) for v in m[1:]] == [1, 2], (p, m)
+    own = {(0, '0.5'), (1, '0.25')}
+    assert all((d, v) in own or len(v.partition('.')[2]) == d for d, v in enumerate(m)), (p, m)
     assert float(i[0]) > float(i[1]) > float(i[2]) and float(m[0]) > float(m[1]) > float(m[2]), (p, i, m)
+    if own_inch: return      # METAL and NYLON PRINT have inch rows of their own (2026-12-28)
     for d, (a, b) in enumerate(zip(i, m)):   # the owner: mm and inch blocks allow the same per row
         assert abs(float(a) * 25.4 - float(b)) <= 1.3 * 10 ** -d, (p, a, b)   # inch = mm value rounded to the row
 
@@ -293,7 +316,7 @@ def test_printed_part_drawing(tmp_path):
     part.make_part(dict(file=f, pn='T-500', title='MOUNT', material='PA12', process='PROCESS: MJF, PA12', process_confirmed=True),
                    str(tmp_path / 'p.pdf'))
     ck = json.load(open(tmp_path / 'p.checks.json'))
-    assert ck['ok'] and ck['tol_block'] in (dwg.tol_block('in', 'mjf'), dwg.tol_block('mm', 'mjf')) and ck['build_direction'] is None
+    assert ck['ok'] and ck['tol_block'] in (dwg.tol_block('in', 'mjf', 'PA12'), dwg.tol_block('mm', 'mjf', 'PA12')) and ck['build_direction'] is None
 
 
 def test_printed_part_drawing_with_build_direction(tmp_path, monkeypatch):
@@ -309,7 +332,7 @@ def test_printed_part_drawing_with_build_direction(tmp_path, monkeypatch):
     part.make_part(dict(spec, build_direction='+Z'), str(tmp_path / 'p.pdf'))
     ck = json.load(open(tmp_path / 'p.checks.json'))
     assert ck['ok'] and ck['build_direction'] == dict(axis='+Z', view='front')
-    assert ck['tol_block'] in (dwg.tol_block('in', 'mjf', build_dir=True), dwg.tol_block('mm', 'mjf', build_dir=True))
+    assert ck['tol_block'] in (dwg.tol_block('in', 'mjf', 'PA12', build_dir=True), dwg.tol_block('mm', 'mjf', 'PA12', build_dir=True))
     texts = [str(it[3]) for it in got[0].items if it[0] == 'tx']
     assert 'Z' in texts and 'BUILD\nDIRECTION' in texts and ck['layout_overlaps'] == []
     assert not any('BUILD' in str(it[3]) for sh in got[1:] for it in sh.items if it[0] == 'tx')      # sheet 1 only

@@ -333,14 +333,17 @@ def check_process(spec,template,rev=None):
 # How a row was filled from its source: from a range, .XX takes the looser end and .XXX the tighter; from one number,
 # .XXX takes it and .XX is the next looser two-decimal step; .X is the smallest one-decimal value still looser than .XX.
 # The inch values are the defaults; each is kept here as its mm value, and the inch block prints it converted back and
-# rounded to the row's decimals, so both blocks allow the same amount per row.
+# rounded to the row's decimals, so both blocks allow the same amount per row. METAL and NYLON PRINT are the owner's mm
+# numbers of 2026-12-28 and have their own inch rows (TOL_IN): ±0.5 on a whole mm has no one-decimal inch equal.
 TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
-    'CAD':(2.0,0.3,0.13),            # .1 / .01 / .005   machined metal, assemblies, unnamed; router, thin laser, thin punch
+    'METAL':(0.5,0.25,0.15),         # .1 / .01 / .005   machined and sawn metal, bent bar, assemblies, unnamed; thin laser, router, thin punch
+    'NYLON PRINT':(0.5,0.4,0.3),     # .1 / .02 / .012   nylon printed by MJF or SLS, or with no method named: every direction
+    'CAD':(2.0,0.3,0.13),            # .1 / .01 / .005   router and CO2 laser in plastic, wood and other non-metals
     'PCB':(2.0,0.3,0.2),             # .1 / .01 / .008   circuit boards (not changed 2026-12-26)
     'CUT .010':(2.0,0.5,0.25),       # .1 / .02 / .010   laser 1/4 in and up, waterjet, machined plastic or wood
     'PUNCH .015':(2.0,0.5,0.38),     # .1 / .02 / .015   punch over .13 in
     'BENT':(2.0,0.8,0.5),            # .1 / .03 / .020   bent sheet metal
-    'ROUGH':(2.0,1.5,0.76),          # .1 / .06 / .030   welded sheet metal, plasma, sawn metal
+    'ROUGH':(2.0,1.5,0.76),          # .1 / .06 / .030   welded sheet metal, plasma, sawn plastic or wood
     'LARGE WELDMENT':(5.0,3.2,1.6),  # .2 / .13 / .063   large weldments
     # 3D prints, one block per print method (the owner, 2026-12-26): width and length (XY, within a layer) and height
     # (Z, across the layers, the build direction) hold differently. PRINT_Z gives each method's height row.
@@ -350,20 +353,25 @@ TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
     'MJF Z':(2.0,1.0,0.76),          # .1 / .04 / .030   MJF: height
     'LAYER Z':(2.0,1.0,0.89),        # .1 / .04 / .035   SLS, FDM and unnamed: height (FDM's is an estimate, no source)
 }
+TOL_IN={'METAL':(.1,.01,.005),'NYLON PRINT':(.1,.02,.012)}   # inch rows that are not the mm rows converted
 # Which row each process takes. Another tolerance is the engineer's to put beside its own dimension, never the program's.
 TOL_CLASS={
-    'generic':'CAD',              # assemblies and anything that names no process
-    'mill':'CAD','turn':'CAD',    # machined metal
-    'router':'CAD','laser':'CAD','co2_laser':'CAD','punch':'CAD',   # laser and punch: thin stock, see THICK_CUT
+    'generic':'METAL',            # assemblies and anything that names no process
+    'mill':'METAL','turn':'METAL','saw':'METAL',   # machined and sawn metal; plastic and wood: NOT_METAL, SOFT_CLASS
+    'router':'METAL','laser':'METAL','punch':'METAL',   # laser and punch: thin stock, see THICK_CUT
+    'co2_laser':'CAD',            # cuts non-metals
     'pcb':'PCB',
     'waterjet':'CUT .010',
     'press_brake':'BENT',
-    'welded_sheet':'ROUGH','plasma':'ROUGH','saw':'ROUGH',
+    'welded_sheet':'ROUGH','plasma':'ROUGH',
     'large_weldment':'LARGE WELDMENT',
     'mjf':'PRINT XY','sls':'PRINT XY','sla':'PRINT XY','fdm':'FDM XY','printed':'FDM XY',   # width and length; height: PRINT_Z
 }
 PRINT_Z={'mjf':'MJF Z','sls':'LAYER Z','sla':'SLA Z','fdm':'LAYER Z','printed':'LAYER Z'}
 SOFT_CLASS='CUT .010'         # machined plastics and wood
+NOT_METAL={'router':'CAD','saw':'ROUGH'}    # the row of a process when the material is plastic or wood
+NYLON_KEYS=('mjf','sls','printed')          # prints that take the NYLON PRINT row when the material or the note says nylon
+_NYLON=re.compile(r'(?<![A-Za-z0-9])(?:NYLON|POLYAMIDE|PA[\s-]?\d{1,2})(?![0-9])',re.I)
 # thicker stock: key -> (thickness in inches, True when that thickness itself is already the thicker row, the row).
 # Laser and CO2 laser change at 1/4 in (1/4 itself is thicker); punch changes over .13 in. Waterjet, plasma and a
 # router keep their row at any thickness.
@@ -393,10 +401,18 @@ def tol_classes(process=None,material=None,t_mm=None,axis='z'):
     known) or its width and length row (axis 'xy'). A note that says welded without the kind raises ProcessQuestion."""
     q=weld_kind_question(process)
     if q: raise q
-    pk=print_keys(process)
+    pk=print_keys(process); soft=material_kind(material) in ('plastic','wood')
+    nylon=bool(_NYLON.search(f'{material or ""} {process or ""}'))
     keys=[k for k in process_keys(process) if k in TOL_CLASS and (k not in PRINT_Z or k in pk)]
-    cls={(PRINT_Z[k] if axis=='z' else TOL_CLASS[k]) if k in PRINT_Z else TOL_CLASS[k] for k in keys} or {TOL_CLASS['generic']}
-    if material_kind(material) in ('plastic','wood') and process_kind(process) in ('machined','generic',''):
+    if 'saw' in keys and not soft and not any(k in _CUT_KEYS for k in keys):   # a bar sawn, then bent, takes the metal row
+        keys=[k for k in keys if k!='press_brake']
+    def row(k):
+        if k in PRINT_Z:
+            if nylon and k in NYLON_KEYS: return 'NYLON PRINT'
+            return PRINT_Z[k] if axis=='z' else TOL_CLASS[k]
+        return NOT_METAL.get(k,TOL_CLASS[k]) if soft else TOL_CLASS[k]
+    cls={row(k) for k in keys} or {TOL_CLASS['generic']}
+    if soft and process_kind(process) in ('machined','generic',''):
         cls.add(SOFT_CLASS)
     for k in keys:
         if t_mm is not None and k in THICK_CUT:
@@ -411,9 +427,15 @@ def mm_rows(process=None,material=None,t_mm=None,axis='z'):
     return tuple(max(r[i] for r in rows) for i in range(3))
 
 def dec_rows(process=None,material=None,t_mm=None,axis='z'):
-    """the inch block's (.X, .XX, .XXX) values: the mm rows converted and rounded (half up) to 1, 2 and 3 decimals,
-    so both blocks allow the same amount per row."""
-    return tuple(math.floor(v/MM_PER_IN*10**d+0.5+1e-9)/10**d for v,d in zip(mm_rows(process,material,t_mm,axis),(1,2,3)))
+    """the inch block's (.X, .XX, .XXX) values: each class's own inch row (TOL_IN), else its mm row converted and rounded
+    (half up) to 1, 2 and 3 decimals; several processes: the loosest of each row."""
+    conv=lambda r:tuple(math.floor(v/MM_PER_IN*10**d+0.5+1e-9)/10**d for v,d in zip(r,(1,2,3)))
+    rows=[TOL_IN.get(c) or conv(TOL_STD[c]) for c in tol_classes(process,material,t_mm,axis)]
+    return tuple(max(r[i] for r in rows) for i in range(3))
+
+def _mm_tol(v,d):
+    """a mm tolerance with its row's decimals, or more when the value needs them (±0.5 on the X row, ±0.25 on X.X)."""
+    return f"±{v:.{max(d,len(f'{v:g}'.partition('.')[2]))}f}"
 
 # harness wire / cable length: plus only (never short); bands: up to (in, mm), plus (in, mm); last band is a percent
 HARNESS_LEN=(((12,300),(1.0,25)),((60,1500),(2.0,50)),((120,3000),(4.0,100)),((300,7500),(6.0,150)),(None,(5,5)))
@@ -510,7 +532,7 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
     if process_kind(process)=='harness': return harness_tol_block(k)
     if print_columns(process,build_dir):   # a 3D print with its build direction: width and length, and height
         if k=='mm':
-            cells=[(n,f"±{a:.{d}f}",f"±{b:.{d}f}") for n,d,a,b in zip(('X','X.X','X.XX'),(0,1,2),mm_rows(process,material,t_mm,'xy'),mm_rows(process,material,t_mm,'z'))]
+            cells=[(n,_mm_tol(a,d),_mm_tol(b,d)) for n,d,a,b in zip(('X','X.X','X.XX'),(0,1,2),mm_rows(process,material,t_mm,'xy'),mm_rows(process,material,t_mm,'z'))]
         else:
             f=lambda v,d:f"±{v:.{d}f}".replace('±0.','±.')
             cells=[(n,f(a,d),f(b,d)) for n,d,a,b in zip(('.X','.XX','.XXX'),(1,2,3),dec_rows(process,material,t_mm,'xy'),dec_rows(process,material,t_mm,'z'))]
@@ -520,7 +542,7 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
     x,xx,xxx=dec_rows(process,material,t_mm)
     if k=='mm':
         a,b,c=mm_rows(process,material,t_mm)
-        rows=[f"  X     ±{a:.0f}",f"  X.X   ±{b:.1f}",f"  X.XX  ±{c:.2f}"]
+        rows=[f"  X     {_mm_tol(a,0)}",f"  X.X   {_mm_tol(b,1)}",f"  X.XX  {_mm_tol(c,2)}"]
         head="DIMENSIONS ARE IN MILLIMETERS"
     else:
         rows=[f"  {p:<6}±{v:.{len(p)-1}f}".replace('±0.','±.') for p,v in (('.X',x),('.XX',xx),('.XXX',xxx))]

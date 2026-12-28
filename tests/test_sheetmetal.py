@@ -497,7 +497,7 @@ def test_every_cut_choice_has_a_tolerance_block():
     for c in SM.CUT_PROCESSES:
         assert dwg.process_keys(c), c
     assert SM.sheet_tol_block('mm', 3.0, cut='machined', bends=False) == dwg.tol_block('mm', 'mill')
-    assert SM.sheet_tol_block('mm', 3.0, cut='saw', bends=False) == dwg.tol_block('mm', 'saw') != dwg.tol_block('mm', 'mill')
+    assert SM.sheet_tol_block('mm', 3.0, cut='saw', bends=False) == dwg.tol_block('mm', 'saw') == dwg.tol_block('mm', 'mill')
 
 
 def test_copper_bar_drawing(tmp_path):
