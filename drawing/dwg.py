@@ -714,10 +714,16 @@ ADDED_TOL=re.compile("|".join((
     rf"\bTOL(?:ERANCE)?\b\.?\s*[:=]?\s*{_TN}")))
 _LEAD_SIZE=rf"^\s*(?:\d+X\s+)?[⌀R↧]?\s*({_TN})"
 _FIT=re.compile(rf"⌀\s*{_TN}\s*(?:(?:[DEFGHKNPS]|JS|[defghjkmnprsu]|js)\d{{1,2}}|[JMR]7)(?![\w.])")      # ⌀9 H7, ⌀9g6; M6 is a thread
+_ELEC=(r"(?:[mkµμ]?V(?:DC|AC)?|(?:[mµμ]A|A(?:DC|AC)|AMPS?)|(?:[mk]W|WATTS?)|[mk]?Hz|[°º]\s*[CF]|℃|℉|AWG|GA)(?![\w-])"
+       r"(?!\s*(?:GROOVE|NOTCH|CUT)\b)")      # units no size on a drawing has
+_SGN=rf"(?:[±∓]|\+\s*/?\s*{_MINUS}|\+|{_MINUS})"
+NOT_A_SIZE=re.compile(rf"(?<![\w.]){_SGN}\s*{_TN}(?:\s*(?:/|TO\b)\s*{_SGN}?\s*{_TN})*\s*{_ELEC}"      # Switched +12 V, ±15 VDC, +12/-12 V, -40 TO +85 °C
+                      r"|(?<![\w.])(?<!\d\s)\+\s*\d+\s*[AW](?![\w-])",re.I)      # FUSED +10 A; behind a size or with ± an A or W may be a datum or a width
 def added_tolerance(text):
     """does this hand-typed text put a tolerance beside a size, however it is written: ±.05, +.003/-.000, +0.08/0, limits (9.98/10.02,
-    10.2 MAX), a fit (⌀9 H7)? It is the engineer's to give, never the program's or an agent's (DRAWING-RULES 58)."""
-    t=str(text or '')
+    10.2 MAX), a fit (⌀9 H7)? It is the engineer's to give, never the program's or an agent's (DRAWING-RULES 58). A voltage,
+    current, frequency, temperature or wire size with a sign (Switched +12 V) is no size, so it is no tolerance."""
+    t=NOT_A_SIZE.sub(' ',str(text or ''))
     if ADDED_TOL.search(t) or _FIT.search(t): return True
     for m in re.finditer(_LEAD_SIZE,t,re.M):
         rest=t[m.end():]
