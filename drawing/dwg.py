@@ -1432,14 +1432,14 @@ def mesh_made(solid):
 
 def facet_curves(pairs,surf=None):
     """the edges between the flats of a curve that was cut into flats: rows of 6 or more flat faces that turn by the same angle, up to
-    31 degrees each and 80 degrees or more together, and face 6 or more ways (14 equal slopes cut from one top face are no curve). [edge]"""
+    31 degrees each and 80 degrees or more together. [edge]"""
     if REAL_FACETS[0]: return []
     from OCP.GeomAbs import GeomAbs_Plane
     surf=surf or _Surfaces(); turn=[]
     for e,fl in pairs:
         if len(fl)!=2 or fl[0].IsSame(fl[1]) or any(surf(f).GetType()!=GeomAbs_Plane for f in fl): continue
         n1,n2=(_face_normal_on_edge(e,f,surf) for f in fl); a=math.degrees(math.acos(max(-1.0,min(1.0,float(n1@n2)))))
-        if .5<a<31: ax=np.cross(n1,n2); turn.append((e,hash(fl[0]),hash(fl[1]),a,ax/np.linalg.norm(ax),n1,n2))
+        if .5<a<31: ax=np.cross(n1,n2); turn.append((e,hash(fl[0]),hash(fl[1]),a,ax/np.linalg.norm(ax)))
     left=list(turn); out=[]
     while left:
         row=[left.pop(0)]; ends={row[0][1],row[0][2]}; grow=True
@@ -1448,10 +1448,7 @@ def facet_curves(pairs,surf=None):
             for t in left[:]:
                 if (t[1] in ends or t[2] in ends) and abs(t[3]-row[0][3])<.15*row[0][3] and abs(abs(t[4]@row[0][4])-1)<1e-3:
                     row.append(t); ends|={t[1],t[2]}; left.remove(t); grow=True
-        ways=[]      # the directions the row's flats face: a curve keeps turning, many equal slopes off one flat face only two or three ways
-        for n in (n for t in row for n in t[5:7]):
-            if all(float(n@w)<math.cos(math.radians(row[0][3]/2)) for w in ways): ways.append(n)
-        if len(row)>=5 and len(ways)>=6 and sum(t[3] for t in row)>=(80 if row[0][3]<=16 else 170): out+=[t[0] for t in row]
+        if len(row)>=5 and sum(t[3] for t in row)>=(80 if row[0][3]<=16 else 170): out+=[t[0] for t in row]
     return out
 
 def mesh_warnings(pn,named):

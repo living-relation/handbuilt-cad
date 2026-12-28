@@ -23,7 +23,6 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 31221346483f 2026-12-27: many equal slopes cut from one flat face are no mesh: their lines are drawn (DRAWING-RULES 16c)
 - 3f8415f28c86 2026-12-27: the check for two edges that look like one counts only edges the view prints (DRAWING-RULES 49) (no copy change)
 - bb735b89ceef 2026-12-27: a typed tolerance is held however it is written: +0.08/0, 0/+.1, limits, MAX or MIN, a fit; the sheets look the same (DRAWING-RULES 58)
 - c187e4b8b7ab 2026-12-27: 3D prints: one tolerance block per print method, XY and Z columns, build direction arrow (DRAWING-RULES 58c) (PR 297)

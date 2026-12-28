@@ -109,25 +109,6 @@ def test_designed_flat_triangles_are_not_a_scan():
     dwg.refuse_mesh('X', d)
 
 
-def _hook_strip():
-    """a strip with 14 arms, each with the same 0.9 x 3.0 slope at its tip, all cut from one flat top face."""
-    s = Box(172, 30, 4, align=MIN)
-    slope = extrude(Plane.YZ * make_face(Polyline((0, 0), (-3, 0), (0, -.9), close=True)), 3, both=True)
-    for i in range(14):
-        x = (i - 6.5) * 12
-        s = s + Pos(x, 18, 0) * Box(6, 10, 4, align=MIN) - Pos(x, 23, 4) * slope
-    return s.solids()[0]
-
-
-def test_many_equal_slopes_are_not_a_curve_cut_into_flats():
-    """14 equal slopes off one face (ST185-FB-101, 2026-12-27) keep their lines and give no mesh warning (DRAWING-RULES 16c); a
-    round outline cut into flats is still found."""
-    s = _hook_strip()
-    assert dwg.mesh_made(s) is None and dwg.facet_curves(dwg._edge_face_map(s)) == []
-    for n in (12, 40):
-        assert len(dwg.facet_curves(dwg._edge_face_map(extrude(RegularPolygon(20, n), 6)))) == n
-
-
 def test_real_facets_lets_a_design_of_flats_through(tmp_path):
     s = _scan()
     assert dwg.scan_like(s)
