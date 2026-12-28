@@ -116,6 +116,7 @@ NOT_GATED = {
     'chamfers': 'what was called out', 'faceted_edges': 'what was left alone', 'aux_views': 'what was drawn',
     'ortho_warnings': 'the size views fell back to sheet 1 (13c)', 'asm_tol_ignored': 'the generic block was printed (58)',
     'dims_made_ordinate': "counted below when a typed text was dropped",
+    'typed_hidden_warnings': 'a typed size that runs to a point where its view draws no line: an engineer typed it, so it is printed as a warning and listed, never held (49)',
     'process_confirmed': 'a later drawing may go on with the last answer (58a)',
 }
 

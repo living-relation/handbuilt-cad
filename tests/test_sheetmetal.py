@@ -230,6 +230,14 @@ def test_sample_part_and_weldment(tmp_path):
     assert wk['tol_block'] == dwg.tol_block('in', 'laser cut, welded_sheet')
 
 
+def test_a_formed_size_typed_to_the_mold_line_is_not_warned(tmp_path, capsys):
+    """the bent bar's LOWER LEG runs to the sharp point of the bend's outside corner, where rule 79 wants it. No line is drawn there
+    (the corner is round), and it used to be listed as a typed size that runs to a point where its view draws no line."""
+    import make_sample, part
+    part.make_part(make_sample.cb102_spec(str(tmp_path)), str(tmp_path / 'CB-102.pdf'))
+    assert json.load(open(tmp_path / 'CB-102.checks.json'))['typed_hidden_warnings'] == [] and 'draws no line' not in capsys.readouterr().out
+
+
 def test_relief_check_on_the_flat_pattern():
     """rule 86: a tab bend with flat material beside its ends needs a relief at least t + R wide past the bend zone."""
     import geom as G

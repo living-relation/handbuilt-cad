@@ -31,6 +31,7 @@ import re
 
 import numpy as np
 
+import dwg
 from dwg import warned
 
 CLEAR_GAP = 1.2        # page mm: another edge this close to the point reads as the same place
@@ -182,6 +183,47 @@ def _axis(r):
 
 def _angle(a, b):
     return float(np.degrees(np.arccos(np.clip(a @ b / max(np.linalg.norm(a) * np.linalg.norm(b), 1e-12), -1, 1))))
+
+
+def at_sharp_corner(v, pg, tol=.4):
+    """True where two straight lines the view draws solid would meet if carried on: the sharp point of a bent or a rounded
+    corner. A formed size runs to it, the mold line (DRAWING-RULES 79), and no line is drawn there."""
+    dirs = []
+    for p in v.vis:
+        if len(p) < 2:
+            continue
+        q = np.array([v.uv2pg(x) for x in p], float); d = q[-1] - q[0]; n = float(np.linalg.norm(d))
+        if n < 1.0 or np.abs((q - q[0]) @ np.array([-d[1], d[0]]) / n).max() > .02:      # straight lines only: every point near a circle is on two of its tangents
+            continue
+        d /= n; w = np.asarray(pg, float) - q[0]; along = float(w @ d)
+        if abs(w[0] * d[1] - w[1] * d[0]) < tol and (along < tol or along > n - tol):
+            dirs.append(d)
+    return any(abs(a[0] * b[1] - a[1] * b[0]) > .34 for i, a in enumerate(dirs) for b in dirs[i + 1:])
+
+
+def typed_hidden(V, solid, typed, skip_views=(), spec=None):
+    """typed sizes an ordinate drawing turned into ordinate lines (typed: [(view, name, points, options)]), with an end that is on
+    no line the view draws solid, at no hole centre and not the sharp point of a bent or rounded corner: the floor inside a closed
+    box, say. [{view, dim, point, fix}]. A
+    warning in the check report, never an open item, because an engineer typed the size."""
+    spec = spec or {}
+    if spec.get('clear_view_check') is False:
+        return []
+    marks, out = {}, []
+    for vn, name, pts, opts in typed:
+        v = V.get(vn)
+        if v is None or vn == 'iso' or vn in skip_views or (opts or {}).get('clear_ok'):
+            continue
+        for p in (np.asarray(p, float) for p in pts):
+            pg = np.asarray(v.P(p), float)
+            if dwg.on_visible(v, pg) or at_sharp_corner(v, pg):
+                continue
+            if vn not in marks:
+                marks[vn] = [np.asarray(c, float) for c, _, _ in dwg.circle_marks(solid, v)]
+            if not any(np.linalg.norm(c - pg) < .4 for c in marks[vn]):
+                out.append(dict(view=vn, dim=name, point=[round(float(x), 3) for x in p],
+                                fix='no line this view draws is at the point the typed size runs to: type it in the view that shows the feature, or in a section'))
+    return out
 
 
 def check(sh, V, solid, records, skip_views=(), spec=None):

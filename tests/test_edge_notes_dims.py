@@ -3,6 +3,7 @@
 only, x ordinates along the bottom), inch values to the model's own decimals, and the BOM on top of the
 title block, away from the rev log (DRAWING-RULES 19, 50, 50a, 54, 102a)."""
 import json
+import math
 import os
 import sys
 
@@ -14,8 +15,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "drawing"))
 import asm  # noqa: E402
 import dwg  # noqa: E402
 import part  # noqa: E402
-from build123d import (Axis, Box, BuildPart, Cylinder, GridLocations, Hole, Location, Locations, chamfer,  # noqa: E402
-                       export_step, fillet)
+from build123d import (Axis, Box, BuildPart, Cylinder, GridLocations, Hole, Location, Locations, Pos, chamfer,  # noqa: E402
+                       export_step, fillet, import_step)
 
 
 @pytest.fixture
@@ -122,15 +123,44 @@ def test_modeled_chamfers_are_dimensioned_or_one_approved_note(tmp_path, capture
     assert any('BREAK ALL EDGES .04 X 45°' in x for x in t)
 
 
-def test_radius_leader_lands_on_a_drawn_arc(tmp_path, capture):
+def _calls(sh, word):
+    """{view the leader lands in: callout} for the callouts with this word, on one sheet"""
+    out = {}
+    for it in sh.items:
+        if it[0] == 'tx' and word in str(it[3]):
+            near = min(sh.anch['view'].items(), key=lambda kv: math.hypot(it[1] - kv[1].cx, it[2] - kv[1].cy) if kv[0] != 'iso' else 1e9)
+            out[near[0]] = str(it[3])
+    return out
+
+
+def test_a_radius_count_goes_in_the_view_that_shows_them_all(tmp_path, capture):
+    """the owner, 2026-12-26: "Anytime you use a 2x or 3x on a dimension call out, everything that it's calling out has to be
+    visible in that view normal to the screen. You can't do it for things that can't be seen in that view." The two left
+    corners are under the square upright, so the top view shows two of four; the view from below shows all four."""
     part.make_part(_spec(_bracket(tmp_path)), str(tmp_path / 'a.pdf'))
-    sh = capture[0]
-    top = sh.anch['view']['top']
-    lab = [it for it in sh.items if it[0] == 'tx' and 'R.31' in str(it[3])]
-    assert lab, 'the corner radius is called out'
-    # the two left corners are under the square upright: the label goes to the right-hand side of the view
-    assert lab[0][1] > top.cx
+    assert len(capture) == 1 and _calls(capture[0], 'R.31') == {'bottom': '4X R.31'}
     assert json.load(open(tmp_path / 'a.checks.json'))['radii_not_shown'] == []
+
+
+def test_radii_no_one_view_shows_are_counted_once_each_in_their_own_view(tmp_path, capture):
+    b = import_step(_bracket(tmp_path)) + Pos(44, 0, -12) * Box(12, 60, 12)          # a square foot under the two right corners
+    f = str(tmp_path / 'HB-102.step'); export_step(b, f)
+    part.make_part(_spec(f, pn='HB-102'), str(tmp_path / 'a.pdf'))
+    assert _calls(capture[0], 'R.31') == {'top': '2X R.31', 'bottom': '2X R.31'}
+    assert json.load(open(tmp_path / 'a.checks.json'))['radii_not_shown'] == []
+
+
+def test_a_chamfer_count_goes_in_the_view_that_shows_them_all(tmp_path, capture):
+    with BuildPart() as bp:
+        Box(100, 60, 12)
+        chamfer(bp.edges().filter_by(Axis.Z), 3)
+        with Locations((-44, 0, 31)):
+            Box(12, 60, 50)
+    f = str(tmp_path / 'HB-103.step'); export_step(bp.part, f)
+    part.make_part(_spec(f, pn='HB-103'), str(tmp_path / 'a.pdf'))
+    assert _calls(capture[0], 'X 45°') == {'bottom': '4X .12 X 45°'}
+    ck = json.load(open(tmp_path / 'a.checks.json'))
+    assert not [w for w in ck['drafting_warnings'] if w['problem'] == 'chamfer_not_shown']
 
 
 def test_one_dimension_method_ordinates_along_the_bottom(tmp_path, capture):

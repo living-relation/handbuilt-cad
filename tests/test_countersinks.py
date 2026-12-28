@@ -48,7 +48,7 @@ def read(solid, **spec):
 def test_every_countersink_angle_prints_on_both_sides(deg):
     base = plate(6) - bore(5, -1, 7)
     assert read(base - sink(9, 5, deg, 6)) == (['⌀5 THRU', f'⌵ ⌀9 X {deg}°'], [])
-    assert read(base - sink(9, 5, deg, 0, up=False)) == (['⌀5 THRU', f'⌵ ⌀9 X {deg}° FAR SIDE'], [])
+    assert read(base - sink(9, 5, deg, 0, up=False)) == (['⌀5 THRU', f'⌵ ⌀9 X {deg}°, FAR SIDE'], [])
 
 
 def test_the_reported_hole_from_a_step_file(tmp_path):
@@ -59,23 +59,23 @@ def test_the_reported_hole_from_a_step_file(tmp_path):
 
 def test_both_sides():
     s = plate(8) - bore(5, -1, 9)
-    assert read(s - sink(9, 5, 90, 8) - sink(8, 5, 100, 0, up=False))[0] == ['⌀5 THRU', '⌵ ⌀9 X 90°', '⌵ ⌀8 X 100° FAR SIDE']
-    assert read(s - bore(12, 6, 9) - bore(10, -1, 3))[0] == ['⌀5 THRU', '⌴ ⌀12 ↧2', '⌴ ⌀10 ↧3 FAR SIDE']   # was swapped
-    assert read(s - bore(9, 5, 9) - sink(9, 5, 90, 0, up=False))[0] == ['⌀5 THRU', '⌴ ⌀9 ↧3', '⌵ ⌀9 X 90° FAR SIDE']
+    assert read(s - sink(9, 5, 90, 8) - sink(8, 5, 100, 0, up=False))[0] == ['⌀5 THRU', '⌵ ⌀9 X 90°', '⌵ ⌀8 X 100°, FAR SIDE']
+    assert read(s - bore(12, 6, 9) - bore(10, -1, 3))[0] == ['⌀5 THRU', '⌴ ⌀12 ↧2', '⌴ ⌀10 ↧3, FAR SIDE']   # was swapped
+    assert read(s - bore(9, 5, 9) - sink(9, 5, 90, 0, up=False))[0] == ['⌀5 THRU', '⌴ ⌀9 ↧3', '⌵ ⌀9 X 90°, FAR SIDE']
 
 
 def test_far_side_only_is_never_printed_as_near():
     s = plate(8) - bore(5, -1, 9)
-    assert read(s - bore(9, -1, 2))[0] == ['⌀5 THRU', '⌴ ⌀9 ↧2 FAR SIDE']
+    assert read(s - bore(9, -1, 2))[0] == ['⌀5 THRU', '⌴ ⌀9 ↧2, FAR SIDE']
 
 
 def test_near_side_is_the_side_the_view_looks_at():
     s = plate(4) - bore(5, -1, 5) - sink(9, 5, 90, 4)                       # cut from its +Z face
     assert read(Rot(90, 0, 0) * s)[0][1] == '⌵ ⌀9 X 90°'                   # now the front face, which the front view shows
-    assert read(Rot(-90, 0, 0) * s)[0][1] == '⌵ ⌀9 X 90° FAR SIDE'         # the back face
+    assert read(Rot(-90, 0, 0) * s)[0][1] == '⌵ ⌀9 X 90°, FAR SIDE'         # the back face
     assert read(Rot(0, 90, 0) * s)[0][1] == '⌵ ⌀9 X 90°'                   # the +X face, right view
-    assert read(Rot(0, -90, 0) * s)[0][1] == '⌵ ⌀9 X 90° FAR SIDE'
-    assert read(s, hole_view={'Z': 'bottom'})[0][1] == '⌵ ⌀9 X 90° FAR SIDE'   # callouts moved to the bottom view
+    assert read(Rot(0, -90, 0) * s)[0][1] == '⌵ ⌀9 X 90°, FAR SIDE'
+    assert read(s, hole_view={'Z': 'bottom'})[0][1] == '⌵ ⌀9 X 90°, FAR SIDE'   # callouts moved to the bottom view
 
 
 def test_steps_on_one_side_stay_on_that_side():
@@ -99,7 +99,7 @@ def test_drill_points_are_no_countersinks():
 def test_a_narrow_cone_prints_its_own_angle_too(up):
     """6 degrees was listed as a taper and left off the drawing; the model's own diameter and angle print, whatever the angle."""
     s = Cylinder(15, 20, align=MM) - bore(10, -1, 21) - sink(12, 10, 6, 20 if up else 0, up=up)
-    assert read(s) == (['⌀10 THRU', '⌵ ⌀12 X 6°' + ('' if up else ' FAR SIDE')], [])
+    assert read(s) == (['⌀10 THRU', '⌵ ⌀12 X 6°' + ('' if up else ', FAR SIDE')], [])
 
 
 @pytest.mark.parametrize('cut, what, why', [

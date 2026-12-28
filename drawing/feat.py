@@ -340,6 +340,19 @@ def _floor(line,h,hi):
         elif thick: return thick if thick<THIN else None
     return None
 
+def facing(holes,wall=math.inf):
+    """blind holes along X, Y or Z drilled toward each other on one line: [(hole, hole, the stock between their bottoms in mm,
+    the middle of that stock)]. Two holes, never one through hole. wall: only pairs with less stock than this between them."""
+    def end(h):      # (the closed end, the direction from it into the stock)
+        if h.get('through') or not h.get('axis') or h['open_lo']==h['open_hi']: return None
+        return (h['base']+h['hi']*h['d'],h['d']) if h['open_lo'] else (h['base']+h['lo']*h['d'],-h['d'])
+    ends=[(h,*e) for h in holes for e in [end(h)] if e]; out=[]
+    for i,(a,pa,ua) in enumerate(ends):
+        for b,pb,ub in ends[i+1:]:
+            w=pb-pa; gap=float(w@ua)
+            if ua@ub<-1+1e-6 and EPS<gap<wall and np.linalg.norm(w-gap*ua)<max(min(a['segs']),min(b['segs'])): out.append((a,b,gap,pa+w/2))
+    return out
+
 def _past(line,h,hi,box):
     """is more of the part in line with this hole beyond its open end: a wall the hole does not go through (the far wing of a
     U-bracket, the far wall of a tube)? Nothing can be when the hole ends at the outside of the part."""

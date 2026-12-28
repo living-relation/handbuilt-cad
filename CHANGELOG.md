@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-26: A through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; the wall between two facing holes gets a section and a detail when the engineer asks
+
+- A through hole with a counterbore or countersink only on a face the sheet does not show is sized in the view that shows the hole, and that step ends in `FAR SIDE`: `⌀6 THRU` over `⌴ ⌀12 ↧4, FAR SIDE`. Before, a sheet was added with a view of that face. When the sheet already has a view of that face, the callout is there and prints no `FAR SIDE`, as before.
+- The flat pattern of a bent part reads as it did: a countersink cut from the blank's other face prints `⌵ ⌀6.0 X 90°, FAR SIDE`.
+- Every far-side step now prints a comma before the words, as SOLIDWORKS does: `⌴ ⌀10 ↧3, FAR SIDE`, `⌵ ⌀6.0 X 90°, FAR SIDE`. Before, it printed without the comma. `BOTH SIDES` and `THRU FAR SIDE ONLY` read as they did.
+- A blind hole on a face no view shows still gets the view that looks at it.
+- Two blind holes drilled toward each other: the engineer can ask for an added sheet with a section along both and a detail of the wall between them, with no sizes (`wall_section` in the drawing's settings). Nothing is added unasked, and nothing judges how thin a wall is: that is the engineer's call.
+- A section that finds no room is listed and holds the drawing.
+- A bent part with a countersink or counterbore is no longer held as "one face is cut back more than the other". That check was a false alarm for a hole stepped on one face; a pocket or a slanted edge on one face is still listed.
+- A size the engineer types on an ordinate drawing, with an end where its view draws no line (the floor inside a closed box seen from outside), is now printed as a warning and listed in the check report. It never holds the drawing, because an engineer typed it. Before, nothing said so. A size typed to the sharp point of a bent or rounded corner (a formed size to the mold line) is not listed.
+
+## 2026-12-26: A count such as 4X covers only what its own view shows, on radii, chamfers and sections too
+
+- A radius or chamfer callout with a count (`4X R.31`) now counts only the corners its own view shows. Before, a bracket with four rounded base corners, two of them under a square upright, read `4X` on the top view, which shows two.
+- When another view shows the whole group, the callout goes there (the view from below, in that example) and the drawing gets that view when it has none. When no one view shows them all, each view counts the ones it shows and none is counted twice.
+- Corners no view can show are never counted. They are listed for the engineer and the drawing is held.
+- A section that sizes holes no view can look at counts only the holes it cuts through. Equal holes off its cutting plane get a section of their own. Before, one section said `3X` while it cut through one hole.
+- A hole sized in such a section now gets its location there too: its height in the section, and where the section cuts. Before, it had a size but no location, and the drawing still passed as ready. A hole left without a location now holds the drawing.
+- In such a section the callout's leader ends on the edge of the hole nearest its text. Before, it could run across the hole to the far edge.
+- A covered corner is no longer taken for a shown one at small scales.
+- Not changed: counts on a flat pattern and in the view of an angled face. They already counted only that view's own features.
+
 ## 2026-12-28: A 3D printed part is dimensioned like a machined part
 
 - A 3D printed part's drawing now shows every hole, slot and radius with its place, and its overall sizes without parentheses, the same as a machined part. Before, it showed up to four hole sizes with no places, no slots or radii, and its overall sizes in parentheses, and a printed part with a slot was held as NOT READY.

@@ -118,8 +118,21 @@ def test_corner_radii_stay_arcs_and_a_countersink_keeps_the_small_hole():
     assert len(arcs) == 4 and all(a.radius == pytest.approx(5, abs=1e-3) for a in arcs) and r.warnings == []
     r = U.unfold(s - Pos(20, 20, 0) * Cylinder(2, 10) - Pos(20, 20, T - 1) * Cone(2, 4, 2, align=UPZ), K)
     hole, = max(r.flat.faces(), key=lambda f: f.center().Z).inner_wires()
-    assert hole.length == pytest.approx(4 * math.pi, rel=1e-3)
-    assert len(r.warnings) == 1 and 'countersink' in r.warnings[0] and '(20.0, 20.0)' in r.warnings[0]
+    assert hole.length == pytest.approx(4 * math.pi, rel=1e-3) and r.warnings == []
+
+
+def test_a_countersink_or_counterbore_is_no_mismatch_but_a_pocket_is():
+    """a hole stepped on one face is how the part is meant: the blank keeps the small hole and the drawing sizes the step. It
+    used to be listed as "one face is cut back more than the other", which held every bent part with a countersink (rule 111).
+    Metal taken off one face anywhere else still is listed."""
+    s = strip([60, 90, 30]); hole = Pos(20, 20, 0) * Cylinder(2, 10)
+    assert U.unfold(s - hole - Pos(20, 20, T - .5) * Cylinder(4, 1), K).warnings == []                   # a counterbore
+    assert U.unfold(s - hole - Pos(20, 20, .5) * Cone(4, 2, 1), K).warnings == []                        # a countersink on the other face
+    for cut in (Pos(20, 20, T - .5) * Cylinder(4, 1),                                                    # a round pocket, no hole in it
+                hole + Pos(23, 20, T - .5) * Cylinder(4, 1),                                             # a pocket beside a hole, not round it
+                Pos(20, 20, T - .5) * (Cylinder(5, 1) - Cylinder(3, 1))):                                # a ring groove round solid metal
+        w = U.unfold(s - cut, K).warnings
+        assert len(w) == 1 and 'cut back more than the other' in w[0], cut
 
 
 def test_a_square_cut_across_a_bend_unfolds():

@@ -74,6 +74,13 @@ def unread_steps(spec):
             for ax, what, why, n in spec.get('_hole_unread') or []]
 
 
+def hidden_chamfers(hidden):
+    """chamfers of a group that is called out, which no view on the sheet shows: the count leaves them out (DRAWING-RULES 54), so they
+    are listed. [(view of the group, text, how many)]"""
+    return [_entry('54', 'chamfer_not_shown', vn, (f"{n}X " if n > 1 else '') + t, fix='no view on the sheet shows it, so no count covers it: add the view that does')
+            for vn, t, n in hidden]
+
+
 def thin_floors(spec):
     """blind holes whose floor, or the wall to the hole facing them, is thinner than feat.THIN: the depth prints, never THRU
     (DRAWING-RULES 21a), and the engineer is told, because metal that thin is most likely a slip in the model."""

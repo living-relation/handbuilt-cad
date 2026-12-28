@@ -328,8 +328,8 @@ def unfold(solid, k):
             raise UnfoldError('the blank would overlap itself')
     _volume(solid, sides, faces, t, skins)
     lo = np.min([p.bounds[:2] for p in polys], axis=0)          # places are named from the blank's bottom-left corner
-    warn = _compare(sides, laid, polys, t, lo)
-    blank = _join(laid, polys, bool(warn))
+    warn, differ = _compare(sides, laid, polys, t, lo)
+    blank = _join(laid, polys, differ)
     bends = _bends(sides[0][0], faces, polys[0])
     c = blank.bounding_box().min; lo = np.array([c.X, c.Y])
     flat = _extrude(blank, -c.X, -c.Y, t)
@@ -381,7 +381,7 @@ def _volume(solid, sides, faces, t, skins):
 
 
 def _compare(sides, laid, polys, t, lo):
-    """warnings where the two skins differ on a flat face; UnfoldError where they differ in a bend or on both faces' edges."""
+    """(warnings where the two skins differ on a flat face, do they differ at all); UnfoldError where they differ in a bend or on both faces' edges."""
     from shapely.ops import unary_union
     (_, sa), (_, sb) = sides
     for p, i in sa:
@@ -389,15 +389,29 @@ def _compare(sides, laid, polys, t, lo):
             raise UnfoldError(f'edges are rounded or chamfered on both faces (first at {_at(p - lo)} on the flat): the blank size cannot be '
                               'read from the faces. Take the edge breaks off the model (DRAWING-RULES 19)')
     zones = unary_union([laid[s][i][1] for s in (0, 1) for i, pl in sides[s][0].items() if isinstance(pl, _Bend)])
-    warn = []
+    warn = []; differ = False
     for d in _wide(polys[0].symmetric_difference(polys[1])):
+        differ = True
         c = d.convex_hull.centroid
         if _wide(d.intersection(zones.buffer(-WIDE))):
             raise UnfoldError(f'a cut through the bend at {_at(np.array([c.x, c.y]) - lo)} on the flat is not square to the sheet: its two faces give '
                               'different outlines')
-        warn.append('one face is cut back more than the other (a countersink, counterbore, pocket or slanted edge) at '
+        if _step(d, polys):
+            continue
+        warn.append('one face is cut back more than the other (a pocket or slanted edge) at '
                     f'{_at(np.array([c.x, c.y]) - lo)} on the flat; the blank keeps the full metal there')
-    return warn
+    return warn, differ
+
+
+def _step(d, polys, tol=.06):
+    """is this difference between the two skins the ring of a counterbore or countersink: round, with a hole through both
+    skins in its middle. The blank keeps the small hole and the drawing sizes the step (DRAWING-RULES 81), so it is no mismatch."""
+    from shapely.geometry import Point
+    if d.geom_type != 'Polygon' or len(d.interiors) != 1:
+        return False
+    c = np.array(d.interiors[0].centroid.coords[0])
+    round_ = lambda ring: np.ptp(np.linalg.norm(np.asarray(ring.coords)[:, :2] - c, axis=1)) < tol
+    return round_(d.exterior) and round_(d.interiors[0]) and not any(p.contains(Point(*c)) for p in polys)
 
 
 def _join(laid, polys, both):

@@ -574,17 +574,53 @@ def straight(h):
     return SimpleNamespace(c=h['d'], back=lambda p: np.asarray(p, float))
 
 
+def mid(h):
+    """the middle of a hole's bore, on its axis, in the model's own X, Y, Z."""
+    r = min(h['segs']); a, b = h['segs'][r]
+    return straight(h).back(h['base'] + (a + b) / 2 * h['d'])
+
+
+def one_cut(holes):
+    """holes of one callout, no view shows -> [holes that one section along the first of them cuts through, ...]: a count covers
+    only what its view shows (the owner, 2026-12-26: "everything that it's calling out has to be visible in that view normal
+    to the screen"), and a section shows the holes whose axes lie in its cutting plane."""
+    out = []
+    for h in holes:
+        f = straight(h); p = mid(h)
+        c = next((c for c in (basis(*dwg.VIEWDIR[k])[0] for k in ('front', 'right', 'top')) if abs(c @ f.c) < 1e-3), None)      # the section looks along c
+        g = next((g for g in out if c is not None and g[0] is not None and abs(abs(g[0] @ c) - 1) < 1e-6 and abs((p - g[1]) @ c) < .01), None)
+        if g: g[2].append(h)
+        else: out.append((c, p, [h]))
+    return [g[2] for g in out]
+
+
 def section_sheet(todo, label):
     """an extra sheet's settings: a section along the hole, which sizes it when no view can look straight at it; None when no
-    standard direction cuts along it."""
+    standard direction cuts along it. Holes along X, Y or Z are placed there too (ord_at): each one's axis across the section,
+    and the cut itself in the view the section is taken from."""
     f, h = todo['frame'], todo['hole']
     for slot, up in (('front', 'top'), ('right', 'front'), ('top', 'front')):
-        c = basis(*dwg.VIEWDIR[slot])[0]
+        c, r1, _ = basis(*dwg.VIEWDIR[slot])
         if abs(c @ f.c) < 1e-3:
-            w = np.cross(f.c, c); r = min(h['segs']); a, b = h['segs'][r]; mid = h['base'] + (a + b) / 2 * h['d']
-            p = f.back(mid)
+            w = np.cross(f.c, c); r = min(h['segs']); a, b = h['segs'][r]; mid_ = h['base'] + (a + b) / 2 * h['d']
+            p = f.back(mid_); r2 = basis(*dwg.VIEWDIR[up])[1]
+            at = [(slot, 0 if abs(abs(w @ r1) - 1) < 1e-6 else 1, tuple(float(x) for x in mid(q))) for q in todo.get('holes') or []]
+            at += [(up, 0 if abs(abs(c @ r2) - 1) < 1e-6 else 1, tuple(float(x) for x in p))] if at else []
             return dict(section=dict(slot=slot, origin=tuple(float(x) for x in p), label=f'{label}-{label}'), hide_views=[k for k in ('front', 'top', 'right') if k not in (slot, up)],
-                        dims=[('note', slot, tuple(float(x) for x in p + r * w), todo['text'], None, None)], aux_views=False, chamfers=False)
+                        dims=[('note', slot, tuple(float(x) for x in p + r * w), todo['text'], None, None, dict(alt=tuple(float(x) for x in p - r * w)))], aux_views=False, chamfers=False, ord_at=at)
+    return None
+
+
+def wall_sheet(a, b, gap, p, labels):
+    """an extra sheet's settings for two blind holes drilled toward each other with little stock between their bottoms: a section
+    along both, and a detail of that section at the wall, so the pair is not taken for one through hole and drilled through (the
+    owner, 2026-12-26). No sizes here: each hole is sized in the view that shows it. None when no standard direction cuts along them."""
+    f = straight(a); free = [c for c in LETTERS if c not in labels]
+    for slot, up in (('front', 'top'), ('right', 'front'), ('top', 'front')):
+        if abs(basis(*dwg.VIEWDIR[slot])[0] @ f.c) < 1e-3:
+            r = 1.25 * max(min(a['segs']), min(b['segs'])) + gap; at = tuple(float(x) for x in p)
+            return dict(section=dict(slot=slot, origin=at, label=f'{free[0]}-{free[0]}'), hide_views=[k for k in ('front', 'top', 'right') if k not in (slot, up)], dims=[], aux_views=False, chamfers=False,
+                        details=[dict(parent=slot, label=free[1], center=at, radius=r, inside=True, scale=dwg.pick_scale(min(max(3.0 / gap, 2), 40 / r)))])
     return None
 
 
