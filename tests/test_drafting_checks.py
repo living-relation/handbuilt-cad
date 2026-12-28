@@ -34,7 +34,7 @@ def block(tmp_path_factory):
 
 def _draw(tmp_path, f, dims=(), **kw):
     spec = dict(file=f, pn='T-109', title='T', material='PA12', process='mjf', process_confirmed=True, model_units='mm', drawn='TT',
-                overall=False, hole_callouts=False, scale=1.0, dims=list(dims), notes=['3D MODEL DEFINES THE REST.'])
+                overall=False, hole_callouts=False, ordinates=False, scale=1.0, dims=list(dims), notes=['3D MODEL DEFINES THE REST.'])
     spec.update(kw)
     part.make_part(spec, str(tmp_path / 't.pdf'))
     d = json.load(open(tmp_path / 't.checks.json'))

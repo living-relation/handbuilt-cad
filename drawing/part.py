@@ -691,7 +691,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     check_tol(spec.get('tol'),spec.get('units'))   # fail before the heavy work: a 'tol' in other units than the sheet's
     src=source_name(spec.get('source') or spec['file'])   # SOURCE box: model file name and extension only
     pkind=process_kind(spec.get('process'))   # 'printed' / 'cut' from the process note's words (MJF, PA12, plasma ...), DRAWING-RULES 58
-    proc='machined' if pkind in ('cut','bent','welded') else pkind   # a cut-only flat part is dimensioned like a machined one; only its tolerance block differs
+    proc='machined' if pkind in ('cut','bent','welded') else pkind   # the part type the title block's tolerances are for (rule 58)
     extra=list(spec.get('extra_sheets') or [])
     groups=spec.get('stage_sheets') or []      # step sheets (install steps) after the part sheets: DRAWING-RULES 31
     refuse_angled(spec['pn'],angled_dims(spec,extra))   # before the heavy work
@@ -713,6 +713,9 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'),t_mm=t_mm)
     elif not info['tol']:
         info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'),build_dir=bdir is not None)   # by process and material (DRAWING-RULES 58)
+    # a part is dimensioned the same however it is made: every hole, slot and radius, with its place, and no parentheses the
+    # engineer did not type (DRAWING-RULES 50e; the owner, 2026-12-26). Only a purchased part, which nobody makes, keeps its lighter sheet
+    proc='purchased' if pkind=='purchased' else 'machined'
     if sm:      # hole sizes and places go on the flat pattern, where the holes are made; the formed views don't repeat them (DRAWING-RULES 81)
         sm_calls=_SM.formed_callouts(spec,proc,sm,_SM.typed_sizes([spec]+extra)); sm['_told']=_SM.flat_tells(sm_calls,sm)
         _SM.cutouts_told([spec]+extra,sm)

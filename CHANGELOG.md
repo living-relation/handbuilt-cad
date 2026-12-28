@@ -22,6 +22,12 @@
 - A covered corner is no longer taken for a shown one at small scales.
 - Not changed: counts on a flat pattern and in the view of an angled face. They already counted only that view's own features.
 
+## 2026-12-28: A 3D printed part is dimensioned like a machined part
+
+- A 3D printed part's drawing now shows every hole, slot and radius with its place, and its overall sizes without parentheses, the same as a machined part. Before, it showed up to four hole sizes with no places, no slots or radii, and its overall sizes in parentheses, and a printed part with a slot was held as NOT READY.
+- The same goes for a cast or molded part and any other made part. Only the tolerance block still follows the process.
+- An engineer can still type parentheses or REF on a single size. A purchased part keeps its lighter sheet.
+
 ## 2026-12-27: A voltage in a wire label is no longer read as a tolerance
 
 - A label such as Switched +12 V held the drawing for a tolerance nobody typed. The check now leaves signed volts, amps, watts, hertz, temperatures and wire sizes alone.
