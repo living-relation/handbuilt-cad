@@ -799,12 +799,16 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
             sh.holes_done|=t['far']; keep()
             spec.setdefault('_section_holes',[]).extend((h['axis'],auxview.mid(h),t['text'].split('\n')[0]) for h in t['holes'])      # it places them too (sizes_missing)
         elif sh.aux_noted: sh.aux_noted|=t['ids']; keep()
-    for a_,b_,gap,p_ in feat.facing(feat.analyze(_load_solid(dict(spec)))[0],feat.WALL.get(pkind,feat.WALL_METAL)) if spec.get('hole_callouts',True) and not sm else []:
-        ov=auxview.wall_sheet(a_,b_,gap,p_,labels)      # two blind holes bottom to bottom, little stock between them: a section shows both, a detail the wall (DRAWING-RULES 21e)
+    # two blind holes bottom to bottom: a section shows both and a detail the wall between them, only when the engineer asks for it (spec
+    # 'wall_section'); nothing here judges how thin a wall is (DRAWING-RULES 21e; the owner, 2026-12-28: "It's up to the engineer")
+    pairs=feat.facing(feat.analyze(_load_solid(dict(spec)))[0]) if spec.get('wall_section') and spec.get('hole_callouts',True) and not sm else []
+    if spec.get('wall_section') and not pairs: warned('21e',"'wall_section' is set, but the part has no two blind holes drilled toward each other on one line: no section is added",spec['pn'])
+    for a_,b_,gap,p_ in pairs:
+        ov=auxview.wall_sheet(a_,b_,gap,p_,labels)
         if ov is None: continue
-        try: sh,keep=more(ov,'a section and its detail at the thin wall between two holes','21e')
-        except RuntimeError as e: warned('21e',f"no section at the thin wall between two holes: {e}",spec['pn']); continue
-        keep(); spec.setdefault('_thin_walls',[]).append(dict(axis=a_['axis'],wall_mm=round(gap,3),section=ov['section']['label'],detail=ov['details'][0]['label'],sheet=len(sheets)))
+        try: sh,keep=more(ov,'a section and its detail at the wall between two holes','21e')
+        except RuntimeError as e: warned('21e',f"no section at the wall between two holes: {e}",spec['pn']); continue
+        keep(); spec.setdefault('_wall_sections',[]).append(dict(axis=a_['axis'],wall_mm=round(gap,3),section=ov['section']['label'],detail=ov['details'][0]['label'],sheet=len(sheets)))
     for q in far_todo(): spec.setdefault('_holes_hidden',[]).append((VIEW_FOR_AXIS[q['axis']],q['text'].split('\n')[0],len(q['holes'])))
     spec['_revlog_src']=revsrc
     if extra: spec['_hole_flags']=flags
@@ -894,7 +898,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         extra_ck['repeated_views']=rep    # allowed only for room or to carry a section / detail (DRAWING-RULES 45)
         print(f"NOTE: {spec['pn']}: views on more than one sheet {rep}: only for a section, detail or room (DRAWING-RULES 45)")
     if spec.get('_hole_flags'): extra_ck['hole_flags']=spec['_hole_flags']
-    if spec.get('_thin_walls'): extra_ck['thin_walls']=spec['_thin_walls']      # each got a section and a detail (DRAWING-RULES 21e)
+    if spec.get('_wall_sections'): extra_ck['wall_sections']=spec['_wall_sections']      # the engineer asked: each pair got a section and a detail (DRAWING-RULES 21e)
     if log is not None:
         want=[it['item'] for it in spec['stage_items'] if it.get('shapes') and not it.get('no_balloon')]
         extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]

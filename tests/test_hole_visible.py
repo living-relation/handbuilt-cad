@@ -190,27 +190,34 @@ def facing_holes(wall, d=6.0, off=0.0):
     return Box(60, 40, 20).cut(Pos(0, 0, 10 - L / 2) * Cylinder(d / 2, L), Pos(off, 0, -10 + L / 2) * Cylinder(d / 2, L))
 
 
-def test_a_thin_wall_between_two_facing_holes_gets_a_section_and_a_detail(tmp_path, monkeypatch):
+def test_the_wall_between_two_facing_holes_gets_a_section_and_a_detail_when_the_engineer_asks(tmp_path, monkeypatch):
     """the owner, 2026-12-26: "If there is a very thin wall between both of the bottoms of the holes it is probably a good idea to
-    make a detailed view of a section view showing both holes making it clear that it is not a through hole". Each hole keeps
-    its own callout in its own view; the section and its detail carry no sizes."""
-    got, bad, words = run(tmp_path, monkeypatch, facing_holes(.5))
+    make a detailed view of a section view showing both holes making it clear that it is not a through hole". Asked how thin,
+    2026-12-28: "Doesn't matter. It's up to the engineer". So the engineer asks (spec 'wall_section'). Each hole keeps its own
+    callout in its own view; the section and its detail carry no sizes."""
+    got, bad, words = run(tmp_path, monkeypatch, facing_holes(.5), wall_section=True)
     assert sorted(got) == [(1, 'top', '⌀6 ↧9.75', 1), (2, 'bottom', '⌀6 ↧9.75', 1)] and bad == []
     assert 'SECTION A-A' in words and 'DETAIL B' in words and 'SCALE 5:1' in words
 
 
-@pytest.mark.parametrize('wall, process, thin', [(.79, 'CNC machined', True), (.81, 'CNC machined', False), (1.4, '3D printed, MJF PA12', True), (1.6, '3D printed, MJF PA12', False)])
-def test_what_counts_as_a_thin_wall(tmp_path, wall, process, thin):
-    """our pick, no number from the owner: the least wall CNC shops advise, 0.8 mm in metal and 1.5 mm in plastic."""
+@pytest.mark.parametrize('wall, process', [(.05, 'CNC machined'), (.5, 'CNC machined'), (.5, '3D printed, MJF PA12'), (6.0, 'CNC machined')])
+def test_no_wall_is_thin_enough_to_get_a_section_unasked(tmp_path, wall, process):
+    """nothing here judges how thin a wall is, however the part is made: without 'wall_section' no section and no detail are added,
+    and with it every pair of facing blind holes gets them, whatever stock is between them."""
     ck, words = draw(tmp_path, facing_holes(wall).solids()[0], process=process)
-    assert ([w['wall_mm'] for w in ck.get('thin_walls', [])] == [wall]) is thin and ('DETAIL' in words) is thin
-    if thin:
-        assert ck['thin_walls'][0] == dict(axis='Z', wall_mm=wall, section='A-A', detail='B', sheet=3)
+    assert 'wall_sections' not in ck and 'thin_walls' not in ck and 'DETAIL' not in words and 'SECTION' not in words
+    ck, words = draw(tmp_path, facing_holes(wall).solids()[0], process=process, wall_section=True)
+    assert ck['wall_sections'] == [dict(axis='Z', wall_mm=wall, section='A-A', detail='B', sheet=3)] and 'DETAIL B' in words
+
+
+def test_a_wall_section_asked_for_on_a_part_with_no_facing_holes_is_said(tmp_path, capsys):
+    ck, words = draw(tmp_path, Box(60, 40, 20).cut(Pos(0, 0, 5) * Cylinder(3, 10)).solids()[0], wall_section=True)
+    assert 'wall_sections' not in ck and 'SECTION' not in words and "'wall_section' is set" in capsys.readouterr().out
 
 
 def test_holes_that_are_not_bottom_to_bottom_are_no_thin_wall():
     import feat
-    pair = lambda s: feat.facing(feat.analyze(s.solids()[0])[0], .8)
+    pair = lambda s: feat.facing(feat.analyze(s.solids()[0])[0])
     assert len(pair(facing_holes(.5))) == 1 and abs(pair(facing_holes(.5))[0][2] - .5) < 1e-6
     assert pair(facing_holes(.5, off=8)) == []                                      # side by side: they do not line up
     assert pair(Box(60, 40, 20).cut(Cylinder(3, 20))) == []                         # one through hole

@@ -340,12 +340,9 @@ def _floor(line,h,hi):
         elif thick: return thick if thick<THIN else None
     return None
 
-WALL={'printed':1.5}      # mm: under this much stock between the bottoms of two holes drilled toward each other, the drawing shows the wall
-WALL_METAL=0.8           # (our pick, no number from the owner: the least wall CNC shops advise, 0.8 mm in metal, 1.5 mm in plastic)
-
-def facing(holes,wall):
-    """blind holes along X, Y or Z drilled toward each other on one line, with less than `wall` mm of stock between their
-    bottoms: [(hole, hole, the stock between them in mm, the middle of that stock)]. Two holes, never one through hole."""
+def facing(holes,wall=math.inf):
+    """blind holes along X, Y or Z drilled toward each other on one line: [(hole, hole, the stock between their bottoms in mm,
+    the middle of that stock)]. Two holes, never one through hole. wall: only pairs with less stock than this between them."""
     def end(h):      # (the closed end, the direction from it into the stock)
         if h.get('through') or not h.get('axis') or h['open_lo']==h['open_hi']: return None
         return (h['base']+h['hi']*h['d'],h['d']) if h['open_lo'] else (h['base']+h['lo']*h['d'],-h['d'])

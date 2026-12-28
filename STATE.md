@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: f86891c
-Updated: 2026-12-26 -- Claude (counts cover only what a view shows; a through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; thin wall between facing holes gets a section and detail; DRAWING-RULES 21b 21d 21e 54)
+Updated: 2026-12-28 -- Claude (counts cover only what a view shows; a through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; the wall between facing holes gets a section and detail when the engineer asks; DRAWING-RULES 21b 21d 21e 54)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
