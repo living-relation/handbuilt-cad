@@ -179,6 +179,40 @@ def steps(solid,min_area=0.5):
 def inside(solid,p):
     return solid.is_inside(Vector(*p),0.01)
 
+def slots(solid):
+    """full-round slots: two half-round ends of one radius, facing each other across a gap. Each: axis, r, the two end centres and
+    the middle (mm), t0 and t1 (its low and high end along the axis), through, open_hi, depth (from the face it is cut from) and
+    faces (those of each end). Ends facing the wrong way (a rib between two U notches) and arcs under a half circle are left out."""
+    ends={}
+    for c in cyl_faces(solid):                    # a half circle may be cut into several faces
+        if c['kind']!='cyl' or not c['concave'] or c['r']<.6: continue
+        k=(c['axis'],round(c['r'],3),tuple(np.round(c['base'],2)),round(c['t0'],1),round(c['t1'],1))
+        e=ends.setdefault(k,dict(c,sweep=0.0,faces=[])); e['sweep']+=c['span']; e['faces'].append(c['face'])
+    E=[e for e in ends.values() if abs(e['sweep']-math.pi)<.05]
+    out=[]; used=set()
+    for i,a in enumerate(E):
+        best=None
+        for j,b in enumerate(E):
+            if j<=i or i in used or j in used or a['axis']!=b['axis'] or abs(a['r']-b['r'])>1e-3: continue
+            lo,hi=max(a['t0'],b['t0']),min(a['t1'],b['t1']); g=b['base']-a['base']; L=float(np.linalg.norm(g))
+            if hi-lo<.05 or L<.05: continue
+            t=(lo+hi)/2*a['d']; u=g/L; n=np.cross(a['d'],u); mid=(a['base']+b['base'])/2+t; r=a['r']
+            air=[mid,mid+.95*r*n,mid-.95*r*n,a['base']+t-.95*r*u,b['base']+t+.95*r*u]
+            wall=[mid+(r+.05)*n,mid-(r+.05)*n,a['base']+t-(r+.05)*u,b['base']+t+(r+.05)*u]
+            if any(inside(solid,p) for p in air) or not all(inside(solid,p) for p in wall): continue
+            if best is None or L<best[0]: best=(L,j,mid,lo,hi,air)
+        if best:
+            _,j,mid,lo,hi,air=best; used|={i,j}; d=a['d']; m=(lo+hi)/2
+            shut=[sum(inside(solid,p+(x-m)*d) for p in air)>2 for x in (lo-.05,hi+.05)]      # a floor at its low end, at its high end
+            out.append(dict(axis=a['axis'],r=a['r'],ends=[a['base'],E[j]['base']],mid=mid,t0=lo,t1=hi,through=not any(shut),open_hi=not shut[1],faces=[a['faces'],E[j]['faces']]))
+    for s in out:      # a narrow slot in the floor of a wide one: its depth counts from the face the wide one is cut from
+        a,b=s['t0'],s['t1']; up=s['open_hi']; k='XYZ'.index(s['axis'])
+        for q in sorted((q for q in out if q['axis']==s['axis'] and q['r']>s['r'] and np.linalg.norm(np.delete(q['mid']-s['mid'],k))<.05),key=lambda q:q['t0'] if up else -q['t1']):
+            if up and abs(q['t0']-b)<.05: b=q['t1']
+            if not up and abs(q['t1']-a)<.05: a=q['t0']
+        s['depth']=float(b-a)
+    return out
+
 def _sinks(cones):
     """the cones of one axis, a cone cut into several faces (a STEP file often holds two halves) joined into one. Each:
     t0, t1 (its ends along the axis), r0, r1 (its radius at each end), half (deg, half its angle), up (it opens toward

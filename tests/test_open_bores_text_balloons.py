@@ -30,7 +30,7 @@ def draw(tmp_path, monkeypatch):
             return ordinate(sh, pts, axis, datum, at, values, *a, **k)
         monkeypatch.setattr(part, 'ordinate', spy)
         monkeypatch.setattr(dwg.Sheet, 'txt', lambda s, x, y, t, *a, **k: (words.append(str(t)), txt(s, x, y, t, *a, **k))[1])
-        spec = dict(file=f, pn='P-1', title='PLATE', material='6061', process='milled', process_confirmed=True, units='mm', **kw)
+        spec = {**dict(file=f, pn='P-1', title='PLATE', material='6061', process='milled', process_confirmed=True, units='mm'), **kw}
         part.make_part(spec, str(tmp_path / 'p.pdf'))
         monkeypatch.undo(); monkeypatch.setenv('DRAWING_INITIALS', 'TP')
         return spec['_checks'], got, words
@@ -44,10 +44,16 @@ def test_a_bore_open_to_one_side_gets_its_centre_both_ways(draw):
     assert ck['sizes_missing'] == []
 
 
-def test_a_slot_gets_the_centres_of_its_ends(draw):
+def test_a_slot_is_placed_by_its_two_radius_centres(draw):
     ck, got, words = draw(BLOCK - Pos(10, 5, 0) * extrude(SlotOverall(40, 12), 20))
-    assert got['top', 'x'] == ['0', '46', '74'] and got['top', 'y'] == ['0', '35'] and '2X R6' in words
-    assert ck['sizes_missing'] == []                                            # its sides follow from the centre line and R6
+    assert got['top', 'x'] == ['0', '46', '74'] and got['top', 'y'] == ['0', '35'] and '2X R6' in words      # DRAWING-RULES 53
+    assert ck['sizes_missing'] == []                                            # its sides follow from the two centres and the radius
+
+
+def test_a_slot_sized_as_one_callout_is_placed_by_its_middle(draw):
+    ck, got, words = draw(BLOCK - Pos(10, 5, 0) * extrude(SlotOverall(40, 12), 20), slot_style='center_to_center')      # the engineer's pick (53a)
+    assert got['top', 'x'] == ['0', '60'] and got['top', 'y'] == ['0', '35'] and 'SLOT 12 X 28 CENTER TO CENTER THRU' in words
+    assert ck['sizes_missing'] == []                                            # its sides follow from the centre line and its width
 
 
 def test_an_open_bore_nobody_places_is_listed(draw):

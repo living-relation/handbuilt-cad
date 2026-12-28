@@ -20,13 +20,14 @@ A change to the template updates the rule here, its entry in the details, the en
 2. **Letters:** A to Z without I, L, O and Q, then AA, AB ... (same skips). [build: test_revs]
 3. **Rev A is for brand-new models only.** An existing model's letter counts its past releases (merged PRs that changed the model; no history: saved versions where it changed). Never convert an old rev number. [person]
 4. **Model change** (fit, form or function): the next letter, decimal reset (C.02 -> D). A changed material, finish, BOM part number or quantity, tolerance, thread, process or weld is one too. Compare the STEP with the last filed one first (CAD-RULES 2). [gate: rev_change_problems] [build: test_step_diff, test_bom_and_rev_letters]
+4a. **One letter a day where nobody approves:** a model changed again on the day its newest letter was made keeps that letter; the change is added to its rev log row and its version folder is filed again. A job with an approval step (57a) takes a letter per release. [build: test_bom_and_rev_letters, test_rev_folders]
 5. **Clerical rev:** layout and wording only, on a released drawing: add a decimal, C -> C.01. Each build is compared with the last issue; one difference may keep the letter when named with its reason (`rev_same_ok`). [gate: rev_change_problems] [build: test_revs, test_bom_and_rev_letters]
 6. **Workflow:** a proposed change is approved on a redline (61), then the model is fixed, then the drawing is made again; the owner gets only the new PDF. Never hand-edit a drawing. [gate: pdf_sha] [release: test_release_structure]
 7. **File names:** each project decides whether they carry rev letters; by default they don't. [person]
 7a. **A template change does not reissue an approved drawing.** It moves to the current template at its next issue for another reason. [person]
 
 ## Rev log
-8. **Every drawing has a rev log**, top right on sheet 1: Rev, Description, By, Date (dd/mm/yy). By = the person who asked for the change (32). [gate: release_warnings]
+8. **Every drawing has a rev log**, top right on sheet 1: ECR, Rev, Description, By, Date. ECR = the change request number, blank where there is none. The date prints MM/DD/YYYY, always 2, 2 and 4 digits, on one line; the rev log file keeps dd/mm/yy. The four short columns are only as wide as their longest text; Description has the rest. By = the person who asked for the change (32). [gate: release_warnings] [build: test_revlog_table]
 9. **One entry per PR or release,** never per edit. [build: test_revs]
 10. **Clerical revs (.01 ...) stay out of the table;** the REV box still shows `D.01`. Rev A's description is always `Initial`. [build: test_revs]
 11. **The table shows the newest 6 rows;** older ones drop off. [build: test_revlog_table]
@@ -45,6 +46,8 @@ A change to the template updates the rule here, its entry in the details, the en
 16b. **A modeled thread is drawn as the thread symbol, never tooth by tooth.** The symbol names no thread: the size stays in the callout, and only where the engineer gives it (21a). A trimetric shows a plain cylinder. [build: test_thread_symbol] [gate: thread_warnings]
 16c. **Drawings come from solids: a body made from a mesh draws as its outline only, and so does a very small part** (under 2 % of the view). Use the real solid; `real_facets` when the flats are the design. [gate: mesh_body_warnings]
 16d. **A scan or a mesh is never the part on a drawing.** No drawing is made of it and nothing is dimensioned: the build stops and says to rebuild it as a real model first. A real model with curves, splines or many small faces is drawn as always. [build: test_mesh_part_refused]
+16e. **No cosmetic threads in an assembly drawing, unless a person turns them on.** An assembly drawing draws no thread lines (16b) in any view, at any size: a threaded part there is a plain outline. A person turns them on with spec `cosmetic_threads`: `True` for every view, or the names of the views that get them (`['front']`, `'iso'`). A part drawing shows its thread lines as before, and a thread size a person wrote stays either way. [build: test_thread_symbol]
+16f. **A circuit board in an assembly drawing is a plain board with its few main parts, never every component:** connectors, parts that touch another part, the tallest, and the screw holes. The engineer can name others (`pcb_show`) or draw all of it (`pcb: False`). The model and the board's own drawing do not change. [build: test_circuit_boards]
 17. **Renders are smooth-shaded,** no mesh lines: CAD-RULES 6. [person]
 17a. **Nothing left over on a sheet:** no construction sketches, planes, stale circles, old hole marks, dangling notes or obsolete views. [look]
 18. **Name the tool that made the model** in parentheses: CAD-RULES 12. [release: test_release_structure]
@@ -75,7 +78,7 @@ A change to the template updates the rule here, its entry in the details, the en
 25c. **Every assembly drawing has an exploded view,** as many as it takes to balloon every BOM item and no more; an install step that moves a part counts. Weldments: 97. [gate: explode_problems]
 26. **No balloons on the first (assembled) 3D view when another view can show them.** Order: exploded view or step, then front / top / right, then the assembled view. Weldments: 97. [build: test_dim_style]
 27. **Balloons never overlap or crowd:** 2 mm between circles, 4 mm between tips. [gate: balloon_views] [build: test_open_bores_text_balloons]
-27a. **Leaders stay off other balloons, texts and leaders where they can:** longer leaders first, then the item's balloon goes to a view with more room; every item keeps one balloon. One that still crosses is a warning, never an open item. [build: test_leader_crossings, test_balloon_room]
+27a. **Leaders stay off other balloons, texts and leaders where they can:** longer leaders first, then the item's balloon goes to a view with more room; every item keeps one balloon. Leaders that touch or lie on each other count as a crossing. One that still crosses is a warning, never an open item. [build: test_leader_crossings, test_balloon_room]
 28. **A note label beside a balloon** says what that part serves (`label_views`). [build: test_drawing_rules] [gate: balloon_views]
 29. **Wire labels at connection points** carry the project's own text; the engine never makes one up. [build: test_drawing_rules]
 30. **Every drawing writes a check report,** `<pdf minus .pdf>.checks.json`, filed beside the PDF. [gate: report, ok] [release: test_release_structure]
@@ -83,7 +86,7 @@ A change to the template updates the rule here, its entry in the details, the en
 31a. **Install steps add up.** A step shows what is fitted, what it fits and nothing else; a part left out is named on the sheet (`hide`). No script tests that a part can travel into place: look. [gate: step_problems] [look]
 31b. **Steps show the real build:** fitting order, true insertion path and tool access, in several restrained steps instead of one crowded explosion. Explode lines run between mating features, never through solid material. [look]
 32. **Initials: DRAWN is Rev A's person, BY is the requester, never an agent.** Missing: ask, never make them up. [build: test_initials]
-33. **Revision triangles** beside each item a full letter changed, and its BOM row when the part number, quantity, material or finish changed or the row is new. None for clerical revs and Rev A. Old ones stay unless `rev_marks_accumulate: false`. [gate: rev_marks_missing, rev_marks_in_table, rev_marks_unplaced, rev_change_problems]
+33. **Revision triangles:** one near each view a full letter changed (off its upper right corner, never on the view), and one beside the BOM when a part number, quantity, material or finish changed or a row is new, however many things changed there; the rev log's description says what. No leader, no bracket. None for clerical revs and Rev A. Old ones stay unless `rev_marks_accumulate: false`. [gate: rev_marks_missing, rev_marks_in_table, rev_marks_unplaced, rev_change_problems] [build: test_revmarks]
 
 ## Model structure
 These are about the model; the full rule is in CAD-RULES.md.
@@ -128,8 +131,10 @@ These are about the model; the full rule is in CAD-RULES.md.
 50d. **Engraved or raised text is called out by its letters, depth, font and font size, and stands on a thin line that places it both ways;** its letters get no sizes. Its color too when it is not the part's, by how it gets there and the color's own number: `PAINT FILL: WHITE, RAL 9003`. Font, size and color come from the CAD sketch or the engineer (`engraved`), never guessed. [gate: engraved_text_problems] [build: test_engraved_text]
 51. **Ordinate dimensions are named** after their feature, saying which edge when it has two (`NOTCH TOP`). 0,0 is bottom-left. No "from the ... face" text. [gate: unclear_dims]
 52. **Hole table** for about 6 or more like features that crowd a view: `TAG | X LOC | Y LOC | SIZE`, a full size on every row, same 0,0 as the ordinates. It never replaces dimensions of other features. [gate: htable_problems]
-53. **A slot is sized by the distance between its two radius centers, never by its overall length,** with its width or its end radius, not both. Flat pattern: 81a. Other parts: the end radius and a place for each radius center. An open notch: width, end radius, that radius's center from the edge, spacing. [gate: drafting_warnings] [build: test_slot_centers]
+53. **A slot is its end radius and a place for each of its two radius centers:** `2X R5`, a blind slot with its depth (`2X R5 ↧6`); no place and no mark on its middle. The same on every part, however it is made, flat pattern included (81a), and only in a view square to it. Another way: 53a. An open notch: width, end radius, that radius's center from the edge, spacing. [gate: drafting_warnings] [build: test_slot_centers]
+53a. **The engineer may pick another way to size a drawing's slots, one way per drawing:** `slot_style` `radius` (default, 53), `center_to_center` (`SLOT 10 X 26 CENTER TO CENTER THRU`), `overall` (`SLOT 10 X 36 OVERALL THRU`) or `separate` (two dimensions on the slot). Those three place the slot by its middle; `slot_marks` `all`, `ends` or `center` picks their marks. Never set by how the part is made. [build: test_slot_styles]
 54. **Inside and outside radii are separate callouts,** count first (`2X R5 INSIDE`), the leader on an arc that shows in that view. A count on a radius or chamfer covers only what its view shows; covered ones go in the view that shows them, added when the sheet lacks it. [gate: radii_not_shown] [build: test_edge_notes_dims]
+54a. **A bend's radius gets no leader on the folded views of bent sheet metal:** the bend note and the bend table give the inside radius (78, 83). A bend that differs from the note gets its inside radius, called out from the open side of the bend, over no line of the part. Never an outside radius. [build: test_bend_radius_inside]
 55. **Callouts and notes name only what is on that drawing:** see 105, 106. [gate: naming_warnings]
 62. **Each dimension goes on the side of the view nearest its feature.** Extension lines do not cross the view when there is another way; two extension lines may cross. The value sits in a break in its line; extension lines start 1 mm off the feature and end 1 mm past the arrow. [gate: dim_crossings, drafting_warnings]
 62a. **Every ordinate's line runs to the feature it places,** never stops at the part's outline. It starts on the centre mark, or 1 mm off an edge; text moves out of its way first. [build: test_ordinate_lines]
@@ -137,8 +142,9 @@ These are about the model; the full rule is in CAD-RULES.md.
 63. **A leader ends on the feature it names.** [gate: drafting_warnings]
 108. **Every annotation leader ends in one small closed filled arrowhead,** never a dot, a ring or a bare end. [build: test_leader_arrows]
 108a. **Every annotation leader leaves its feature at an angle and ends in a level line** to its text, balloon or flag; never one straight line. A hole's leader points at the hole's centre. [gate: leaders_not_bent] [build: test_leader_arrows]
+108b. **A callout's words never stand on the part:** hole, slot and radius callouts go off the view's outline, on the nearest clear side, the leader running out to them; a leader that has to cross a bend line or a location line counts as longer. Machined parts and flat patterns alike. No room off the view: a warning, never an open item. [build: test_callouts_off_part]
 64. **Busy parts: dimension the critical features fully and well** (mating, fit, load, inspection); the 3D model gives the rest and a note says so. [gate: drafting_warnings] [look]
-65. **Patterns: dimension every member,** by ordinates or a hole table. No minus signs: 0,0 is bottom-left, and a mirrored view (below, behind, left) keeps its 0 lines on the same edges of the part. A slot's end radius prints with its value, `2X R5`, where its width is not given (53). [gate: build_warnings] [build: test_open_bores_text_balloons]
+65. **Patterns: dimension every member,** by ordinates or a hole table. No minus signs: 0,0 is bottom-left, and a mirrored view (below, behind, left) keeps its 0 lines on the same edges of the part. A slot's end radius prints with its value, `2X R5` (53). [gate: build_warnings] [build: test_open_bores_text_balloons]
 66. **Research before guessing:** see 110. [person]
 67. **A section caption goes under every dimension below the view.** [build: test_part_sheets]
 68. **Details keep the scale you asked for** and have a clear spot (`at` places one by hand). [gate: detail_scale_changed]
@@ -153,19 +159,21 @@ These are about the model; the full rule is in CAD-RULES.md.
 106. **Notes name only this part.** Faces by place (`TOP FACE`), not by use. Never "check by fitting the mating part". [gate: naming_warnings]
 107. **An ordinate label sits beside its own feature;** no size repeats on another view. See 49. [gate: drafting_warnings]
 109. **Drafting-practice check on every part drawing:** each entry names the rule, the view, the dimension and the fix. [gate: drafting_warnings]
-110. **Look up drawing practice online first** (Machinery's Handbook, CAD help, shop guides, free standards text) and link it. Name a standard only for text you have read (`standards_read`). Where a source differs from these rules, these rules win: say so in one line. [gate: standards_not_read] [person]
+110. **Industry standards first, then accepted shop practice, then the CAD programs; never assume or guess.** Look them up online (free standards text, Machinery's Handbook, shop guides, CAD help) and link each. Name a standard only for text you have read (`standards_read`) and say which you could not read. Where a source differs from these rules, these rules win: say so in one line. [gate: standards_not_read] [person]
 111. **A drawing with an open item is not ready, and does not go out.** Fix it, or a person accepts that one line by name (`accepted`), never an agent. Shown for a decision, it is called NOT READY. [gate: checks_off, build_warnings, release_warnings] [hook: test_drawing_ready_hook] [release: test_release_structure]
 
 ### Sheet and template
 56. **A sheet with no notes has no NOTES block.** [build: test_part_sheets]
-57. **Title block: APPROVED BY and DATE are one stamp, filled together when the engineer approves.** Never the day it was drawn, never filled in by an agent. The rev log row has the same date. Blank = for review only. [gate: approval] [build: test_approval_stamp]
+57. **Title block: APPROVED BY and DATE are one stamp, filled together when the engineer approves.** Never the day it was drawn, never filled in by an agent. The rev log row has the same date. [gate: approval] [build: test_approval_stamp]
+57a. **No approval step, no waiting:** most jobs have none (a personal project, anyone on their own): the letter prints as soon as the drawing is made, APPROVED BY and DATE may stay blank and nothing holds the drawing for it. A job with one (spec `approval_process`, or approval records) prints no letter in the REV box until approved; its rev log and triangles show the letter. [gate: approval] [build: test_approval_stamp]
 58. **One simple tolerance block:** `.X / .XX / .XXX` and `ANGLES ±1°`, from the locked table in the details, by process (machined metal and assemblies: ±.1 / ±.01 / ±.005). It is the loose, general tolerance. A tolerance beside a dimension is only ever the engineer's own. The engineer's own block (`tol`) wins. [build: test_tolerance_table] [gate: added_tolerances]
 58a. **Ask how a part is made before its first drawing,** once, on a card; assemblies are never asked. [build: test_process_question]
 58b. **A part made by more than one process: one set of tolerances, each row the looser of its processes.** No second column and no mark after a size. A size that must be tighter gets the engineer's own tolerance beside it. [build: test_one_tolerance_set, test_tolerance_table]
+58c. **A 3D print has one block per print method, width and length (XY) apart from height (Z).** With the engineer's build direction: `XY` and `Z` columns and one arrow marked `Z`, `BUILD DIRECTION`, on sheet 1. Without it: one column, the height rows. The program never picks the direction. [build: test_tolerance_table]
 59. **Title block SOURCE shows only the model file name:** see 43. [build: test_title_block]
 
 ### Revisions
-60. **A revision triangle sits right next to the changed item:** see 33. [build: test_revmarks]
+60. **A revision triangle sits near the changed view or beside the changed table, never floating far off and never on the view:** see 33. [build: test_revmarks]
 61. **A redline is a markup for approving a PROPOSED change before it is made:** light marks on only what would change. After the change the owner gets only the new PDF. [build: test_part_sheets] [release: test_release_structure] [person]
 
 ## Sheet metal and weldments
@@ -180,7 +188,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 79. **Formed sizes go to the outside (mold line) surfaces.** Notes never say how the shop works. [build: test_sheetmetal]
 80. **Sheet 1 shows the formed part** with every bent size and no hole sizes; the FLAT PATTERN sheet follows the part sheets. A side nobody can tell is said to be not confirmed. [build: test_angled_flanges] [gate: sizes_missing]
 81. **Flat pattern dimensions are ordinates from its bottom-left 0,0,** holes and bend lines included. Hole sizes and places are on this sheet only, except a hole made after bending (`after_bend`); a counterbore or countersink cut from the blank's other face ends in `, FAR SIDE`. [build: test_flat_hole_callouts] [gate: holes_see_sheet]
-81a. **Slots and cut-outs in bent sheet metal are sized and placed on the flat pattern sheet too:** a slot by `SLOT 6 X 14 CENTER TO CENTER THRU`, width by the distance between its radius centers, at its middle, never on the formed views; a rectangle by an ordinate to each of its four sides and one corner radius, never a note. [build: test_flat_cutouts] [gate: cutouts_not_sized]
+81a. **Slots and cut-outs in bent sheet metal are sized and placed on the flat pattern sheet too:** a slot as on any part (53), `2X R3` and a place for each radius center, never on the formed views; a rectangle by an ordinate to each of its four sides and one corner radius, never a note. [build: test_flat_cutouts] [gate: cutouts_not_sized]
 82. **Bend lines** run past the blank, tagged B1, B2: thin phantom on inch sheets, thin continuous on metric. [build: test_sheetmetal]
 83. **Bend table on the flat pattern sheet.** K is the engineer's; the usual K prints as `ASSUMED, NOT FROM THE MODEL`. [build: test_sheetmetal]
 83a. **Which K:** the K given for the part, then the model's own K, then the user's K factor table (`k-factors.csv` in their project or models folder), then the usual K. Only the first two print alone. [build: test_k_table]
@@ -195,8 +203,9 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 88. **Fillet sizes always carry their letter:** `z` (leg) on inch drawings, `a` (throat) allowed on metric. [build: test_sheetmetal]
 89. **The tail carries the weld process only when the engineer gives it.** [build: test_sheetmetal]
 90. **All-around circle, field-weld flag, intermittent welds** as ISO: `n x l (e)`, e = the gap, not the pitch. [build: test_weldment_sheet]
+90a. **Groove angle and root gap print on the weld symbol only,** never in a table: the gap inside the symbol, once; the angle beyond its open end, on each welded side; neither touches a line or other text. [build: test_weld_groove]
 91. **Weld quality prints only when the engineer gives it.** [build: test_sheetmetal]
-92. **Weldment tolerance block:** see 58. [build: test_tolerance_table]
+92. **Weldment tolerance block:** see 58; the process note says welded sheet metal or large weldment, else the drawing stops and asks. [build: test_tolerance_table]
 93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. **It reads from the bottom up** like the BOM (102a): headings at the bottom, item 1 just above them, the `CUT LIST` title still on top; spec `cut_list_reads: 'down'` turns it around on that one drawing. [gate: cut_list_order_problems] [build: test_sheetmetal, test_weldment_sheet]
 94. **A weld symbol key** on the weldment sheet; it names no process. [build: test_weldment_sheet]
 95. **Weld symbols go only on the weldment drawing:** see CAD-RULES 31. [look]
@@ -216,7 +225,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 102b. **A sub-assembly is one BOM row;** its parts are listed on its own drawing. A flat STEP can't show it: look. [gate: bom_row_problems, bom_tree]
 
 ### Weld table
-103. **A weldment can carry a weld table** (`weld_table: True`): W1, W2 boxed in the symbol's tail; identical welds share one row. [build: test_sheetmetal]
+103. **A weldment can carry a weld table** (`weld_table: True`): W1, W2 boxed in the symbol's tail; identical welds share one row; no groove angle or root gap column (90a). [build: test_sheetmetal, test_weld_groove]
 
 ### Fastener part numbers
 104. **Every fastener row in a BOM carries its SR Fasteners smart part number** (CAD-RULES 22), never a standard code or a store number. Stainless by default; another finish says who asked. A fastener SR Fasteners does not offer is a maker part. [build: test_fastener_pns] [gate: fastener_finish_warnings]

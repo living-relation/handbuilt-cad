@@ -373,7 +373,7 @@ def test_bottom_row_order_and_widths_match_sr_drawing():
 @pytest.mark.parametrize('units', ['in', 'mm'])
 def test_every_tolerance_block_prints_clear_of_the_projection_box(units):
     """DRAWING-RULES 46 (the owner, 2026-12-22): the tolerance rows keep above the projection box."""
-    for p in list(dwg.PROCESSES) + [None]:
+    for p in [k for k in dwg.PROCESSES if k != 'weldment'] + [None]:   # welded with no kind has no block: it is asked
         sh = _frame(units=units, process=p)
         tol = [it for it in sh.items if it[0] == 'tx' and str(it[3]).startswith('DIMENSIONS ARE IN')][0]
         x0, y0, x1, y1 = dwg._text_box(tol)

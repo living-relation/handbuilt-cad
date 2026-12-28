@@ -37,6 +37,26 @@ def test_small_pc_still_runs_one():
     assert jb.admit(jb.compute(snap(4, 16), 1, 2 * GB, env={}), False, 2 * GB, 1)[0] == 0
 
 
+def test_a_cloud_machine_keeps_one_core_and_a_pc_keeps_its_reserve(monkeypatch):
+    cloud = lambda **k: jb.Snapshot(**{**dict(cores=4, ram_avail=15 * GB, ram_total=16 * GB, load=0.0, cloud=True), **k})
+    b = jb.compute(cloud(), env={})
+    assert b.threads_total == 3 and b.reserve_cores == 1 and b.ram_free == 11 * GB
+    assert jb.compute(cloud(load=2.0), env={}).threads_total == 1      # other work there still counts
+    assert jb.compute(cloud(), env={"HBCAD_SHARE": "0.4", "HBCAD_RESERVE_CORES": "2"}).threads_total == 1
+    assert jb.compute(snap(4, 16), env={}).threads_total == 1          # the same size of PC: as before
+    # only a cloud session's own Linux machine counts, never Windows or WSL
+    monkeypatch.setattr(jb, "_host_probe", lambda *a: None); monkeypatch.setattr(jb.shutil, "which", lambda n: None)
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False); assert not jb.snapshot().cloud
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    if os.name == "posix":
+        kernel = lambda r: monkeypatch.setattr(jb.os, "uname", lambda: os.uname_result(("Linux", "x", r, "", "x86_64")))
+        kernel("6.18.44"); assert jb.snapshot().cloud
+        kernel("5.15.0-microsoft-standard-WSL2"); assert not jb.snapshot().cloud
+        kernel("6.18.44"); monkeypatch.setattr(jb.shutil, "which", lambda n: "/mnt/c/powershell.exe"); assert not jb.snapshot().cloud
+    else:
+        assert not jb.snapshot().cloud
+
+
 def test_heavy_runs_alone_light_capped():
     b = jb.compute(snap(32, 64), env={})
     assert jb.admit(b, False, 2 * GB, 0)[0] == min(jb.LIGHT_CAP, b.threads_free)

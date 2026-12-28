@@ -102,16 +102,14 @@ SHORT = {'HR': 'HOT ROLLED STEEL', 'HRS': 'HOT ROLLED STEEL', 'HR STEEL': 'HOT R
          'AL': 'ALUMINUM', '5052': 'AL 5052', '5052-H32': 'AL 5052-H32', '6061': 'AL 6061', '6061-T6': 'AL 6061-T6', 'CU': 'COPPER',
          'C110': 'COPPER C110', 'C11000': 'COPPER C11000', 'A1011': 'HOT ROLLED STEEL A1011', 'A1008': 'COLD ROLLED STEEL A1008',
          'A653': 'GALVANIZED STEEL A653'}                  # a bare abbreviation, spelled out; nothing else is ever added
-# how the blank is cut (rule 77): sheet cutting, or 'saw' (sawn to length and drilled) and 'machined' (milled), which take
-# the machined tolerance rows. The rows themselves are dwg.TOL_CLASS.
+# how the blank is cut (rule 77): sheet cutting, 'saw' (sawn to length and drilled, the sawn metal rows) or 'machined' (milled, the
+# machined rows). The rows themselves are dwg.TOL_CLASS.
 CUT_PROCESSES = ('laser', 'punch', 'waterjet', 'plasma', 'co2_laser', 'router', 'saw', 'machined')
 STOCK_KINDS = ('sheet', 'bar')            # what the blank is cut from (rule 75); a sawn blank is bar unless the spec says sheet
 CUT_NAMES = {'co2_laser': 'CO2 LASER'}   # how the cut row names a process (else its key in capitals)
 NONMETAL_CUTS = ('router', 'co2_laser')   # their flat cut parts are often plastic or wood: block named CUT PART
-CUT_NO_THICK_FLOOR = ('router',)   # an end mill holds its tolerance through the thickness: no over-.13 floor
 STOCK_SHEETS_IN = ((48, 96), (48, 120), (60, 120))        # US standard sheets; 60 x 120 only when needed
 STOCK_SHEETS_MM = ((1000, 2000), (1250, 2500), (1500, 3000))
-THIN_LIMIT_IN = 0.13                                       # sheet tolerance rows change above this thickness
 ROUNDING_IN = .00002                                       # number noise only (a thickness kept to .001 mm), never extra tolerance
 BAR_SLOP_IN = .0005                                        # rounding allowed on a blank's width against its bar
 
@@ -333,8 +331,9 @@ def bar_size(g, units=None):
 # ---------------------------------------------------------------- tolerance blocks
 def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=True, process=None):
     """sheet-metal tolerance block (rules 58, 77): the one simple block (dwg.tol_block) with the cutting process and,
-    when the part is bent, the press brake combined (each row the looser value); a cut over .13 thick takes
-    ISO 2768-c; bends longer than 24 in: angles ±2°. process: the part's own process note, combined too."""
+    when the part is bent, the press brake combined (each row the looser value); a laser cut in 1/4 in and thicker and a
+    punch cut over .13 in take their thicker rows (dwg.THICK_CUT); bends longer than 24 in: angles ±2°. process: the part's own
+    process note, combined too."""
     if cut not in CUT_PROCESSES:
         raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
     note = ', '.join([cut] + (['press_brake'] if bends else []) + ([str(process)] if process else []))
@@ -342,9 +341,11 @@ def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=
 
 
 def weldment_tol_block(units='in', process=None):
-    """weldment tolerance block (rule 92): the one simple block with the weldment values, combined with any other
-    process the weldment's note names."""
-    return dwg.tol_block(units, ', '.join(['weldment'] + ([str(process)] if process else [])))
+    """weldment tolerance block (rule 92): the one simple block with the values of the kind the process note names
+    ('welded_sheet' or 'large_weldment'), combined with any other process in the note. A note that names neither kind stops
+    with a question (dwg.ProcessQuestion): the program never guesses which of the two a weldment is."""
+    welded = any(dwg.PROCESSES[k][1] == 'welded' for k in dwg.process_keys(process))
+    return dwg.tol_block(units, ', '.join(([] if welded else ['weldment']) + ([str(process)] if process else [])))
 
 
 # ---------------------------------------------------------------- bend math
@@ -1053,7 +1054,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     said = []; taken = []; leads = []; ring = [tuple(P(v.X, v.Y)) for v in _blank_ring(flat)]; cut = list(zip(ring, ring[1:] + ring[:1]))
     lines_ = [(P(*b['p0']), P(*b['p1'])) for b in bends]; dots = [(pc, rp) for pc, rp, kd in marks if kd == 'hole'] + [(on(q), 2.5) for c in cuts for q in [q for q, _ in c.centers] + (c.ends or [])]      # and the centre marks of arcs
     rows = [[dict(r, pt=org + np.array([r['v'], r['q']] if k == 0 else [r['q'], r['v']]) * s) for r in plan[k]] for k in (0, 1)]
-    ords = [((r['pt'][0], y1), (r['pt'][0], y1 + 10 + _tw(r['text'], 2.4))) for r in rows[0] if r['far']] + [((x1, r['pt'][1]), (x1 + 12 + _tw(r['text'], 2.4), r['pt'][1])) for r in rows[1] if r['far']]
+    wide = lambda r: _tw(dwg.counted(r['n'], r['text']), 2.4)      # a value as it prints, its count included (62b)
+    ords = [((r['pt'][0], y1), (r['pt'][0], y1 + 10 + wide(r))) for r in rows[0] if r['far']] + [((x1, r['pt'][1]), (x1 + 12 + wide(r), r['pt'][1])) for r in rows[1] if r['far']]
     runs = [(tuple(r['pt']), (r['pt'][0], y1 if r['far'] else y0) if k == 0 else (x1 if r['far'] else x0, r['pt'][1])) for k in (0, 1) for r in rows[k]]      # the ordinates' lines over the blank
     openings = [_page_poly(c.poly, on) for c in cuts]
     tx, ty = sm.get('bend_table_at', (max(262, x1 + 12 + right_w + 5), 228))
@@ -1062,30 +1064,57 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     if bends:
         taken.append(_sbox(tx - 1, yb, dwg.PW, ty + 3))
 
+    bands = []; keep = [_sbox(x0 - 4 - _tw(zero, 2.2), y0 - 7, x0 - 2, y0 - 2)]      # what is drawn after the callouts and stands off the blank: the 0,0 text, the ordinates' values and lines, the bend tags, the grain arrow
+    for k, at in ((0, (y0 - 12, y1 + 10)), (1, (x0 - 12, x1 + 12))):
+        for far in (0, 1):
+            last = -1e9; sg = 1 if far else -1; edge = ((y0, y1), (x0, x1))[k][far]
+            if ends := [at[far] + sg * (wide(r_) + 3) for r_ in rows[k] if r_['far'] == far]:      # the strip its values stand in: a callout rather stands clear of it
+                strip = (min(edge, *ends), max(edge, *ends)); bands.append(_sbox(x0, strip[0], x1, strip[1]) if k == 0 else _sbox(strip[0], y0, strip[1], y1))
+            for r_ in sorted((r_ for r_ in rows[k] if r_['far'] == far), key=lambda r_: r_['pt'][k]):
+                c = r_['pt'][k]; pos = max(c, last + 2.4 * 1.25); last = pos; e = at[far] + sg * (wide(r_) + 1)
+                room_ = [_sbox(pos - 3, min(at[far], e), pos + 3, max(at[far], e + sg)), _sline((c, edge), (c, at[far] - sg * 3)).buffer(1.5), _sline((c, at[far] - sg * 3), (pos, at[far])).buffer(1.5)]
+                keep += room_ if k == 0 else [_flip(q) for q in room_]
+    for b in bends:
+        p, q = sorted((P(*b['p0']), P(*b['p1'])), key=lambda z: (round(z[0], 3), round(z[1], 3))); w = _tw(b['id'], 2.6, True)
+        keep.append(_sbox(p[0] - 7 - w, p[1] - 5, p[0] - 4, p[1] + 5) if abs(q[0] - p[0]) > abs(q[1] - p[1]) else _sbox(p[0] - w / 2 - 4, p[1] - 10, p[0] + w / 2 + 4, p[1] - 4))
+    if sm.get('grain'):
+        keep.append(_sbox(x0 + 8, y0 - 40, x0 + 90, y0 - 32) if sm['grain'] == 'x' else _sbox(x0 + 8, y0 - 38, x0 + 60, y0 - 4))
+
     def put_callout(pts, r, txt, off, usual):
         """one callout with its leader, at the offset the user gave or in the first clear place."""
         tip = pts[0]
         if off is None:
-            find = lambda t, **kw: _callout_spot(pts, r, t, usual, (x0, y0, x1, y1), lines_, dots, ords=ords, taken=taken, leads=leads, outline=cut, openings=openings, **kw)
+            find = lambda t, **kw: _callout_spot(pts, r, t, usual, (x0, y0, x1, y1), lines_, dots, **dict(dict(ords=ords, taken=taken, leads=leads, outline=cut, openings=openings), **kw))
             two = re.sub(r'^(\S.*?\d( WIDE)?) (X \d|X \.\d)', r'\1\n\3', txt, count=1)      # a cut-out's size on two lines, where one line finds no room
             three = txt.replace(' CENTER TO CENTER', '\nCENTER TO CENTER', 1)
             got, txt = next(((g, t) for kw in (dict(soft=runs), dict(soft=runs, back=True), dict(soft=runs, least=True)) for t in dict.fromkeys((txt, two, three)) if (g := find(t, clear_only=True, **kw))), (None, txt))      # off the ordinates' lines wherever there is room (rule 62a)
             tip, off = got or find(txt)
+            if _sbox(x0, y0, x1, y1).intersects(_callout_box(tip, off, txt, 2.5)):      # that place is on the blank: its words go off it, to the nearest clear side (rule 108b)
+                out, t = next(((g, t) for t in dict.fromkeys((txt, two, three)) if (g := find(t, outside=True, soft=runs, floor=68., taken=taken + keep, bands=bands))), (None, txt))
+                if out:
+                    (tip, off), txt = out, t
+                else:                                      # no side has room: on the blank, a warning
+                    sh.on_part.append(txt)
         leader(sh, tip, tip + np.asarray(off[:2], float), txt, h=2.5, side=_side(off), r=r)
         taken.append(_callout_box(tip, off, txt, 2.5)); leads.append(list(_callout_lead(tip, off, r).coords))
+    two_dims = []
+    for c in cuts:                                         # the 'separate' way: a slot's width and the distance between its radius centres as two dimensions (rule 53a)
+        if c.dims:
+            boxes = dwg.slot_dims(sh, *map(on, c.ends), c.sizes[0] * s / 2, *c.dims, avoid=openings + [_sline(a, b) for a, b in runs], h=2.5, inside=(x0, y0, x1, y1))
+            taken += [_sbox(*q) for q in boxes]; two_dims.append(dict(text=f"SLOT {c.dims[0]}, {c.dims[1]} CENTER TO CENTER (TWO DIMENSIONS)".replace('\n', ' '), qty=1))
     for i, ((dia, t), pts) in enumerate(sorted(groups.items())):
         pts = sorted(pts, key=lambda p: (p[1], p[0]))
         n = len(pts); txt = (f"{n}X " if n > 1 else '') + t; said.append(dict(text=t, qty=n))
         co = sm.get('callout_off', {}); off = next((co[k] for k in (dlen(dia), dwg.fmt(dia, 2)) if k in co), None)
         put_callout(pts, dia * s / 2, txt, off, (12 + 6 * i, 10 + 5 * i))
     # slots and cut-outs: one callout for each kind, then one for each arc size of the odd shapes (rule 81a)
-    words = {}; cut_said = []; kinds = {}; arcs = {}
+    words = {}; cut_said = two_dims; kinds = {}; arcs = {}
     for c, t in sm.get('_cut_words') or []:
         q = next((k for k in cuts if own_blank and k.poly.centroid.distance(_spt(low + np.array(c.poly.centroid.coords[0]))) < .05), None)
         words.update({id(k): t for k in ([q] if q else [k for k in cuts if k.name == c.name and not own_blank])})
     for c in cuts:
         kinds.setdefault(words.get(id(c), c.text), []).append(c)
-        for r, q in c.radii:
+        for r, q in [] if c.kind == 'slot' and id(c) in words else c.radii:      # the engineer's own words size this slot: no radius callout beside them
             with dwg.placed(view='flat pattern', name='cutout'):
                 arcs.setdefault(dlen(r, kind='radius'), []).append(on(q))
     for t, cc in ((t, cc) for t, cc in kinds.items() if t):
@@ -1173,9 +1202,20 @@ def _callout_box(tip, off, txt, h):
     return sbox(*((x, y - up, x + w, y + up) if _side(off) > 0 else (x - w, y - up, x, y + up)))
 
 
+def _sline(a, b):
+    from shapely.geometry import LineString
+    return LineString([tuple(a), tuple(b)])
+
+
 def _spt(p):
     from shapely.geometry import Point
     return Point(tuple(p))
+
+
+def _flip(g):
+    """a shape with its across and up swapped."""
+    import shapely
+    return shapely.transform(g, lambda q: q[:, ::-1])
 
 
 def _sbox(*b):
@@ -1199,33 +1239,68 @@ def _callout_lead(tip, off, r):
     return SLine(dwg.bent(tip, np.asarray(tip, float) + np.asarray(off[:2], float), _side(off), r))
 
 
-def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(), leads=(), outline=(), openings=(), clear_only=False, soft=(), least=False, back=False):
+def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(), leads=(), outline=(), openings=(), clear_only=False, soft=(), least=False, back=False, outside=False, floor=0., bands=()):
     """(hole, text offset) for a flat pattern hole callout: the first hole with the usual offset, unless its text would sit
     on a hole, a bend line (or that line's ordinate), an edge of the blank (outline) or a callout already there (taken), or cross
     that one's leader (leads), or its text sit on an ordinate's line (soft) or on a cut-out (openings) or its leader cross one. Then the nearest clear spot above the blank, else right of it, else on it, from any of the equal
     holes. When nothing is clear, the one that crosses the least (clear_only: None).
     back: only places where the words lie over the hole's own side and the leader bends back to it (off's third number).
-    least: of the clear places, the one whose text breaks the fewest of the ordinates' lines."""
+    least: of the clear places, the one whose text breaks the fewest of the ordinates' lines.
+    outside: only places where the words stand off the blank, on any side of it and above `floor` (DRAWING-RULES 108b): the one with the
+    shortest leader, a leader counted 20 mm longer for each bend line or ordinate line it crosses, and 10 mm longer in bands, the strips where
+    the ordinates' values stand; None when no side has room."""
     from shapely.geometry import LineString as SLine, Point as SPoint, box as sbox
     x0, y0, x1, y1 = box
     lines = list(taken) + [SLine(o).buffer(1.5) for o in ords]          # the bend ordinates with their text
+    folds = []
     for p, q in bends:
         p, q = np.asarray(p, float), np.asarray(q, float)
         lines.append(SLine([tuple(p), tuple(q)]))
+        folds.append(lines[-1])
         if abs(p[0] - q[0]) < 1e-6:                  # its ordinate: from the view's top or right edge out through the value
             lines.append(SLine([(p[0], y1), (p[0], y1 + 26)]))
         elif abs(p[1] - q[1]) < 1e-6:
             lines.append(SLine([(x1, p[1]), (x1 + 28, p[1])]))
     text = lambda tip, o: _callout_box(tip, o, txt, h); soft = [SLine(q).buffer(.8) for q in soft if math.dist(*q) > .1]
+    runs_ = soft
     dots = [SPoint(tuple(c)).buffer(rr + .3) for c, rr in holes]
     edges = [SLine(e) for e in outline]; leads = [SLine(q) for q in leads]; lines += leads
     openings = list(openings); room = [q.buffer(.8) for q in openings]
     inner = [(q.buffer(-.1), q.exterior.buffer(.4)) for q in openings]      # not across one, and not along its edge
     through = lambda tip, o: any(q.intersects(_callout_lead(tip, o, r)) or e.intersection(_callout_lead(tip, o, r)).length > 1.5 for q, e in inner)
+    blank = sbox(x0, y0, x1, y1)
+    if outside:
+        b = text((0., 0.), (0., 0., 1)).bounds; up = (b[3] - b[1]) / 2; solid = [l for l in lines if not any(l is f for f in folds)]
+
+        def cost(tip, o):
+            t = text(tip, o); tb = t.bounds
+            if blank.intersects(t.buffer(1.5)) or tb[0] < dwg.FRAME_M + 2 or tb[2] > dwg.PW - dwg.FRAME_M - 2 or tb[1] < floor or tb[3] > dwg.PH - dwg.FRAME_M - 2:
+                return None
+            lead = _callout_lead(tip, o, r)
+            if dwg.lead_problem(lead.coords) or through(tip, o) or any(l.intersects(t) for l in lines + dots + edges) or any(l.intersects(lead) for l in solid):
+                return None
+            if any(lead.distance(SPoint(tuple(c))) < rr - 1e-6 for c, rr in holes if np.linalg.norm(c - tip) > 1e-6):
+                return None
+            return math.hypot(*o[:2]) + 20 * (sum(f.intersects(lead) for f in folds) + sum(q.intersects(lead) for q in runs_)) + 2 * dwg.lead_cost(np.array(lead.coords)) + 10 * any(q.intersects(t) for q in bands)
+        tips = list({id(p): p for k in (0, 1) for sg in (1, -1) for p in sorted(pts, key=lambda p: sg * p[k])[:3]}.values())      # the ones nearest each side
+        places = []
+        for tip in tips:
+            for g in (4, 8, 14, 24, 40):
+                for a in range(-48, 49, 4):
+                    places += [(tip, (x1 + g - tip[0], a, 1)), (tip, (x0 - g - tip[0], a, -1))]
+                    if abs(a) > 5:
+                        places += [(tip, (a, y1 + g + up - tip[1])), (tip, (a, y0 - g - up - tip[1]))]
+        best = None
+        for tip, o in sorted(places, key=lambda q: math.hypot(*q[1][:2])):
+            if best and math.hypot(*o[:2]) >= best[0]:
+                break
+            c = cost(tip, o)
+            if c is not None and (best is None or c < best[0]):
+                best = (c, tip, o)
+        return best and best[1:]
     if (not dwg.lead_problem(_callout_lead(pts[0], off, r).coords) and not any(l.intersects(text(pts[0], off)) for l in lines + dots + edges + room + soft) and not any(l.intersects(_callout_lead(pts[0], off, r)) for l in leads)
             and not through(pts[0], off)):
         return pts[0], off
-    blank = sbox(x0, y0, x1, y1)
 
     if least:
         soft_, soft = soft, []
@@ -1725,39 +1800,88 @@ def weld_size(size, units=None):
     return txt
 
 
+GROOVE_GAP_H = 2.0        # the root gap inside a butt weld symbol, the groove angle beyond its open end (DRAWING-RULES 90a)
+GROOVE_ANGLE_H = 2.3
+GROOVE_CLEAR = 0.6        # between those numbers and the symbol's own lines, and between the angle and the symbol's open end
+
+
+def weld_groove(kind, side, angle=None, gap=None, other_angle=None, units=None):
+    """the groove angle and root gap a butt weld symbol carries (DRAWING-RULES 90a): ({-1: arrow side angle, 1: other side
+    angle}, gap text or ''). The angle prints on each side that is welded, the root gap once. A fillet has neither and a
+    square butt no angle."""
+    has = [k for k, v in (('angle', angle), ('other_angle', other_angle), ('gap', gap)) if v is not None]
+    if kind == 'fillet' and has:
+        raise WeldSymbolError(f"a fillet weld has no groove angle or root gap ({', '.join(has)}): they belong to a square, V or bevel butt weld (DRAWING-RULES 90a)")
+    if kind == 'square' and (angle is not None or other_angle is not None):
+        raise WeldSymbolError("a square butt weld has no groove angle; it can carry a root gap (DRAWING-RULES 90a)")
+    if other_angle is not None and side != 'both':
+        raise WeldSymbolError("other_angle is the other side's groove angle of a weld on both sides; one side takes angle (DRAWING-RULES 90a)")
+    deg = lambda v: f"{float(v):g}°"
+    sides = {'arrow': [-1], 'other': [1], 'both': [-1, 1]}[side]
+    angs = {sg: deg(other_angle if sg == 1 and other_angle is not None else angle) for sg in sides} if angle is not None else {}
+    if angle is None and other_angle is not None:
+        raise WeldSymbolError("other_angle needs angle, the arrow side's groove angle (DRAWING-RULES 90a)")
+    return angs, (_weld_len(gap, units) if gap is not None else '')
+
+
 def weld_symbol(sh, tip, start, kind='fillet', side='arrow', size=None, length='', all_around=False, field=False,
-                tail='', contour=None, ref_len=28.0, direction=1, other_size=None, units=None, tail_box=False):
+                tail='', contour=None, ref_len=28.0, direction=1, other_size=None, units=None, tail_box=False,
+                angle=None, gap=None, other_angle=None):
     """ISO 2553 system B: one reference line; symbol below = arrow side, above = other side, both = both sides.
     kind: fillet | square | V | bevel. tail_box frames the tail text (the weld number W1 ... of a weld table, rule 103).
-    Returns the bounding box (page mm)."""
+    angle (groove, deg), gap (root, mm), other_angle (a weld on both sides with two angles): on the symbol itself
+    (rule 90a), the gap inside it and the angle beyond its open end. A symbol with a gap is drawn as large as the
+    number inside it needs. Returns the bounding box (page mm)."""
     tip = np.asarray(tip, float); s = np.asarray(start, float)
     h = 3.4
+    if kind not in ('fillet', 'square', 'V', 'bevel'):
+        raise WeldSymbolError(f"weld kind {kind!r}: use fillet, square, V or bevel")
     sz = weld_size(size, units); osz = weld_size(other_size, units) if other_size else sz
-    room = 2.6 + max(_tw(sz, 2.3), _tw(osz, 2.3)) + h / 2 + 1.0     # size text clears the all-around circle and arrow line
+    angs, gp = weld_groove(kind, side, angle, gap, other_angle, units)
+    c = GROOVE_CLEAR; wg = _tw(gp, GROOVE_GAP_H) if gp else 0.0
+    hs = h; half0 = half = {'fillet': h / 2, 'square': 0.8, 'V': h * 0.55, 'bevel': h / 2}[kind]
+    if gp:      # the symbol grows until the gap's number stands inside it clear of its lines
+        if kind == 'square':
+            half = max(half0, wg / 2 + c)
+        elif kind == 'V':
+            hs = max(h, (wg + 2 * c * 1.15) / 1.1 + GROOVE_GAP_H); half = hs * 0.55
+        else:
+            hs = max(h, wg + c + c * 1.42 + GROOVE_GAP_H); half = hs / 2
+    grow = half - half0
+    wa = max((_tw(a, GROOVE_ANGLE_H) for a in angs.values()), default=0.0)
+    room = max(2.6 + max(_tw(sz, 2.3), _tw(osz, 2.3)) + h / 2 + grow + 1.0,     # size text clears the all-around circle and arrow line
+               (wa / 2 + (4.4 if field else 2.4)) if angs else 0.0)             # and the angle the field flag
     xm = s[0] + direction * max(ref_len * 0.5, room)
-    ref_len = max(ref_len, abs(xm - s[0]) + h / 2 + 4 + (_tw(length, 2.3) + 1 if length else 0))
+    ref_len = max(ref_len, abs(xm - s[0]) + h / 2 + grow + 4 + (_tw(length, 2.3) + 1 if length else 0), abs(xm - s[0]) + wa / 2 + 2)
     e = s + [direction * ref_len, 0]
     sh.leader([tip, s], name=f'weld symbol {tail or sz}', on=e)      # the arrow line: the one leader arrowhead (DRAWING-RULES 108); the reference line is its level part (108a)
     sh.line(s, e, 'vis')
-    for sg in {'arrow': [-1], 'other': [1], 'both': [-1, 1]}[side]:
+    sides = {'arrow': [-1], 'other': [1], 'both': [-1, 1]}[side]
+    for sg in sides:
         y = s[1]
         if kind == 'fillet':      # vertical leg always on the left
             sh.pl([(xm - h / 2, y), (xm - h / 2, y + sg * h), (xm + h / 2, y)], 'vis')
         elif kind == 'square':
-            sh.line((xm - 0.8, y), (xm - 0.8, y + sg * h), 'vis'); sh.line((xm + 0.8, y), (xm + 0.8, y + sg * h), 'vis')
+            sh.line((xm - half, y), (xm - half, y + sg * hs), 'vis'); sh.line((xm + half, y), (xm + half, y + sg * hs), 'vis')
         elif kind == 'V':
-            sh.pl([(xm - h * 0.55, y + sg * h), (xm, y), (xm + h * 0.55, y + sg * h)], 'vis')
-        elif kind == 'bevel':
-            sh.pl([(xm - h / 2, y + sg * h), (xm - h / 2, y), (xm + h / 2, y + sg * h)], 'vis')
+            sh.pl([(xm - half, y + sg * hs), (xm, y), (xm + half, y + sg * hs)], 'vis')
         else:
-            raise WeldSymbolError(f"weld kind {kind!r}: use fillet, square, V or bevel")
+            sh.pl([(xm - half, y + sg * hs), (xm - half, y), (xm + half, y + sg * hs)], 'vis')
+        out = hs      # how far this side reaches from the reference line
         if contour == 'flat':
-            sh.line((xm - h * 0.7, y + sg * (h + 1.0)), (xm + h * 0.7, y + sg * (h + 1.0)), 'vis')
+            out = hs + 1.0; sh.line((xm - h * 0.7 - grow, y + sg * out), (xm + h * 0.7 + grow, y + sg * out), 'vis')
+        if gp and sg == sides[-1]:      # once: on the other side of a weld on both sides
+            gx = xm if kind != 'bevel' else xm - half + c + wg / 2
+            gy = hs - GROOVE_GAP_H / 2 if kind != 'square' else c + GROOVE_GAP_H / 2
+            sh.txt(gx, y + sg * gy, gp, h=GROOVE_GAP_H)
+        if sg in angs:
+            sh.txt(xm, y + sg * (out + c + GROOVE_ANGLE_H / 2), angs[sg], h=GROOVE_ANGLE_H)
+            out += c + GROOVE_ANGLE_H
         t = sz if sg == -1 else osz
         if t:
-            sh.txt(xm - h / 2 - 1.0, y + sg * h / 2, t, h=2.3, ha='right')
+            sh.txt(xm - h / 2 - grow - 1.0, y + sg * h / 2, t, h=2.3, ha='right')
         if length:
-            sh.txt(xm + h / 2 + 1.0, y + sg * h / 2, length, h=2.3, ha='left')
+            sh.txt(xm + h / 2 + grow + 1.0, y + sg * h / 2, length, h=2.3, ha='left')
     if all_around:
         sh.circle(s, 1.4, 'vis')
     if field:
@@ -1769,7 +1893,8 @@ def weld_symbol(sh, tip, start, kind='fillet', side='arrow', size=None, length='
             a = e[0] + direction * 2.6; b = e[0] + direction * (3.8 + _tw(tail, 2.2) * 1.2)
             sh.pl([(a, e[1] - 2.0), (b, e[1] - 2.0), (b, e[1] + 2.0), (a, e[1] + 2.0)], 'vis', closed=True)
     xs = [s[0], e[0] + direction * (3.2 + _tw(tail, 2.2) if tail else 0), tip[0]]
-    return (min(xs), min(s[1], tip[1]) - 5, max(xs), max(s[1], tip[1]) + 5)
+    far = max(5.0, hs + (1.0 if contour == 'flat' else 0) + (c + GROOVE_ANGLE_H if angs else 0) + 0.5)
+    return (min(xs), min(s[1], tip[1]) - far, max(xs), max(s[1], tip[1]) + far)
 
 
 def weld_key(sh, x, y, units=None):
@@ -1849,18 +1974,19 @@ def _balloon(sh, n, c, tip):
 
 
 WELD_KINDS = {'fillet': 'FILLET', 'square': 'SQUARE BUTT', 'V': 'SINGLE V', 'bevel': 'SINGLE BEVEL'}
-WELD_COLS = (12, 36, 14, 15, 13, 9, 15, 14, 17)        # 145 mm, right column above the cut list (rule 103)
+WELD_COLS = (12, 36, 14, 15, 13, 9, 15)        # 114 mm, right column above the cut list (rule 103)
 
 
 def _weld_key(w, process=None):
     return (w.get('kind', 'fillet'), w.get('side', 'arrow'), repr(w.get('size')), repr(w.get('other_size')),
-            str(w.get('length', '')), w.get('process', process), w.get('angle'), w.get('gap'), w.get('contour'),
+            str(w.get('length', '')), w.get('process', process), w.get('angle'), w.get('gap'), w.get('other_angle'), w.get('contour'),
             bool(w.get('all_around')), bool(w.get('field')))
 
 
 def weld_rows(welds, process=None, units=None):
     """the weld table (rule 103): identical welds share one number W1, W2 ... (in order of first appearance) and one row;
-    QTY adds up their places; PROCESS is '-' until the engineer gives one. Returns (numbers per weld, rows)."""
+    QTY adds up their places; PROCESS is '-' until the engineer gives one. Groove angle and root gap are on the symbol, not
+    here (rule 90a); welds that differ only in those still get their own number. Returns (numbers per weld, rows)."""
     keys, rows, nums = {}, [], []
     for w in welds:
         k = _weld_key(w, process)
@@ -1872,9 +1998,7 @@ def weld_rows(welds, process=None, units=None):
                 (', ALL AROUND' if w.get('all_around') else '') + (', FIELD' if w.get('field') else '')
             rows.append([f"W{len(rows) + 1}", typ, {'arrow': 'ARROW', 'other': 'OTHER', 'both': 'BOTH'}[side],
                          (f"{sz}/{osz}" if side == 'both' and osz != sz else sz) or '-', str(w.get('length') or 'FULL'), 0,
-                         str(w.get('process', process) or '-'),
-                         f"{float(w['angle']):g}°" if w.get('angle') is not None else '-',
-                         _weld_len(w['gap'], units) if w.get('gap') is not None else '-'])
+                         str(w.get('process', process) or '-')])
         i = keys[k]; rows[i][5] += int(w.get('places') or 1); nums.append(rows[i][0])
     for rw in rows:
         rw[5] = str(rw[5])
@@ -1882,10 +2006,9 @@ def weld_rows(welds, process=None, units=None):
 
 
 def weld_table(sh, x0, ytop, rows):
-    """WELD | TYPE | SIDE | SIZE | LENGTH | QTY | PROCESS | GROOVE ANGLE | ROOT GAP (rule 103). Returns the bottom y."""
-    y = table(sh, x0, ytop, WELD_COLS, ['WELD', 'TYPE', 'SIDE', 'SIZE', 'LENGTH', 'QTY', 'PROCESS', 'ANGLE', 'ROOT GAP'],
-              rows, title='WELD TABLE', h=2.0)
-    sh.txt(x0, y - 2.5, 'WELD NO. IN EACH SYMBOL TAIL. QTY = PLACES. ANGLE = GROOVE ANGLE.', h=2.0, ha='left', va='top')
+    """WELD | TYPE | SIDE | SIZE | LENGTH | QTY | PROCESS (rule 103). Returns the bottom y."""
+    y = table(sh, x0, ytop, WELD_COLS, ['WELD', 'TYPE', 'SIDE', 'SIZE', 'LENGTH', 'QTY', 'PROCESS'], rows, title='WELD TABLE', h=2.0)
+    sh.txt(x0, y - 2.5, 'WELD NO. IN EACH SYMBOL TAIL. QTY = PLACES.', h=2.0, ha='left', va='top')
     return y - 5
 
 
@@ -1915,7 +2038,8 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     spec: pn, title, file (source model name), units, weld_process and weld_quality (the engineer's, e.g. '135' and 'ISO 5817-C'; left out, neither prints),
     items [{item, qty, desc, stock, length (mm), angles (a1, a2), shapes [solids], balloon (x, y, z), balloon_off (dx, dy)}],
     welds [{view, at (x, y, z), ref (dx, dy) page offset of the reference line start from the tip, kind, side, size (('z', mm)),
-    other_size, length, all_around, field, places, process, contour, angle (groove, deg), gap (root, mm)}],
+    other_size, length, all_around, field, places, process, contour, angle (groove, deg), gap (root, mm) and other_angle (the other
+    side's, a weld on both sides with two angles): on the symbol itself, rule 90a}],
     weld_table (True: number the welds W1 ... in the symbol tails and list them in a weld table, rule 103),
     dims [(orient, view, p1, p2, offset_mm, text?)], notes."""
     from build123d import Compound
@@ -1947,15 +2071,14 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     cut_top = 62 + 3 + 5 + ntab * 4.6 + 4
     welds = list(spec.get('welds', []))
     wt = bool(spec.get('weld_table'))
-    if not wt and any(w.get('angle') is not None or w.get('gap') is not None for w in welds):
-        raise WeldSymbolError("groove angle and root gap go in the weld table (spec weld_table=True, rule 103); "
-                              "the symbol itself does not carry them yet")
+    for w in welds:      # before the heavy work: a fillet with a groove angle, a square butt with one (rule 90a)
+        weld_groove(w.get('kind', 'fillet'), w.get('side', 'arrow'), w.get('angle'), w.get('gap'), w.get('other_angle'), units)
     wnums, wrows = weld_rows(welds, process, units) if wt else ([], [])
     wt_top = cut_top + (len(wrows) + 2) * 4.6 + 8 if wt else None
     top = wt_top if wt else cut_top
     room = min(170 / max(W + D, 1), (262 - 122 - 38) / max(H + D, 1)); s = spec.get('scale') or pick_scale(room)
     cr = dwg.company_row(spec)   # whose design (DRAWING-RULES 43)
-    info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=rev or '-',
+    info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=dwg.rev_box(spec, rev),
                 revlog=revrows, company=cr['company'], logo=cr['logo'], drawn=spec['_drawn'], approved=spec.get('approved'), date=spec['_approval']['date'],
                 scale=scale_str(s), tol=spec.get('tol') or weldment_tol_block(units, spec.get('process')), projection=proj)
     sh = Sheet(); frame(sh, info, 1, 1)
@@ -2001,7 +2124,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
         boxes.append(weld_symbol(sh, tip, st, w.get('kind', 'fillet'), w.get('side', 'arrow'), w.get('size'),
                                  w.get('length', ''), w.get('all_around', False), w.get('field', False), tail,
                                  w.get('contour'), w.get('ref_len', 28.0), w.get('direction', 1), w.get('other_size'), units,
-                                 tail_box=wt))
+                                 tail_box=wt, angle=w.get('angle'), gap=w.get('gap'), other_angle=w.get('other_angle')))
     nb = 0
     for it in items:
         if it.get('balloon') is not None:

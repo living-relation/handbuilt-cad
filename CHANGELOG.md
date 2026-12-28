@@ -22,6 +22,107 @@
 - A covered corner is no longer taken for a shown one at small scales.
 - Not changed: counts on a flat pattern and in the view of an angled face. They already counted only that view's own features.
 
+## 2026-12-27: A voltage in a wire label is no longer read as a tolerance
+
+- A label such as Switched +12 V held the drawing for a tolerance nobody typed. The check now leaves signed volts, amps, watts, hertz, temperatures and wire sizes alone.
+- Every real typed tolerance, such as +0.08/0 or +0.1 mm, is still caught, also when a voltage stands in the same text.
+
+## 2026-12-27: An edge you can't see no longer blocks a dimension
+
+- The check that asks "could a reader mistake this edge for another one?" also counted edges deep inside or behind the part that the view never prints. On the side of a large box base no dimension could pass.
+- It now counts only edges the view prints. An edge seen through an opening, or drawn dashed, is still caught.
+
+## 2026-12-27: A typed tolerance is never missed because of how it is written
+
+- A hole callout such as ⌀5.0 +0.08/0 THRU went out as READY with nobody's initials against it, because the check only knew ±.1 and +.1/-.0. It now also sees a zero with no sign, +.1 on its own, two limits (5.0/5.1), MAX or MIN, and a fit such as H7.
+- Such a drawing now says NOT READY until the tolerance is taken off or accepted with the initials of the engineer who gave it. That includes one carried over from the last revision.
+- Nothing on the sheets looks different.
+
+## 2026-12-27: 3D print tolerance blocks by print method, with height apart from width and length
+
+- A 3D printed part's tolerance block now depends on how it is printed, and height (Z, along the build) has its own numbers, looser than width and length (XY). Inch `.XX / .XXX`, plus or minus; `.X` is `.1` for all (the mm block shows the same amounts):
+  - MJF: XY `.03 / .020`, Z `.04 / .030`.
+  - SLS: XY `.03 / .020`, Z `.04 / .035`.
+  - SLA: XY `.03 / .020`, Z `.03 / .025`.
+  - FDM, and a print that names no method: XY `.03 / .025`, Z `.04 / .035`.
+  - Before: `.2 / .03 / .020` for all but FDM, and `.3 / .06 / .039` for FDM.
+- New spec field `build_direction` (a model axis such as `+Z`): the block then shows an `XY` and a `Z` column, and sheet 1 shows one arrow marked `Z` with `BUILD DIRECTION` beside a view. The program never picks the direction.
+- With no build direction the block has one column with the height numbers, the looser set.
+- Nothing else on a drawing changes.
+
+## 2026-12-27: Callout text never sits on the part
+
+- On a flat pattern, a hole, slot or radius callout whose text was written on the blank now stands off it, beside the nearest clear edge, with the leader running out to it. A callout that already stood off the blank stays where it was.
+- Machined part views already kept callout text off the part; that is now a written rule with its own test.
+- When a sheet has no room off the part on any side, the text goes on the part as before and the drawing prints a warning. It never stops the drawing.
+
+## 2026-12-26: Slots are sized by their end radius and placed by both radius centers, on every part
+
+- A slot prints its end radius, 2X R5, with a location line to each of its two radius centers and a cross on each. Nothing is placed or marked at its middle. This is the way the owner circled as correct.
+- Flat patterns now read the same way. Until now they printed SLOT 6 X 14 CENTER TO CENTER THRU with one location to the slot's middle.
+- On machined and cut parts the radius callout's leader leaves the slot's near end and runs outward, instead of crossing the part. A blind slot shows its depth beside the radius.
+- The engineer can pick another style for a drawing: one callout with the distance between the radius centers, one with the overall length, or two dimensions on the slot. The style never depends on how the part is made.
+
+## 2026-12-27: Leader lines that touch now count as crossed
+
+- Two balloons side by side could have the level ends of their leader lines meet in the middle. On paper that looked like one line joining the two balloons, and the drawing counted it as no crossing.
+- Leader lines that touch or lie on top of each other now count the same as lines that cross: in the warning under the READY line, in each view's count, and when the drawing decides whether to re-arrange a view's balloons.
+- Level ends that face each other now keep 3 mm of paper between them. Where a row has no room for that, the balloon moves out of the row or goes to a view with more room.
+- A view with no crossed or touching lines is drawn exactly as before. A very crowded view that must keep all its balloons may show one more warning than before, because touching now counts.
+
+## 2026-12-27: Circuit boards on assembly drawings are drawn as a plain board with a few main parts
+
+- An assembly drawing no longer draws every resistor and chip. A circuit board is a plain rectangle with its screw holes, its connectors, the parts that touch something else, and its tallest parts.
+- The model and the parts list do not change, and a drawing of the board itself still shows everything.
+- An engineer can name the parts to show on one drawing, or have the whole board drawn.
+- Sheets with a full board on them are made much faster: a sample with 144 components took 19 seconds instead of 74, with the speed-up below already in.
+
+## 2026-12-27: Slow drawings really go faster in cloud sessions
+
+- After a yes to "draw it faster", a cloud session with 4 cores still drew one view at a time. It now draws up to 3 at once and keeps one core free. The drawing comes out exactly the same.
+- Other long CAD jobs in a cloud session get the same room.
+- Nothing changes on your own PCs: they keep the same cores and memory free for Fusion and your other programs.
+
+## 2026-12-26: Fewer revision triangles, rev letters without an approval step, an ECR column and month/day/year dates
+
+- Revision triangles: one near each view that changed (off its upper right corner, never on the view) and one beside the parts list, however many things changed there. The revision table's description says what changed. No more triangle on every changed spot and row.
+- A triangle that finds no room at full size is drawn smaller.
+- A drawing in a job with no approval step (the normal case: personal projects, anyone working alone) prints its rev letter as soon as it is made. APPROVED BY and DATE may stay blank, and nothing calls the drawing unfinished because of it.
+- One letter a day there: a model changed again on the day its newest letter was made keeps that letter. The change is added to that letter's row in the rev log.
+- A job that does have an approval step prints no letter in the REV box until it is approved. Its rev log and triangles still show the letter.
+- The revision table has a new first column, ECR, for the change request number (up to ECR-999999 on one line). It is blank where there is none.
+- The revision table prints its dates month/day/year with four-digit years, such as 04/03/2026. The title block date is unchanged, and rev log files are read as before.
+- The ECR, REV, BY and DATE columns are only as wide as their longest text, so DESCRIPTION gets the rest of the same 108 mm table.
+- A date typed into a rev log with slashes and a four-digit year that could be read two ways (03/04/2026) now stops the run and asks for year-month-day. One that reads only one way (25/03/2026, 03/25/2026) is taken that way.
+## 2026-12-26: No cosmetic threads in assembly drawings
+
+- An assembly drawing no longer draws thread lines (cosmetic threads) in any view, at any size: a screw or a threaded hole there is a plain outline. This is how SolidWorks does it.
+- A person can turn them on for one drawing: for every view, or only for the views named. Turned on, they look as they did before.
+- Part drawings are unchanged. A thread size the engineer wrote on the drawing stays: that is text, not thread lines. The check report still lists every thread.
+
+## 2026-12-26: Groove angle and root gap now print on the weld symbol
+
+- A butt weld's root gap prints inside its weld symbol, and its groove angle just beyond the symbol's open end. Before, both were only in the weld table.
+- The weld table no longer has the ANGLE and ROOT GAP columns.
+- It works for square, V and bevel welds, on the arrow side, the other side and both sides, with one number or both. On a weld on both sides the angle prints on each side and the gap once.
+- A symbol with a gap is drawn a little larger, so the number never touches its lines. A weld with neither number looks as before.
+- A weldment no longer needs a weld table to carry these numbers.
+- Nothing to do on a PC.
+## 2026-12-26: New default tolerance blocks
+
+- The default numbers in the tolerance block changed for most ways of making a part. They now go by decimal places, whatever the part's size, and are looser only where a process can't hold them. Each number has a named shop or engineering source; the ISO classes are no longer the basis.
+- Inch `.X / .XX / .XXX`, all plus or minus (the mm block shows the same amounts):
+  - Machined metal, assemblies, nothing named: `.1 / .01 / .005`, as before.
+  - Router, laser under 1/4 in, punch up to .13 in: `.1 / .01 / .005` (the last was `.008`).
+  - Laser 1/4 in and thicker, waterjet, machined plastic or wood: `.1 / .02 / .010` (was `.2 / .03 / .020`).
+  - Punch over .13 in: `.1 / .02 / .015` (was `.2 / .03 / .020`).
+  - Bent sheet metal: `.1 / .03 / .020` (the first was `.2`).
+  - Welded sheet metal: `.1 / .06 / .030` (was `.2 / .08 / .039`). Plasma: the same (was `.3 / .06 / .039`).
+  - Sawn metal: `.1 / .06 / .030` (was `.1 / .01 / .005`, so this one got looser). Holes drilled in a sawn part take these rows too: a hole that matters needs your own tolerance beside it.
+  - Large weldments: `.2 / .13 / .063`.
+- A laser cut now changes to the looser rows at 1/4 in (it was over .13 in). Waterjet and plasma no longer change with thickness.
+- Weldments come in two kinds now: welded sheet metal and large weldment. The "how is it made" question offers both. A drawing whose saved answer only says "weldment" or "welded" stops and asks which one it is. It never guesses.
+- Not changed: 3D prints (their new numbers come separately), circuit boards, harnesses, engraved marks, angles, and how the block looks.
 ## 2026-12-27: Big assembly drawings are made faster
 
 - Assembly drawings take much less time and come out exactly the same. A sample enclosure with 10 views went from about 2 minutes to 45 seconds. How much a real drawing gains depends on its parts.

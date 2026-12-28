@@ -17,6 +17,7 @@ This repo holds the CAD plugin only. No file, rule, check or hook of another plu
 | SPEC (done criteria) | `pipelines/fairsolid/docs/SURFACE_FIT_PLAN.md` (Fairsolid pipeline only; the rest of the repo has none) | before changing Fairsolid |
 | Data (values) | `cad-tools.lock.yaml` (tool pins) | before changing a pinned tool |
 | Live state | `STATE.md` (trunk), `STATE-<slug>.md` (committed on its branch), `archives/` | every session; `archives/` only for history |
+| Goal and finish list | `GOAL.md` (the owner's words; only the owner changes them) | starting new work: say which finish line it serves |
 | Backlog | `BACKLOG.md` | picking the next task, or recording an after-merge step |
 | Automation registry | `automation.yml` | before adding or changing a script, hook or CI job (`tests/test_automation_list.py` checks it) |
 | Branch checklist | `TASK.md` at the worktree root, git-ignored | while working the branch |

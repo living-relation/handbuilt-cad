@@ -13,6 +13,9 @@ All our jobs together may use at most SHARE = 40% (HBCAD_SHARE, never above 50%)
 that are free after that reserve and after what other programs are using right now.
   light job: up to LIGHT_CAP (2) threads; several run side by side while the share lasts
   heavy job: the whole share, and only alone
+A cloud session's own machine (CLAUDE_CODE_REMOTE=true, no Windows side) is different: nobody has Fusion or anything else
+open there and it is thrown away afterwards. There one core and the memory reserve are kept, and our jobs may use the rest
+(HBCAD_SHARE and HBCAD_RESERVE_CORES still override). Work already running there still counts against it.
 A busy PC shrinks the share, so jobs back off. A job that does not fit waits and is checked again
 (job_run.py --wait); nothing is oversubscribed.
 It never changes the WSL limits (no .wslconfig change) and never reads or writes outside /proc and the probe.
@@ -42,6 +45,7 @@ class Snapshot:
     host_ram_free: int | None = None
     host_ram_total: int | None = None
     source: str = "linux"
+    cloud: bool = False   # a cloud session's throwaway machine: no user and no other programs to keep cores for
 
 
 def _meminfo() -> tuple[int, int]:
@@ -77,6 +81,12 @@ def _host_probe(timeout: float = 20.0) -> dict | None:
         return None
 
 
+def _is_cloud() -> bool:
+    """Only a Claude cloud session's Linux machine. Never Windows and never WSL, whatever the variable says."""
+    return (os.environ.get("CLAUDE_CODE_REMOTE") == "true" and os.name == "posix"
+            and "microsoft" not in os.uname().release.lower() and not shutil.which("powershell.exe"))
+
+
 def snapshot(own_threads_running: int = 0, host: bool = True) -> Snapshot:
     cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
     avail, total = _meminfo()
@@ -85,6 +95,9 @@ def snapshot(own_threads_running: int = 0, host: bool = True) -> Snapshot:
     except (OSError, AttributeError):
         load = 0.0
     s = Snapshot(cores=cores, ram_avail=avail, ram_total=total, load=load)
+    s.cloud = _is_cloud()
+    if s.cloud:
+        s.source = "cloud"
     h = _host_probe() if host else None
     if h:
         s.host_cores = int(h.get("cores") or 0) or None
@@ -107,11 +120,12 @@ class Budget:
 
 def compute(s: Snapshot, running_threads: int = 0, running_ram: int = 0, env=None) -> Budget:
     """Modest, never greedy: all jobs together get at most SHARE (40%, never above 50%) of what is
-    free after a firm reserve for the host, and less when the machine is busy."""
+    free after a firm reserve for the host, and less when the machine is busy. On a cloud session's own
+    machine: everything free but one core and the memory reserve."""
     env = os.environ if env is None else env
-    share = min(0.5, float(env.get("HBCAD_SHARE") or SHARE))
+    share = 1.0 if s.cloud and not env.get("HBCAD_SHARE") else min(0.5, float(env.get("HBCAD_SHARE") or SHARE))
     ref_cores = s.host_cores or s.cores
-    reserve_cores = int(env.get("HBCAD_RESERVE_CORES") or max(2, math.ceil(ref_cores * 0.25)))
+    reserve_cores = int(env.get("HBCAD_RESERVE_CORES") or (1 if s.cloud else max(2, math.ceil(ref_cores * 0.25))))
     total_ram = s.host_ram_total or s.ram_total
     reserve_ram = int(float(env.get("HBCAD_RESERVE_RAM_GB") or 0) * GB) or max(4 * GB, int(total_ram * 0.15))
     outside = max(0.0, s.load)  # busy cores not ours (Linux side)

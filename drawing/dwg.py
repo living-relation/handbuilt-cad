@@ -160,7 +160,10 @@ PROCESSES={
     'waterjet':('Waterjet cut','cut',r'(?:CNC[\s-]+)?WATER[\s-]?JET(?:[\s-]?CUT)?'),
     'punch':('Punched (turret punch)','cut',r'(?:CNC[\s-]+)?PUNCH(?:ED)?'),
     'press_brake':('Press brake (cut and bent sheet metal)','bent',r'PRESS[\s_-]?BRAKE(?:D)?|BRAKE[\s-]?FORMED|BENT'),
-    'weldment':('Weldment: cut, bent and welded, by hand','welded',r'(?:HAND[\s-]?)?WELD(?:ED|MENT|MENTS|ING)?'),
+    'welded_sheet':('Welded sheet metal: cut, bent and welded','welded',r'WELDED[\s_-]?SHEET(?:[\s_-]?METAL)?|SHEET[\s_-]?METAL[\s_-]?WELDMENTS?'),
+    'large_weldment':('Large weldment','welded',r'LARGE[\s_-]?WELDMENTS?'),
+    # welded, kind not said: never a choice and never a block of its own; the user is asked which of the two above
+    'weldment':('Welded, kind not said','welded',r'(?:HAND[\s-]?)?WELD(?:ED|MENT|MENTS|ING)?'),
     'fdm':('3D print, FDM / FFF','printed',r'FDM|FFF'),
     'mjf':('3D print, MJF','printed',r'MJF|(?:HP[\s-]?)?MULTI[\s-]?JET(?:[\s-]?FUSION)?'),
     'sls':('3D print, SLS','printed',r'SLS'),
@@ -172,7 +175,7 @@ PROCESSES={
     'generic':('Generic (assemblies, anything that fits no other)','generic',r'GENERIC|ASSEMBL(?:Y|IES)'),
 }
 _PROC_RE=re.compile('|'.join(f'(?P<{k}>{v[2]})' for k,v in PROCESSES.items()).join(('(?<![A-Za-z0-9])(?:',')(?![A-Za-z0-9])')),re.I)
-# when a note names several, the block follows the strongest kind (a cut, bent and welded part is a weldment)
+# when a note names several, the template follows the strongest kind (a cut, bent and welded part is a weldment)
 _KIND_ORDER=('welded','bent','pcb','harness','printed','cut','machined','generic')
 
 def process_keys(process=None):
@@ -292,7 +295,7 @@ def first_drawing(rev=None):
 def process_choices():
     """the first-drawing question's choices: every PROCESSES key with its label, e.g. 'laser (Fiber laser cut
     (metal))'. The answer saves the key(s) in spec 'process', several allowed ('laser, press_brake')."""
-    return [f"{k} ({v[0]})" for k,v in PROCESSES.items()]
+    return [f"{k} ({v[0]})" for k,v in PROCESSES.items() if k!='weldment']
 
 def check_process(spec,template,rev=None):
     """DRAWING-RULES 58a. Before a part's first drawing the user says how it is made (spec 'process', with
@@ -316,68 +319,101 @@ def check_process(spec,template,rev=None):
     if route not in _ROUTES_FOR[template]:
         raise ProcessMismatch(f"{pn}: the process note {p!r} means {PROCESS_ROUTES[route]}; draw it with "
                               f"{_DRAW_WITH[route]}, not this template (DRAWING-RULES 58a)")
+    q=weld_kind_question(p,pn)   # welded: which of the two kinds picks the block
+    if q: raise q
     if route=='cut' and template=='part' and not _CUT_METHOD.search(str(p)):
         raise ProcessQuestion(f"{pn}: cut only, but the process note {p!r} names no cut method.",CUT_METHODS)
     return dict(process_route=route,process_confirmed=True)
 
 # One simple tolerance block for every process (DRAWING-RULES 58): .X / .XX / .XXX rows (mm: X / X.X / X.XX),
 # ANGLES ±1°, ASME Y14.5; angles in whole degrees only.
-# The owner, 2026-12-22: "Every tolerance block needs to come from a standard of some sort typically ISO ... and they
-# should never change unless there's a need to reference a different or tighter standard"; "they shouldn't be just
-# really tight standards simply just because it's possible. We have to allow some wiggle room for process variation
-# ... Tolerance blocks should be a more general looser tolerance that we can use on average overall for everything".
-# The owner, 2026-12-25 (R1 a): machined metal and the general block start with the numbers CAD programs ship ('CAD').
-# Every other row is a value read from a general-tolerance standard's own table (mm), at three sizes of that table:
-#   X.XX / .XXX = sizes over 6 up to 30 mm (ISO 13920: 2 up to 30), X.X / .XX = over 30 up to 120 mm,
-#   X / .X = over 2000 up to 4000 mm (the largest size the tables list).
-# The mm block prints these values; the inch block prints them converted and rounded to the row's decimals.
-TOL_STD={   # mm: (X, X.X, X.XX)
-    'CAD':(2.0,0.3,0.13),          # CAD program defaults: .XX ±.01, .XXX ±.005 in (Onshape's shipped list); .X as class m. Not a standard
-    'ISO 2768-m':(2.0,0.3,0.2),    # ISO 2768-1 table 1, class m (medium)
-    'ISO 2768-c':(4.0,0.8,0.5),    # class c (coarse)
-    'ISO 2768-v':(8.0,1.5,1.0),    # class v (very coarse)
-    'ISO 13920-B':(6.0,2.0,1.0),   # ISO 13920 table 1, class B (welded constructions)
+# The owner, 2026-12-26: defaults by decimal places, whatever the part size, in the numbers people normally use, looser
+# only where a process cannot hold them. Each row has a named shop or engineering source (the table in DRAWING-DETAILS
+# 58); this replaces the 2026-12-22 rule that every row is a value from an ISO general-tolerance class.
+# How a row was filled from its source: from a range, .XX takes the looser end and .XXX the tighter; from one number,
+# .XXX takes it and .XX is the next looser two-decimal step; .X is the smallest one-decimal value still looser than .XX.
+# The inch values are the defaults; each is kept here as its mm value, and the inch block prints it converted back and
+# rounded to the row's decimals, so both blocks allow the same amount per row.
+TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
+    'CAD':(2.0,0.3,0.13),            # .1 / .01 / .005   machined metal, assemblies, unnamed; router, thin laser, thin punch
+    'PCB':(2.0,0.3,0.2),             # .1 / .01 / .008   circuit boards (not changed 2026-12-26)
+    'CUT .010':(2.0,0.5,0.25),       # .1 / .02 / .010   laser 1/4 in and up, waterjet, machined plastic or wood
+    'PUNCH .015':(2.0,0.5,0.38),     # .1 / .02 / .015   punch over .13 in
+    'BENT':(2.0,0.8,0.5),            # .1 / .03 / .020   bent sheet metal
+    'ROUGH':(2.0,1.5,0.76),          # .1 / .06 / .030   welded sheet metal, plasma, sawn metal
+    'LARGE WELDMENT':(5.0,3.2,1.6),  # .2 / .13 / .063   large weldments
+    # 3D prints, one block per print method (the owner, 2026-12-26): width and length (XY, within a layer) and height
+    # (Z, across the layers, the build direction) hold differently. PRINT_Z gives each method's height row.
+    'PRINT XY':(2.0,0.8,0.5),        # .1 / .03 / .020   MJF, SLS, SLA: width and length
+    'FDM XY':(2.0,0.8,0.64),         # .1 / .03 / .025   FDM and a print whose method is not named: width and length
+    'SLA Z':(2.0,0.8,0.64),          # .1 / .03 / .025   SLA: height
+    'MJF Z':(2.0,1.0,0.76),          # .1 / .04 / .030   MJF: height
+    'LAYER Z':(2.0,1.0,0.89),        # .1 / .04 / .035   SLS, FDM and unnamed: height (FDM's is an estimate, no source)
 }
-# Which standard each process takes: the general, looser class with room for process variation, never the tightest the
-# process can hold. Another tolerance is the engineer's to put beside its own dimension, never the program's.
+# Which row each process takes. Another tolerance is the engineer's to put beside its own dimension, never the program's.
 TOL_CLASS={
     'generic':'CAD',              # assemblies and anything that names no process
-    'mill':'CAD','turn':'CAD','saw':'CAD',   # machined metal
-    'router':'ISO 2768-m','laser':'ISO 2768-m','co2_laser':'ISO 2768-m','punch':'ISO 2768-m','pcb':'ISO 2768-m',
-    'waterjet':'ISO 2768-c','press_brake':'ISO 2768-c',
-    'mjf':'ISO 2768-c','sls':'ISO 2768-c','sla':'ISO 2768-c','printed':'ISO 2768-c',
-    'fdm':'ISO 2768-v','plasma':'ISO 2768-v',
-    'weldment':'ISO 13920-B',
+    'mill':'CAD','turn':'CAD',    # machined metal
+    'router':'CAD','laser':'CAD','co2_laser':'CAD','punch':'CAD',   # laser and punch: thin stock, see THICK_CUT
+    'pcb':'PCB',
+    'waterjet':'CUT .010',
+    'press_brake':'BENT',
+    'welded_sheet':'ROUGH','plasma':'ROUGH','saw':'ROUGH',
+    'large_weldment':'LARGE WELDMENT',
+    'mjf':'PRINT XY','sls':'PRINT XY','sla':'PRINT XY','fdm':'FDM XY','printed':'FDM XY',   # width and length; height: PRINT_Z
 }
-SOFT_CLASS='ISO 2768-c'       # machined plastics and wood
-THICK_CUT_CLASS='ISO 2768-c'  # metal cut over .13 thick (a router keeps its class at any thickness)
-THICK_CUT_KEYS=('laser','co2_laser','punch','waterjet','plasma')
-# Angles: ±1° is ISO 2768-1 table 3 (m up to 10 mm, c over 10 up to 50, v over 50 up to 120) and covers ISO 13920-B
-# (±45' up to 400 mm) in whole degrees; long sheet metal bends: ±2° (v over 10 up to 50).
+PRINT_Z={'mjf':'MJF Z','sls':'LAYER Z','sla':'SLA Z','fdm':'LAYER Z','printed':'LAYER Z'}
+SOFT_CLASS='CUT .010'         # machined plastics and wood
+# thicker stock: key -> (thickness in inches, True when that thickness itself is already the thicker row, the row).
+# Laser and CO2 laser change at 1/4 in (1/4 itself is thicker); punch changes over .13 in. Waterjet, plasma and a
+# router keep their row at any thickness.
+THICK_CUT={'laser':(0.25,True,'CUT .010'),'co2_laser':(0.25,True,'CUT .010'),'punch':(0.13,False,'PUNCH .015')}
 ANGLE_TOL_LONG=2.0            # sheet metal bends longer than 24 in (spec long_bends)
 _DEC_SKIP=('laser_engrave','harness')   # marks only / harness block of its own
+WELD_KINDS=('welded_sheet','large_weldment')
 
-def tol_classes(process=None,material=None,t_mm=None):
+def weld_kind_question(process=None,pn=None):
+    """a ProcessQuestion when the process note says welded but not which kind (DRAWING-RULES 58a): welded sheet metal and
+    large weldments have different tolerance blocks, and the program never guesses which one a part is. None otherwise."""
+    keys=process_keys(process)
+    if 'weldment' not in keys or any(k in keys for k in WELD_KINDS): return None
+    return ProcessQuestion(f"{pn+': ' if pn else ''}the process note {process!r} says welded, but not which kind: welded sheet metal or a "
+                           "large weldment. They have different tolerance blocks.",[f"{k} ({PROCESSES[k][0]})" for k in WELD_KINDS])
+
+def print_keys(process=None):
+    """the 3D print methods a process note names, for the block's rows: the method itself ('mjf', 'sls', 'sla', 'fdm'), and
+    'printed' only when no method is named ('PROCESS: MJF, PA12' is MJF, not also an unnamed print)."""
+    ks=[k for k in process_keys(process) if k in PRINT_Z]
+    return [k for k in ks if k!='printed'] or ks
+
+def tol_classes(process=None,material=None,t_mm=None,axis='z'):
     """the TOL_STD rows a process note's block is made from (DRAWING-RULES 58), in TOL_STD order: one per named process
-    (none named: the generic one), ISO 2768-c added for machined plastic or wood and for a metal cut over .13 thick."""
-    keys=[k for k in process_keys(process) if k in TOL_CLASS]
-    cls={TOL_CLASS[k] for k in keys} or {TOL_CLASS['generic']}
+    (none named: the generic one), one more for machined plastic or wood and for a laser or punch cut in thicker stock.
+    A 3D print gives its height row (axis 'z', the looser one, so right for any size when the build direction is not
+    known) or its width and length row (axis 'xy'). A note that says welded without the kind raises ProcessQuestion."""
+    q=weld_kind_question(process)
+    if q: raise q
+    pk=print_keys(process)
+    keys=[k for k in process_keys(process) if k in TOL_CLASS and (k not in PRINT_Z or k in pk)]
+    cls={(PRINT_Z[k] if axis=='z' else TOL_CLASS[k]) if k in PRINT_Z else TOL_CLASS[k] for k in keys} or {TOL_CLASS['generic']}
     if material_kind(material) in ('plastic','wood') and process_kind(process) in ('machined','generic',''):
         cls.add(SOFT_CLASS)
-    if t_mm is not None and t_mm>0.13*MM_PER_IN+1e-9 and any(k in THICK_CUT_KEYS for k in keys):
-        cls.add(THICK_CUT_CLASS)
+    for k in keys:
+        if t_mm is not None and k in THICK_CUT:
+            lim,incl,row=THICK_CUT[k]; lim*=MM_PER_IN
+            if t_mm>lim+1e-9 or (incl and t_mm>=lim-1e-6): cls.add(row)
     return tuple(c for c in TOL_STD if c in cls)
 
-def mm_rows(process=None,material=None,t_mm=None):
+def mm_rows(process=None,material=None,t_mm=None,axis='z'):
     """the mm block's (X, X.X, X.XX) values, from TOL_STD; several processes: the loosest of each row, so no
-    step is held tighter than it can make."""
-    rows=[TOL_STD[c] for c in tol_classes(process,material,t_mm)]
+    step is held tighter than it can make. axis: a 3D print's height ('z') or width and length ('xy') rows."""
+    rows=[TOL_STD[c] for c in tol_classes(process,material,t_mm,axis)]
     return tuple(max(r[i] for r in rows) for i in range(3))
 
-def dec_rows(process=None,material=None,t_mm=None):
+def dec_rows(process=None,material=None,t_mm=None,axis='z'):
     """the inch block's (.X, .XX, .XXX) values: the mm rows converted and rounded (half up) to 1, 2 and 3 decimals,
     so both blocks allow the same amount per row."""
-    return tuple(math.floor(v/MM_PER_IN*10**d+0.5+1e-9)/10**d for v,d in zip(mm_rows(process,material,t_mm),(1,2,3)))
+    return tuple(math.floor(v/MM_PER_IN*10**d+0.5+1e-9)/10**d for v,d in zip(mm_rows(process,material,t_mm,axis),(1,2,3)))
 
 # harness wire / cable length: plus only (never short); bands: up to (in, mm), plus (in, mm); last band is a percent
 HARNESS_LEN=(((12,300),(1.0,25)),((60,1500),(2.0,50)),((120,3000),(4.0,100)),((300,7500),(6.0,150)),(None,(5,5)))
@@ -439,17 +475,48 @@ def finish_note(spec):
         raise ValueError(f"{spec.get('pn')}: the finish is {fin!r} but a note says FINISH: {typed!r}: one of them is wrong (DRAWING-RULES 43)")
     return notes+[f"FINISH: {fin}."] if fin and not typed else notes
 
-def tol_block(u=None,process=None,material=None,t_mm=None,angle=None):
+def _pad(t,x):
+    """t with spaces added until it is x mm wide at 1 mm text height, so columns line up in the sheet's font."""
+    while _tw(t+' ',1.0)<=x: t+=' '
+    return t
+
+BUILD_AXES={'X':(1,0,0),'Y':(0,1,0),'Z':(0,0,1)}
+
+def build_direction(spec):
+    """the model direction a 3D print is built up in, from spec 'build_direction' ('+Z', 'Z', '-Y' ... a model axis, the
+    engineer's word), as a unit vector; None when the spec gives none. The program never picks one (DRAWING-RULES 58c)."""
+    v=(spec or {}).get('build_direction')
+    if v in (None,''): return None
+    m=re.fullmatch(r'\s*([+-]?)\s*([XYZ])\s*',str(v),re.I)
+    if not m: raise ValueError(f"{(spec or {}).get('pn')}: spec 'build_direction' must be a model axis such as '+Z' or '-Y', got {v!r} (DRAWING-RULES 58c)")
+    return np.array(BUILD_AXES[m.group(2).upper()],float)*(-1 if m.group(1)=='-' else 1)
+
+def print_columns(process=None,build_dir=False):
+    """True when the block shows a 3D print's two columns, XY and Z: the note names a print and the build direction is given."""
+    return bool(build_dir) and bool(print_keys(process))
+
+def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=False):
     """the tolerance block for units u ('in' or 'mm'), the process note, the material and the thickness of a cut
     part (DRAWING-RULES 58): one simple block, .X / .XX / .XXX (mm: X / X.X / X.XX) with the values of each process
     (mm_rows, dec_rows), ANGLES ±1°, INTERPRET PER ASME Y14.5-2018. Harness: its own length block. Laser engraving adds a
     mark-position line. Units not known: no unit line and no linear rows, only angles and the ASME line.
-    A part made by more than one process gets one set, each row the loosest of its processes (DRAWING-RULES 58b)."""
+    A part made by more than one process gets one set, each row the loosest of its processes (DRAWING-RULES 58b).
+    A 3D print whose build direction is given (build_dir) gets two columns, XY (width and length) and Z (height, along the
+    build direction); with no build direction it gets one column, the height values (DRAWING-RULES 58c)."""
     k=units_key(u) or UNITS
     ang=f"  ANGLES ±{_tol_num(angle or ANGLE_TOL,False)}°"
     if k is None:
         return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",ang,"INTERPRET PER ASME Y14.5-2018"])
     if process_kind(process)=='harness': return harness_tol_block(k)
+    if print_columns(process,build_dir):   # a 3D print with its build direction: width and length, and height
+        if k=='mm':
+            cells=[(n,f"±{a:.{d}f}",f"±{b:.{d}f}") for n,d,a,b in zip(('X','X.X','X.XX'),(0,1,2),mm_rows(process,material,t_mm,'xy'),mm_rows(process,material,t_mm,'z'))]
+        else:
+            f=lambda v,d:f"±{v:.{d}f}".replace('±0.','±.')
+            cells=[(n,f(a,d),f(b,d)) for n,d,a,b in zip(('.X','.XX','.XXX'),(1,2,3),dec_rows(process,material,t_mm,'xy'),dec_rows(process,material,t_mm,'z'))]
+        c1=_tw("TOLERANCES:",1.0)+1.6; c2=c1+max(_tw(a,1.0) for _,a,_b in cells)+2.4
+        rows=[_pad(_pad('  '+n,c1)+a,c2)+b for n,a,b in cells]
+        return with_engrave('\n'.join([_UNIT_HEAD[k],_pad(_pad("TOLERANCES:",c1)+'XY',c2)+'Z']+rows+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
     x,xx,xxx=dec_rows(process,material,t_mm)
     if k=='mm':
         a,b,c=mm_rows(process,material,t_mm)
@@ -637,11 +704,35 @@ def dang(deg):
     else: n=next((n for n in range(3) if abs(deg-round(deg,n))<(1e-3 if n<2 else 1e-5)),0)
     return places_text(deg,added_places(deg,n,'angle'))+'°'
 
-ADDED_TOL=re.compile(r"±\s*\.?\d|\+/-\s*\.?\d|\+\s*\.?\d[\d.]*\s*[/\n]?\s*-\s*\.?\d")
+_TN=r"(?:\d+(?:[.,]\d+)?|[.,]\d+)"      # a number as typed in a tolerance: .1, 0.08, 0,1, 0
+_DEC=r"(?:\d*[.,]\d+)"
+_MINUS="[-\u2212\u2013]"
+ADDED_TOL=re.compile("|".join((
+    rf"[±∓]\s*{_TN}", rf"\+\s*/?\s*{_MINUS}\s*{_TN}",                    # ±.1, +/-.1, +-.1
+    rf"(?<![\w.])\+\s*{_TN}", rf"(?<=\d)\+{_TN}",                        # +.1/-0, +0.08/0, 0/+.1, +.2 on its own
+    rf"(?<=[\s/(,]){_MINUS}{_DEC}(?![\d.])", rf"{_TN}\s*/\s*{_MINUS}\s*{_TN}",   # 0/-.1, -.05 on its own
+    rf"\bTOL(?:ERANCE)?\b\.?\s*[:=]?\s*{_TN}")))
+_LEAD_SIZE=rf"^\s*(?:\d+X\s+)?[⌀R↧]?\s*({_TN})"
+_FIT=re.compile(rf"⌀\s*{_TN}\s*(?:(?:[DEFGHKNPS]|JS|[defghjkmnprsu]|js)\d{{1,2}}|[JMR]7)(?![\w.])")      # ⌀9 H7, ⌀9g6; M6 is a thread
+_ELEC=(r"(?:[mkµμ]?V(?:DC|AC)?|(?:[mµμ]A|A(?:DC|AC)|AMPS?)|(?:[mk]W|WATTS?)|[mk]?Hz|[°º]\s*[CF]|℃|℉|AWG|GA)(?![\w-])"
+       r"(?!\s*(?:GROOVE|NOTCH|CUT)\b)")      # units no size on a drawing has
+_SGN=rf"(?:[±∓]|\+\s*/?\s*{_MINUS}|\+|{_MINUS})"
+NOT_A_SIZE=re.compile(rf"(?<![\w.]){_SGN}\s*{_TN}(?:\s*(?:/|TO\b)\s*{_SGN}?\s*{_TN})*\s*{_ELEC}"      # Switched +12 V, ±15 VDC, +12/-12 V, -40 TO +85 °C
+                      r"|(?<![\w.])(?<!\d\s)\+\s*\d+\s*[AW](?![\w-])",re.I)      # FUSED +10 A; behind a size or with ± an A or W may be a datum or a width
 def added_tolerance(text):
-    """does this hand-typed text put a tolerance beside a size (±.05, +.003/-.000)? It is the engineer's to give, never the
-    program's or an agent's (DRAWING-RULES 58)."""
-    return bool(ADDED_TOL.search(str(text or '')))
+    """does this hand-typed text put a tolerance beside a size, however it is written: ±.05, +.003/-.000, +0.08/0, limits (9.98/10.02,
+    10.2 MAX), a fit (⌀9 H7)? It is the engineer's to give, never the program's or an agent's (DRAWING-RULES 58). A voltage,
+    current, frequency, temperature or wire size with a sign (Switched +12 V) is no size, so it is no tolerance."""
+    t=NOT_A_SIZE.sub(' ',str(text or ''))
+    if ADDED_TOL.search(t) or _FIT.search(t): return True
+    for m in re.finditer(_LEAD_SIZE,t,re.M):
+        rest=t[m.end():]
+        if m.start()==0 and re.match(r'\s*(MAX|MIN)\b(?!\.)',rest,re.I): return True      # not the last words of a note's line
+        lim=re.match(rf'\s*(?:/|{_MINUS}|TO\b|\n)\s*[⌀R]?\s*({_TN})(?![\d/.]|\s*X\b)',rest,re.I)
+        if lim and re.search('[.,]',m[1]+lim[1]):
+            lo,hi=sorted(float(q.replace(',','.')) for q in (m[1],lim[1]))
+            if .9*hi<=lo<hi: return True      # two sizes this close are the two limits of one
+    return False
 
 OLD_KEYS={'tight_holes':'nothing gets more decimals or a tolerance by its size','inch_places':"a size prints the model's own number",
           'mm_places':"a size prints the model's own number"}
@@ -715,7 +806,8 @@ def size_checks(sheets,tol=None):
     sheet), so the drawing gives them no tolerance; decimals_not_given: sizes whose source does not say how many decimals it shows
     (a bare STEP), printed with no zero added; shown_decimals_fewer: sizes the program shows with fewer decimals than the model or
     the engineer typed; typed_decimals_differ: sizes typed twice with different decimals; added_tolerances: every tolerance beside
-    a size. Each of those must be the engineer's own word (DRAWING-RULES 50a, 58). leaders_not_bent, leader_crossings: see those functions (108a, 27a)."""
+    a size. Each of those must be the engineer's own word (DRAWING-RULES 50a, 58). leaders_not_bent, leader_crossings: see those functions (108a, 27a).
+    callouts_on_part: the callouts whose words found no room off their view, a warning (108b)."""
     texts=[]
     for i,sh in enumerate(sheets,1):
         f0,f1=getattr(sh,'frame_span',(0,0))
@@ -725,7 +817,7 @@ def size_checks(sheets,tol=None):
     listed=lambda sizes:[dict(sheet=i,size=s) for i,s in sorted((i,s) for s in sizes for i in on(s))]
     no_row=listed(s for s,n in PRINTED.items() if rows and n not in rows)
     added=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if added_tolerance(t) and 'MATERIAL:' not in t and not _STOCK_TOL.search(t)]
-    return dict(leaders_not_bent=leaders_not_bent(sheets),leader_crossings=leader_crossings(sheets),no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
+    return dict(leaders_not_bent=leaders_not_bent(sheets),leader_crossings=leader_crossings(sheets),callouts_on_part=[dict(sheet=i,text=str(t).replace('\n',' ')) for i,sh in enumerate(sheets,1) for t in getattr(sh,'on_part',[])],no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
                 shown_decimals_fewer=[dict(q,model=SHOWN_LESS[q['size']]) for q in listed(SHOWN_LESS)],typed_decimals_differ=sorted(TYPED_CLASH),added_tolerances=added)
 
 ARROW_L,ARROW_W=3.0,1.0   # the one arrowhead (length x width, mm): dimension lines and every annotation leader (DRAWING-RULES 108)
@@ -737,6 +829,7 @@ LEAD_LEG_MIN=ARROW_L+1.0  # its angled part: the arrowhead and at least 1 mm of 
 LEAD_LEG=8.0              # what the placers give it where there is room
 LEAD_FLAT,LEAD_STEEP=15.0,80.0   # degrees from level: a leg outside these reads as a level or an upright line, not as a bend
 LEAD_GOOD=(30.0,65.0)     # what the placers look for first
+LEAD_GAP=0.5              # two leaders closer than this touch or lie on each other: counted like a crossing (mm, DRAWING-RULES 27a)
 Lead=collections.namedtuple('Lead','tip frm path name')   # one leader of a sheet: its tip, the next point, all its points, what it belongs to
 
 def lead_angle(a,b):
@@ -787,27 +880,37 @@ def leader_lines(sh):
     own={key(p):ld for ld in sh.leaders for p in (ld.path,ld.path[:-1]) if len(p)>1}      # a weld symbol's last point is on a line of its own
     return {i:own[k] for i,it in enumerate(sh.items) if it[0]=='pl' and not it[3] and (k:=key(it[1])) in own}
 
+def leaders_meet(p,q):
+    """two leader paths cross, touch or lie on each other (closer than LEAD_GAP): on paper they read as one line, so all three count
+    as a crossing (DRAWING-RULES 27a). Not two that start at one tip or end at one text, which meet on purpose."""
+    from shapely.geometry import LineString
+    p,q=np.asarray(p,float),np.asarray(q,float); g,h=LineString(p),LineString(q)
+    return bool(g.crosses(h)) or (not any(np.linalg.norm(p[e]-q[e])<LEAD_GAP for e in (0,-1)) and g.distance(h)<LEAD_GAP)
+
 def leader_crossings(sheets):
     """every place where a leader runs over a balloon, a text or another leader, for the checks report. A warning, never an open item
-    (DRAWING-RULES 27a; the owner, 2026-12-26: "it can't be a blocker")."""
+    (DRAWING-RULES 27a; the owner, 2026-12-26: "it can't be a blocker"). Two leaders that touch or lie on each other count like two
+    that cross (leaders_meet)."""
     from shapely.geometry import LineString,Point
     out=[]
     for no,sh in enumerate(sheets,1):
         f0,f1=getattr(sh,'frame_span',(0,0)); ang=getattr(sh,'ang_texts',[])
-        L=[(ld.name or 'leader',LineString(sh.items[i][1])) for i,ld in leader_lines(sh).items()]
+        L=[(ld.name or 'leader',LineString(sh.items[i][1]),sh.items[i][1]) for i,ld in leader_lines(sh).items()]
         bal=[(f'balloon {n}',Point(*c).buffer(r)) for n,at in sh.anch['balloon'].items() for c,r in at]
         txt=[(f"text {str(it[3]).split(chr(10))[0]}",text_shape(it,.3*it[4],.2)) for i,it in enumerate(sh.items) if it[0]=='tx' and not f0<=i<f1 and len(str(it[3]).strip())>1
              and not (len(it)>9 and it[9]) and not any(it is q for q in ang) and not any(g.contains(Point(it[1],it[2])) for _,g in bal)]      # a balloon's own number is the balloon
-        for k,(n,g) in enumerate(L):
-            over=[b for b,q in bal if b!=n and g.intersection(q).length>0.5]+[t for t,q in txt if g.intersection(q).length>1.0]+[f'leader of {m}' for m,h in L[k+1:] if g.crosses(h)]
+        for k,(n,g,p) in enumerate(L):
+            over=[b for b,q in bal if b!=n and g.intersection(q).length>0.5]+[t for t,q in txt if g.intersection(q).length>1.0]
+            over+=[f'leader of {m}' for m,_,other in L[k+1:] if leaders_meet(p,other)]
             out+=[dict(sheet=no,leader=n,over=o) for o in over]
     return out
 
 class Sheet:
-    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.table_items=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.anch=dict(balloon={},bom={},note={},view={})
+    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.table_items=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.on_part=[]; s.anch=dict(balloon={},bom={},note={},view={})
     # anch: where things are, for revmarks; tables: outer rects of tables (BOM, cut list, bend / weld tables) - solid
     # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33); leaders: a Lead for every
     # annotation leader drawn with Sheet.leader, for the checks (DRAWING-RULES 108, 108a)
+    # on_part: the callouts whose words found no room off their view and stand on the part (DRAWING-RULES 108b)
     def pl(s,pts,sty='thin',closed=False): s.items.append(('pl',np.asarray(pts,float),sty,closed))
     def line(s,a,b,sty='thin'): s.pl([a,b],sty)
     def ext(s,a,b):
@@ -1834,11 +1937,82 @@ def centermark(sh,c,r,arc=False):
     if L<=0: return
     sh.line(c-[L,0],c+[L,0],'thin'); sh.line(c-[0,L],c+[0,L],'thin')
 
+SLOT_STYLES=('radius','center_to_center','overall','separate'); SLOT_MARKS=('all','ends','center')      # the first of each is the default
+SLOT={'style':SLOT_STYLES[0],'marks':SLOT_MARKS[0]}      # how the drawing being built sizes its slots (slot_style)
+
+class BadSlotStyle(ValueError):
+    """spec 'slot_style' or 'slot_marks' is not one of the ways a slot can be sized or marked (DRAWING-RULES 53a)."""
+
+def slot_style(spec=None):
+    """set how this drawing sizes its full-round slots, from spec 'slot_style' and 'slot_marks' (DRAWING-RULES 53a); returns
+    (style, marks). One way for the whole drawing, whatever the part is made by, and the same on a flat pattern:
+    radius            the end radius (`2X R5`; a blind slot adds its depth) and a place for each radius centre (the default: the
+                      way the owner circled as correct, 2026-12-26)
+    center_to_center  one callout, width X the distance between the radius centres, placed by its middle
+    overall           one callout, width X the overall length, with the word OVERALL, placed by its middle
+    separate          the width and the distance between the radius centres as two dimensions on the slot, placed by its middle
+    slot_marks, for the three ways that place a slot by its middle: centre marks on both radius centres and the middle ('all',
+    the default), on the radius centres ('ends') or on the middle only ('center'). The radius way always marks the two radius
+    centres, which it places, and nothing else."""
+    key=lambda v:str(v).strip().lower().replace('-','_').replace(' ','_')
+    st=key((spec or {}).get('slot_style') or SLOT_STYLES[0]); mk=key((spec or {}).get('slot_marks') or SLOT_MARKS[0])
+    st={'centre_to_centre':'center_to_center','combined':'center_to_center'}.get(st,st); mk={'centre':'center'}.get(mk,mk)
+    if st not in SLOT_STYLES: raise BadSlotStyle(f"slot_style {(spec or {}).get('slot_style')!r}: use one of {', '.join(SLOT_STYLES)} (DRAWING-RULES 53a)")
+    if mk not in SLOT_MARKS: raise BadSlotStyle(f"slot_marks {(spec or {}).get('slot_marks')!r}: use one of {', '.join(SLOT_MARKS)} (DRAWING-RULES 53a)")
+    SLOT.update(style=st,marks=mk); return st,mk
+
 def slot_marks(sh,a,b,r):
-    """the centre marks of a slot: its two radius centres (a, b on the page; r its page radius), which its length runs between, and
-    its middle, which places it (DRAWING-RULES 53). A short slot's marks are smaller, so they never touch."""
+    """the centre marks of a slot (a, b: its two radius centres on the page; r its page radius): the two radius centres, which
+    place it (DRAWING-RULES 53). In the three ways that place it by its middle (53a) the middle is marked too, and spec
+    'slot_marks' keeps only the ends or only the middle. A short slot's marks are smaller, so they never touch. Returns the
+    points marked."""
     a,b=np.asarray(a,float),np.asarray(b,float); r=min(r,.2*np.linalg.norm(b-a)/CMARK_FRAC)
-    for q in (a,(a+b)/2,b): centermark(sh,q,r,arc=True)
+    pts={'all':(a,(a+b)/2,b),'ends':(a,b),'center':((a+b)/2,)}['ends' if SLOT['style']=='radius' else SLOT['marks']]
+    for q in pts: centermark(sh,q,r,arc=True)
+    return list(pts)
+
+def dim_aligned(sh,p1,p2,shift,text,start=EXT_GAP,ext_over=EXT_OVER,h=TH,draw=True,tail=4.0):
+    """a size dimension between two page points, measured along the line from p1 to p2 at any lean (a slot's width, the distance
+    between its radius centres): the dimension line is that line moved by `shift`, square to it. Extension lines start `start`
+    from each point and end ext_over past the arrows. The value reads level, in the middle of the line where it fits between
+    the arrows, else `tail` past the line's far end with the arrows outside (DRAWING-RULES 62). Returns the page boxes it fills:
+    [the value, the dimension line]; draw=False only measures."""
+    p1,p2=np.asarray(p1,float),np.asarray(p2,float); L=np.linalg.norm(p2-p1); d=(p2-p1)/max(L,1e-9); n=np.array([-d[1],d[0]])
+    off=float(np.asarray(shift,float)@n); sg=1 if off>=0 else -1; a,b=p1+n*off,p2+n*off; m=(a+b)/2
+    tw,th=dim_text_box(text,h); along=abs(tw*d[0])+abs(th*d[1]); fits=L>=along+2*TEXT_GAP+2*ARROW_L+1.0
+    c=m if fits else b+d*(tail+2*TEXT_GAP+along/2); lo,hi=np.minimum(a,b),np.maximum(a,b)
+    boxes=[(c[0]-tw/2,c[1]-th/2,c[0]+tw/2,c[1]+th/2),(lo[0]-1,lo[1]-1,hi[0]+1,hi[1]+1)]
+    if not draw: return boxes
+    for p in (p1,p2): sh.ext(p+n*sg*start,p+n*(off+sg*ext_over))
+    if fits:
+        g=along/2+TEXT_GAP; sh.line(a,m-d*g,'dim'); sh.line(m+d*g,b,'dim'); sh.arrow(a,b); sh.arrow(b,a)
+    else:
+        sh.line(a-d*7,a,'dim'); sh.line(b,b+d*(tail+TEXT_GAP),'dim'); sh.arrow(a,a-d*3); sh.arrow(b,b+d*3)
+        if L>2*ARROW_L: sh.line(a,b,'dim')
+    sh.txt(c[0],c[1],text,h=h); sh.rects.append(boxes[1])
+    return boxes
+
+def slot_dims(sh,a,b,r,width,length,avoid=(),h=TH,inside=None):
+    """the 'separate' way of sizing a slot (DRAWING-RULES 53a): the distance between its radius centres (a, b on the page; r its
+    page radius) as a dimension beside the slot, and its width as one across it, past an end. Each goes where its value meets no
+    text, no drawn line and none of the `avoid` shapes (lines still to come, other openings), and its lines cross the fewest;
+    inside: the view's box, which the values stay in where they can. Returns the page boxes they fill."""
+    from shapely.geometry import box as B, LineString as LS
+    from shapely.strtree import STRtree
+    a,b=np.asarray(a,float),np.asarray(b,float); d=(b-a)/max(np.linalg.norm(b-a),1e-9); n=np.array([-d[1],d[0]]); out=[]
+    lines=[LS(it[1]) for it in sh.items if it[0]=='pl' and len(it[1])>1 and it[2]!='border']+list(avoid)
+    def cost(boxes):
+        t,l=B(*boxes[0]).buffer(1.0),B(*boxes[1]); tree=STRtree(lines) if lines else None
+        texts=[B(*q) for q in sh.rects if not (q[0]<=a[0]<=q[2] and q[1]<=a[1]<=q[3])]      # not the view's own box
+        hit=lambda g:sum(g.intersects(lines[k]) for k in tree.query(g)) if tree else 0
+        out_=inside is not None and not B(*inside).contains(t)
+        return 20*sum(t.intersects(q) for q in texts)+8*hit(t)+3*sum(l.intersects(q) for q in texts)+hit(l)+4*out_
+    plans=[(length,[((a,b),n*sg*(r+k),4.0) for k in (7,11,15) for sg in (1,-1)],r+EXT_GAP),               # beside it, either side
+           (width,[(p,w*(r+k),t) for t in (4.0,10.0) for e,w in ((b,d),(a,-d)) for k in (6,10) for p in ((e-n*r,e+n*r),(e+n*r,e-n*r))],EXT_GAP)]      # across it, past either end
+    for text,tries,start in plans:
+        p,w,t=min(tries,key=lambda t:cost(dim_aligned(sh,*t[0],t[1],text,start=start,h=h,draw=False,tail=t[2])))
+        out+=dim_aligned(sh,*p,w,text,start=start,h=h,tail=t); lines+=[LS([(q[0],q[1]),(q[2],q[3])]) for q in out[-1:]]
+    return out
 
 def beside(lines,k,c,near,least=1.0):
     """[(from, to), ...] along a straight line at x = c (k 0) or y = c (k 1): where a drawn edge runs along it, no farther off than
@@ -2176,12 +2350,21 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
         box(x,y0,x+w,y1,lab1 if lab=='UNLESS OTHERWISE SPECIFIED' else lab,v,VALUE_H,b); x+=w
 
 # ---------------- rev log (top right, sheet 1) ----------------
-REVLOG_COLS=(9,66,18,15)     # Rev | Description | By | Date  (108 mm wide)
+REVLOG_PAD=1.0               # clear space each side of the longest text in the ECR, REV, BY and DATE columns (the owner,
+                             # 2026-12-26: "The Rev log columns use too much margin on either side of the cell text. That takes up too much space")
+REVLOG_ECR='ECR-999999'      # the longest change request number the first column holds on one line: "ECR-" and six digits
+REVLOG_COLS=(17,8,58,9,16)   # ECR | Rev | Description | By | Date  (108 mm wide). Each of the four short columns is its longest
+                             # text plus REVLOG_PAD each side (ECR-999999, REV, three initials, MM/DD/YYYY); DESCRIPTION takes the rest
+REVLOG_DESC=2                # index of the DESCRIPTION column (left-aligned, its own text height); BY is the next one
 REVLOG_RH=4.2                # minimum row height; a row grows when its text wraps
 REVLOG_H=(1.8,1.7)           # text height: description, other columns
 REVLOG_HMIN=1.3              # smallest text height the wrap may shrink to
 REVLOG_MAX_H=48.0            # table height cap (mm); past it the text shrinks a step before growing into the views
 REVLOG_LP=1.45               # line pitch / text height
+
+def _revs_mod():
+    import revs
+    return revs
 
 def _wrap(t,w,h):
     """wrap t to column width w (mm) at text height h; never truncates."""
@@ -2199,8 +2382,9 @@ def revlog_layout(rows,max_h=REVLOG_MAX_H):
     while True:
         cells=[];hts=[]
         for e in (rows or [None]):
-            c=('-','(NO REV LOG)','','') if e is None else (e.rev,e.desc,e.by,e.date)
-            ls=[_wrap(x,REVLOG_COLS[k],hd if k==1 else ho) if k in (1,2) else [str(x)] for k,x in enumerate(c)]
+            c=('','-','(NO REV LOG)','','') if e is None else (getattr(e,'ecr',''),e.rev,e.desc,e.by,_revs_mod().to_mmddyyyy(e.date))
+            ls=[_wrap(x,REVLOG_COLS[k],hd if k==REVLOG_DESC else ho) if k in (REVLOG_DESC,REVLOG_DESC+1) else [str(x)] for k,x in enumerate(c)]
+            ls[0]=[t for t in re.split(r'[,;\s]+',str(c[0]).strip()) if t] or ['']      # several ECR numbers on a row: one a line, the row grows
             n=max(len(l) for l in ls)
             cells.append(ls); hts.append(max(REVLOG_RH,n*max(hd,ho)*REVLOG_LP+1.4))
         tot=REVLOG_RH*2+sum(hts)
@@ -2230,17 +2414,17 @@ def revlog_table(sh,rows,x1=PW-10,y1=PH-10):
     sh.line((x0,y1-rh),(x1,y1-rh),'thin')
     sh.items.append(('tx',(x0+x1)/2,y1-rh/2,'REVISIONS',2.2,'center','center',0,True,False,'TEXT'))
     yt=y1-rh
-    for k,hdr in enumerate(('REV','DESCRIPTION','BY','DATE')):
+    for k,hdr in enumerate(('ECR','REV','DESCRIPTION','BY','DATE')):
         sh.items.append(('tx',(xs[k]+xs[k+1])/2,yt-rh/2,hdr,1.8,'center','center',0,True,False,'TEXT'))
     yt-=rh; sh.line((x0,yt),(x1,yt),'thin')
     for ls,r in zip(cells,hts):
         for k,lines in enumerate(ls):
-            h=hd if k==1 else ho; lp=max(hd,ho)*REVLOG_LP
+            h=hd if k==REVLOG_DESC else ho; lp=max(hd,ho)*REVLOG_LP
             ytop=yt-r/2+(len(lines)-1)*lp/2
             for i,t in enumerate(lines):
                 y=ytop-i*lp
-                if k==1: sh.items.append(('tx',xs[k]+1,y,t,h,'left','center',0,False,False,'TEXT'))
-                else: sh.items.append(('tx',(xs[k]+xs[k+1])/2,y,t,h,'center','center',0,k==0,False,'TEXT'))
+                if k==REVLOG_DESC: sh.items.append(('tx',xs[k]+1,y,t,h,'left','center',0,False,False,'TEXT'))
+                else: sh.items.append(('tx',(xs[k]+xs[k+1])/2,y,t,h,'center','center',0,k==REVLOG_DESC-1,False,'TEXT'))
         yt-=r
         if yt>y0+1e-6: sh.line((x0,yt),(x1,yt),'thin')
     for a in xs[1:-1]: sh.line((a,y0),(a,y1-rh),'thin')
@@ -2254,13 +2438,34 @@ def _iso_day(v,what):
     try: return datetime.datetime.strptime(_R.to_ddmmyy(v),"%d/%m/%y").date().isoformat()
     except ValueError: raise ValueError(f"{what}: {v!r} is not a date (use YYYY-MM-DD)") from None
 
-def approval_stamp(spec,rows=(),rev=None):
+def approval_process(spec,revlog_path=None):
+    """whether this job has an approval step at all (DRAWING-RULES 57a). Most jobs have none: a personal project, or anyone using
+    the toolkit on their own (the owner, 2026-12-26: "in cases where there is no actual approval process and it's just me, you can
+    just put the rev on there as soon as it's generated"). A job has one when the spec says so ('approval_process': True / False),
+    or when it carries approval records: spec 'approval_dates' or an APPROVALS.json beside the rev log (a part kept in a vault)."""
+    import revs as _R
+    v=spec.get('approval_process')
+    if v is not None: return bool(v)
+    if spec.get('approval_dates'): return True
+    if revlog_path and os.path.isfile(str(revlog_path)):
+        d=os.path.dirname(os.path.abspath(str(revlog_path))); pn=spec.get('pn')
+        return any(os.path.isfile(os.path.join(d,n)) for n in ([f"{pn}.{_R.APPROVALS_NAME}"] if pn else [])+[_R.APPROVALS_NAME])
+    return False
+
+def rev_box(spec,rev):
+    """what the REV box prints: the letter, or nothing while a job with an approval step waits for its approval (DRAWING-RULES 57a).
+    The rev log and the revision triangles show the letter either way."""
+    return '' if (spec.get('_approval') or {}).get('rev_held') else (rev or '-')
+
+def approval_stamp(spec,rows=(),rev=None,process=True):
     """APPROVED BY and DATE are one stamp, filled together from the engineer's approval (the owner, 2026-12-24: "The person that
     approves it there's initials have to appear in that block and that's the date that gets stamped. There is no date for drawn
-    by"; DRAWING-RULES 43, 57). Not approved (no spec 'approved'): both boxes blank, the drawing is for review; a dated rev log row is listed. Approved: the
+    by"; DRAWING-RULES 43, 57). Not approved (no spec 'approved'): both boxes blank. With an approval step (`process`) the drawing is
+    then for review, the REV box stays empty (`rev_held`) and a dated rev log row is listed; with none, blank boxes mean nothing
+    and nothing is listed (DRAWING-RULES 57a). Approved: the
     date is spec 'approved_date', else this letter's sparkCAD approval (spec 'approval_dates'), else this letter's rev log row;
     none of them: ValueError, never today's date. The rev log row of the revision carries the same date; a row that differs is
-    listed. Returns dict(approved, by, date, revlog_date, problems) for the title block and the check report."""
+    listed. Returns dict(approved, process, rev_held, by, date, revlog_date, problems) for the title block and the check report."""
     import revs as _R
     pn=spec.get('pn'); by=initials_only(spec.get('approved'),'APPROVED BY')
     try: letter=_R.parse_rev(rev)[0] if rev not in (None,'','-') else None
@@ -2271,9 +2476,9 @@ def approval_stamp(spec,rows=(),rev=None):
     spark=next((_iso_day(v,f"{pn}: spec 'approval_dates'") for k,v in (spec.get('approval_dates') or {}).items() if letter and str(k).strip().upper()==letter),'')
     if not by:
         probs=["spec 'approved_date' is set but 'approved' (the approver's initials) is not: both boxes stay blank"] if typed else []
-        if row_day: probs.append(f"rev log row {letter} is dated {row_day} but the drawing is not approved: that date is the approval's, so set "
+        if row_day and process: probs.append(f"rev log row {letter} is dated {row_day} but the drawing is not approved: that date is the approval's, so set "
                                  "'approved' to the approver's initials, or leave the row's date blank until then")
-        return dict(approved=False,by='',date='',revlog_date=row_day,problems=probs)
+        return dict(approved=False,process=bool(process),rev_held=bool(process and letter),by='',date='',revlog_date=row_day,problems=probs)
     day=typed or spark or row_day
     if not day:
         raise ValueError(f"{pn}: APPROVED BY is {by} but there is no approval date: set spec 'approved_date' to the day {by} approved "
@@ -2282,7 +2487,7 @@ def approval_stamp(spec,rows=(),rev=None):
     probs=[]
     if typed and spark and typed!=spark: probs.append(f"spec 'approved_date' {typed} differs from the sparkCAD approval {spark} for rev {letter}")
     if row_day and row_day!=day: probs.append(f"rev log row {letter} says {row_day}, the approval is {day}: the row takes the approval date")
-    return dict(approved=True,by=by,date=day,revlog_date=row_day,problems=probs)
+    return dict(approved=True,process=bool(process),rev_held=False,by=by,date=day,revlog_date=row_day,problems=probs)
 
 def resolve_revlog(spec,step_path=None):
     """Rev log rows for a spec: spec['revlog'] path, else REVLOG.md beside the STEP file, else legacy
@@ -2307,7 +2512,7 @@ def resolve_revlog(spec,step_path=None):
     if rev in (None,'','1') and rows: rev=rows[-1].rev
     _R.check_letter_matches(rev,rows)
     if not rows: warned('8',f"no rev log for {spec.get('pn')} (add <model>.{_R.REVLOG_NAME} or {_R.REVLOG_NAME} beside the model)",when='release')
-    spec['_approval']=approval_stamp(spec,rows,rev)   # APPROVED BY and DATE: one stamp, from the approval (DRAWING-RULES 57)
+    spec['_approval']=approval_stamp(spec,rows,rev,approval_process(spec,p))   # APPROVED BY and DATE: one stamp, from the approval (DRAWING-RULES 57, 57a)
     return rows,rev,src
 
 def overlap_warnings(sh,rect,styles=('vis','dim'),pad=0.5):
@@ -2504,9 +2709,9 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     else: d['ok']=True
     d.update({k:v for k,v in (extra or {}).items() if k!='not_ballooned'})
     ap=d.get('approval')
-    if ap is not None and not ap.get('approved'):     # a note only: it can be built for review, it is not finished (DRAWING-RULES 57)
-        print(f"NOTE: {pn}: not approved yet: APPROVED BY and DATE are blank. The drawing is for review and is not finished until the "
-              "engineer approves it (then set spec 'approved' and 'approved_date' and rebuild; DRAWING-RULES 57)")
+    if ap is not None and not ap.get('approved') and ap.get('process'):     # only a job with an approval step (DRAWING-RULES 57a)
+        print(f"NOTE: {pn}: not approved yet: REV, APPROVED BY and DATE are blank. The drawing is for review and is not finished until the "
+              "engineer approves it (then set spec 'approved' and 'approved_date' and rebuild; DRAWING-RULES 57, 57a)")
     if ap and ap.get('problems'): print(f"WARNING: {pn}: approval stamp (DRAWING-RULES 57): {ap['problems']}")
     if d.get('sheet_ref_problems'):
         d['ok']=False

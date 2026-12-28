@@ -376,39 +376,6 @@ def sheet(sh, V, recs, spec, solid, secslot=None):
 
 
 # ---------------- the whole drawing ----------------
-def slots(solid):
-    """full-round slots: two half-round ends of one radius, facing each other across a gap. Each: axis, r, the two end
-    centres (mm). Ends facing the wrong way (a rib between two U notches) and arcs under a half circle are left out."""
-    half = [c for c in feat.cyl_faces(solid) if c['kind'] == 'cyl' and c['concave'] and c['r'] >= 0.6]
-    ends = {}
-    for c in half:                                 # a half circle may be cut into several faces
-        k = (c['axis'], round(c['r'], 3), tuple(np.round(c['base'], 2)), round(c['t0'], 1), round(c['t1'], 1))
-        e = ends.setdefault(k, dict(c, sweep=0.0)); e['sweep'] += c['span']
-    E = [e for e in ends.values() if abs(e['sweep'] - np.pi) < 0.05]
-    out = []; used = set()
-    for i, a in enumerate(E):
-        best = None
-        for j, b in enumerate(E):
-            if j <= i or i in used or j in used or a['axis'] != b['axis'] or abs(a['r'] - b['r']) > 1e-3:
-                continue
-            lo, hi = max(a['t0'], b['t0']), min(a['t1'], b['t1'])
-            g = b['base'] - a['base']; L = float(np.linalg.norm(g))
-            if hi - lo < 0.05 or L < 0.05:
-                continue
-            t = (lo + hi) / 2 * a['d']; u = g / L; n = np.cross(a['d'], u); mid = (a['base'] + b['base']) / 2 + t
-            r = a['r']
-            air = [mid, mid + 0.95 * r * n, mid - 0.95 * r * n, a['base'] + t - 0.95 * r * u, b['base'] + t + 0.95 * r * u]
-            wall = [mid + (r + 0.05) * n, mid - (r + 0.05) * n, a['base'] + t - (r + 0.05) * u, b['base'] + t + (r + 0.05) * u]
-            if any(feat.inside(solid, p) for p in air) or not all(feat.inside(solid, p) for p in wall):
-                continue
-            if best is None or L < best[0]:
-                best = (L, j, mid)
-        if best:
-            used |= {i, best[1]}
-            out.append(dict(axis=a['axis'], r=a['r'], ends=[a['base'], E[best[1]]['base']], mid=best[2]))
-    return out
-
-
 def _texts(sheets):
     out = []
     for sh in sheets:
@@ -426,9 +393,9 @@ def _slot_checks(solid, sheets, texts, cuts=None):
     given = lambda k, x: any(abs(x - q) <= TOL for q in cover[k])
     num = lambda s: re.compile(r'(?<![\d.])' + re.escape(s) + r'(?![\d])')
     out = []; bad = {}
-    for s in slots(solid):
+    for s in feat.slots(solid):
         L = float(np.linalg.norm(s['ends'][1] - s['ends'][0])); size = [re.escape(dwg.dlen(v)) for v in (2 * s['r'], L + 2 * s['r'])]
-        if any('SLOT' in t.upper() and re.search(rf'(?<![\d.]){size[0]}(?!\.?[1-9])[^X]*X\s*{size[1]}(?!\.?[1-9])', re.sub(r'\s+', ' ', t), re.I) for t in texts):
+        if any('SLOT' in t.upper() and 'OVERALL' not in t.upper() and re.search(rf'(?<![\d.]){size[0]}(?!\.?[1-9])[^X]*X\s*{size[1]}(?!\.?[1-9])', re.sub(r'\s+', ' ', t), re.I) for t in texts):
             bad.setdefault(('slot_overall', s['axis'], round(s['r'], 2)), []).append(s)
         if cuts and cuts.find(s['mid'], feat.AX[s['axis']]):
             continue
@@ -447,8 +414,8 @@ def _slot_checks(solid, sheets, texts, cuts=None):
         if not (at(mid) or all(at(p) for p in s['ends'])):
             bad.setdefault(('slot_not_located',) + key, []).append(s)
     for (prob, axis, r), ss in sorted(bad.items()):
-        fix = ('give its width or its end radius' if prob == 'slot_no_width' else 'give the distance between its two radius centres' if prob == 'slot_overall' else
-               'give the centre of each end radius (ordinates), or its centre and SIZE in a hole table')
+        fix = ('give its width' if prob == 'slot_no_width' else 'give the distance between its two radius centres' if prob == 'slot_overall' else
+               'give the centre of each end radius (ordinates), or its middle')
         out.append(_entry('53', prob, {'Z': 'top', 'X': 'right', 'Y': 'front'}[axis],
                           f"slot {dwg.dlen(2 * r)} wide", fix, count=len(ss)))
     return out

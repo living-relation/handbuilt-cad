@@ -103,6 +103,7 @@ NOT_GATED = {
     'material_notes': 'the owner, 2026-12-26: "model by default. User may overwrite in drawing editor"; a person\'s typed material prints and is only noted (42)',
     'view_follow_warnings': 'the view is drawn as its parent is; only the setting was not used (14)',
     'leader_crossings': "the owner, 2026-12-26: a leader over another annotation \"can't be a blocker\"; printed as a warning (27a)",
+    'callouts_on_part': 'a callout whose words found no room off its view stands on the part; printed as a warning (108b)',
     'rev_changes': 'every change since the last issue; the ones that need a letter or a triangle are in rev_change_problems (5)',
     'rev_changes_accepted': "named in spec 'rev_same_ok' with the reason (5)",
     'limit_problems': 'the ones nobody accepted are in model_problems (99)',
@@ -110,6 +111,7 @@ NOT_GATED = {
     'decimals_not_given': 'a STEP does not say how many decimals to show; sizes print as modeled (50a)',
     'shown_decimals_fewer': 'the CAD program shows fewer decimals; they print as shown (50a)',
     'repeated_views': 'allowed for a section, a detail or room (45)',
+    'radius_leaders_over_part': 'a bend with no clear room in its open side: the inside radius is placed as any other callout; printed as a note (54a)',
     'notes_refused': 'already left off the drawing (19)', 'notes_trimmed': 'already left off the drawing (19)',
     'chamfers': 'what was called out', 'faceted_edges': 'what was left alone', 'aux_views': 'what was drawn',
     'ortho_warnings': 'the size views fell back to sheet 1 (13c)', 'asm_tol_ignored': 'the generic block was printed (58)',
@@ -152,8 +154,8 @@ def found(ck):
     if ap is not None:
         for p in ap.get('problems') or []:
             add('57', 'approval', f"approval stamp: {p}", 'initials and date go in together')
-        if not ap.get('approved'):
-            add('57', 'approval', 'not approved yet: APPROVED BY and DATE are blank', 'the engineer approves it', RELEASE)
+        if not ap.get('approved') and ap.get('process'):     # a job with no approval step is never held for one (57a)
+            add('57', 'approval', 'not approved yet: REV, APPROVED BY and DATE are blank', 'the engineer approves it', RELEASE)
     if str(ck.get('bom_tree') or '').startswith('not checked') or 'not found among the BOM rows' in str(ck.get('bom_tree') or ''):
         add('102b', 'bom_tree', f"sub-assemblies and BOM rows: {ck['bom_tree']}", 'give the assembly STEP, so its sub-assemblies can be read')
     if ck.get('ok') is False and not out:
@@ -246,6 +248,10 @@ def verdict(ck, pdf):
     if over:
         head.append(f"  - warning, not an open item: leaders cross another annotation in {len(over)} place(s) (rule 27a): {'; '.join(over[:8])}" + ('; ...' if len(over) > 8 else '')
                     + ". Give the view more room or call the item out in another view if you can.")
+    on = [f"sheet {c['sheet']}: {c['text']}" for c in ck.get('callouts_on_part') or []]
+    if on:
+        head.append(f"  - warning, not an open item: {len(on)} callout(s) found no room off the part and stand on it (rule 108b): {'; '.join(on[:8])}" + ('; ...' if len(on) > 8 else '')
+                    + ". Give the view more room, or place the callout yourself.")
     return head + [f"  - note: {n}" for n in ck.get('accept_notes') or []]
 
 

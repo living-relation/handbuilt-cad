@@ -79,6 +79,22 @@ def assembly(out):
                            stage_sheets=[[dict(no=1, title='SET THE COVER', base=[1], move=[(2, (0, 0, 40))])]]), os.path.join(out, 'assembly.pdf'))
 
 
+def circuit_board(out):
+    """an assembly with a circuit board: a plain board with its main parts, not every component (DRAWING-RULES 16f)."""
+    from build123d import Align, Box, Compound, Cylinder, Pos
+    import asm
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    board = Box(90, 60, 1.6, align=up)
+    for x in (-40, 40):
+        for y in (-25, 25): board -= Pos(x, y, 0) * Cylinder(1.6, 1.6, align=up)
+    parts = [board.solids()[0], Pos(-15, 0, 1.6) * Box(20, 15, 15, align=up), Pos(41, 0, 1.6) * Box(9, 20, 8, align=up)]
+    parts += [Pos(5 + 5 * (i % 5), -12 + 6 * (i // 5), 1.6) * Box(2, 1.2, 0.6, align=up) for i in range(20)]
+    items = [dict(item=1, qty=1, pn='P-1', desc='BASE', mat='6061-T6', shapes=[Box(110, 75, 6, align=up)]),
+             dict(item=2, qty=1, pn='P-2', desc='CONTROL PCB, ASSEMBLED', mat='FR-4', shapes=[Compound(children=[Pos(0, 0, 6) * p for p in parts])])]
+    asm.make_assembly(dict(title='SAMPLE CONTROLLER', pn='LOOK-8', units='mm', items=items, exploded=dict(move=[(2, (0, 0, 40))])),
+                      os.path.join(out, 'circuit_board.pdf'))
+
+
 def sheet_metal(out): _example('sm101_spec', out, 'sheet_metal')
 def bent_bar(out): _example('cb102_spec', out, 'bent_bar')
 def weldment(out): _example('wm201_spec', out, 'weldment', weld=True)
@@ -94,7 +110,7 @@ def _example(spec, out, name, weld=False):
     (sheetmetal.make_weldment if weld else part.make_part)(getattr(make_sample, spec)(out), os.path.join(out, name + '.pdf'))
 
 
-SAMPLES = dict(plate=plate, inch_block=inch_block, hole_walls=hole_walls, assembly=assembly, sheet_metal=sheet_metal, bent_bar=bent_bar, weldment=weldment)
+SAMPLES = dict(plate=plate, inch_block=inch_block, hole_walls=hole_walls, assembly=assembly, circuit_board=circuit_board, sheet_metal=sheet_metal, bent_bar=bent_bar, weldment=weldment)
 
 
 def main(engine, out, names):

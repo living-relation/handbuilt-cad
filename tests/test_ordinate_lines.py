@@ -42,8 +42,8 @@ HOLE = lambda x, y, d=5: Pos(x, y) * Circle(d / 2)
 def test_every_line_starts_on_its_feature():
     ell = Pos(150, 30) * make_face(Polyline((-14, -10), (14, -10), (14, 0), (0, 0), (0, 12), (-14, 12), close=True))
     tools = HOLE(10, 10), HOLE(10, 90), Pos(40, 70) * SlotOverall(24, 7), Pos(90, 60) * RectangleRounded(36, 40, 3), ell
-    (X, Y), lines = plan(blank(*tools)); P = np.vstack(lines); centres = [(10, 10), (10, 90), (40, 70)]
-    assert set(X) == {'0', '10', '40', '72', '108', '136', '150', '164', '200'}
+    (X, Y), lines = plan(blank(*tools)); P = np.vstack(lines); centres = [(10, 10), (10, 90), (31.5, 70), (48.5, 70)]      # a slot: its two radius centres (rule 53)
+    assert set(X) == {'0', '10', '31.5', '48.5', '72', '108', '136', '150', '164', '200'}
     assert set(Y) == {'0', '10', '90', '70', '40', '80', '20', '30', '42', '100'}
     for k, rows in enumerate((X, Y)):
         for r in rows.values():
@@ -55,10 +55,10 @@ def test_a_line_stops_at_the_first_feature_and_its_value_counts_the_rest():
     """the owner, 2026-12-26: "Stop the extension line at the first primary feature you're marking. If there's another one further
     down that it applies to, add Xn for the total number of features that dim applies to ... Don't connect them with the line."
     The count goes first, as SolidWorks prints it (the owner, the same night)."""
-    (X, Y), _ = plan(blank(*(HOLE(x, y) for x in (10, 150) for y in (10, 90)), Pos(80, 50) * SlotOverall(30, 8), HOLE(80, 80)))
+    (X, Y), _ = plan(blank(*(HOLE(x, y) for x in (10, 150) for y in (10, 90)), Pos(80, 50) * SlotOverall(30, 8), HOLE(69, 80)))      # the slot's radius centres: X 69 and 91 (rule 53)
     assert X['10']['q'] == pytest.approx(10) and X['150']['q'] == pytest.approx(10) and Y['10']['q'] == pytest.approx(10) and all(r['centre'] for r in (X['10'], Y['90']))
     assert [X[t]['n'] for t in ('0', '10', '150', '200')] == [1, 2, 2, 1] and Y['90']['n'] == 2
-    assert Y['50']['n'] == 1 and X['80']['n'] == 2 and X['80']['q'] == pytest.approx(80 if X['80']['far'] else 50)      # a slot is one feature; a slot and a hole on one line are two
+    assert Y['50']['n'] == 1 and X['91']['n'] == 1 and X['69']['n'] == 2 and X['69']['q'] == pytest.approx(80 if X['69']['far'] else 50)      # a slot is one feature, its two radius centres at one height too; a slot and a hole on one line are two
     assert dwg.counted(2, '60') == '2X 60' and dwg.counted(1, '60') == '60' and dwg.counted(4, '⌀5 THRU') == '4X ⌀5 THRU'
 
 
