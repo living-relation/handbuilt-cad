@@ -822,6 +822,16 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                                    callouts=sm_calls,
                                    callout_sheet=next((i for i,s_ in enumerate([spec]+[_sheet_spec(spec,o,1) for o in extra],1) if s_.get('hole_callouts',True)),1))
         sheets.append(fsh); res.pop('view',None)
+        of=res.get('other_face')      # what is cut from the blank's other face: a view of that face, here or on another sheet (DRAWING-RULES 81b)
+        if of and of['sheet']!=no:
+            draw=of.pop('draw'); k=of['sheet']
+            if k!='own' and not 1<=k<=len(sheets): warned('81b',f"sheet_metal 'other_face_sheet': there is no sheet {k}, so the view of the blank's other face goes on a sheet of its own",spec['pn']); k='own'
+            if k=='own':
+                n+=1; osh=Sheet(); frame(osh,dict(info,scale=res['flat_scale'],revlog=None),no+1,n)
+                for i,q in enumerate(sheets,1): recount(q,i,n)
+                of.update(draw(osh,of['at']),sheet=no+1,own=True)
+                notes_block(osh,14,64,[f"THIS VIEW SIZES ONLY WHAT IS CUT FROM THIS FACE. ALL OTHER SIZES: SHEET {no}."],h=2.3,width=128); sheets.append(osh)
+            else: of.update(draw(sheets[k-1],of['at'],scale_label=True),sheet=k)      # the engineer's sheet: its own scale goes on the view's label (DRAWING-RULES 44a)
         bb=flat.bounding_box()
         sm_ck=dict(res,gauge=g['name'],material=g['material'],nonstandard=bool(g.get('nonstandard')),cut=sm['cut'],
                    stock_warnings=sm.get('_warnings',[]),thickness_in=round(g['t'],4),tol_in=g['tol'] if g['stock_tol'] else None,material_words=g['words'],material_spec=g['spec'] or None,
@@ -840,6 +850,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         for w in uf['differences']: print(f"WARNING: {spec['pn']}: the supplied flat pattern does not match the model: {w} (DRAWING-RULES 86a)")
         for w in sm_ck['holes_see_sheet']: print(f"WARNING: {spec['pn']}: flat pattern: the callouts of the {w} holes could not be told apart, so it points to the formed part's sheet: say which is which in sheet_metal 'flat_notes_add' (DRAWING-RULES 81)")
         for w in sm_ck['cutouts_not_sized']: print(f"WARNING: {spec['pn']}: flat pattern: a cutout {w} has a curved side that is no arc, so its sizes don't fully give its shape: the note on it points to the 3D model (DRAWING-RULES 81a)")
+        for w in sm_ck['pockets_not_sized']: print(f"WARNING: {spec['pn']}: flat pattern: the blind hole or pocket {w} has no flat floor, so its depth is not printed (DRAWING-RULES 81b)")
         for w in sm_ck['stock_warnings']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 75)")
         for p in sm_ck['accepted']: print(f"NOTE: {spec['pn']}: accepted as designed by {p['by']} {p['date']}: {p['text']} (DRAWING-RULES 99)")
         for a in sm_ck['accepted_unused']: print(f"WARNING: {spec['pn']}: accepted problem not found as written, so not used: {a['check']} (DRAWING-RULES 99)")
@@ -877,7 +888,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     import draftcheck
     try: dfw=draftcheck.drawing(spec,_load_solid(dict(spec)),sheets[:1+len(extra)],szm+edge_ck['radii_not_shown'])
     except Exception as e: print(f"WARNING: {spec['pn']}: drafting check failed: {e!r}"); dfw=[draftcheck.failed(e)]
-    npart=1+len(extra)+(1 if sm else 0)   # part sheets and the flat pattern; install-step sheets name other parts on purpose
+    npart=1+len(extra)+(1 if sm else 0)+bool(sm_ck and (sm_ck.get('other_face') or {}).get('own'))   # part sheets, the flat pattern and its other face; install-step sheets name other parts on purpose
     nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
     check_typed(spec['pn'],sheets)      # a typed size that is not the model's: no drawing (DRAWING-RULES 50c)
     render(sheets,out_pdf,out_dxf,png_prefix)

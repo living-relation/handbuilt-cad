@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-29: A blind hole or pocket of a bent part is on the flat pattern, in the face it is cut from
+
+- A bent sheet metal part with a blind hole or a pocket now gets it on the flat pattern. Before, the blank showed full metal there, the drawing was held as not ready, and the folded views sized the blind hole.
+- Cut from the face the flat pattern shows: a round one reads its size and depth there, `⌀8.0 ↧1.0`, placed like every other hole. Another shape is placed by its sides like a cut-out and gives its depth with its corner radius, `4X R2.0 ↧0.8`, or alone when its corners are sharp, `↧0.8`.
+- Cut from the other face: a second view, `FLAT PATTERN, OTHER FACE`, shows the blank turned over left to right and sizes only what is cut from that face. Its places run from the flat pattern's own 0,0 corner. It stands beside the flat pattern when both fit at one scale; the bend table then goes under it. With no room it gets a sheet of its own, and a note on each sheet points to the other.
+- The engineer can put that view on any sheet: `other_face_sheet` and `other_face_at` in the drawing's sheet metal settings.
+- The folded views no longer size these holes, and no view from below is added for one under the base. A blind hole made after bending stays on the folded views.
+- A pocket with no flat floor, one round an island or one with a through hole at its edge is still listed and holds the drawing.
+
 ## 2026-12-26: A through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; the wall between two facing holes gets a section and a detail when the engineer asks
 
 - A through hole with a counterbore or countersink only on a face the sheet does not show is sized in the view that shows the hole, and that step ends in `FAR SIDE`: `⌀6 THRU` over `⌴ ⌀12 ↧4, FAR SIDE`. Before, a sheet was added with a view of that face. When the sheet already has a view of that face, the callout is there and prints no `FAR SIDE`, as before.
