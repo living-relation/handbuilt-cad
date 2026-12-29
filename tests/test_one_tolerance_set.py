@@ -22,7 +22,7 @@ STD = dwg.TOL_STD
     ('laser, press_brake, mill', 'BENT'), ('waterjet, mill', 'CUT .010'), ('plasma, press_brake, turn', 'ROUGH'),
     ('welded_sheet, laser, press_brake, mill', 'ROUGH'), ('large_weldment, laser, press_brake, mill', 'LARGE WELDMENT'),
     ('mjf, mill', 'MJF Z'), ('fdm, machined', 'LAYER Z'),
-    ('laser, mill', 'METAL'), ('laser cut, cnc machined', 'METAL')])
+    ('laser, mill', 'CAD'), ('laser cut, cnc machined', 'CAD')])
 def test_a_part_made_two_ways_has_one_set_the_looser_of_the_two(note, looser):
     a, b, c = STD[looser]
     assert dwg.tol_block('mm', note).split('\n') == ['DIMENSIONS ARE IN MILLIMETERS', 'TOLERANCES:', f'  X     ±{a:g}', f'  X.X   ±{b if b == 0.25 else format(b, ".1f")}',

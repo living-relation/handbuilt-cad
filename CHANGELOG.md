@@ -1,11 +1,12 @@
 # Changelog
 
-## 2026-12-28: Tighter general tolerances in mm for metal, assemblies and printed nylon
+## 2026-12-29: The mm tolerance block matches what other shops publish
 
-- Metal parts and every assembly drawing: a whole size ±0.5, one decimal ±0.25, two decimals ±0.15 (was ±2 / ±0.3 / ±0.13, and ±2 / ±1.5 / ±0.76 on sawn metal). A bar that is sawn and then bent gets the same numbers.
-- Nylon printed by MJF or SLS: ±0.5 / ±0.4 / ±0.30, across and in height.
-- Inch sheets: sawn metal is now .1 / .01 / .005 like milled metal; printed nylon .1 / .02 / .012; the rest is unchanged.
-- Bent sheet metal, plasma, thick laser cuts, waterjet, welded parts, other plastics and other prints keep their numbers.
+- Machined metal, assemblies, router, thin laser and thin punched parts: ±0.5 / ±0.25 / ±0.13 for whole, one and two decimals (was ±2 / ±0.3 / ±0.13).
+- Bent parts ±1 / ±0.8 / ±0.38 (inch .015 on three decimals, was .020). Sawn parts ±1 / ±0.9 / ±0.79 (inch .04 / .031, was .06 / .030).
+- Thick laser, waterjet, machined plastic, thick punch and circuit boards: a whole mm is ±1 instead of ±2.
+- Nylon printed by MJF or SLS: ±0.5 / ±0.4 / ±0.30 across, ±1 / ±0.6 / ±0.42 in height.
+- Plasma, welded parts and other prints keep their numbers. Each row names the shops it comes from, with links.
 
 ## 2026-12-26: A through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; the wall between two facing holes gets a section and a detail when the engineer asks
 
