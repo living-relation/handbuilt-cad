@@ -68,7 +68,7 @@ def brake_die(out):
                         extra_sheets=[dict(views=['front', 'top', 'right'], hide_views=['front', 'top'], scale='2:1', view_at={'right': (215, 165)}, dims=[
                             ('ord', 'right', 'u', 'below', at(-1, 0), [(at(-half, top), 'V OPENING LEFT'), (at(-.25, 0), 'TANG LEFT'), (at(-slot, floor), 'RELIEF SLOT LEFT'), (at(slot, floor), 'RELIEF SLOT RIGHT'),
                                                                       (at(.25, 0), 'TANG RIGHT'), (at(half, top), 'V OPENING RIGHT'), (at(1, .5), 'BODY')]),
-                            ('ord', 'right', 'v', 'left', at(-.25, 0), [(at(-1, .5), 'SEATING FACE'), (at(-slot, floor), 'RELIEF SLOT BOTTOM'), (at(-1, top), 'TOP FACE')]),
+                            ('ord', 'right', 'v', 'left', at(-.25, 0), [(at(-1, .5), 'SEATING FACE'), (at(-slot, floor), 'RELIEF SLOT BOTTOM'), (at(-slot, neck), 'RELIEF SLOT TOP'), (at(-1, top), 'TOP FACE')]),
                             ('ang', 'right', at(0, root), at(-half, top), at(half, top), {'r': 20})])]), os.path.join(out, 'brake_die.pdf'))
 
 

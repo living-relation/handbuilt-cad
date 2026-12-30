@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-30: A dimension never names its feature; a small radius moves to a larger view and shows its center
+
+- No dimension on any drawing carries a name or description any more: ordinates print the value alone, radii lose `INSIDE` / `OUTSIDE`, slot callouts lose the word `SLOT`, and bend locations on the flat pattern lose the bend's name (its tag still stands on the bend line). A tolerance the engineer types beside a value still prints.
+- A size typed by hand that names its feature prints as typed and is listed in the check report.
+- A radius under 2 mm on paper is called out on the sheet that shows the same view larger, when there is one. The radius the leader points to gets a center mark.
+- An ordinate's 0 line starts at the corner of the part, also when a step is cut out of that corner of the view. Before, it could start in empty space below the part.
+
 ## 2026-12-30: A press brake punch or die has its own drawing template and tolerance block
 
 - Say a part is a press brake punch or die (the tool itself) and its drawing gets the machined metal tolerances plus one line, `GROUND SURFACES ±.0008` (±0.02 mm), for the surfaces the notes call ground.

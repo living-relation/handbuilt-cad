@@ -27,6 +27,7 @@ view, dim and fix. A warning, never a failed build: the agent fixes each one bef
     aux_arrow_not_clear       21c  the viewing arrow of an auxiliary view has no clear place at its face
     angled_hole_not_located   21c  no angle on the drawing and no note that the 3D model gives its place and angle
     hole_step_not_called_out  21b  a countersink, taper or wider bore was found in a hole and its callout does not give it
+    names_feature     51  a typed size names or describes its feature (SLOT, TOP FACE, LEFT)
     no_model_note     64  sizes are left to the 3D model and no note says so
     text_overlap     13a  text is printed over other text
     line_over_text   13a  an extension line or the part itself runs through a text (a leader: 27a, a warning)
@@ -42,6 +43,7 @@ import re
 import numpy as np
 
 import dwg
+from auxview import SIZED
 import feat
 
 NEAR_GAP = 1.0         # page mm: two sizes whose ends are both this close cannot be told apart
@@ -55,6 +57,21 @@ SIZE = re.compile(r"(?<![A-Z0-9])(⌀|Ø|R)\s*(\d*\.?\d+)", re.I)
 MODEL_NOTE = re.compile(r"\bMODEL\b", re.I)
 WHERE = {'below': 'below', 'above': 'above', 'left': 'left of', 'right': 'right of'}
 OPPOSITE = {'below': 'above', 'above': 'below', 'left': 'right', 'right': 'left'}
+
+
+FEATURE = re.compile(r"\b(NOTCH|SLOT|POCKET|TAB|RIB|RECESS|SADDLE|TROUGH|HOOK|LAND|GROOVE|CUT-?OUT|OPENING|WINDOW|RELIEF|BOSS|KEYWAY|CHANNEL|"
+                     r"FLANGE|LIP|WALL|HOLE|FACE|SHOULDER|TANG|TOP|BOTTOM|LEFT|RIGHT|INSIDE|OUTSIDE)S?\b", re.I)
+
+
+def names_feature(live):
+    """typed sizes that name or describe what they measure (DRAWING-RULES 51). A note with no size in it is a note, not a dimension."""
+    out = []
+    for r in live:
+        t = str({'lin': r.get('value'), 'ang': r.get('value'), 'note': r.get('text') or r['name']}.get(r['kind']) or '')
+        m = FEATURE.search(t.split('\n')[0]) if r['kind'] != 'note' or SIZED.search(t) else None
+        if m:
+            out.append(_entry('51', 'names_feature', r['view'], t, word=m.group(0), fix=f"leave {m.group(0)} out: a dimension is its size alone"))
+    return out
 
 
 def _entry(rule, problem, view, dim, fix, **kw):
@@ -92,7 +109,6 @@ def thin_floors(spec):
 
 def two_leaders(sh, V, recs):
     """rule 21d: a hole gets one leader in a view. A typed size on a hole that already has a callout is a second one."""
-    from auxview import SIZED
     out = []; said = list(getattr(sh, 'hole_leaders', []))
     for r in recs:
         if r['kind'] != 'note' or not SIZED.search(str(r.get('text') or r['name'])):
@@ -249,13 +265,13 @@ def _near_equal(v, vn, recs, edge_ords, gap, out):
                 at = [x for lo, hi in zip(*ends) if abs(lo - hi) > TOL for x in (lo, hi)]      # the ends that differ
                 out.append(_entry('48', 'near_equal', vn, f"{a['value']} / {b['value']}", gap_mm=round(d, 2),
                                   axis='xy'[k], at=at,
-                                  fix='show the small step in a detail or on named ordinate lines'))
+                                  fix='show the small step in a detail or on ordinate lines of its own'))
     for axis, vals in (edge_ords or {}).items():
         for lo, hi in zip(vals, vals[1:]):
             d = (hi - lo) * v.scale
             if TOL * v.scale < d < gap:
                 out.append(_entry('48', 'near_equal', vn, f"{axis} ordinates {dwg.dlen(hi - lo)} apart", gap_mm=round(d, 2),
-                                  axis=axis, at=[lo, hi], fix='show the small step in a detail or on named ordinate lines'))
+                                  axis=axis, at=[lo, hi], fix='show the small step in a detail or on ordinate lines of its own'))
 
 
 def _order(v, vn, recs, out):
@@ -365,12 +381,13 @@ def sheet(sh, V, recs, spec, solid, secslot=None):
     out += angle_text(sh, float(spec.get('angle_gap', ANGLE_GAP)))
     out += text_overlaps(sh)
     out += two_leaders(sh, V, live)
+    out += names_feature(live)
     # rule 50: one method on a sheet
     lin = [r for r in live if r['kind'] == 'lin']
     ords = getattr(sh, 'size_ord', False) or any(r['kind'] == 'ord' for r in recs)
     if ords and lin:
         out.append(_entry('50', 'mixed_methods', lin[0]['view'], ', '.join(str(r['value']) for r in lin[:6]), count=len(lin),
-                          fix="give these as named ordinates, or set spec 'ordinates': True and the engine converts them"))
+                          fix="give these as ordinates, or set spec 'ordinates': True and the engine converts them"))
     sh.draft = dict(recs=live, rotate=repr(spec.get('rotate')), V=V)
     return out
 
@@ -395,7 +412,7 @@ def _slot_checks(solid, sheets, texts, cuts=None):
     out = []; bad = {}
     for s in feat.slots(solid):
         L = float(np.linalg.norm(s['ends'][1] - s['ends'][0])); size = [re.escape(dwg.dlen(v)) for v in (2 * s['r'], L + 2 * s['r'])]
-        if any('SLOT' in t.upper() and 'OVERALL' not in t.upper() and re.search(rf'(?<![\d.]){size[0]}(?!\.?[1-9])[^X]*X\s*{size[1]}(?!\.?[1-9])', re.sub(r'\s+', ' ', t), re.I) for t in texts):
+        if any('OVERALL' not in t.upper() and re.search(rf'(?<![\d.]){size[0]}(?!\.?[1-9])[^X]*X\s*{size[1]}(?!\.?[1-9])', re.sub(r'\s+', ' ', t), re.I) for t in texts):
             bad.setdefault(('slot_overall', s['axis'], round(s['r'], 2)), []).append(s)
         if cuts and cuts.find(s['mid'], feat.AX[s['axis']]):
             continue

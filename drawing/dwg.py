@@ -1967,6 +1967,12 @@ def centermark(sh,c,r,arc=False):
     if L<=0: return
     sh.line(c-[L,0],c+[L,0],'thin'); sh.line(c-[0,L],c+[0,L],'thin')
 
+RADIUS_CLEAR=2.0           # mm on paper: a smaller radius is called out in a larger view of it, when the drawing has one (DRAWING-RULES 54b)
+
+def radius_mark(sh,c,r):
+    """the centre mark of a radius that has a callout (DRAWING-RULES 54b); none where the arc is too small on paper to hold one."""
+    if r>=1.0: centermark(sh,c,r,arc=True)
+
 SLOT_STYLES=('radius','center_to_center','overall','separate'); SLOT_MARKS=('all','ends','center')      # the first of each is the default
 SLOT={'style':SLOT_STYLES[0],'marks':SLOT_MARKS[0]}      # how the drawing being built sizes its slots (slot_style)
 

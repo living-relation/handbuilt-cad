@@ -719,7 +719,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     if sm:      # hole sizes and places go on the flat pattern, where the holes are made; the formed views don't repeat them (DRAWING-RULES 81)
         sm_calls=_SM.formed_callouts(spec,proc,sm,_SM.typed_sizes([spec]+extra)); sm['_told']=_SM.flat_tells(sm_calls,sm)
         _SM.cutouts_told([spec]+extra,sm)
-    sheets=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
+    sheets=[]; drawn=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
     labels=auxview.used_labels([spec]+extra); ord_on=bool(spec.get('ordinates',proc=='machined'))
     for i,ov in enumerate([None]+extra):
         no=i+1
@@ -731,13 +731,21 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
             sp2=dict(sp,views=list(spec.get('views',['front','top','right']))+want); g2=_part_sheet(sp2,no,n,info,revrows,proc)
             if g2[0].views_fit and g2[2]>=.6*got[2] and hwant<=g2[0].holes_on and not g2[0].radii_far+g2[0].chamfers_far: got=g2; sp['_hole_flags'],sp['_hole_unread'],sp['_hole_thin'],sp['_view_modes']=(sp2.get(k) for k in ('_hole_flags','_hole_unread','_hole_thin','_view_modes'))
         sh,V,s,sinfo=got
-        sheets.append(sh); flags+= [dict(f,sheet=no) if no>1 else f for f in sp.get('_hole_flags') or []]
+        sheets.append(sh); drawn.append((sp,V)); flags+= [dict(f,sheet=no) if no>1 else f for f in sp.get('_hole_flags') or []]
         if s1 is None: s1=s; spec['_view_stats']={k:getattr(v,'stats',{}) for k,v in V.items()}
         for k in V:
             shown[k].append(no)
         if 'iso' in V: iso_tan+=len(V['iso'].tan)
         labels=labels|{v['view'] for v in getattr(sh,'aux_views',[])}
         if i==0: V1=V
+    move=defaultdict(set); gone=defaultdict(set)      # a radius too small to read on its sheet: called out where the same view is larger (DRAWING-RULES 54b)
+    for i,s_ in enumerate(sheets):
+        for r in s_.radii_drawn:
+            v=drawn[i][1][r['view']]; other=[(q[1][r['view']].scale,j) for j,q in enumerate(drawn) if j!=i and r['view'] in q[1] and (q[0].get('section') or {}).get('slot')!=r['view']]
+            if r['page_r']<RADIUS_CLEAR and other and max(other)[0]>1.2*v.scale: move[max(other)[1]].add(r['key']); gone[i].add(r['key'])
+    for i in sorted({*move,*gone}):
+        again=_part_sheet(dict(drawn[i][0],_radii_add=move[i],_radii_skip=gone[i]),i+1,n,info,revrows if i==0 else None,proc)
+        sheets[i]=again[0]; V1=again[1] if i==0 else V1
     def more(ov,why,rule='21c',**kw):      # one more sheet, for what found no place on the ones there are (DRAWING-RULES 21c)
         nonlocal n,labels
         sp=_sheet_spec(spec,ov,2); sp.update(_labels=labels,_ord_on=ord_on,_added=True,**kw); sp.pop('aux_at',None)
@@ -1034,7 +1042,7 @@ def slot_plan(sh,V,solid,spec,recs,dims,ord_uv,secslot):
         given=all(any(abs(q[k]-v.uv(e)[k])<.01 for q in have) for e in ends for k in (0,1))      # both ends have their own places already
         with placed(view=vn,name='cutout'):
             end='THRU' if s['through'] else f"↧{dlen(s['depth'],kind='depth')}"
-            text='' if row or any(cutouts.SIZED.search(q) for q in said) else f"SLOT {dlen(2*s['r'])} WIDE {end}" if given else cutouts.slot_text(s['r'],v.uv(b)-v.uv(a),end)
+            text='' if row or any(cutouts.SIZED.search(q) for q in said) else f"{dlen(2*s['r'])} WIDE {end}" if given else cutouts.slot_text(s['r'],v.uv(b)-v.uv(a),end)
             two=None; by_r=SLOT['style']=='radius'      # the default (53): its end radius, a blind slot's depth, and a place for each radius centre
             if by_r and text: text=f"R{dlen(s['r'],kind='radius')}"+('' if s['through'] else f" {end}")
             if SLOT['style']=='separate' and text and not given and '\n' not in text:      # two dimensions on the slot in place of the callout (53a); a turned slot keeps the callout, which gives its angle
@@ -1435,10 +1443,12 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         rgroups={k:q for k,q in rgroups.items() if q}
     for (ax,rr),inst in sorted(rgroups.items()):   # an inside and an outside radius of one size are two callouts (DRAWING-RULES 54)
         ins=[i for i in inst if i['face'].get('concave')]; outs=[i for i in inst if not i['face'].get('concave')]
-        if ins and outs and rr not in spec.get('radius_text',{}): rlist+=[(ax,rr,ins,' INSIDE'),(ax,rr,outs,' OUTSIDE')]
+        if ins and outs and rr not in spec.get('radius_text',{}): rlist+=[(ax,rr,ins,'in'),(ax,rr,outs,'out')]      # told apart by where each leader ends, never by a word (51)
         else: rlist.append((ax,rr,inst,''))
+    sh.radii_drawn=[]; radd=spec.get('_radii_add') or ()      # called out here because this sheet's view of them is larger (54b)
     for ax,rr,inst,io in rlist:
-        if spec.get('radii') is False or proc!='machined' or not spec.get('hole_callouts',True): break
+        if not ((ax,rr,io) in radd or (spec.get('radii') is not False and proc=='machined' and spec.get('hole_callouts',True))): continue
+        if (ax,rr,io) in (spec.get('_radii_skip') or ()): continue
         if rr in spec.get('skip_radii',[]): continue
         main=VIEW_FOR_AXIS[ax]; key=(ax,rr,io); ronly=spec.get('_radii_only')
         if main not in V or (ronly is not None and key not in ronly): continue
@@ -1471,8 +1481,10 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             rm=min(pick['face']['segs'])
             with placed(view=vn): own='R'+dlen(rm,kind='radius')
             if ovt and (w:=typed_differs(ovt,[rm],'R')): note_wrong(ovt,'R'+w,own)
-            nn=len(cand); t=(f"{nn}X " if nn>1 and not _re.match(r'\d+X ',ovt or '') else '')+(ovt or own+io)      # the count first, as on every callout (rule 54)
-            sh.radii_on.add(vn)
+            nn=len(cand); t=(f"{nn}X " if nn>1 and not _re.match(r'\d+X ',ovt or '') else '')+(ovt or own)      # the count first, as on every callout (rule 54)
+            sh.radii_on.add(vn); sh.radii_drawn.append(dict(key=key,view=vn,page_r=rm*v.scale))
+            mid_=v.P(pick['base']+pick['t']*feat.AX[ax])      # the dimensioned radius shows its centre (54b)
+            if spec.get('center_marks',True) and not any(np.linalg.norm(mid_-q)<0.5 for q in marked[vn]): radius_mark(sh,mid_,rm*v.scale); marked[vn].append(mid_)
             if id(pick) in bend_in:      # a bend's inside radius: text and leader in the open side of the bend, off the part (rule 54a)
                 b=pick['base']+pick['t']*feat.AX[ax]; air=v.P(b)-tip
                 if np.linalg.norm(air)>1e-6:
