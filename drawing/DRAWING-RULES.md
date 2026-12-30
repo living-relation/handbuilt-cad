@@ -171,6 +171,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 58a. **Ask how a part is made before its first drawing,** once, on a card; assemblies are never asked. [build: test_process_question]
 58b. **A part made by more than one process: one set of tolerances, each row the looser of its processes.** No second column and no mark after a size. A size that must be tighter gets the engineer's own tolerance beside it. [build: test_one_tolerance_set, test_tolerance_table]
 58c. **A 3D print has one block per print method, width and length (XY) apart from height (Z).** With the engineer's build direction: `XY` and `Z` columns and one arrow marked `Z`, `BUILD DIRECTION`, on sheet 1. Without it: one column, the height rows. The program never picks the direction. [build: test_tolerance_table]
+58d. **A press brake punch or die (the tooling itself) takes the machined metal rows plus one line, `GROUND SURFACES ±.0008`** (`±0.02` mm). A note names the ground surfaces. Its hardness and largest load are the engineer's words, never made up; what the notes leave out is a printed warning. A part bent on a press brake is not this (77). [build: test_brake_die] [person]
 59. **Title block SOURCE shows only the model file name:** see 43. [build: test_title_block]
 
 ### Revisions

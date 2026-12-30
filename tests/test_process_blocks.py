@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "drawing"))
 import dwg  # noqa: E402
 import sheetmetal as SM  # noqa: E402
 
-KEYS = ['mill', 'turn', 'router', 'plasma', 'laser', 'co2_laser', 'laser_engrave', 'waterjet', 'punch', 'press_brake',
+KEYS = ['mill', 'turn', 'router', 'plasma', 'laser', 'co2_laser', 'laser_engrave', 'waterjet', 'punch', 'press_brake', 'brake_die',
         'welded_sheet', 'large_weldment', 'weldment', 'fdm', 'mjf', 'sls', 'sla', 'printed', 'pcb', 'harness', 'saw', 'generic']
 
 

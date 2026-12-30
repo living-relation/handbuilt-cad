@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-30: A press brake punch or die has its own drawing template and tolerance block
+
+- Say a part is a press brake punch or die (the tool itself) and its drawing gets the machined metal tolerances plus one line, `GROUND SURFACES ±.0008` (±0.02 mm), for the surfaces the notes call ground.
+- The build says when the notes leave out the hardness, the ground surfaces or the largest load. It never fills one in.
+- Parts bent on a press brake keep their own block.
+
 ## 2026-12-26: A through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; the wall between two facing holes gets a section and a detail when the engineer asks
 
 - A through hole with a counterbore or countersink only on a face the sheet does not show is sized in the view that shows the hole, and that step ends in `FAR SIDE`: `⌀6 THRU` over `⌴ ⌀12 ↧4, FAR SIDE`. Before, a sheet was added with a view of that face. When the sheet already has a view of that face, the callout is there and prints no `FAR SIDE`, as before.

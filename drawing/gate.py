@@ -104,6 +104,7 @@ NOT_GATED = {
     'view_follow_warnings': 'the view is drawn as its parent is; only the setting was not used (14)',
     'leader_crossings': "the owner, 2026-12-26: a leader over another annotation \"can't be a blocker\"; printed as a warning (27a)",
     'callouts_on_part': 'a callout whose words found no room off its view stands on the part; printed as a warning (108b)',
+    'die_notes_missing': 'what the notes of a press brake punch or die do not say; the engineer has the values, printed as a warning (58d)',
     'rev_changes': 'every change since the last issue; the ones that need a letter or a triangle are in rev_change_problems (5)',
     'rev_changes_accepted': "named in spec 'rev_same_ok' with the reason (5)",
     'limit_problems': 'the ones nobody accepted are in model_problems (99)',
@@ -252,6 +253,9 @@ def verdict(ck, pdf):
     if on:
         head.append(f"  - warning, not an open item: {len(on)} callout(s) found no room off the part and stand on it (rule 108b): {'; '.join(on[:8])}" + ('; ...' if len(on) > 8 else '')
                     + ". Give the view more room, or place the callout yourself.")
+    die = ck.get('die_notes_missing') or []
+    if die:
+        head.append(f"  - warning, not an open item: this punch or die's notes do not say {', '.join(die)} (rule 58d). Ask the engineer; never fill one in yourself.")
     return head + [f"  - note: {n}" for n in ck.get('accept_notes') or []]
 
 

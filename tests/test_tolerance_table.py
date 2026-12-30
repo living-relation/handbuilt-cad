@@ -30,7 +30,7 @@ LOCKED_STD = {
 }
 LOCKED_CLASS = {
     'generic': 'CAD', 'mill': 'CAD', 'turn': 'CAD', 'router': 'CAD', 'laser': 'CAD', 'co2_laser': 'CAD', 'punch': 'CAD',
-    'pcb': 'PCB', 'waterjet': 'CUT .010', 'press_brake': 'BENT', 'welded_sheet': 'ROUGH', 'plasma': 'ROUGH', 'saw': 'ROUGH',
+    'brake_die': 'CAD', 'pcb': 'PCB', 'waterjet': 'CUT .010', 'press_brake': 'BENT', 'welded_sheet': 'ROUGH', 'plasma': 'ROUGH', 'saw': 'ROUGH',
     'large_weldment': 'LARGE WELDMENT',
     'mjf': 'PRINT XY', 'sls': 'PRINT XY', 'sla': 'PRINT XY', 'fdm': 'FDM XY', 'printed': 'FDM XY',
 }
@@ -79,7 +79,7 @@ def test_every_process_has_its_block(key):
     for t in (i, m):
         lines = t.split('\n')
         assert lines[1] == 'TOLERANCES:' and len(rows(t)) == 3 and lines[-2] == '  ANGLES ±1°' and lines[-1] == 'INTERPRET PER ASME Y14.5-2018'
-        assert 'ISO' not in t and "'" not in t and len(lines) <= 7
+        assert 'ISO' not in t and "'" not in t and len(lines) <= 7 + (key == 'brake_die')      # its ground-surfaces line (rule 58d)
     assert dwg.tol_units(i) == {'in'} and dwg.tol_units(m) == {'mm'}
 
 

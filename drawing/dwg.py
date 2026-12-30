@@ -150,6 +150,8 @@ def _tol_num(v,inch):
 # Order matters where words overlap: the first pattern that matches at a spot wins ('printed circuit' is a PCB,
 # 'laser engraved' a mark, 'CO2 laser' and 'CNC router' not a fiber laser or a mill).
 PROCESSES={
+    # the tool itself, a punch or die for a press brake, never a part bent on one: before 'punch' and 'press_brake', whose words it holds
+    'brake_die':('Press brake punch or die (the tooling itself)','die',r'(?:PRESS[\s_-]?)?BRAKE[\s_-]?(?:DIES?|PUNCH(?:ES)?|TOOL(?:S|ING)?)'),
     'pcb':('Printed circuit board (PCB)','pcb',r'PCBA?|PRINTED[\s-]?CIRCUIT(?:[\s-]?BOARDS?)?|FR[\s-]?4'),
     'harness':('Cable or wire harness','harness',r'(?:WIRE|CABLE)[\s_-]?HARNESS(?:ES)?|HARNESS(?:ES)?|CABLE[\s-]?ASSEMBL(?:Y|IES)'),
     'laser_engrave':('Laser engraving / marking (marks only)','mark',r'LASER[\s_-]?(?:ENGRAV(?:E|ED|ING)|MARK(?:ED|ING)?)|ENGRAV(?:E|ED|ING)'),
@@ -174,6 +176,7 @@ PROCESSES={
     'saw':('Sawn to length and drilled (bar, tube)','machined',r'SAW(?:N|ED|ING)?(?:[\s-]?CUT)?'),
     'generic':('Generic (assemblies, anything that fits no other)','generic',r'GENERIC|ASSEMBL(?:Y|IES)'),
 }
+_BRAKE_DIE=re.compile(rf"(?<![A-Za-z0-9])(?:{PROCESSES['brake_die'][2]})(?![A-Za-z0-9])",re.I)
 _PROC_RE=re.compile('|'.join(f'(?P<{k}>{v[2]})' for k,v in PROCESSES.items()).join(('(?<![A-Za-z0-9])(?:',')(?![A-Za-z0-9])')),re.I)
 # when a note names several, the template follows the strongest kind (a cut, bent and welded part is a weldment)
 _KIND_ORDER=('welded','bent','pcb','harness','printed','cut','machined','generic')
@@ -203,6 +206,7 @@ def process_kind(process=None):
     if _machined_cut(process,keys): kinds.discard('cut'); kinds.add('machined')
     for k in _KIND_ORDER:
         if k in kinds: return k
+    if 'die' in kinds: return 'machined'      # a die that names no other step is milled and ground
     if 'mark' in kinds: return 'generic'
     return str(process or '').strip().lower()
 
@@ -274,6 +278,8 @@ def process_route(process=None):
     words: the generic block), or None when the note is empty (DRAWING-RULES 58a)."""
     t=str(process or '').strip()
     if not t: return None
+    if 'brake_die' in process_keys(t):      # its own words (PRESS BRAKE, PUNCH) name no bend and no cut; the other steps count as always
+        t=_BRAKE_DIE.sub(' ',t); return process_route(t) if process_keys(t) else 'machined'
     if _WELDED.search(t): return 'welded'
     if _BENT.search(t): return 'bent'
     if process_kind(t)=='printed': return 'printed'
@@ -356,6 +362,7 @@ TOL_CLASS={
     'mill':'CAD','turn':'CAD',    # machined metal
     'router':'CAD','laser':'CAD','co2_laser':'CAD','punch':'CAD',   # laser and punch: thin stock, see THICK_CUT
     'pcb':'PCB',
+    'brake_die':'CAD',            # machined metal; its ground surfaces: GROUND_TOL
     'waterjet':'CUT .010',
     'press_brake':'BENT',
     'welded_sheet':'ROUGH','plasma':'ROUGH','saw':'ROUGH',
@@ -419,6 +426,7 @@ def dec_rows(process=None,material=None,t_mm=None,axis='z'):
 HARNESS_LEN=(((12,300),(1.0,25)),((60,1500),(2.0,50)),((120,3000),(4.0,100)),((300,7500),(6.0,150)),(None,(5,5)))
 # breakouts, labels, ties and other positions along a run: ± half the length band (same total spread)
 HARNESS_POS=(((12,300),(.50,13)),((60,1500),(1.0,25)),(None,(2.0,50)))
+GROUND_TOL=(.0008,0.02)   # a press brake punch or die: its ground surfaces (DRAWING-RULES 58d)
 ENGRAVE_POS=(.020,0.5)    # laser engraved / marked text and logos: position of the mark
 
 def _shop_num(v,k,dec=3):
@@ -449,6 +457,28 @@ def with_engrave(block,process=None,u=None):
     if k is None or 'laser_engrave' not in process_keys(process) or 'ENGRAVED MARKS' in block: return block
     lines=block.split('\n'); at=len(lines)-1 if lines[-1].startswith('INTERPRET') else len(lines)
     return '\n'.join(lines[:at]+[engrave_line(k)]+lines[at:])
+
+def is_brake_die(process=None):
+    """True when the part is a press brake punch or die itself, not a part whose note only says which die bends it."""
+    return 'brake_die' in process_keys(process) and process_route(process) in ('machined','cut')
+
+def ground_line(k):
+    return f"GROUND SURFACES ±{_shop_num(GROUND_TOL[0 if k=='in' else 1],k,4)}"
+
+def with_ground(block,process=None,u=None):
+    """add the ground-surfaces line (before the angle row) when the process note names a press brake punch or die (DRAWING-RULES 58d)."""
+    k=units_key(u) or UNITS
+    if k is None or not is_brake_die(process): return block
+    lines=block.split('\n'); at=next(i for i,l in enumerate(lines) if l.strip().startswith('ANGLES'))
+    return '\n'.join(lines[:at]+['  '+ground_line(k)]+lines[at:])
+
+def die_notes_missing(process,notes):
+    """what a press brake punch or die's notes do not say, in plain words (DRAWING-RULES 58d): the hardness, which surfaces are
+    ground, the largest load. Only the engineer has the values, so the drawing never fills them in. [] for any other part."""
+    if not is_brake_die(process): return []
+    t=' '.join(str(n) for n in notes or []).upper()
+    return [w for w,q in (('its hardness',r'\bHRC\b|\bRC\b|HARDNESS|HARDEN'),('which surfaces are ground',r'\bGR(?:IND|OUND)\b'),
+                          ('its largest load',r'\bMAX(?:IMUM)?\.? LOAD|\bLOAD (?:LIMIT|RATING)|\bTONS?\b|\bKN\b')) if not re.search(q,t)]
 
 def refuse_two_sets(spec):
     """a spec that still asks for the old MACHINED (MACH) column stops: every part has one set of tolerances, so a dimension marked as
@@ -499,7 +529,7 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
     """the tolerance block for units u ('in' or 'mm'), the process note, the material and the thickness of a cut
     part (DRAWING-RULES 58): one simple block, .X / .XX / .XXX (mm: X / X.X / X.XX) with the values of each process
     (mm_rows, dec_rows), ANGLES ±1°, INTERPRET PER ASME Y14.5-2018. Harness: its own length block. Laser engraving adds a
-    mark-position line. Units not known: no unit line and no linear rows, only angles and the ASME line.
+    mark-position line. A press brake punch or die adds a ground-surfaces line (58d). Units not known: no unit line and no linear rows, only angles and the ASME line.
     A part made by more than one process gets one set, each row the loosest of its processes (DRAWING-RULES 58b).
     A 3D print whose build direction is given (build_dir) gets two columns, XY (width and length) and Z (height, along the
     build direction); with no build direction it gets one column, the height values (DRAWING-RULES 58c)."""
@@ -525,7 +555,7 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
     else:
         rows=[f"  {p:<6}±{v:.{len(p)-1}f}".replace('±0.','±.') for p,v in (('.X',x),('.XX',xx),('.XXX',xxx))]
         head="DIMENSIONS ARE IN INCHES"
-    return with_engrave('\n'.join([head,"TOLERANCES:"]+rows+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
+    return with_engrave(with_ground('\n'.join([head,"TOLERANCES:"]+rows+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k),process,k)
 
 DEFAULT_TOL=tol_block('in')   # the default block (inches); a metric drawing uses tol_block('mm', process)
 
