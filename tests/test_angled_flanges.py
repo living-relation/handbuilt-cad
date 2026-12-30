@@ -96,7 +96,7 @@ def test_the_sheet_prints_what_is_missing_and_no_more(tmp_path, segs, new):
     ck = json.load(open(tmp_path / 'p.checks.json')); import pymupdf
     with pymupdf.open(str(tmp_path / 'p.pdf')) as d:
         got = set(re.findall(r'(?<![\d.])\d+\.\d(?!\d)', d[0].get_text()))
-    known = {f'{q:.1f}' for q in (bb.X, bb.Z, 61)} | {'0.0', '0.8', '1.5', '14.5', '2.0'} | ({'64.0'} if segs[1] == 90 else set())
+    known = {f'{q:.1f}' for q in (bb.X, bb.Z, 61)} | {'0.0', '0.5', '1.5', '14.5', '2.0'} | ({'64.0'} if segs[1] == 90 else set())
     assert ck['sizes_missing'] == [] and got - known == new - known and new <= got
 
 

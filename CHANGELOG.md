@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-29: The mm tolerance block matches what other shops publish
+
+- Machined metal, assemblies, router, thin laser and thin punched parts: ±0.5 / ±0.25 / ±0.13 for whole, one and two decimals (was ±2 / ±0.3 / ±0.13).
+- Bent parts ±1 / ±0.5 / ±0.25 (inch .1 / .02 / .010, was .1 / .03 / .020), the press brake numbers Hubs publishes.
+- Sawn parts, and bar that is sawn and bent, ±1 / ±0.8 / ±0.38 (was ±2 / ±1.5 / ±0.76; inch .03 / .015, was .06 / .030).
+- Thick laser, waterjet, machined plastic and thick punch: a whole mm is ±1 instead of ±2.
+- Circuit board drawings print the normal assembly block (was ±2 / ±0.3 / ±0.20), because they show assembled boards.
+- Nylon printed by MJF or SLS: ±0.5 / ±0.4 / ±0.30 across, ±1 / ±0.6 / ±0.42 in height.
+- Plasma, welded parts and other prints keep their numbers. Each row names the shops it comes from, with links.
+
 ## 2026-12-26: A through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; the wall between two facing holes gets a section and a detail when the engineer asks
 
 - A through hole with a counterbore or countersink only on a face the sheet does not show is sized in the view that shows the hole, and that step ends in `FAR SIDE`: `⌀6 THRU` over `⌴ ⌀12 ↧4, FAR SIDE`. Before, a sheet was added with a view of that face. When the sheet already has a view of that face, the callout is there and prints no `FAR SIDE`, as before.
