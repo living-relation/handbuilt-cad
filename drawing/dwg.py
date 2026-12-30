@@ -346,10 +346,10 @@ TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
     'LARGE WELDMENT':(5.0,3.2,1.6),  # .2 / .13 / .063   large weldments
     # 3D prints, one block per print method (the owner, 2026-12-26): width and length (XY, within a layer) and height
     # (Z, across the layers, the build direction) hold differently. PRINT_Z gives each method's height row.
-    'NYLON XY':(0.5,0.4,0.3),        # .1 / .02 / .012   nylon by MJF or SLS, or with no method named: width and length
-    'NYLON Z':(1.0,0.6,0.42),        # .1 / .02 / .017   the same: height
-    'PRINT XY':(2.0,0.8,0.5),        # .1 / .03 / .020   MJF, SLS (not nylon), SLA: width and length
-    'FDM XY':(2.0,0.8,0.64),         # .1 / .03 / .025   FDM and a print whose method is not named: width and length
+    # XY: Protolabs Network's (Hubs) numbers in every material, or a percent of the size (PRINT_PERCENT); the owner, 2026-12-30
+    'PRINT XY':(0.5,0.4,0.3),        # .1 / .02 / .012   MJF, SLS, SLA, and nylon with no method named: width and length
+    'FDM XY':(1.0,0.8,0.5),          # .1 / .03 / .020   FDM and a print whose method is not named: width and length
+    'NYLON Z':(1.0,0.6,0.42),        # .1 / .02 / .017   nylon by MJF or SLS, or with no method named: height
     'SLA Z':(2.0,0.8,0.64),          # .1 / .03 / .025   SLA: height
     'MJF Z':(2.0,1.0,0.76),          # .1 / .04 / .030   MJF: height
     'LAYER Z':(2.0,1.0,0.89),        # .1 / .04 / .035   SLS, FDM and unnamed: height (FDM's is an estimate, no source)
@@ -369,7 +369,8 @@ TOL_CLASS={
 }
 PRINT_Z={'mjf':'MJF Z','sls':'LAYER Z','sla':'SLA Z','fdm':'LAYER Z','printed':'LAYER Z'}
 SOFT_CLASS='CUT .010'         # machined plastics and wood
-NYLON_KEYS=('mjf','sls','printed')   # prints that take the NYLON rows when the material or the note says nylon
+NYLON_KEYS=('mjf','sls','printed')   # prints that take the NYLON Z row (and PRINT XY) when the material or the note says nylon
+PRINT_PERCENT={'PRINT XY':0.3,'FDM XY':0.5}   # a print's tolerance grows with its size: this percent of it, when that is more than the row
 _NYLON=re.compile(r'(?<![A-Za-z0-9])(?:NYLON|POLYAMIDE|PA[\s-]?\d{1,2})(?![0-9])',re.I)
 # thicker stock: key -> (thickness in inches, True when that thickness itself is already the thicker row, the row).
 # Laser and CO2 laser change at 1/4 in (1/4 itself is thicker); punch changes over .13 in. Waterjet, plasma and a
@@ -404,7 +405,7 @@ def tol_classes(process=None,material=None,t_mm=None,axis='z'):
     keys=[k for k in process_keys(process) if k in TOL_CLASS and (k not in PRINT_Z or k in pk)]
     nylon=bool(_NYLON.search(f'{material or ""} {process or ""}'))
     def row(k):
-        if k in NYLON_KEYS and nylon: return 'NYLON Z' if axis=='z' else 'NYLON XY'
+        if k in NYLON_KEYS and nylon: return 'NYLON Z' if axis=='z' else 'PRINT XY'
         return PRINT_Z[k] if k in PRINT_Z and axis=='z' else TOL_CLASS[k]
     cls={row(k) for k in keys} or {TOL_CLASS['generic']}
     if material_kind(material) in ('plastic','wood') and process_kind(process) in ('machined','generic',''):
@@ -507,6 +508,11 @@ def build_direction(spec):
     if not m: raise ValueError(f"{(spec or {}).get('pn')}: spec 'build_direction' must be a model axis such as '+Z' or '-Y', got {v!r} (DRAWING-RULES 58c)")
     return np.array(BUILD_AXES[m.group(2).upper()],float)*(-1 if m.group(1)=='-' else 1)
 
+def percent_line(process=None,material=None):
+    """a 3D print's line under its rows, the loosest of its methods; [] for anything not printed (DRAWING-RULES 58c)."""
+    p=[PRINT_PERCENT[c] for c in tol_classes(process,material,axis='xy') if c in PRINT_PERCENT]
+    return [f"  OR ±{max(p):g}% OF SIZE IF LARGER"] if p else []
+
 def print_columns(process=None,build_dir=False):
     """True when the block shows a 3D print's two columns, XY and Z: the note names a print and the build direction is given."""
     return bool(build_dir) and bool(print_keys(process))
@@ -518,7 +524,8 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
     mark-position line. Units not known: no unit line and no linear rows, only angles and the ASME line.
     A part made by more than one process gets one set, each row the loosest of its processes (DRAWING-RULES 58b).
     A 3D print whose build direction is given (build_dir) gets two columns, XY (width and length) and Z (height, along the
-    build direction); with no build direction it gets one column, the height values (DRAWING-RULES 58c)."""
+    build direction); with no build direction it gets one column, the height values. Either way one line adds its percent of
+    the size (percent_line, DRAWING-RULES 58c)."""
     k=units_key(u) or UNITS
     ang=f"  ANGLES ±{_tol_num(angle or ANGLE_TOL,False)}°"
     if k is None:
@@ -532,7 +539,7 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
             cells=[(n,f(a,d),f(b,d)) for n,d,a,b in zip(('.X','.XX','.XXX'),(1,2,3),dec_rows(process,material,t_mm,'xy'),dec_rows(process,material,t_mm,'z'))]
         c1=_tw("TOLERANCES:",1.0)+1.6; c2=c1+max(_tw(a,1.0) for _,a,_b in cells)+2.4
         rows=[_pad(_pad('  '+n,c1)+a,c2)+b for n,a,b in cells]
-        return with_engrave('\n'.join([_UNIT_HEAD[k],_pad(_pad("TOLERANCES:",c1)+'XY',c2)+'Z']+rows+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
+        return with_engrave('\n'.join([_UNIT_HEAD[k],_pad(_pad("TOLERANCES:",c1)+'XY',c2)+'Z']+rows+percent_line(process,material)+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
     x,xx,xxx=dec_rows(process,material,t_mm)
     if k=='mm':
         a,b,c=mm_rows(process,material,t_mm)
@@ -541,7 +548,7 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
     else:
         rows=[f"  {p:<6}±{v:.{len(p)-1}f}".replace('±0.','±.') for p,v in (('.X',x),('.XX',xx),('.XXX',xxx))]
         head="DIMENSIONS ARE IN INCHES"
-    return with_engrave('\n'.join([head,"TOLERANCES:"]+rows+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
+    return with_engrave('\n'.join([head,"TOLERANCES:"]+rows+percent_line(process,material)+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
 
 DEFAULT_TOL=tol_block('in')   # the default block (inches); a metric drawing uses tol_block('mm', process)
 

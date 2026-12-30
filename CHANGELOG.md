@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-30: 3D prints take the numbers Hubs publishes
+
+- Width and length of MJF, SLS and SLA prints in every material: ±0.5 / ±0.4 / ±0.30 mm (inch .1 / .02 / .012). Before, only nylon had these numbers.
+- FDM, and a print that names no method: ±1 / ±0.8 / ±0.50 mm (inch .1 / .03 / .020, was .1 / .03 / .025).
+- A new line under the rows: OR ±0.3% OF SIZE IF LARGER (FDM ±0.5%).
+- Height keeps its own looser column, and the build direction arrow stays.
+
 ## 2026-12-29: The mm tolerance block matches what other shops publish
 
 - Machined metal, assemblies, router, thin laser and thin punched parts: ±0.5 / ±0.25 / ±0.13 for whole, one and two decimals (was ±2 / ±0.3 / ±0.13).

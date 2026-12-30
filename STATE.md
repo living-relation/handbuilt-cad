@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 1281a07
-Updated: 2026-12-30 -- Claude (tolerance rows approved on card I7 and merged; Hubs print numbers wait for question I8)
+Updated: 2026-12-30 -- Claude (Hubs' 3D print numbers built; question I8 in BACKLOG)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
