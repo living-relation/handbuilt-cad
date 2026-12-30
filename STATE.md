@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 1281a07
-Updated: 2026-12-30 -- Claude (tolerance rows: press brake, cold saw, circuit boards take the assembly block; question I5 in BACKLOG, on hold)
+Updated: 2026-12-30 -- Claude (tolerance rows approved on card I7 and merged; Hubs print numbers wait for question I8)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.

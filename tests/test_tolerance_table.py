@@ -25,7 +25,7 @@ NOT_PRINTED = ['machined', 'CNC 6061-T6', 'milled', None, '', 'assembly', 'purch
 # A value here changes ONLY with a named source and the owner's yes, in a DECISIONS.md line.
 LOCKED_STD = {
     'CAD': (0.5, 0.25, 0.13), 'CUT .010': (1.0, 0.5, 0.25), 'PUNCH .015': (1.0, 0.5, 0.38),
-    'SAWN': (1.0, 0.8, 0.38), 'NYLON XY': (0.5, 0.4, 0.3), 'NYLON Z': (1.0, 0.6, 0.42), 'BENT': (1.0, 0.8, 0.38), 'ROUGH': (2.0, 1.5, 0.76), 'LARGE WELDMENT': (5.0, 3.2, 1.6),
+    'SAWN': (1.0, 0.8, 0.38), 'NYLON XY': (0.5, 0.4, 0.3), 'NYLON Z': (1.0, 0.6, 0.42), 'BENT': (1.0, 0.5, 0.25), 'ROUGH': (2.0, 1.5, 0.76), 'LARGE WELDMENT': (5.0, 3.2, 1.6),
     'PRINT XY': (2.0, 0.8, 0.5), 'FDM XY': (2.0, 0.8, 0.64), 'SLA Z': (2.0, 0.8, 0.64), 'MJF Z': (2.0, 1.0, 0.76), 'LAYER Z': (2.0, 1.0, 0.89),
 }
 LOCKED_CLASS = {
@@ -41,7 +41,7 @@ PRINTED_ROWS = {
     'SAWN': (('.1', '.03', '.015'), ('1', '0.8', '0.38')), 'NYLON XY': (('.1', '.02', '.012'), ('0.5', '0.4', '0.30')), 'NYLON Z': (('.1', '.02', '.017'), ('1', '0.6', '0.42')),
     'CAD': (('.1', '.01', '.005'), ('0.5', '0.25', '0.13')),
     'CUT .010': (('.1', '.02', '.010'), ('1', '0.5', '0.25')), 'PUNCH .015': (('.1', '.02', '.015'), ('1', '0.5', '0.38')),
-    'BENT': (('.1', '.03', '.015'), ('1', '0.8', '0.38')), 'ROUGH': (('.1', '.06', '.030'), ('2', '1.5', '0.76')),
+    'BENT': (('.1', '.02', '.010'), ('1', '0.5', '0.25')), 'ROUGH': (('.1', '.06', '.030'), ('2', '1.5', '0.76')),
     'LARGE WELDMENT': (('.2', '.13', '.063'), ('5', '3.2', '1.60')),
     'PRINT XY': (('.1', '.03', '.020'), ('2', '0.8', '0.50')), 'FDM XY': (('.1', '.03', '.025'), ('2', '0.8', '0.64')),
     'SLA Z': (('.1', '.03', '.025'), ('2', '0.8', '0.64')), 'MJF Z': (('.1', '.04', '.030'), ('2', '1.0', '0.76')),
@@ -94,8 +94,8 @@ def test_shared_processes_combine_to_the_loosest_row(u):
     assert rows(dwg.tol_block(u, 'plasma cut, large weldment')) == list(('.2', '.13', '.063') if u == 'in' else ('5', '3.2', '1.60'))
     assert rows(dwg.tol_block(u, 'laser cut, machined')) == rows(dwg.tol_block(u, 'laser')) == rows(dwg.tol_block(u, 'mill'))
     assert rows(dwg.tol_block(u, 'waterjet, press_brake')) == list(
-        ('.1', '.03', '.015') if u == 'in' else ('1', '0.8', '0.38'))
-    assert rows(dwg.tol_block(u, 'saw, drilled')) == rows(dwg.tol_block(u, 'saw, press_brake')) == rows(dwg.tol_block(u, 'press_brake'))
+        ('.1', '.02', '.010') if u == 'in' else ('1', '0.5', '0.25'))
+    assert rows(dwg.tol_block(u, 'saw, drilled')) == rows(dwg.tol_block(u, 'saw, press_brake')) != rows(dwg.tol_block(u, 'press_brake'))   # sawn is the looser
 
 
 @pytest.mark.parametrize('u', [0, 1])

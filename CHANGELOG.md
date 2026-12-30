@@ -3,7 +3,8 @@
 ## 2026-12-29: The mm tolerance block matches what other shops publish
 
 - Machined metal, assemblies, router, thin laser and thin punched parts: ±0.5 / ±0.25 / ±0.13 for whole, one and two decimals (was ±2 / ±0.3 / ±0.13).
-- Bent parts ±1 / ±0.8 / ±0.38 (inch .015 on three decimals, was .020). These are press brake numbers (punch and die). Sawn parts, and bar that is sawn and bent, get the same (was ±2 / ±1.5 / ±0.76; inch .03 / .015, was .06 / .030).
+- Bent parts ±1 / ±0.5 / ±0.25 (inch .1 / .02 / .010, was .1 / .03 / .020), the press brake numbers Hubs publishes.
+- Sawn parts, and bar that is sawn and bent, ±1 / ±0.8 / ±0.38 (was ±2 / ±1.5 / ±0.76; inch .03 / .015, was .06 / .030).
 - Thick laser, waterjet, machined plastic and thick punch: a whole mm is ±1 instead of ±2.
 - Circuit board drawings print the normal assembly block (was ±2 / ±0.3 / ±0.20), because they show assembled boards.
 - Nylon printed by MJF or SLS: ±0.5 / ±0.4 / ±0.30 across, ±1 / ±0.6 / ±0.42 in height.

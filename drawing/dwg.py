@@ -340,7 +340,7 @@ TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
     'CAD':(0.5,0.25,0.13),           # .1 / .01 / .005   machined metal, assemblies, unnamed; router, thin laser, thin punch
     'CUT .010':(1.0,0.5,0.25),       # .1 / .02 / .010   laser 1/4 in and up, waterjet, machined plastic or wood
     'PUNCH .015':(1.0,0.5,0.38),     # .1 / .02 / .015   punch over .13 in
-    'BENT':(1.0,0.8,0.38),           # .1 / .03 / .015   sheet metal and bar bent on a press brake with a die
+    'BENT':(1.0,0.5,0.25),           # .1 / .02 / .010   sheet metal and bar bent on a press brake with a die
     'SAWN':(1.0,0.8,0.38),           # .1 / .03 / .015   sawn to length on a metal shop's cold or production saw
     'ROUGH':(2.0,1.5,0.76),          # .1 / .06 / .030   welded sheet metal, plasma
     'LARGE WELDMENT':(5.0,3.2,1.6),  # .2 / .13 / .063   large weldments
