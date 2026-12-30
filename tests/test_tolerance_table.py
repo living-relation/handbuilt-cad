@@ -24,13 +24,13 @@ NOT_PRINTED = ['machined', 'CNC 6061-T6', 'milled', None, '', 'assembly', 'purch
 # length (XY) row set and a height (Z) row set (DRAWING-RULES 58c).
 # A value here changes ONLY with a named source and the owner's yes, in a DECISIONS.md line.
 LOCKED_STD = {
-    'CAD': (0.5, 0.25, 0.13), 'PCB': (1.0, 0.3, 0.2), 'CUT .010': (1.0, 0.5, 0.25), 'PUNCH .015': (1.0, 0.5, 0.38),
+    'CAD': (0.5, 0.25, 0.13), 'CUT .010': (1.0, 0.5, 0.25), 'PUNCH .015': (1.0, 0.5, 0.38),
     'SAWN': (1.0, 0.8, 0.38), 'NYLON XY': (0.5, 0.4, 0.3), 'NYLON Z': (1.0, 0.6, 0.42), 'BENT': (1.0, 0.8, 0.38), 'ROUGH': (2.0, 1.5, 0.76), 'LARGE WELDMENT': (5.0, 3.2, 1.6),
     'PRINT XY': (2.0, 0.8, 0.5), 'FDM XY': (2.0, 0.8, 0.64), 'SLA Z': (2.0, 0.8, 0.64), 'MJF Z': (2.0, 1.0, 0.76), 'LAYER Z': (2.0, 1.0, 0.89),
 }
 LOCKED_CLASS = {
     'generic': 'CAD', 'mill': 'CAD', 'turn': 'CAD', 'router': 'CAD', 'laser': 'CAD', 'co2_laser': 'CAD', 'punch': 'CAD',
-    'pcb': 'PCB', 'waterjet': 'CUT .010', 'press_brake': 'BENT', 'welded_sheet': 'ROUGH', 'plasma': 'ROUGH', 'saw': 'SAWN',
+    'pcb': 'CAD', 'waterjet': 'CUT .010', 'press_brake': 'BENT', 'welded_sheet': 'ROUGH', 'plasma': 'ROUGH', 'saw': 'SAWN',
     'large_weldment': 'LARGE WELDMENT',
     'mjf': 'PRINT XY', 'sls': 'PRINT XY', 'sla': 'PRINT XY', 'fdm': 'FDM XY', 'printed': 'FDM XY',
 }
@@ -39,7 +39,7 @@ LOCKED_THICK = {'laser': (0.25, True, 'CUT .010'), 'co2_laser': (0.25, True, 'CU
 # row -> inch (.X, .XX, .XXX) and mm (X, X.X, X.XX) as printed
 PRINTED_ROWS = {
     'SAWN': (('.1', '.03', '.015'), ('1', '0.8', '0.38')), 'NYLON XY': (('.1', '.02', '.012'), ('0.5', '0.4', '0.30')), 'NYLON Z': (('.1', '.02', '.017'), ('1', '0.6', '0.42')),
-    'CAD': (('.1', '.01', '.005'), ('0.5', '0.25', '0.13')), 'PCB': (('.1', '.01', '.008'), ('1', '0.3', '0.20')),
+    'CAD': (('.1', '.01', '.005'), ('0.5', '0.25', '0.13')),
     'CUT .010': (('.1', '.02', '.010'), ('1', '0.5', '0.25')), 'PUNCH .015': (('.1', '.02', '.015'), ('1', '0.5', '0.38')),
     'BENT': (('.1', '.03', '.015'), ('1', '0.8', '0.38')), 'ROUGH': (('.1', '.06', '.030'), ('2', '1.5', '0.76')),
     'LARGE WELDMENT': (('.2', '.13', '.063'), ('5', '3.2', '1.60')),
@@ -87,6 +87,7 @@ def test_every_process_has_its_block(key):
 
 @pytest.mark.parametrize('u', ['in', 'mm'])
 def test_shared_processes_combine_to_the_loosest_row(u):
+    assert dwg.tol_block(u, 'PCBA', 'FR-4') == dwg.tol_block(u, 'pcb') == dwg.tol_block(u, None)   # an assembled board = any assembly
     lb = rows(dwg.tol_block(u, 'laser, press_brake'))
     assert lb == rows(dwg.tol_block(u, 'press_brake'))
     assert rows(dwg.tol_block(u, 'laser cut, press brake, welded sheet metal')) == rows(dwg.tol_block(u, 'welded_sheet'))

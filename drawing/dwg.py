@@ -338,7 +338,6 @@ def check_process(spec,template,rev=None):
 # ±.1 on .X, because the next one-decimal step down is ±0.
 TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
     'CAD':(0.5,0.25,0.13),           # .1 / .01 / .005   machined metal, assemblies, unnamed; router, thin laser, thin punch
-    'PCB':(1.0,0.3,0.2),             # .1 / .01 / .008   circuit boards
     'CUT .010':(1.0,0.5,0.25),       # .1 / .02 / .010   laser 1/4 in and up, waterjet, machined plastic or wood
     'PUNCH .015':(1.0,0.5,0.38),     # .1 / .02 / .015   punch over .13 in
     'BENT':(1.0,0.8,0.38),           # .1 / .03 / .015   sheet metal and bar bent on a press brake with a die
@@ -360,7 +359,7 @@ TOL_CLASS={
     'generic':'CAD',              # assemblies and anything that names no process
     'mill':'CAD','turn':'CAD',    # machined metal
     'router':'CAD','laser':'CAD','co2_laser':'CAD','punch':'CAD',   # laser and punch: thin stock, see THICK_CUT
-    'pcb':'PCB',
+    'pcb':'CAD',                  # the assembly block: board drawings show assembled boards, not bare ones (the owner, 2026-12-30)
     'waterjet':'CUT .010',
     'press_brake':'BENT',
     'welded_sheet':'ROUGH','plasma':'ROUGH',
