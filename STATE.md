@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: b4ac91c
-Updated: 2026-12-28 -- Claude (question D3 written ready to ask with what SOLIDWORKS does and a picture; found: a pocket in a bent part is left off the flat pattern, in BACKLOG)
+Last_Verified_SHA: 0d25724
+Updated: 2026-12-30 -- Claude (press brake punches and dies have their own drawing template and tolerance block, rule 58d; question Y1 in BACKLOG)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
