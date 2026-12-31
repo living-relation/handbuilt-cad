@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 1281a07
-Updated: 2026-12-30 -- Claude (press brake punches and dies: own drawing template, rule 58d; no dimension names its feature, rule 51; approved by the owner)
+Updated: 2026-12-30 -- Claude (press brake punches and dies: own drawing template, rule 58d; no dimension names its feature, rule 51; approved by the owner; round posts are sized, rule 49a, question Y3)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.

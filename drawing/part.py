@@ -4,7 +4,7 @@ from build123d import *
 from shapely.geometry import LineString as SLine, Polygon as SPoly, Point as SPoint, box as sbox
 from dwg import *
 from dwg import _tw, _text_box
-import dwg, feat, auxview, lettering
+import dwg, feat, auxview, lettering, posts
 
 VIEW_FOR_AXIS={'Z':'top','X':'right','Y':'front'}
 
@@ -993,6 +993,7 @@ def sizes_missing(spec,solid,sheets,tol=0.03):
             if k==a or any(abs(c-q)<=tol for q in cover.get(k,[])) or any(k==oa and abs(c-oc)<=tol for oa,oc in ok): continue
             out.append(dict(axis=k,position_mm=round(c,3),from_low_side=dlen(c-lo[k]),
                             text=f"centre of the hole {t} at {k} = {dlen(c-lo[k])} from the low side has no dimension"))
+    out+=posts.missing(spec,sheets)
     for r in out: print(f"WARNING: {spec.get('pn')}: {r['text']} (DRAWING-RULES 50b)")
     return out
 
@@ -1053,6 +1054,10 @@ def slot_plan(sh,V,solid,spec,recs,dims,ord_uv,secslot):
 def slot_tip(v,f):
     """a page point on a slot's round end where its arc is drawn in this view, or None: never at the arc's own ends, where a straight side starts."""
     return next((q for u in (.5,.4,.6,.3,.7) if on_visible(v,q:=v.P(np.array(tuple(f.position_at(u,.5)))))),None)
+
+def _words(x):
+    """every text typed in a spec, however deep."""
+    return [x] if isinstance(x,str) else [w for q in (x.values() if isinstance(x,dict) else x) for w in _words(q)] if isinstance(x,(dict,list,tuple)) else []
 
 def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     """one part sheet (not rendered): returns (sheet, views, scale, info)."""
@@ -1175,7 +1180,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     # all from the view's bottom-left 0,0
     ord_on=bool(spec.get('ordinates',proc=='machined'))
     ord_uv=defaultdict(list); sh.converted_dims=[]
-    ord_one=defaultdict(list)      # {view: [(0 across or 1 up, point)]}: ordinates that give one of a point's two places
+    whole=[]; ord_one=defaultdict(list)      # {view: [(0 across or 1 up, point)]}: ordinates that give one of a point's two places
     for vn,i,p in spec.get('ord_at') or []:      # a hole sized in a section: where its axis runs in the section, and where the section cuts (DRAWING-RULES 21d)
         if ord_on and vn in V: ord_one[vn].append((i,V[vn].uv(np.asarray(p,float))))
     sh.size_ord=ord_on
@@ -1192,8 +1197,12 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             ord_one['front']+=[(0,edge_uv(V['front'],'u')),(1,edge_uv(V['front'],'v'))]
             if 'right' in V: ord_one['right'].append((0,edge_uv(V['right'],'u')))
         else:
-            ord_uv['front']+=[edge_uv(V['front'],'u'),edge_uv(V['front'],'v')]
-            if 'right' in V: ord_uv['right'].append(edge_uv(V['right'],'u'))
+            flats={(t['axis'],round(t['coord'],2)) for t in feat.steps(solid)}      # an edge point's other place is a size only when a flat face stands there, never where a chamfer or a round happens to end
+            for vn_,k_ in (('front',0),('front',1),('right',0)):
+                if vn_ not in V: continue
+                v=V[vn_]; q=edge_uv(v,'uv'[k_]); w=(v.r,v.u)[1-k_]; a_=int(np.argmax(np.abs(w)))
+                ord_one[vn_]+=[(k_,q)]+([(1-k_,q)] if ('XYZ'[a_],round(float(q[1-k_]*w[a_]),2)) in flats else [])
+            whole=[(vn_,k_,v_) for vn_,qq in ord_one.items() for k_,v_ in qq]
     # engraved or raised text: the line it stands on is placed both ways from the 0,0 edges, at the line's first end; at both ends
     # when the text is slanted (DRAWING-RULES 50d). On a drawing without ordinates these sizes come first, inside the overall ones
     sh.texts=[]; sh.text_lines=[]
@@ -1304,14 +1313,29 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     sh.unclear_dims=dimview.check(sh,V,solid,recs,skip_views=(secslot,) if secslot else (),spec=spec)
     sh.typed_hidden=dimview.typed_hidden(V,solid,typed_ord,(secslot,) if secslot else (),spec)      # listed, never held: an engineer typed it (DRAWING-RULES 49)
     for w in sh.typed_hidden: print(f"WARNING: {spec.get('pn')}: the typed size {w['dim']!r} runs to a point where the {w['view']} view draws no line, at {tuple(w['point'])}: type it in the view that shows the feature, or in a section (DRAWING-RULES 49)")
-    sh.edge_ords={vn:{a:sorted({round(float(q[k]),3) for q in qs}|{round(float(zero_corner(V[vn])[k]),3)}) for k,a in enumerate('xy')}
-                  for vn,qs in ord_uv.items()}   # the unnamed ordinates on edges, not holes (draftcheck near_equal)
+    sh.edge_ords={vn:{a:sorted({round(float(q[k]),3) for q in ord_uv.get(vn,[])+[q for w,k_,q in whole if w==vn and k_==k]}|{round(float(zero_corner(V[vn])[k]),3)}) for k,a in enumerate('xy')}
+                  for vn in {*ord_uv,*(w[0] for w in whole)}}   # the unnamed ordinates on edges, not holes (draftcheck near_equal)
     # full-round slots: the end radius and a place for each radius centre, or the way the engineer picked (DRAWING-RULES 53, 53a)
     sized=proc=='machined' and spec.get('radii') is not False and spec.get('hole_callouts',True) and only is None
     slots=slot_plan(sh,V,solid,spec,recs,dl,ord_uv,secslot) if sized else []
     slot_end=lambda i,ax: any(ax==s_['axis'] and np.linalg.norm(i['face']['base']-e)<.02 and abs(min(i['face']['segs'])-s_['r'])<.01
                               for s_ in slots for e in s_['own'])
     rgroups={k:q for k,ii in rgroups.items() if (q:=[i for i in ii if not slot_end(i,k[0])])}
+    # round posts and outside diameters, with the chamfer round their end (DRAWING-RULES 49a)
+    sh.posts=None
+    if sized and not spec.get('sheet_metal') and spec.get('outsides',True) is not False and not spec.get('_radii_only') and not spec.get('_chamfers_only') and not spec.get('_aux_only'):
+        said_=[str(it[3]) for it in sh.items if it[0]=='tx']+[str(q[2]) for q in pending]+_words([spec.get('dims'),spec.get('extra_sheets'),spec.get('notes')])
+        sh.posts=posts.draw(sh,V,solid,spec,occ,side_pos,said_,skip=('iso',secslot))
+        pending+=sh.posts['pending']; elsewhere=defaultdict(list,{k:list(q) for k,q in sh.size_cover.items()})
+        if ord_on:
+            along=lambda vn_,i_:'XYZ'[int(np.argmax(np.abs((V[vn_].r,V[vn_].u)[i_])))]
+            for vn_ in list(ord_one): ord_one[vn_]=[q for q in ord_one[vn_] if not (along(vn_,q[0]) in sh.posts['full'] and any(w[0]==vn_ and w[1]==q[0] and w[2] is q[1] for w in whole))]      # the diameter is that size
+            for ov_ in spec.get('extra_sheets') or []:      # placed on another sheet: said once
+                for d_ in ov_.get('dims') or []:
+                    if d_ and d_[0]=='ord' and d_[1] in V: ax_=int(np.argmax(np.abs((V[d_[1]].r,V[d_[1]].u)[d_[2]!='u']))); elsewhere['XYZ'[ax_]]+=[float(np.asarray(p_,float)[ax_]) for p_,_ in d_[5]]
+            for vn_,i_,q in sh.posts['places']:
+                w=(V[vn_].r,V[vn_].u)[i_]; ax_=int(np.argmax(np.abs(w))); x_=float(q[i_]*w[ax_])
+                if not any(abs(x_-c)<=.03 for c in elsewhere['XYZ'[ax_]]): ord_one[vn_].append((i_,q)); elsewhere['XYZ'[ax_]].append(x_)
     # holes
     for f in hole_flags:
         if f.get('kind')=='missing_thread_depth':
@@ -1390,7 +1414,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         slot_list=functools.lru_cache(None)(lambda:(getattr(feat,'slots',None) or draftcheck.slots)(solid))
         if spec.get('datum_center'):
             warned('65',"datum_center gives negative ordinates; put 0,0 at the bottom-left",spec.get('pn'))
-        for vn in list(dict.fromkeys(list(ordpts)+list(ord_uv)+list(ord_one))):
+        for vn in list(dict.fromkeys(k for q_ in (ordpts,ord_uv,ord_one) for k,q in q_.items() if q)):
             v=V[vn]; x0_,y0_,x1_,y1_=v.bbox()
             uvs=np.array([v.uv(p) for p in ordpts.get(vn,[])]+[np.asarray(q,float) for q in ord_uv.get(vn,[])]+[np.asarray(q,float) for _,q in ord_one.get(vn,[])])
             one=[None]*(len(uvs)-len(ord_one.get(vn,[])))+[i for i,_ in ord_one.get(vn,[])]
@@ -1406,7 +1430,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             ends=[[v.uv(e) for e in s_['ends']] for s_ in slot_list() if abs(abs(v.c@feat.AX[s_['axis']])-1)<1e-6]      # a slot's two radius centres are one feature
             one_feature=lambda q:next((('slot',n) for n,ee in enumerate(ends) if any(np.linalg.norm(q-e)<.01 for e in ee)),(round(float(q[0]),3),round(float(q[1]),3)))
             for i,at,side,vals_ in ((0,atx,ax_side,[datum[0]]+ux),(1,aty,ay_side,[datum[1]]+uy)):
-                if len(vals_)==1 and spec.get('ord_at'): continue      # a section that places holes one way only: no lone 0 the other way
+                if len(vals_)==1 and (spec.get('ord_at') or (sh.posts and ord_on and along(vn,i) in sh.posts['full'])): continue      # a section that places holes one way only: no lone 0 the other way
                 j=1-i; up=side in ('above','right'); near=max if up else min; far=min if up else max
                 seen=[];PP=[];VV=[];mid=set()
                 for c in vals_:      # each line stops at the first feature it places, the hole centre nearest its value; the value counts the ones that share it (DRAWING-RULES 62a, 62b)

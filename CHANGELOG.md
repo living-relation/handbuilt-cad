@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-30: Round posts, outside diameters and the chamfer round their end are sized on every part drawing
+
+- A round post, boss, disc or shaft gets its diameter and both its ends in the view that shows it from the side, and the chamfer round its end gets its note there. Before, none of these printed.
+- A turned part says `⌀40` once instead of an overall width of 40.
+- The check that lists missing sizes now also lists an outside diameter or its chamfer.
+- The overall height no longer prints a loose number for the place where a chamfer ends.
+
 ## 2026-12-30: A dimension never names its feature; a small radius moves to a larger view and shows its center
 
 - No dimension on any drawing carries a name or description any more: ordinates print the value alone, radii lose `INSIDE` / `OUTSIDE`, slot callouts lose the word `SLOT`, and bend locations on the flat pattern lose the bend's name (its tag still stands on the bend line). A tolerance the engineer types beside a value still prints.

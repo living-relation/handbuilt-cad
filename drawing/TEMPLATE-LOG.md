@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- bf16bbf8b166 2026-12-30: Round posts, bosses and shafts get their diameter and both ends in the side view, with the end chamfer's note; an outside diameter that is the whole part replaces the overall size; the overall height prints no loose place (DRAWING-RULES 49a, 50b)
 - 8822966c059f 2026-12-30: A dimension never names or describes its feature; a radius under 2 mm on paper is called out in a larger view, and gets a center mark (DRAWING-RULES 48, 51, 53a, 54, 54b, 70, 81)
 - 5bfa4f70aca4 2026-12-30: A press brake punch or die (the tool itself) has its own tolerance block: the machined metal rows plus GROUND SURFACES ±.0008 / ±0.02 mm (DRAWING-RULES 58d)
 - 54ef32648d67 2026-12-30: The mm tolerance block matches what other shops publish: machined metal, assemblies and circuit boards (no row of their own any more) ±0.5 / ±0.25 / ±0.13; bent on a press brake ±1 / ±0.5 / ±0.25 (inch .1 / .02 / .010); sawn, a row of its own, ±1 / ±0.8 / ±0.38 (inch .1 / .03 / .015); thick cuts, waterjet and machined plastic ±1 on a whole mm; nylon by MJF or SLS ±0.5 / ±0.4 / ±0.30 in XY and ±1 / ±0.6 / ±0.42 in Z; plasma, welded and other prints unchanged (DRAWING-RULES 58, 77)
