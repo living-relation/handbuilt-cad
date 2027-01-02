@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-02: An auxiliary view is marked with a viewing line and two arrows, and both ends name the other's sheet
+
+- The view an auxiliary view is seen from now has a thin dash-dot line along the angled face, with an arrow and the letter at each end, as SOLIDWORKS draws it. Before, it had one arrow. The view itself is named `VIEW A-A`.
+- When the two are on different sheets, the arrows say `SEE SHEET 2, ZONE C4` and the view says `SEE SHEET 1, ZONE B3`. On the same sheet nothing is added.
+- A view with no room on sheet 1 goes alone on the next sheet, with its viewing line on sheet 1. Before, that sheet drew the front, top or right view again.
+- An engineer can ask for the same: `extra_sheets=[dict(aux_views=True, hide_views=['front', 'top', 'right'])]` with `aux_views: False` on sheet 1.
+
 ## 2027-01-02: Drawings and tolerance blocks follow ISO standards, with three changes of our own
 
 - The tolerance block prints the ISO 2768 table for the part's process (ISO 13920 for welded parts) and says TOLERANCING ISO 8015. The size of a dimension picks its tolerance; its number of decimals no longer does. The ASME line is gone.
