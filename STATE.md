@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: ea26056
+Last_Verified_SHA: 6bc7be2
 Updated: 2027-01-02 -- Claude (a person can pick the balloon layout of a drawing; no question is open)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2027-01-02 -- Claude (a person can pick the balloon layout of a drawing
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 A person can pick the balloon layout of a drawing, a view or a step; 2027-01-02 A bent part's drawing shows the flat pattern its model holds; 2027-01-02 A hole table tag stands in or right beside its own feature (DECISIONS.md)
+- Latest_ADR: 2027-01-02 A person can pick the balloon layout of a drawing, a view or a step; 2027-01-02 Every groove gets a section view; 2027-01-02 One sheet note may give the depth and font of all engraved text (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)

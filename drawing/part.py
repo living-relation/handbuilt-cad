@@ -4,7 +4,7 @@ from build123d import *
 from shapely.geometry import LineString as SLine, Polygon as SPoly, Point as SPoint, box as sbox
 from dwg import *
 from dwg import _tw, _text_box
-import dwg, feat, auxview, lettering, posts, troughs
+import dwg, feat, auxview, lettering, posts, grooves, troughs
 
 VIEW_FOR_AXIS={'Z':'top','X':'right','Y':'front'}
 
@@ -674,6 +674,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     REAL_FACETS[0]=bool(spec.get('real_facets')); forget_solids()
     refuse_mesh(spec['pn'],_load_solid(dict(spec)))      # a part made of mesh triangles is not drawn or dimensioned (DRAWING-RULES 16d)
     feat.TEXT[:]=[]; lettering.rows(spec)
+    if t_:=lettering.one_note(spec,_load_solid(dict(spec))): spec['notes']=list(spec.get('notes') or [])+[t_]      # one note for the depth and font of all its text (DRAWING-RULES 50d)
     projection_key(spec.get('projection'))   # third angle by default, first on request (DRAWING-RULES 46): fail early on a bad value
     slot_style(spec)                          # how slots are sized: one way a drawing, the same however the part is made (DRAWING-RULES 53a)
     for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]: view_mode(k)   # DRAWING-RULES 14
@@ -868,6 +869,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     cut_={g['id'] for g in spec.get('_troughs') or [] if done_[g['id']]>=len(g['runs'])}
     for q_,ids_ in sheets[0].radii_hidden: q_['count']-=len(cut_&set(ids_))
     sheets[0].radii_not_shown=[q_ for q_ in sheets[0].radii_not_shown if q_['count']>0]
+    if proc=='machined' and not sm: groove_sections(spec,_load_solid(dict(spec)),sheets,extra,more,lambda:labels,ord_on)
     # two blind holes bottom to bottom: a section shows both and a detail the wall between them, only when the engineer asks for it (spec
     # 'wall_section'); nothing here judges how thin a wall is (DRAWING-RULES 21e; the owner, 2026-12-28: "It's up to the engineer")
     pairs=feat.facing(feat.analyze(_load_solid(dict(spec)))[0]) if spec.get('wall_section') and spec.get('hole_callouts',True) and not sm else []
@@ -1116,6 +1118,39 @@ def typed_radii(spec):
     nothing about one that does not."""
     said=_words([[q.get(k) for k in ('dims','notes','details')] for q in [spec]+list(spec.get('extra_sheets') or [])])
     return {float(m) for t in said for m in _re.findall(r'(?<![A-Z\d])R\s?(\d*\.?\d+)',t)}
+
+def groove_sections(spec,solid,sheets,extra,more,labels,ord_on):
+    """a section across every groove no section on the drawing cuts yet (DRAWING-RULES 54d; the owner, 2027-01-02: "all grooves get a section
+    view"), with the places of its sides and its bottom no dimension gives."""
+    import contextlib, io
+    todo=grooves.find(solid); skew=[g for g in todo if g['axis'] is None]; todo=[g for g in todo if g['axis']]
+    if skew: print(f"NOTE: {spec['pn']}: {len(skew)} groove(s) run at an angle to X, Y and Z: no section is cut square across them (DRAWING-RULES 54d)")
+    todo=grooves.left(todo,[spec.get('section')]+[o.get('section') for o in extra])
+    typed=[np.asarray(d[2],float) for o in [spec]+extra for d in o.get('dims') or [] if d and d[0]=='note' and np.shape(d[2])==(3,)]
+    chs=[c for c in feat.chamfers(solid,spec.get('chamfer_max',6.0)) if (q:=[t for t in sheets[0].chamfers if t['view']==VIEW_FOR_AXIS[c['axis']]]) and all(t.get('shown',True) and not t.get('not_shown') for t in q)]
+    for g in todo:      # the sides of a V called out by length and angle in the end view: only its place is left
+        if g['kind']=='V' and sum(c['axis']==g['axis'] and abs(np.linalg.norm((w:=np.array(tuple(c['face'].center()))-g['p'])-(w@g['d'])*g['d'])-math.hypot(g['width']/2,g['depth'])/2)<.02 for c in chs)==2: g['told']=True
+    def noted(g):
+        for p in typed:
+            w=p-g['p']; w=w-(w@g['d'])*g['d'] if not g['ring'] else w
+            if np.linalg.norm(w)<=math.hypot(g['width'],g['depth'])+.05: return True
+        return False
+    while todo:
+        slot,up,at,hit=grooves.plan(todo); todo=[g for g in todo if not any(g is q for q in hit)]
+        free=[c for c in auxview.LETTERS if c not in labels()]; ov=grooves.sheet(slot,up,at,free[0])
+        with contextlib.redirect_stdout(io.StringIO()): miss=[(q['axis'],q['position_mm']) for q in sizes_missing(spec,solid,sheets)] if ord_on else []
+        given={a:[q for s_ in sheets for q in s_.size_cover.get(a,[])] for a in 'XYZ'}
+        put=grooves.places(hit,slot,miss,given,noted) if ord_on else []
+        if put: ov.update(ordinates=True,ord_at=put)
+        said={} if spec.get('radii') is False or not spec.get('hole_callouts',True) else grooves.radii(hit,[*typed_radii(spec),*spec.get('skip_radii',[])])
+        try:
+            got=more(ov,'a section across a groove','54d',_trough_cut=said); v=got[0].anch['view'][slot]
+            big=grooves.details(hit,slot,v.scale,free[1:],v.bbox(),said); ov=dict(ov,details=big); little={round(q['radii'][0][0]['r'],3) for q in big if q.get('radii')}
+            if big:
+                try: got=more(ov,'a section across a groove','54d',_trough_cut={r:q for r,q in said.items() if r not in little})
+                except RuntimeError as e: warned('54d',f"no room to enlarge the groove: {e}",spec['pn'])
+        except RuntimeError as e: warned('54d',f"no section across the groove: {e}",spec['pn']); continue
+        got[1]()
 
 def open_grooves(spec,solid,proc):
     """the round-bottom grooves no view along them shows, which the engine sizes by itself (DRAWING-RULES 54c): not the ones the
@@ -1728,6 +1763,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         y=side_pos(v,'below',tiers[(id(v),'below')]+1)+2
         fl=partdims.floor_below(sh,v.bbox())
         if fl is not None: y=min(y,fl-2.0)
+        w_=dwg._tw(f"SECTION {sec['label']}",3.5,True)/2+1; low_=v.cy-v.h/2      # long values too: 13.8 under a small view
+        y=min([y]+[q[2]-dwg._tw(q[3],q[4])-1.5 for q in sh.items if q[0]=='tx' and q[7]==90 and q[6]=='top' and abs(q[1]-v.cx)<w_+q[4] and low_-20<q[2]<=low_])
         sh.txt(v.cx,y,f"SECTION {sec['label']}",h=3.5,bold=True,va='top')
     if sheet_no==1 and spec.get('_build_dir') is not None:
         sh.build_mark=build_mark(sh,V,spec['_build_dir'],_obstacles(sh),keepouts(sheet_no,revrows),73 if spec.get('notes') else view_floor(1),spec.get('pn'))
