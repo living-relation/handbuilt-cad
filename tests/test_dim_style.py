@@ -1,5 +1,5 @@
-"""Dimension style and balloon order (the owner's markup, 2026-12-22): 2027-01-02: the value stands above an unbroken
-dimension line (ISO 129-1, DRAWING-RULES 62), extension lines start 1.0 mm from the real edge and end 1.0 mm past the arrow (62), overall
+"""Dimension style and balloon order (the owner's markup, 2026-12-22): the value sits in a broken dimension line
+(DRAWING-RULES 62), extension lines start 1.0 mm from the real edge and end 1.0 mm past the arrow (62), overall
 dimensions take the side whose extension lines stay out of the part (62), and the assembled trimetric gets balloons
 only for what no other view can show (26)."""
 import os
@@ -17,32 +17,43 @@ def _dim_lines(sh):
     return [it[1] for it in sh.items if it[0] == 'pl' and it[2] == 'dim']
 
 
-def test_level_dimension_value_stands_above_an_unbroken_line():
+def test_level_dimension_value_sits_in_a_broken_line():
     sh = dwg.Sheet()
     dwg.dim_lin(sh, (100, 100), (160, 100), 'h', 90, '60.0')
     t = [it for it in sh.items if it[0] == 'tx'][0]
-    x0, y0, x1, y1 = dwg._text_box(t)
-    assert (x0 + x1) / 2 == pytest.approx(130) and 90 < y0 < 91
+    assert (t[1], t[2], t[5], t[6]) == (130, 90, 'center', 'center')   # centred on the line, both ways
     on = [p for p in _dim_lines(sh) if np.allclose(p[:, 1], 90)]
-    assert len(on) == 1 and sorted(on[0][:, 0]) == [100, 160]
+    assert len(on) == 2                                              # two pieces, the value between them
+    tw = dwg._tw('60.0', dwg.TH)
+    left, right = sorted(on, key=lambda p: p[:, 0].min())
+    assert left[:, 0].max() == pytest.approx(130 - tw / 2 - dwg.TEXT_GAP)
+    assert right[:, 0].min() == pytest.approx(130 + tw / 2 + dwg.TEXT_GAP)
 
 
-def test_upright_dimension_reads_from_the_right():
+def test_upright_dimension_breaks_round_a_tolerance_block():
     sh = dwg.Sheet()
     txt = '2.50\n+.01/-.00'
     dwg.dim_lin(sh, (100, 100), (100, 160), 'v', 90, txt)
-    on = [p for p in _dim_lines(sh) if np.allclose(p[:, 0], 90)]
-    assert len(on) == 1 and sorted(on[0][:, 1]) == [100, 160]
-    t = [it for it in sh.items if it[0] == 'tx'][0]; x0, y0, x1, y1 = dwg._text_box(t)
-    assert t[7] == 90 and x1 < 90 and (y0 + y1) / 2 == pytest.approx(130, abs=.6)
+    on = sorted([p for p in _dim_lines(sh) if np.allclose(p[:, 0], 90)], key=lambda p: p[:, 1].min())
+    assert len(on) == 2
+    _, th = dwg.dim_text_box(txt)
+    assert on[1][:, 1].min() - on[0][:, 1].max() == pytest.approx(th + 2 * dwg.TEXT_GAP)
 
 
-def test_short_dimension_puts_the_value_past_the_end_over_the_line():
+def test_short_dimension_puts_the_value_outside():
     sh = dwg.Sheet()
     dwg.dim_lin(sh, (100, 100), (106, 100), 'h', 90, '0.236')
-    x0, y0, x1, y1 = dwg._text_box([it for it in sh.items if it[0] == 'tx'][0])
-    assert x0 > 106 and y0 > 90
-    assert max(p[:, 0].max() for p in _dim_lines(sh) if np.allclose(p[:, 1], 90)) >= x1      # the line runs on under it
+    t = [it for it in sh.items if it[0] == 'tx'][0]
+    assert t[1] > 106 and t[5] == 'left'
+
+
+def test_value_stays_between_the_extension_lines_when_only_the_arrows_do_not_fit():
+    """the owner, 2027-01-02: "Dim centered between extension lines."""
+    for draw in (lambda sh: dwg.dim_lin(sh, (100, 100), (114, 100), 'h', 90, '(70)'), lambda sh: dwg.dim_aligned(sh, (100, 100), (114, 100), (0, -10), '(70)')):
+        sh = dwg.Sheet(); draw(sh); t = [it for it in sh.items if it[0] == 'tx'][0]
+        assert (t[1], t[2], t[5]) == (107, 90, 'center')
+        on = [p for p in _dim_lines(sh) if np.allclose(p[:, 1], 90)]
+        assert len(on) == 2 and all(p[:, 0].max() <= 100 or p[:, 0].min() >= 114 for p in on)      # no line through the value
 
 
 def test_extension_lines_one_mm_from_the_edge_and_past_the_arrow():

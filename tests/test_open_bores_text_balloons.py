@@ -33,9 +33,6 @@ def draw(tmp_path, monkeypatch):
         spec = {**dict(file=f, pn='P-1', title='PLATE', material='6061', process='milled', process_confirmed=True, units='mm'), **kw}
         part.make_part(spec, str(tmp_path / 'p.pdf'))
         monkeypatch.undo(); monkeypatch.setenv('DRAWING_INITIALS', 'TP')
-        import pymupdf
-        with pymupdf.open(str(tmp_path / 'p.pdf')) as d:      # a dimension line's value is placed once all is drawn, not through txt
-            words += [w for p in d for w in p.get_text().split('\n') if w not in words]
         return spec['_checks'], got, words
     yield go
     feat.TEXT[:] = []

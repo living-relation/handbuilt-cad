@@ -1890,8 +1890,7 @@ def fmt(x,dec=1):
 
 EXT_GAP=1.0    # extension line: starts this far from the drawn edge it measures (DRAWING-RULES 62; the owner 2026-12-22)
 EXT_OVER=1.0   # ... and ends this far past the arrow tip
-TEXT_GAP=1.0   # clear space at each end of a value between the arrows (DRAWING-RULES 62)
-TEXT_UP=0.2    # the value's box stands this far above the unbroken dimension line: about 1 mm of paper under the figures (ISO 129-1, 4.1.1)
+TEXT_GAP=1.0   # the dimension line stops this far before and after its value (DRAWING-RULES 62)
 
 def dim_text_box(text,h=TH):
     """(width, height) of a dimension's value block on the page: a tolerance under the value counts as part of it."""
@@ -1899,10 +1898,11 @@ def dim_text_box(text,h=TH):
 
 def dim_lin(sh,p1,p2,orient,at,text,ext_gap=EXT_GAP,ext_over=EXT_OVER,h=TH):
     """p1,p2 page pts; orient 'h' measures x-dist with dim line at y=at; 'v' measures y-dist with dim line at x=at.
-    The value stands above the unbroken dimension line, in its middle; along an upright line it reads from the right
-    (ISO 129-1:2018, 4.1.1; DRAWING-RULES 62). When it does not fit between the arrows, the arrows go outside and the line
-    runs on past its far end under the value. Extension lines start ext_gap from the point and end ext_over past the
-    dimension line."""
+    The value sits in the middle of the dimension line, centred on it both ways, and the line stops TEXT_GAP before
+    and after it (the owner 2026-12-22, DRAWING-RULES 62). When the value does not fit between the arrows, the arrows
+    go outside; it stays centred between the extension lines where it fits there alone (the owner, 2027-01-02: "Dim centered
+    between extension lines"), else it sits just past the far end of the line. Extension lines start ext_gap from the point and
+    end ext_over past the dimension line."""
     p1=np.asarray(p1,float); p2=np.asarray(p2,float)
     if orient=='h':
         a=np.array([p1[0],at]); b=np.array([p2[0],at])
@@ -1916,15 +1916,21 @@ def dim_lin(sh,p1,p2,orient,at,text,ext_gap=EXT_GAP,ext_over=EXT_OVER,h=TH):
             sh.ext((p[0]+sgn*ext_gap,p[1]),(at+sgn*ext_over,p[1]))
     if (b-a)[0 if orient=='h' else 1]<0: a,b=b,a
     L=np.linalg.norm(b-a); m=(a+b)/2; d=(b-a)/max(L,1e-9)
-    along,th=dim_text_box(text,h)   # the value runs along the dimension line
+    tw,th=dim_text_box(text,h); along=tw if orient=='h' else th   # the value's size along the dimension line
     sh.rects.append((min(a[0],b[0])-1,min(a[1],b[1])-1,max(a[0],b[0])+1,max(a[1],b[1])+1))
-    if L>=along+2*TEXT_GAP+2*ARROW_L:       # value between the arrows
-        sh.line(a,b,'dim'); sh.arrow(a,b); sh.arrow(b,a)
-    else:                                   # too short: arrows outside pointing in, value past the far end
-        sh.line(a-d*7,a,'dim'); sh.line(a if L>2*ARROW_L else b,b+d*(3*TEXT_GAP+along),'dim')
-        sh.arrow(a,a-d*3); sh.arrow(b,b+d*3); m=b+d*(2*TEXT_GAP+along/2)
-    if orient=='h': sh.txt(m[0],m[1]+TEXT_UP+th/2,text,h=h)
-    else: sh.txt(m[0]-TEXT_UP-th/2,m[1]-along/2,text,h=h,va='bottom',rot=90)
+    if L>=along+2*TEXT_GAP+2*ARROW_L+1.0:   # value between the arrows, the line broken round it
+        g=along/2+TEXT_GAP
+        sh.line(a,m-d*g,'dim'); sh.line(m+d*g,b,'dim'); sh.arrow(a,b); sh.arrow(b,a)
+        sh.txt(m[0],m[1],text,h=h)
+    elif L>=along+2*TEXT_GAP:               # room for the value alone: it stays centred between the extension lines, arrows outside
+        sh.line(a-d*7,a,'dim'); sh.line(b,b+d*7,'dim'); sh.arrow(a,a-d*3); sh.arrow(b,b+d*3); sh.txt(m[0],m[1],text,h=h)
+    else:                                   # too short: arrows outside pointing in, value just past the far end
+        sh.line(a-d*7,a,'dim'); sh.line(b,b+d*(4+TEXT_GAP),'dim')
+        if L>2*ARROW_L: sh.line(a,b,'dim')
+        sh.arrow(a,a-d*3); sh.arrow(b,b+d*3)
+        e=b+d*(4+2*TEXT_GAP)
+        if orient=='h': sh.txt(e[0],e[1],text,h=h,ha='left')
+        else: sh.txt(e[0],e[1],text,h=h,va='bottom')
 
 def ext_lines_score(sh,view,p1,p2,orient,at,gap=EXT_GAP,over=EXT_OVER):
     """(crossings, ext, run) for one placement of a dimension (DRAWING-RULES 62): crossings = drawn lines on the sheet its two
@@ -2032,24 +2038,22 @@ def slot_marks(sh,a,b,r):
 def dim_aligned(sh,p1,p2,shift,text,start=EXT_GAP,ext_over=EXT_OVER,h=TH,draw=True,tail=4.0):
     """a size dimension between two page points, measured along the line from p1 to p2 at any lean (a slot's width, the distance
     between its radius centres): the dimension line is that line moved by `shift`, square to it. Extension lines start `start`
-    from each point and end ext_over past the arrows. The value stands above the unbroken line and runs along it, in its middle
-    where it fits between the arrows, else `tail` past the line's far end with the arrows outside (DRAWING-RULES 62). Returns the page boxes it fills:
+    from each point and end ext_over past the arrows. The value reads level, in the middle of the line where it fits between
+    the arrows or, with the arrows outside, between the extension lines, else `tail` past the line's far end with the arrows outside (DRAWING-RULES 62). Returns the page boxes it fills:
     [the value, the dimension line]; draw=False only measures."""
     p1,p2=np.asarray(p1,float),np.asarray(p2,float); L=np.linalg.norm(p2-p1); d=(p2-p1)/max(L,1e-9); n=np.array([-d[1],d[0]])
     off=float(np.asarray(shift,float)@n); sg=1 if off>=0 else -1; a,b=p1+n*off,p2+n*off; m=(a+b)/2
-    along,th=dim_text_box(text,h); fits=L>=along+2*TEXT_GAP+2*ARROW_L
-    rot=round(math.degrees(math.atan2(d[1],d[0])),6)%180; rot=rot-180 if rot>90 else rot      # read from the bottom or from the right
-    w=math.radians(rot); up=np.array([-math.sin(w),math.cos(w)])*(TEXT_UP+th/2)
-    c=(m if fits else b+d*(tail+along/2))+up; lo,hi=np.minimum(a,b),np.maximum(a,b)
-    words=('tx',c[0],c[1]-(along/2 if rot==90 else 0),str(text),h,'center','bottom' if rot==90 else 'center',rot,False,False,'TEXT')
-    boxes=[_text_box(words),(lo[0]-1,lo[1]-1,hi[0]+1,hi[1]+1)]
+    tw,th=dim_text_box(text,h); along=abs(tw*d[0])+abs(th*d[1]); fits=L>=along+2*TEXT_GAP+2*ARROW_L+1.0; alone=not fits and L>=along+2*TEXT_GAP
+    c=m if fits or alone else b+d*(tail+2*TEXT_GAP+along/2); lo,hi=np.minimum(a,b),np.maximum(a,b)
+    boxes=[(c[0]-tw/2,c[1]-th/2,c[0]+tw/2,c[1]+th/2),(lo[0]-1,lo[1]-1,hi[0]+1,hi[1]+1)]
     if not draw: return boxes
     for p in (p1,p2): sh.ext(p+n*sg*start,p+n*(off+sg*ext_over))
     if fits:
-        sh.line(a,b,'dim'); sh.arrow(a,b); sh.arrow(b,a)
+        g=along/2+TEXT_GAP; sh.line(a,m-d*g,'dim'); sh.line(m+d*g,b,'dim'); sh.arrow(a,b); sh.arrow(b,a)
     else:
-        sh.line(a-d*7,a,'dim'); sh.line(a if L>2*ARROW_L else b,b+d*(tail+along+TEXT_GAP),'dim'); sh.arrow(a,a-d*3); sh.arrow(b,b+d*3)
-    sh.items.append(words); sh.rects+=boxes
+        sh.line(a-d*7,a,'dim'); sh.line(b,b+d*(7 if alone else tail+TEXT_GAP),'dim'); sh.arrow(a,a-d*3); sh.arrow(b,b+d*3)
+        if L>2*ARROW_L and not alone: sh.line(a,b,'dim')
+    sh.txt(c[0],c[1],text,h=h); sh.rects.append(boxes[1])
     return boxes
 
 def slot_dims(sh,a,b,r,width,length,avoid=(),h=TH,inside=None):
