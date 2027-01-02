@@ -80,6 +80,8 @@ Import: `import sr_cadlib as cad`
 
 **Materials:** `finish(des, bodies, mat=None, appr=None)` with name lists `STEEL`, `STAINLESS`, `AL`, `IRON`, `PLASTIC`, `A_BLACK`, `A_DARK`, `A_STEEL`, `A_AL`, `A_ANOD_BLK`, `A_BLUE`, `A_ZINC`
 
+**Sheet metal:** `export_flat(comp, step_path)` writes the formed STEP, the model's flat pattern as `<part>-flat.step`, and `<part>-flat.json` with its bend lines, K and bend radius; the drawing reads them (DRAWING-RULES 86a). A component with no flat pattern gets a JSON that says so
+
 **Low-level:** `P`, `V`, `VI`, `TB()`, `m2s`, `base_plane`, `cplane`, `sk_normal`, `OPS`
 
 Copy-paste examples and limits: [docs/usage.md](docs/usage.md). Install for an agent: [docs/install.md](docs/install.md). Full wiki: [docs/README.md](docs/README.md).

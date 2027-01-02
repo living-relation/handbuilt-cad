@@ -43,6 +43,7 @@ from .config import (
     reset_config,
 )
 from .registry import reg_file, reg_load, reg_put
+from .flat import export_flat
 from .fusion import (
     AL,
     A_AL,
@@ -137,6 +138,7 @@ __all__ = [
     "cplane",
     "current_config",
     "cut_through",
+    "export_flat",
     "extrude",
     "find_file",
     "finish",
