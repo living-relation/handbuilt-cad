@@ -26,7 +26,7 @@ STD = dwg.TOL_STD
 def test_a_part_made_two_ways_has_one_set_the_looser_of_the_two(note, looser):
     a, b, c = STD[looser]
     assert dwg.tol_block('mm', note).split('\n') == ['DIMENSIONS ARE IN MILLIMETERS', 'TOLERANCES:', f'  X     ±{a:g}', f'  X.X   ±{b if b == 0.25 else format(b, ".1f")}',
-                                                     f'  X.XX  ±{c:.2f}', '  ANGLES ±1°', 'INTERPRET PER ASME Y14.5-2018']
+                                                     f'  X.XX  ±{c:.2f}', *dwg.percent_line([(note, None)]), '  ANGLES ±1°', 'INTERPRET PER ASME Y14.5-2018']
     first = ', '.join(k for k in dwg.process_keys(note) if k not in ('mill', 'turn'))
     assert dwg.tol_block('in', note) == dwg.tol_block('in', first)      # the first steps are the looser ones: machining changes nothing
 

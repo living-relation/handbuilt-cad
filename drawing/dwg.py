@@ -358,10 +358,9 @@ TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
     'LARGE WELDMENT':(5.0,3.2,1.6),  # .2 / .13 / .063   large weldments
     # 3D prints, one block per print method (the owner, 2026-12-26): width and length (XY, within a layer) and height
     # (Z, across the layers, the build direction) hold differently. PRINT_Z gives each method's height row.
-    'NYLON XY':(0.5,0.4,0.3),        # .1 / .02 / .012   nylon by SLS, or with no method named: width and length
-    'NYLON Z':(1.0,0.6,0.42),        # .1 / .02 / .017   the same: height
-    'PRINT XY':(2.0,0.8,0.5),        # .1 / .03 / .020   SLS (not nylon), SLA: width and length
-    'FDM XY':(2.0,0.8,0.64),         # .1 / .03 / .025   FDM and a print whose method is not named: width and length
+    'NYLON Z':(1.0,0.6,0.42),        # .1 / .02 / .017   nylon by SLS, or with no method named: height
+    'PRINT XY':(0.5,0.4,0.3),        # .1 / .02 / .012   SLS, SLA, and nylon with no method named: width and length
+    'FDM XY':(1.0,0.8,0.5),          # .1 / .03 / .020   FDM and a print whose method is not named: width and length
     'SLA Z':(2.0,0.8,0.64),          # .1 / .03 / .025   SLA: height
     'MJF':(0.5,0.4,0.3),             # .1 / .02 / .012   MJF in any material, the same in every direction, or a percent of the size (the owner, 2027-01-01)
     'LAYER Z':(2.0,1.0,0.89),        # .1 / .04 / .035   SLS, FDM and unnamed: height (FDM's is an estimate, no source)
@@ -382,8 +381,8 @@ TOL_CLASS={
 }
 PRINT_Z={'mjf':'MJF','sls':'LAYER Z','sla':'SLA Z','fdm':'LAYER Z','printed':'LAYER Z'}
 SOFT_CLASS='CUT .010'         # machined plastics and wood
-NYLON_KEYS=('sls','printed')   # prints that take the NYLON rows when the material or the note says nylon
-PRINT_PERCENT={'MJF':0.3}      # a print's tolerance grows with its size: this percent of it, when that is more than the row
+NYLON_KEYS=('sls','printed')   # prints that take NYLON Z (and PRINT XY) when the material or the note says nylon
+PRINT_PERCENT={'MJF':0.3,'PRINT XY':0.3,'FDM XY':0.5}   # a print's tolerance grows with its size: this percent of it, when that is more than the row
 _NYLON=re.compile(r'(?<![A-Za-z0-9])(?:NYLON|POLYAMIDE|PA[\s-]?\d{1,2})(?![0-9])',re.I)
 # thicker stock: key -> (thickness in inches, True when that thickness itself is already the thicker row, the row).
 # Laser and CO2 laser change at 1/4 in (1/4 itself is thicker); punch changes over .13 in. Waterjet, plasma and a
@@ -418,7 +417,7 @@ def tol_classes(process=None,material=None,t_mm=None,axis='z'):
     keys=[k for k in process_keys(process) if k in TOL_CLASS and (k not in PRINT_Z or k in pk)]
     nylon=bool(_NYLON.search(f'{material or ""} {process or ""}'))
     def row(k):
-        if k in NYLON_KEYS and nylon: return 'NYLON Z' if axis=='z' else 'NYLON XY'
+        if k in NYLON_KEYS and nylon: return 'NYLON Z' if axis=='z' else 'PRINT XY'
         return PRINT_Z[k] if k in PRINT_Z and axis=='z' else TOL_CLASS[k]
     cls={row(k) for k in keys} or {TOL_CLASS['generic']}
     if material_kind(material) in ('plastic','wood') and process_kind(process) in ('machined','generic',''):
@@ -601,7 +600,7 @@ def build_direction(spec):
 def percent_line(parts):
     """the line under the rows for a print whose tolerance grows with its size, the loosest of the (process, material) pairs; [] when
     none does (DRAWING-RULES 58c). An assembly passes all its parts."""
-    p=[PRINT_PERCENT[c] for pr,mat in parts for c in tol_classes(pr,mat) if c in PRINT_PERCENT]
+    p=[PRINT_PERCENT[c] for pr,mat in parts for c in tol_classes(pr,mat,axis='xy') if c in PRINT_PERCENT]
     return [f"  OR ±{max(p):g}% OF SIZE IF LARGER"] if p else []
 
 def print_columns(process=None,build_dir=False):
