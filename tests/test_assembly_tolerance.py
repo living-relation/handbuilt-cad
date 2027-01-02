@@ -48,6 +48,11 @@ def test_a_part_with_no_process_counts_as_bent_and_is_listed():
     assert dwg.asm_part(items[2]) == ('PA12, MJF', 'PA12, MJF')
 
 
+def test_an_mjf_part_brings_its_percent_line():
+    t = dwg.tol_block('mm', 'assembly', items=[row('mill'), row('mjf', 2)])
+    assert 'OR ±0.3% OF SIZE IF LARGER' in t and rows(t) == ['0.5', '0.4', '0.30']
+
+
 def test_welded_without_the_kind_asks():
     with pytest.raises(dwg.ProcessQuestion):
         dwg.tol_block('mm', 'assembly', items=[row('weldment')])

@@ -351,12 +351,12 @@ TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
     'LARGE WELDMENT':(5.0,3.2,1.6),  # .2 / .13 / .063   large weldments
     # 3D prints, one block per print method (the owner, 2026-12-26): width and length (XY, within a layer) and height
     # (Z, across the layers, the build direction) hold differently. PRINT_Z gives each method's height row.
-    'NYLON XY':(0.5,0.4,0.3),        # .1 / .02 / .012   nylon by MJF or SLS, or with no method named: width and length
+    'NYLON XY':(0.5,0.4,0.3),        # .1 / .02 / .012   nylon by SLS, or with no method named: width and length
     'NYLON Z':(1.0,0.6,0.42),        # .1 / .02 / .017   the same: height
-    'PRINT XY':(2.0,0.8,0.5),        # .1 / .03 / .020   MJF, SLS (not nylon), SLA: width and length
+    'PRINT XY':(2.0,0.8,0.5),        # .1 / .03 / .020   SLS (not nylon), SLA: width and length
     'FDM XY':(2.0,0.8,0.64),         # .1 / .03 / .025   FDM and a print whose method is not named: width and length
     'SLA Z':(2.0,0.8,0.64),          # .1 / .03 / .025   SLA: height
-    'MJF Z':(2.0,1.0,0.76),          # .1 / .04 / .030   MJF: height
+    'MJF':(0.5,0.4,0.3),             # .1 / .02 / .012   MJF in any material, the same in every direction, or a percent of the size (the owner, 2027-01-01)
     'LAYER Z':(2.0,1.0,0.89),        # .1 / .04 / .035   SLS, FDM and unnamed: height (FDM's is an estimate, no source)
 }
 # Which row each process takes. Another tolerance is the engineer's to put beside its own dimension, never the program's.
@@ -371,11 +371,12 @@ TOL_CLASS={
     'welded_sheet':'ROUGH','plasma':'ROUGH',
     'saw':'CUT .010',             # the same numbers as bent: a sawn and bent bar is bent metal like any other (the owner, 2027-01-01)
     'large_weldment':'LARGE WELDMENT',
-    'mjf':'PRINT XY','sls':'PRINT XY','sla':'PRINT XY','fdm':'FDM XY','printed':'FDM XY',   # width and length; height: PRINT_Z
+    'mjf':'MJF','sls':'PRINT XY','sla':'PRINT XY','fdm':'FDM XY','printed':'FDM XY',   # width and length; height: PRINT_Z
 }
-PRINT_Z={'mjf':'MJF Z','sls':'LAYER Z','sla':'SLA Z','fdm':'LAYER Z','printed':'LAYER Z'}
+PRINT_Z={'mjf':'MJF','sls':'LAYER Z','sla':'SLA Z','fdm':'LAYER Z','printed':'LAYER Z'}
 SOFT_CLASS='CUT .010'         # machined plastics and wood
-NYLON_KEYS=('mjf','sls','printed')   # prints that take the NYLON rows when the material or the note says nylon
+NYLON_KEYS=('sls','printed')   # prints that take the NYLON rows when the material or the note says nylon
+PRINT_PERCENT={'MJF':0.3}      # a print's tolerance grows with its size: this percent of it, when that is more than the row
 _NYLON=re.compile(r'(?<![A-Za-z0-9])(?:NYLON|POLYAMIDE|PA[\s-]?\d{1,2})(?![0-9])',re.I)
 # thicker stock: key -> (thickness in inches, True when that thickness itself is already the thicker row, the row).
 # Laser and CO2 laser change at 1/4 in (1/4 itself is thicker); punch changes over .13 in. Waterjet, plasma and a
@@ -587,9 +588,16 @@ def build_direction(spec):
     if not m: raise ValueError(f"{(spec or {}).get('pn')}: spec 'build_direction' must be a model axis such as '+Z' or '-Y', got {v!r} (DRAWING-RULES 58c)")
     return np.array(BUILD_AXES[m.group(2).upper()],float)*(-1 if m.group(1)=='-' else 1)
 
+def percent_line(parts):
+    """the line under the rows for a print whose tolerance grows with its size, the loosest of the (process, material) pairs; [] when
+    none does (DRAWING-RULES 58c). An assembly passes all its parts."""
+    p=[PRINT_PERCENT[c] for pr,mat in parts for c in tol_classes(pr,mat) if c in PRINT_PERCENT]
+    return [f"  OR ±{max(p):g}% OF SIZE IF LARGER"] if p else []
+
 def print_columns(process=None,build_dir=False):
-    """True when the block shows a 3D print's two columns, XY and Z: the note names a print and the build direction is given."""
-    return bool(build_dir) and bool(print_keys(process))
+    """True when the block shows a 3D print's two columns, XY and Z: the note names a print that holds
+    its height differently (not MJF) and the build direction is given."""
+    return bool(build_dir) and any(PRINT_Z[k]!=TOL_CLASS[k] for k in print_keys(process))
 
 def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=False,items=None):
     """the tolerance block for units u ('in' or 'mm'), the process note, the material and the thickness of a cut
@@ -606,6 +614,7 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
     if k is None:
         return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",ang,"INTERPRET PER ASME Y14.5-2018"])
     if process_kind(process)=='harness': return harness_tol_block(k)
+    pct=percent_line([p for p in map(asm_part,items) if p] if items is not None else [(process,material)])
     if print_columns(process,build_dir):   # a 3D print with its build direction: width and length, and height
         if k=='mm':
             cells=[(n,_mm_tol(a,d),_mm_tol(b,d)) for n,d,a,b in zip(('X','X.X','X.XX'),(0,1,2),mm_rows(process,material,t_mm,'xy'),mm_rows(process,material,t_mm,'z'))]
@@ -614,7 +623,7 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
             cells=[(n,f(a,d),f(b,d)) for n,d,a,b in zip(('.X','.XX','.XXX'),(1,2,3),dec_rows(process,material,t_mm,'xy'),dec_rows(process,material,t_mm,'z'))]
         c1=_tw("TOLERANCES:",1.0)+1.6; c2=c1+max(_tw(a,1.0) for _,a,_b in cells)+2.4
         rows=[_pad(_pad('  '+n,c1)+a,c2)+b for n,a,b in cells]
-        return with_engrave('\n'.join([_UNIT_HEAD[k],_pad(_pad("TOLERANCES:",c1)+'XY',c2)+'Z']+rows+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
+        return with_engrave('\n'.join([_UNIT_HEAD[k],_pad(_pad("TOLERANCES:",c1)+'XY',c2)+'Z']+rows+pct+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
     mm=asm_rows(items) if items is not None else mm_rows(process,material,t_mm)
     x,xx,xxx=_in_rows(mm)
     if k=='mm':
@@ -624,7 +633,7 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
     else:
         rows=[f"  {p:<6}±{v:.{len(p)-1}f}".replace('±0.','±.') for p,v in (('.X',x),('.XX',xx),('.XXX',xxx))]
         head="DIMENSIONS ARE IN INCHES"
-    return with_engrave(with_ground('\n'.join([head,"TOLERANCES:"]+rows+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k),process,k)
+    return with_engrave(with_ground('\n'.join([head,"TOLERANCES:"]+rows+pct+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k),process,k)
 
 DEFAULT_TOL=tol_block('in')   # the default block (inches); a metric drawing uses tol_block('mm', process)
 
