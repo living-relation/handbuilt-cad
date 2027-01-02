@@ -3,6 +3,7 @@
 ## 2027-01-02: A hole drilled at an angle gets its angle, its place and its depth
 
 - A hole that enters its face at an angle used to print only its diameter. Now the view along its centre line gives `⌀8 ↧30 AT CENTERLINE`, the view that shows it from the side gives the angle between its centre line and the face (60°), and the view square to the face gives the point where the centre line meets it. A counterbore gets its depth the same way.
+- A round hole in an auxiliary view prints as a true circle. Before, it had 14 flat sides. The letters at the viewing line keep clear of the sizes near them.
 - An auxiliary view that needs its own sheet is drawn as large as fits, up to 1:1. Before, it kept the scale of sheet 1.
 - Rules and messages no longer say "a hole in an angled face". They say "a hole that no main view looks straight at".
 

@@ -128,6 +128,26 @@ def test_a_hole_drilled_at_an_angle_gets_its_place_angle_and_depth(tmp_path):
     assert ck['aux_views'][0]['direction'] == pytest.approx([.5, 0, math.sqrt(3) / 2], abs=1e-4)
 
 
+def test_a_round_hole_prints_round_at_any_angle():
+    """OCCT gives back a hole turned off X, Y and Z as 14 flat sides; it is drawn along the model's own circle."""
+    import dwg
+    (f, _), = auxview.holes(block(LEAN * Pos(0, 0, -5) * Cylinder(4, 30)))
+    q, = [p for p in dwg.project(f.solid, 'top', defl=.01)[0] if len(p) > 2]
+    c = (q.min(0) + q.max(0)) / 2; mids = (q[1:] + q[:-1]) / 2
+    assert np.linalg.norm(np.vstack([q, mids]) - c, axis=1) == pytest.approx(4, abs=.02)
+
+
+def test_a_view_letter_stands_clear_of_the_sizes(tmp_path):
+    import fitz
+    top = Box(110, 60, 40).cut(Pos(20, -8, 20) * Rot(0, 30, 0) * Pos(0, 0, -5) * Cylinder(4, 50)).solids()[0]
+    draw(tmp_path, top, notes=[])
+    with fitz.open(tmp_path / 'p.pdf') as d:
+        words = [(fitz.Rect(w[:4]), w[4]) for w in d[0].get_text('words')]
+    size, = [r for r, t in words if t == '75']; letters = [r for r, t in words if t == 'A' and 100 < r.x0 < 900]
+    gap = lambda a, b: max(a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1) * 25.4 / 72
+    assert len(letters) == 2 and all(gap(size, r) > 2.5 for r in letters)
+
+
 def test_like_holes_at_an_angle_share_one_angle(tmp_path):
     ck, words = draw(tmp_path, block(*[p * LEAN * Pos(0, 0, -5) * Cylinder(4, 30) for p in (Pos(0, 0, 0), Pos(-35, -12, 0))]), notes=[])
     assert views(ck)[0][1] == ['2X ⌀8 ↧20 AT CENTERLINE'] and problems(ck) == [] and '2X 60°' in words.replace('×', 'X')

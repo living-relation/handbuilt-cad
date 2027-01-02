@@ -1184,6 +1184,36 @@ def edge_pts(e,defl=0.02):
     except Exception: pass
     return np.array([[v.X,v.Y] for v in (e.position_at(t) for t in np.linspace(0,1,12))])
 
+def true_curves(shape,edges,pts,r,u,defl):
+    """OCCT's HLR hands back a curve it does not recognize as 15 points joined by straight lines: a round hole turned off X, Y and Z
+    then prints with 14 flat sides. Each such line that runs along a curved edge of the part is drawn along that edge instead."""
+    from OCP.GeomAbs import GeomAbs_BSplineCurve,GeomAbs_Line
+    from shapely import points
+    from shapely.geometry import LineString
+    coarse=[]
+    for i,e in enumerate(edges):
+        a=BRepAdaptor_Curve(e.wrapped)
+        if a.GetType()==GeomAbs_BSplineCurve and a.Degree()==1 and a.NbPoles()==15:
+            k=a.BSpline(); q=np.array([[k.Pole(j).X(),k.Pole(j).Y()] for j in range(1,16)])
+            if np.linalg.svd(q-q.mean(0),compute_uv=False)[1]>1e-6: coarse.append((i,q))      # one seen edge-on is a straight line
+    if not coarse: return pts
+    own=[]
+    for e in shape.edges():
+        a=BRepAdaptor_Curve(e.wrapped)
+        if a.GetType()==GeomAbs_Line: continue
+        q=np.array([[v.X(),v.Y(),v.Z()] for v in (a.Value(t) for t in np.linspace(a.FirstParameter(),a.LastParameter(),721))]); q=np.c_[q@r,q@u]
+        if np.ptp(q,axis=0).max()>1e-6: own.append((q.min(0)-.01,q.max(0)+.01,q,LineString(q)))
+    for i,q in coarse:
+        for lo,hi,w,line in own:
+            if (q<lo).any() or (q>hi).any() or line.distance(points(q)).max()>1e-4*max(10,line.length): continue
+            at=np.array([line.project(p) for p in points(q)]); L=line.length; step=np.diff(at)
+            if np.linalg.norm(w[0]-w[-1])<1e-6: step-=L*np.round(step/L)      # a closed edge may start anywhere on it
+            if not ((step>=-1e-6).all() or (step<=1e-6).all()): continue
+            s=np.r_[0,np.cumsum(np.linalg.norm(np.diff(w,axis=0),axis=1))]; n=np.linspace(at[0],at[0]+step.sum(),721)
+            n=np.where((n<0)|(n>L),n%L,n) if np.linalg.norm(w[0]-w[-1])<1e-6 else n
+            pts[i]=np.array(LineString(np.c_[np.interp(n,s,w[:,0]),np.interp(n,s,w[:,1])]).simplify(defl/2).coords); break
+    return pts
+
 SOFT_EDGE_DEG=8.0   # edges whose two faces meet within this angle are tangent/facet edges, not drawn (unless silhouette)
 LAST_PROJECT_STATS={}
 
@@ -1622,8 +1652,8 @@ def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,return_tang
     cam,up=VIEWDIR[view] if isinstance(view,str) else view
     c,r,u=basis(cam,up)
     v,h=shape.project_to_viewport(tuple(c*5000),tuple(u),(0,0,0))
-    vis=[edge_pts(e,defl) for e in v]
-    hid=[edge_pts(e,defl) for e in h] if mode in ('hlv','wire') else []
+    vis=true_curves(shape,v,[edge_pts(e,defl) for e in v],r,u,defl)
+    hid=true_curves(shape,h,[edge_pts(e,defl) for e in h],r,u,defl) if mode in ('hlv','wire') else []
     nsoft=nfacet=0; dropped=0; tan=[]
     if soft_deg and (vis or hid):
         from shapely.geometry import LineString as _L

@@ -472,7 +472,7 @@ def _arrow(sh, std, keep, mouths, d, label, ends=None, see=None, views=()):
                         for c in at_:
                             room, tight = (box(c[0] - w, c[1] - h, c[0] + w, c[1] + h) for w, h in ((3.2, 4), (2.4, 3)))
                             bad = over(tight) + words(tight) + tight.intersects(run); on += bad
-                            cost += 1000 * bad or 8 * bool(over(room))
+                            cost += 1000 * bad or 8 * bool(over(room)) + 60 * bool(words(box(c[0] - 6, c[1] - 6, c[0] + 6, c[1] + 6)))      # a letter never reads as part of a size
                             cost += 100 * body.intersects(tight) + 400 * others.intersects(tight)
                         if best is None or cost < best[0] - 1e-9:
                             best = (cost, g, a, b, tips, at_, on)
