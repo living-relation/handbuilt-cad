@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: ded8575
-Updated: 2027-01-02 -- Claude (PR 305: pockets of a bent part are on the flat pattern; bend lines are dashed and every position value reads below or left, the owner's two remarks on its picture; it waits for his yes to question D5)
+Updated: 2027-01-02 -- Claude (PR 305: pockets of a bent part are on the flat pattern; bend lines are dashed and every position value reads below or left, the owner's two remarks on its picture; he answered question D5 on 2027-01-01)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
