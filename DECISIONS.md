@@ -412,3 +412,7 @@ One dated line per decision, newest last. CAD rules live in `CAD-RULES.md` and p
 - 2027-01-02: A round-bottom groove no view shows from its end is placed in the view that faces it, and its radius is called out in a section across it (DRAWING-RULES 54c; answers question N2). Side by side they share a section and a count, in line each gets its own: agent's picks, from his rule that a count covers only what its view shows.
   - Drawing look: a part with such a groove gets three location lines and an added sheet with a section and, for a small radius, an enlarged view. The owner, 2027-01-02 00:11 ET, picked the card option "a) ⭐ As pictured" on "N2: Size round-bottom grooves automatically, as in the picture?"
   - **Tests:** `tests/test_sizes_given.py`
+- 2027-01-02: The word ASSEMBLY on a parts list row is no process, a row with the engineer's own block brings a percent line only when that block has one, and PURCHASED on a row means bought (DRAWING-RULES 58e). Reported by the ST185 project. It makes the owner's rule of 2027-01-01 hold where it slipped: "Why does an assembly have tighter tolerances than a single part? That makes it impossible for the assembly containing that part to adhere to its tolerances. You can't do that".
+  - **Tests:** `tests/test_assembly_tolerance.py`
+- 2027-01-02: A typed callout's width and depth count as the size of the groove or slot it points into, when a dimension places it (DRAWING-RULES 50b; agent's pick, from a report of the ST185 project).
+  - **Tests:** `tests/test_sizes_given.py`

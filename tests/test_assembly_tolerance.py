@@ -68,3 +68,28 @@ def test_a_parts_own_block_counts_as_it_is():
     assert dwg.own_rows(dwg.tol_block('in', 'mill')) == pytest.approx((.254, .254, .127))
     with pytest.raises(ValueError, match='no readable rows'):
         dwg.own_rows('SEE NOTE 3')
+
+
+OWN = 'DIMENSIONS ARE IN MILLIMETERS\nTOLERANCES:\n  X     ±3\n  X.X   ±2\n  X.XX  ±1'
+
+
+@pytest.mark.parametrize('k', [dict(process='ASSEMBLY'), dict(process='sub-assembly, see own drawing'), dict(mat='ASSEMBLY'), dict()])
+def test_a_sub_assembly_nobody_gave_a_process_is_listed(k):
+    items = [row('mill'), row(**{'process': None, 'n': 2, **k})]
+    assert dwg.asm_unknown(items) == [dict(item=2, pn='P-2')]
+    assert dwg.tol_block('mm', 'assembly', items=items) == dwg.tol_block('mm', 'press_brake')
+    items[1]['tol'] = OWN      # the block on its own drawing
+    assert dwg.asm_unknown(items) == [] and dwg.asm_rows(items) == (3.0, 2.0, 1.0)
+
+
+def test_a_row_that_says_generic_or_purchased_is_taken_at_its_word():
+    assert dwg.asm_part(row('generic')) == ('generic', None)
+    assert dwg.asm_part(row('purchased')) is None and dwg.asm_part(row('bought')) is None
+    assert dwg.asm_part(row('milled from a purchased bar'))[0] and dwg.asm_part(row(None, mat='ROBOTS'))[0] is None
+
+
+def test_the_percent_line_comes_from_a_parts_own_block_when_it_has_one():
+    pct = lambda *i: [l.strip() for l in dwg.tol_block('mm', 'assembly', items=list(i)).split('\n') if '%' in l]
+    assert pct(row('mjf', tol=OWN)) == []
+    assert pct(row('mjf', tol=OWN + '\n  OR ±0.5% OF SIZE IF LARGER')) == ['OR ±0.5% OF SIZE IF LARGER']
+    assert pct(row('mjf', tol=OWN), row('sla', 2)) == ['OR ±0.3% OF SIZE IF LARGER']

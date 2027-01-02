@@ -1023,6 +1023,28 @@ def table_cover(rows,steps,tol=0.03):
             else: out[a]+=[c for c in cs if any(abs(2*abs(c-p[a])-w)<=tol for w in wide) and any(abs(c+q-2*p[a])<=tol for q in cs)]
     return out
 
+_WIDE=_re.compile(r'(\d*\.?\d+)\s*WIDE\b|\bWIDTH\s*(\d*\.?\d+)|(\d*\.?\d+)\s*A/F',_re.I)
+
+def note_cover(rows,steps,cover,tol=0.03):
+    """{axis: [positions]} that a typed callout gives (DRAWING-RULES 50b): the two sides of the groove or slot its leader points into, as
+    far apart as its width (`3.4 WIDE`), when a dimension places a side or the middle; and its floor at the depth it names. rows: [(point, text)]."""
+    out=defaultdict(list); k_in=MM_PER_IN if dwg.UNITS=='in' else 1.0
+    box=[(s['axis'],s['coord'],f.min,f.max) for s in steps for f in [s['face'].bounding_box()]]
+    placed={a:list(q) for a,q in cover.items()}
+    for p,_ in rows:      # the callout's own point is where it points, no place
+        for a,c in zip('XYZ',p):
+            if float(c) in placed.get(a,[]): placed[a].remove(float(c))
+    for p,text in rows:
+        wide=[float(next(filter(None,m)))*k_in for m in _WIDE.findall(text)]; deep=[float(a or b)*k_in for a,b in _TABLE_DEPTH.findall(text)]
+        p=dict(zip('XYZ',(float(q) for q in p)))
+        for a in 'XYZ':
+            cs=sorted({round(c,4) for a_,c,l,h in box if a_==a and all(getattr(l,k)-tol<=p[k]<=getattr(h,k)+tol for k in 'XYZ' if k!=a)})
+            out[a]+=[c for c in cs if c==min(cs,key=lambda q:abs(q-p[a])) or any(lo-tol<=p[a]<=hi+tol for lo,hi in zip(cs,cs[1:]) if c in (lo,hi)) if any(abs(abs(t-c)-d)<=tol for d in deep for a_,t,_,_ in box if a_==a)]
+            for lo,hi in zip(cs,cs[1:]):      # the two sides the point lies between, or on one of them
+                if not lo-tol<=p[a]<=hi+tol: continue
+                if any(abs(hi-lo-w)<=tol for w in wide) and any(abs(q-c)<=tol for q in placed.get(a,[]) for c in (lo,hi,(lo+hi)/2)): out[a]+=[lo,hi]
+    return out
+
 def sizes_missing(spec,solid,sheets,tol=0.03):
     """model face positions no dimension gives, on a drawing dimensioned with ordinates (DRAWING-RULES 50b): a step like
     a base plate's top face that is drawn but has no ordinate line. One entry per axis and position, with its distance
@@ -1037,6 +1059,7 @@ def sizes_missing(spec,solid,sheets,tol=0.03):
     bb=solid.bounding_box(); lo=dict(X=bb.min.X,Y=bb.min.Y,Z=bb.min.Z); hi=dict(X=bb.max.X,Y=bb.max.Y,Z=bb.max.Z)
     steps=feat.steps(solid)
     for a,q in table_cover([r for s_ in sheets for r in getattr(s_,'table_sizes',[])],steps).items(): cover[a]+=q
+    for a,q in note_cover([r for s_ in sheets for r in getattr(s_,'note_sizes',[])],steps,cover).items(): cover[a]+=q
     radii=feat.analyze(solid)[1]; given={a:list(q) for a,q in cover.items()}
     for r in radii:      # the sides of a slot or a U cut: its centre line and its radius give them (DRAWING-RULES 65)
         if r['concave'] and r['span']>=math.radians(150):
@@ -1393,6 +1416,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     for r_ in _with_rec(partdims.htable,sh,V,dl,recs): occ.add(r_)
     _with_rec(partdims.angs,sh,V,dl,recs)
     sh.table_sizes=[(p_,'XYZ'[int(np.argmax(np.abs(V[r_['view']].c)))],str(r_['size'])) for r_ in recs if r_['kind']=='htable' and r_.get('size') and r_['view'] in V for p_ in r_['points']]
+    sh.note_sizes=[(p_,r_['text']) for r_ in recs if r_['kind']=='note' and r_.get('text') for p_ in r_['points']]
     for r_ in recs:
         for p_ in r_.get('points') or []:
             try:
