@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: dan/project-thread-e75aj8
 Last_Verified_SHA: c0a4ced
-Updated: 2027-01-01 -- Claude (open questions checked; the owner's answers recorded, one left, I8, with a picture)
+Updated: 2027-01-01 -- Claude (open questions checked; the owner's answers recorded, none left)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -14,7 +14,7 @@ Updated: 2027-01-01 -- Claude (open questions checked; the owner's answers recor
 
 ## Next Single Step
 - [NEXT] Merge the open drawing PRs in the order written in BACKLOG.md under "Merge order", each on the main chat's turn.
-- [NEXT] Ask the owner the questions in BACKLOG.md under "Open questions" in the order written there, one card at a time.
+- [NEXT] Build what the owner answered on 2027-01-01, listed in BACKLOG.md under his answers of 23:32 ET.
 
 ## Pointers
 - Branch_States: none
