@@ -21,7 +21,7 @@ view, dim and fix. A warning, never a failed build: the agent fixes each one bef
     leader_off        63  a leader ends off the part
     leader_wrong_size 63  a radius or diameter callout ends on something that is not that size
     leader_not_floor  63  a note about a FLOOR does not end on a face seen square-on in that view
-    angled_hole_not_called_out 21c  a hole in an angled face has no callout on any sheet
+    angled_hole_not_called_out 21c  a hole no main view looks straight at has no callout on any sheet
     angled_hole_on_oval       21c  the spec sizes it where a standard view shows it as an oval (a note there is left off)
     angled_step_not_called_out 21c  a step or a depth of it differs round its mouth, so no number is printed
     aux_arrow_not_clear       21c  the viewing arrow of an auxiliary view has no clear place at its face

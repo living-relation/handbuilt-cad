@@ -1,5 +1,19 @@
 # Changelog
 
+## 2027-01-02: A hole drilled at an angle gets its angle, its place and its depth
+
+- A hole that enters its face at an angle used to print only its diameter. Now the view along its centre line gives `⌀8 ↧30 AT CENTERLINE`, the view that shows it from the side gives the angle between its centre line and the face (60°), and the view square to the face gives the point where the centre line meets it. A counterbore gets its depth the same way.
+- A round hole in an auxiliary view prints as a true circle. Before, it had 14 flat sides. The letters at the viewing line keep clear of the sizes near them.
+- An auxiliary view that needs its own sheet is drawn as large as fits, up to 1:1. Before, it kept the scale of sheet 1.
+- Rules and messages no longer say "a hole in an angled face". They say "a hole that no main view looks straight at".
+
+## 2027-01-02: An auxiliary view is marked with a viewing line and two arrows, and both ends name the other's sheet
+
+- The view an auxiliary view is seen from now has a thin dash-dot line along the face, with an arrow and the letter at each end, as SOLIDWORKS draws it. Before, it had one arrow. The view itself is named `VIEW A-A`.
+- When the two are on different sheets, the arrows say `SEE SHEET 2, ZONE C4` and the view says `SEE SHEET 1, ZONE B3`. On the same sheet nothing is added.
+- A view with no room on sheet 1 goes alone on the next sheet, with its viewing line on sheet 1. Before, that sheet drew the front, top or right view again.
+- An engineer can ask for the same: `extra_sheets=[dict(aux_views=True, hide_views=['front', 'top', 'right'])]` with `aux_views: False` on sheet 1.
+
 ## 2027-01-02: Drawings and tolerance blocks follow ISO standards, with four changes of our own
 
 - The tolerance block prints the ISO 2768 table for the part's process (ISO 13920 for welded parts) and says TOLERANCING ISO 8015. The size of a dimension picks its tolerance; its number of decimals no longer does. The ASME line is gone. ISO has millimeter limits only: an inch block says CONVERTED FROM ISO 2768-m, and no converted number is looser than the ISO one (0.2 mm prints 0.007).

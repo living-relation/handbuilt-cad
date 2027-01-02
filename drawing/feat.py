@@ -39,7 +39,7 @@ def text_faces(solid,box):
             n=np.array(tuple(f.normal_at(f.position_at(.5,.5)))); key=(tuple((n+0.).round(4)),None,round(float(np.array(tuple(f.position_at(.5,.5)))@n),3)); flat[key]+=f.area; on[key].append(f)
     if not flat: return None
     k,s,at=key=max(flat,key=flat.get)
-    if s is None:      # an angled face: measured along the way it looks
+    if s is None:      # not square to X, Y or Z: measured along the way it looks
         n=np.array(tuple(on[key][0].normal_at(on[key][0].position_at(.5,.5)))); d=[np.array(tuple(v.center()))@n for f in mine for v in f.vertices()]; lo,hi=min(d),max(d)
         return dict(axis=None,side=None,n=n,depth=float(hi-lo),raised=bool(hi-at<at-lo),faces=len(mine),flats=on[key],lo=lo,hi=hi) if hi-lo>=1e-3 else None
     lo=min(q[0][k] for q in fs); hi=max(q[1][k] for q in fs)
@@ -264,6 +264,25 @@ def mouth(h,hi):
             if (t.mean()>(lo+top)/2)==hi: rim.append(p)
     return (np.vstack(rim) if rim else np.zeros((0,3))),sweep>2*math.pi-0.1
 
+def entry(solid,h,hi):
+    """(t, normal) where the hole's own centre line meets the face it goes into, at its high or low end: t along h['d'], and the face's
+    normal there when it is flat, else None. None when the mouth runs over more than one face. This point places a hole that
+    goes into its face at an angle, and its depth counts from there (DRAWING-RULES 21c)."""
+    from OCP.BRep import BRep_Tool
+    from OCP.Geom import Geom_Line
+    from OCP.GeomAPI import GeomAPI_IntCS
+    from OCP.gp import gp_Dir,gp_Pnt
+    d=h['d']; own=h['all_faces']; rim=mouth(h,hi)[0]
+    if not len(rim): return None
+    t=rim@d; edges=[e for f in own for e in f.edges() if t.min()-.05<=np.dot(tuple(e.position_at(.5)),d)<=t.max()+.05]
+    into=[f for f in solid.faces() if not any(f.wrapped.IsSame(o.wrapped) for o in own) and any(a.wrapped.IsSame(b.wrapped) for a in f.edges() for b in edges)]
+    if len(into)!=1: return None
+    x=GeomAPI_IntCS(Geom_Line(gp_Pnt(*map(float,h['base'])),gp_Dir(*map(float,d))),BRep_Tool.Surface_s(into[0].wrapped))
+    pts=[x.Point(i) for i in range(1,x.NbPoints()+1)]
+    got=[w for w in (np.dot([q.X(),q.Y(),q.Z()],d) for q in pts) if t.min()-.05<=w<=t.max()+.05]
+    if len(got)!=1: return None
+    return float(got[0]),np.array(tuple(into[0].normal_at())) if into[0].geom_type==GeomType.PLANE else None
+
 EPS=1e-5       # mm: the kernel's own noise. Metal thicker than this is metal: THRU means all the way through (the owner, 2026-12-26)
 
 class _Line:
@@ -376,8 +395,8 @@ def _round_at_once(cyls,r):
     return max((sum(q['span'] for q in c if q['t0']<(a+b)/2<q['t1']) for a,b in zip(cut,cut[1:]) if b-a>EPS),default=0.0)
 
 def analyze(solid,broken=False):
-    """(holes, radii, bosses). broken: a hole stays a hole when a wider step of it runs off an edge or an angled face; that step
-    is left out of 'segs' and listed in 'broken' {r: (t0, t1)} (holes in angled faces, DRAWING-RULES 21c)."""
+    """(holes, radii, bosses). broken: a hole stays a hole when a wider step of it runs off an edge or another face; that step
+    is left out of 'segs' and listed in 'broken' {r: (t0, t1)} (holes no standard view looks straight at, DRAWING-RULES 21c)."""
     cf=cyl_faces(solid); line=_Line(solid); bb=solid.bounding_box(); box=(np.array([bb.min.X,bb.min.Y,bb.min.Z]),np.array([bb.max.X,bb.max.Y,bb.max.Z]))
     holes=[];radii=[];bosses=[]
     # cluster coaxial

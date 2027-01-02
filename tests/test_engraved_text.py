@@ -203,6 +203,15 @@ def test_text_and_a_hole_in_one_angled_face_share_a_view(draw, monkeypatch, full
     assert [t['view'] for t in ck['engraved_text']] == ['A'] and ck['engraved_text_problems'] == [] and ck['ready']
 
 
+def test_a_view_of_text_alone_is_marked_like_every_auxiliary_view(draw):
+    """no hole in the face (the owner, 2027-01-02: "Use the same annotation and rules as aux projected view"): VIEW A-A, two arrows, the face's angle."""
+    solid = BLOCK - Pos(25, 0, 12) * Rot(0, 20, 0) * Box(200, 100, 50, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    solid, _, row = _in_face(solid, _slanted(solid), 'RAMP')
+    ck, _, words, _ = draw(solid, row)
+    (v,) = ck['aux_views']; assert v['callouts'] == ['TEXT "RAMP" 0.5 DEEP\nFONT: ARIAL, SIZE 12'] and v['of'] == 'face' and ck['ready']
+    assert any(w.startswith('VIEW A-A') for w in words) and words.count('A') == 4 and '20°' in words and not [w for w in ck['drafting_warnings'] if w['rule'] == '21c']      # two arrows, two border letters
+
+
 def test_the_top_of_the_letters_in_an_angled_face():
     got = dict(n=np.array([-.6, 0, .8])); v = lettering.facing(got)
     assert np.allclose(v.u, [.8, 0, .6]) and np.allclose(lettering.facing(dict(n=np.array([.1, 0, .99499]))).u, [0, 1, 0])

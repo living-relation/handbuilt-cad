@@ -29,14 +29,14 @@ MM2PT=72/25.4
 WIDE,NARROW=0.50,0.25
 STY={'vis':(WIDE,None),'hid':(NARROW,(3.0,0.75)),'ctr':(NARROW,(6,0.75,0.2,0.75)),'thin':(NARROW,None),
      'dim':(NARROW,None),'border':(0.7,None),'tb':(WIDE,None),
-     'expl':(NARROW,(0.4,1.4)),'cut':(WIDE,(12,1.5,0.5,1.5)),'detail':(NARROW,None),'tan':(NARROW,(1.2,0.9)),'bend':(NARROW,(3.0,0.75))}
+     'expl':(NARROW,(0.4,1.4)),'cut':(WIDE,(12,1.5,0.5,1.5)),'view':(NARROW,(12,1.5,0.5,1.5)),'detail':(NARROW,None),'tan':(NARROW,(1.2,0.9)),'bend':(NARROW,(3.0,0.75))}
 # continuous narrow lines (ISO 128-24, 01.1): 'detail' = the circle
-# round a detail (.12), 'tan' = tangent edges, dashed, shorter than hidden (the owner, DRAWING-RULES 14); 'cut' = the cutting plane, long-dashed dotted wide (04.2)
+# round a detail (.12), 'tan' = tangent edges, dashed, shorter than hidden (the owner, DRAWING-RULES 14); 'cut' = the cutting plane, long-dashed dotted wide (04.2); 'view' = the viewing line of an auxiliary view
 # 'expl' = dotted assembly lines in exploded views; 'bend' = a flat pattern's bend lines: dashed, the owner's own rule (82), where
 # ISO 128-24 has a continuous narrow line (01.1.11), which looks the same as the lines that place the holes
 DXF_LAYER={'vis':('VISIBLE','CONTINUOUS',7),'hid':('HIDDEN','HIDDEN',8),'ctr':('CENTER','CENTER',1),'thin':('THIN','CONTINUOUS',7),
      'dim':('DIM','CONTINUOUS',3),'border':('BORDER','CONTINUOUS',7),'tb':('TITLE','CONTINUOUS',7),
-     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'detail':('DETAIL','CONTINUOUS',5),'tan':('TANGENT','DOT',7),'bend':('BEND','DASHED',6)}
+     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'view':('VIEWPLANE','DASHDOT',1),'detail':('DETAIL','CONTINUOUS',5),'tan':('TANGENT','DOT',7),'bend':('BEND','DASHED',6)}
 TH=3.0  # standard text height mm
 # ---------------- units and the "unless otherwise specified" block ----------------
 # Units follow the model (DRAWING-RULES 43; the owner 2026-12-21): the STEP file's length unit (or the Fusion design
@@ -1184,6 +1184,36 @@ def edge_pts(e,defl=0.02):
     except Exception: pass
     return np.array([[v.X,v.Y] for v in (e.position_at(t) for t in np.linspace(0,1,12))])
 
+def true_curves(shape,edges,pts,r,u,defl):
+    """OCCT's HLR hands back a curve it does not recognize as 15 points joined by straight lines: a round hole turned off X, Y and Z
+    then prints with 14 flat sides. Each such line that runs along a curved edge of the part is drawn along that edge instead."""
+    from OCP.GeomAbs import GeomAbs_BSplineCurve,GeomAbs_Line
+    from shapely import points
+    from shapely.geometry import LineString
+    coarse=[]
+    for i,e in enumerate(edges):
+        a=BRepAdaptor_Curve(e.wrapped)
+        if a.GetType()==GeomAbs_BSplineCurve and a.Degree()==1 and a.NbPoles()==15:
+            k=a.BSpline(); q=np.array([[k.Pole(j).X(),k.Pole(j).Y()] for j in range(1,16)])
+            if np.linalg.svd(q-q.mean(0),compute_uv=False)[1]>1e-6: coarse.append((i,q))      # one seen edge-on is a straight line
+    if not coarse: return pts
+    own=[]
+    for e in shape.edges():
+        a=BRepAdaptor_Curve(e.wrapped)
+        if a.GetType()==GeomAbs_Line: continue
+        q=np.array([[v.X(),v.Y(),v.Z()] for v in (a.Value(t) for t in np.linspace(a.FirstParameter(),a.LastParameter(),721))]); q=np.c_[q@r,q@u]
+        if np.ptp(q,axis=0).max()>1e-6: own.append((q.min(0)-.01,q.max(0)+.01,q,LineString(q)))
+    for i,q in coarse:
+        for lo,hi,w,line in own:
+            if (q<lo).any() or (q>hi).any() or line.distance(points(q)).max()>1e-4*max(10,line.length): continue
+            at=np.array([line.project(p) for p in points(q)]); L=line.length; step=np.diff(at)
+            if np.linalg.norm(w[0]-w[-1])<1e-6: step-=L*np.round(step/L)      # a closed edge may start anywhere on it
+            if not ((step>=-1e-6).all() or (step<=1e-6).all()): continue
+            s=np.r_[0,np.cumsum(np.linalg.norm(np.diff(w,axis=0),axis=1))]; n=np.linspace(at[0],at[0]+step.sum(),721)
+            n=np.where((n<0)|(n>L),n%L,n) if np.linalg.norm(w[0]-w[-1])<1e-6 else n
+            pts[i]=np.array(LineString(np.c_[np.interp(n,s,w[:,0]),np.interp(n,s,w[:,1])]).simplify(defl/2).coords); break
+    return pts
+
 SOFT_EDGE_DEG=8.0   # edges whose two faces meet within this angle are tangent/facet edges, not drawn (unless silhouette)
 LAST_PROJECT_STATS={}
 
@@ -1622,8 +1652,8 @@ def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,return_tang
     cam,up=VIEWDIR[view] if isinstance(view,str) else view
     c,r,u=basis(cam,up)
     v,h=shape.project_to_viewport(tuple(c*5000),tuple(u),(0,0,0))
-    vis=[edge_pts(e,defl) for e in v]
-    hid=[edge_pts(e,defl) for e in h] if mode in ('hlv','wire') else []
+    vis=true_curves(shape,v,[edge_pts(e,defl) for e in v],r,u,defl)
+    hid=true_curves(shape,h,[edge_pts(e,defl) for e in h],r,u,defl) if mode in ('hlv','wire') else []
     nsoft=nfacet=0; dropped=0; tan=[]
     if soft_deg and (vis or hid):
         from shapely.geometry import LineString as _L
@@ -2254,6 +2284,11 @@ def cont_block_rect():
     """the continuation strip of sheets 2+: as wide as title block + tolerance block, CONT_H tall."""
     x1=PW-FRAME_M; return (x1-TB_W-TOL_W,FRAME_M,x1,FRAME_M+CONT_H)
 
+def zone(x,y):
+    """the zone of the border a page point is in, as its edges print it: 'C4' (numbers from the left, letters from the top)."""
+    i=min(7,max(0,int((x-FRAME_M)/(PW-2*FRAME_M)*8))); j=min(3,max(0,int((y-FRAME_M)/(PH-2*FRAME_M)*4)))
+    return f"{'DCBA'[j]}{i+1}"
+
 def view_floor(sheet_no=1):
     """lowest y a view cell may use: 4 mm above the blocks (sheet 1: title block, sheets 2+: the strip)."""
     return FRAME_M+(TB_H if sheet_no==1 else CONT_H)+4
@@ -2631,7 +2666,7 @@ def _text_box(it):
     return (x0,y0,x0+w,y0+H)
 
 def text_shape(it,line=0.0,end=0.0):
-    """the outline of a 'tx' item, turned with it (text square to an angled face in an auxiliary view). line, end: trimmed off
+    """the outline of a 'tx' item, turned with it (text in an auxiliary view). line, end: trimmed off
     above and below the letters and off both ends."""
     from shapely.geometry import box as sbox
     from shapely.affinity import rotate
