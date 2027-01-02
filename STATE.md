@@ -18,6 +18,6 @@ Updated: 2027-01-02 -- Claude (a model with no flat pattern is drawn as it is, n
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 A model with no flat pattern is asked for none; 2027-01-02 A person can pick the balloon layout of a drawing, a view or a step; 2027-01-02 A hole table tag beside its own feature stays where it was put (DECISIONS.md)
+- Latest_ADR: 2027-01-02 A model with no flat pattern is asked for none; 2027-01-02 A person can pick the balloon layout; 2027-01-02 A hole table tag beside its own feature stays where it was put (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)
