@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 import sys
 
 import pytest
@@ -104,7 +105,7 @@ def neck():
 
 def on_sections(seen, words):
     """for each sheet that prints these words: does it hold a section?"""
-    return ['SECTION' in ' '.join(str(it[3]) for it in sh.items if it[0] == 'tx') for sh, *_ in seen if any(it[0] == 'tx' and str(it[3]) == words for it in sh.items)]
+    return [any(it[0] == 'tx' and re.fullmatch('([A-Z])-\\1', str(it[3])) for it in sh.items) for sh, *_ in seen if any(it[0] == 'tx' and str(it[3]) == words for it in sh.items)]
 
 
 def test_a_neck_no_end_view_shows_gets_its_diameter_in_a_section_along_it(make):
@@ -135,7 +136,7 @@ def test_a_groove_inside_a_bore_gets_its_diameter_and_both_ends_in_a_section(mak
 
 def test_a_section_the_engineer_asked_for_takes_the_diameter_and_none_is_added(make):
     words, ck, _ = make(neck(), section=dict(slot='front', origin=(0, 0, 30), label='A-A'))
-    assert words.count('⌀24') == 1 and words.count('SECTION A-A') == 1 and not any('SECTION B' in w for w in words)
+    assert words.count('⌀24') == 1 and words.count('A-A') == 1 and not any('B-B' in w for w in words)
 
 
 def test_a_diameter_typed_in_a_side_view_is_listed(make):

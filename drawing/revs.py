@@ -115,7 +115,7 @@ def to_ddmmyy(d):
         y = int(m[3]); y = y + 2000 if y < 100 else y
         a, b = int(m[1]), int(m[2])
         if len(m[3]) == 4:
-            # the sheet now prints month first with a four-digit year (to_mmddyyyy), so a typed nn/nn/yyyy may be
+            # the sheet printed month first with a four-digit year until 2027-01-02, so a typed nn/nn/yyyy may be
             # either order. One that reads only one way is read that way; one that reads both ways stops.
             if a <= 12 and b <= 12 and a != b:
                 raise AmbiguousDate(f"the date {s} can be read two ways ({a} is the day or the month): "
@@ -125,14 +125,13 @@ def to_ddmmyy(d):
     raise ValueError(f"unrecognised date {d!r} (use dd/mm/yy)")
 
 
-def to_mmddyyyy(d):
-    """a rev log date as the drawing's revision table prints it: MM/DD/YYYY, always two digits, two digits, four digits
-    (the owner, 2026-12-26: "revision table month day year. Two digits two digits four digits always. So it must include zeros
-    for single digit days and months"; DRAWING-RULES 8). The rev log file itself keeps its dd/mm/yy (or YYYY-MM-DD) dates, read
-    as before, so no old row changes its day. '' stays ''; text that is no date is printed as it stands."""
+def to_iso(d):
+    """a rev log date as the drawing's revision table prints it: YYYY-MM-DD (ISO 8601), like the title block's DATE
+    (DRAWING-RULES 8). The rev log file itself keeps its dd/mm/yy (or YYYY-MM-DD) dates, read as before, so no old row changes
+    its day. '' stays ''; text that is no date is printed as it stands."""
     try: s = to_ddmmyy(d)
     except ValueError: return str(d)
-    return datetime.datetime.strptime(s, "%d/%m/%y").strftime("%m/%d/%Y") if s else ""
+    return datetime.datetime.strptime(s, "%d/%m/%y").strftime("%Y-%m-%d") if s else ""
 
 
 # ---------------- REVLOG.md ----------------

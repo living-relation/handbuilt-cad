@@ -243,7 +243,9 @@ class _Aux:
 
     def draw(self, sc, label, s0, side, ords):
         """the view on a sheet of its own round (0, 0), or None when a callout finds no room beside it."""
+        import part
         from shapely.affinity import affine_transform
+        from shapely.geometry import box
         at = self.at(sc); tmp = Sheet()
         for p, sty in self.view.lines(sc):
             if len(p) > 1:
@@ -265,8 +267,11 @@ class _Aux:
                 rows.append((_count(t, len(ii)), mine))
         if not _say(tmp, rows, self.seen, at, sc, body, side):
             return None
-        y0 = _extent(tmp)[1]; x0, _, x1, _ = body.bounds      # under the view and everything round it, in the middle of the part
-        tmp.txt((x0 + x1) / 2, y0 - LABEL_GAP, f'VIEW {label}' + (f'\nSCALE {scale_str(sc)}' if abs(sc - s0) > 1e-9 else ''), h=3.5, bold=True, va='top')
+        # the letter stands right above what the view draws there, in the middle of the part (ISO 128-3, 4.1): a turned view's corners do not lift it
+        text = label + (f' ({scale_str(sc)})' if abs(sc - s0) > 1e-9 else ''); x0, _, x1, _ = body.bounds; xm = (x0 + x1) / 2
+        w = dwg._tw(text, dwg.CAPTION_H, True) / 2 + 1; strip = box(xm - w, -1e4, xm + w, 1e4)
+        y1 = max(q.bounds[3] for g in part._obstacles(tmp) + [body] if not (q := g.intersection(strip)).is_empty)
+        tmp.txt(xm, y1 + LABEL_GAP, text, h=dwg.CAPTION_H, bold=True, va='bottom')
         tmp.said = [t for t, _ in rows]
         return tmp
 
@@ -352,7 +357,7 @@ def _hull(tmp):
     from shapely.geometry import LineString, Polygon
     from shapely.ops import unary_union
     g = [LineString(it[1]) for it in tmp.items if it[0] == 'pl'] + [Polygon(it[1]) for it in tmp.items if it[0] == 'tri']
-    words = [(dwg.text_shape(it), str(it[3]).startswith('VIEW ')) for it in tmp.items if it[0] == 'tx']
+    words = [(dwg.text_shape(it), it[4] == dwg.CAPTION_H and it[8]) for it in tmp.items if it[0] == 'tx']
     return unary_union([unary_union(g + [w for w, _ in words]).convex_hull.buffer(VIEW_GAP)] + [w.buffer(LABEL_ROOM) for w, own in words if own]).convex_hull
 
 

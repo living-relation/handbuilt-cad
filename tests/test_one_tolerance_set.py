@@ -1,4 +1,4 @@
-"""A part made by more than one process has one set of tolerances, each row the looser of its processes (DRAWING-RULES 58b; the
+"""A part made by more than one process has one set of tolerances, the loosest ISO class of its processes (DRAWING-RULES 58b; the
 owner's pick, 2026-12-26: "One set, the looser of the two"). No MACHINED column and no MACH mark; a tighter size carries the
 engineer's own tolerance. Every value is rule 58's own."""
 import json
@@ -15,20 +15,19 @@ import part  # noqa: E402
 import sheetmetal as SM  # noqa: E402
 
 P = lambda x, y, z=10: (x - 50, y - 30, z)
-STD = dwg.TOL_STD
 
 
 @pytest.mark.parametrize('note,looser', [
-    ('laser, press_brake, mill', 'BENT'), ('waterjet, mill', 'CUT .010'), ('plasma, press_brake, turn', 'ROUGH'),
-    ('welded_sheet, laser, press_brake, mill', 'ROUGH'), ('large_weldment, laser, press_brake, mill', 'LARGE WELDMENT'),
-    ('sls, mill', 'LAYER Z'), ('fdm, machined', 'LAYER Z'),
-    ('laser, mill', 'CAD'), ('laser cut, cnc machined', 'CAD')])
-def test_a_part_made_two_ways_has_one_set_the_looser_of_the_two(note, looser):
-    a, b, c = STD[looser]
-    assert dwg.tol_block('mm', note).split('\n') == ['DIMENSIONS ARE IN MILLIMETERS', 'TOLERANCES:', f'  X     ±{a:g}', f'  X.X   ±{b if b == 0.25 else format(b, ".1f")}',
-                                                     f'  X.XX  ±{c:.2f}', *dwg.percent_line([(note, None)]), '  ANGLES ±1°', 'INTERPRET PER ASME Y14.5-2018']
+    ('laser, press_brake, mill', 'ISO 2768-c'), ('waterjet, mill', 'ISO 2768-c'), ('plasma, press_brake, turn', 'ISO 2768-v'),
+    ('welded_sheet, laser, press_brake, mill', 'ISO 13920-A'), ('large_weldment, laser, press_brake, mill', 'ISO 13920-B'),
+    ('sls, mill', 'ISO 2768-v'), ('fdm, machined', 'ISO 2768-v'),
+    ('laser, mill', 'ISO 2768-m'), ('laser cut, cnc machined', 'ISO 2768-m')])
+def test_a_part_made_two_ways_has_one_class_the_looser_of_the_two(note, looser):
     first = ', '.join(k for k in dwg.process_keys(note) if k not in ('mill', 'turn'))
-    assert dwg.tol_block('in', note) == dwg.tol_block('in', first)      # the first steps are the looser ones: machining changes nothing
+    for u in ('in', 'mm'):
+        t = dwg.tol_block(u, note)
+        assert t.split('\n')[1] == f'SIZES AND DISTANCES, {looser}:' and t.count('ISO 2768') + t.count('ISO 13920') == 1
+        assert t == dwg.tol_block(u, first)      # the first steps are the looser ones: machining changes nothing
 
 
 def test_sheet_metal_and_weldment_blocks_do_not_change_when_the_part_is_also_machined():

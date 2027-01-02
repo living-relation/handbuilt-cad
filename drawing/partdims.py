@@ -11,7 +11,7 @@ Spec dims (in a sheet's 'dims' list, beside 'lin', 'note' and 'text'):
     ('htable', view, origin, [('A1', point[, (dx, dy) or None[, 'SIZE CALLOUT']]), ...],
         {'at': (x, y) top-left of the table, 'size_of': {'A': '⌀4.0 THRU', 'B3': 'SLOT 2.6 X 11.4 CENTER TO CENTER THRU'},
          'sizes': ['A1 - A24: SLOT 2.6 X 11.4 CENTER TO CENTER THRU'], 'datums': ['...'], 'blocks': 2, 'tag_off': (dx, dy), 'title': 'HOLE TABLE'})
-        A hole table (ASME Y14.5-2018 4.6.3 tabulated dimensioning): each feature is tagged on the view, the X / Y origin
+        A hole table (ISO 129:1985, 5.3, dimensioning by coordinates): each feature is tagged on the view, a small circle and the X / Y origin
         arrows sit at the view's 0,0 and the table lists TAG | X LOC | Y LOC | SIZE (the owner, 2026-12-19: "they need more
         than just location"). SIZE is the row's full callout (diameter, or a slot's width X the distance between its radius centres, THRU or depth, thread): the row's 4th
         item, else 'size_of' by tag, then by tag letter, else a 'sizes' line 'A1 - A24: <callout>' for that letter (such a
@@ -23,9 +23,8 @@ Spec dims (in a sheet's 'dims' list, beside 'lin', 'note' and 'text'):
 
 A detail (spec 'details') may carry 'ords', 'tags' and 'angs' in its own scale (part._detail_body).
 
-The 'u' ordinates below a view record how far their text reaches (Sheet.ord_floors), so a section or detail caption goes
-under them (DRAWING-RULES 67, 71), and their lines are listed in Sheet.ord_lines, which the detail placer may cross (ASME
-allows a leader across an extension line) while it still avoids their text. From st185-link-ecu-config
+The 'u' ordinates below a view record how far their text reaches (Sheet.ord_floors), so a label under the view goes
+under them, and their lines are listed in Sheet.ord_lines, which the detail placer may cross while it still avoids their text. From st185-link-ecu-config
 cad/drawings/part_sheets.py (2026-12-17), moved into the engine 2026-12-18.
 """
 import math
@@ -223,7 +222,7 @@ def htable(sh, views, dims, rec=None):
             sh.arrow(tip, og, L=2.5, W=0.9)
             sh.txt(tip[0] + (2.0 if vec[0] else 0.0), tip[1] + (2.0 if vec[1] else 0.0), lab, h=2.5,
                    ha='left' if vec[0] else 'center', va='center' if vec[0] else 'bottom')
-        sh.txt(og[0] - 1.5, og[1] - 1.5, '0,0', h=2.2, ha='right', va='top')
+        sh.circle(og, dwg.ORIGIN_R, 'dim')                              # the origin (ISO 129-1, symbol 7)
         tdx, tdy = o.get('tag_off', (0.0, 2.6))
         sz, under = size_map(o)
         cells = []

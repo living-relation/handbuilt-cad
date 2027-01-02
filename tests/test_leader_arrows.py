@@ -223,7 +223,7 @@ def test_assembly_balloons_and_labels_all_end_in_arrowheads(tmp_path, capture):
     base = Box(80, 60, 4).moved(Location((0, 0, 2)))
     cover = fillet(Box(80, 60, 20).edges().filter_by(Axis.Z), 4).moved(Location((0, 0, 14)))
     cover = cover - Box(74, 54, 18).moved(Location((0, 0, 13)))
-    scr = [Cylinder(1.5, 10).moved(Location((x, y, 26))) for x in (-34, 34) for y in (-24, 24)]
+    scr = [Cylinder(2.5, 10).moved(Location((x, y, 26))) for x in (-34, 34) for y in (-24, 24)]
     relay = Box(12, 12, 12).moved(Location((20, 10, 10)))
     items = [dict(item=1, qty=1, pn='P-1', desc='BASE', shapes=[base], primary=True),
              dict(item=2, qty=1, pn='P-2', desc='COVER', shapes=[cover], primary=True),

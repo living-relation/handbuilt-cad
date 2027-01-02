@@ -15,7 +15,7 @@ ending zeros (then never fewer than `min`), `angle` the decimals of an angle. In
 properties). In Fusion it is the person's own preference, not the file's (Unit and Value Display), so give it only when the engineer
 says those are the model's decimals. Nothing given: no zero is added.
 
-Zeros the engineer adds on the drawing itself, for a tighter row of the tolerance block (DRAWING-RULES 50c), are spec `add_zeros`:
+Zeros the engineer adds on the drawing itself (DRAWING-RULES 50c), are spec `add_zeros`:
 
     add_zeros: ['⌀2.150', {'size': '20.040', 'view': 'top', 'axis': 'X'}]
 

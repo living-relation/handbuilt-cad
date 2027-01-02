@@ -91,7 +91,7 @@ CSK = '2X ⌀5.5 THRU\n⌵ ⌀11 X 90°'
 def test_the_reported_strut_gets_a_view_straight_into_each_end(tmp_path):
     ck, words = draw(tmp_path, strut())
     assert views(ck) == [('A', [CSK], 1), ('B', [CSK], 1)] and problems(ck) == [] and ck['layout_overlaps'] == []
-    assert 'VIEW A' in words and 'VIEW B' in words
+    assert '\nA (1:2)' in words and '\nB (1:2)' in words
     c = ck['aux_views'][0]['direction']
     assert c == pytest.approx([-math.sin(math.radians(A)), 0, math.cos(math.radians(A))], abs=1e-3)
 
@@ -139,7 +139,7 @@ def test_a_hole_no_view_can_show_gets_a_section(tmp_path):
     """a lug stands over the hole's face: the section runs along the hole and sizes it there."""
     lug = [on_face(Pos(0, 0, 14) * Box(40, 40, 6)), on_face(Pos(-20, 0, 8) * Box(6, 40, 18))]
     ck, words = draw(tmp_path, wedge().cut(on_face(Cylinder(3, 40))).fuse(*lug).solids()[0])
-    assert ck['aux_views'] == [] and problems(ck) == [] and 'SECTION A-A' in words and words.count('⌀6 ↧20') == 1 and '2 OF 2' in words
+    assert ck['aux_views'] == [] and problems(ck) == [] and 'A-A' in words and words.count('⌀6 ↧20') == 1 and '2 OF 2' in words
 
 
 def test_an_angled_face_is_drawn_square_with_its_holes_placed_and_its_angle_given(tmp_path):
@@ -151,8 +151,8 @@ def test_an_angled_face_is_drawn_square_with_its_holes_placed_and_its_angle_give
         ck, words = draw(tmp_path, wedge().cut(*[on_face(Pos(x, y, 0) * Cylinder(3, 60)) for x in (-12, 12) for y in (-12, 12)]).solids()[0], notes=[], scale=.5)
     v, = ck['aux_views']
     assert (v['of'], v['in_line'], v['scale'], v['callouts']) == ('face', True, '1:2', ['4X ⌀6 ↧30'])
-    assert v['direction'] == pytest.approx([.7071, 0, .7071], abs=1e-4) and problems(ck) == [] and ck['layout_overlaps'] == []
-    assert '45°' in words and 'SCALE' not in words.split('VIEW A')[1].split('\n')[1]
+    assert v['direction'] == pytest.approx([.7071, 0, 0.7071], abs=1e-4) and problems(ck) == [] and ck['layout_overlaps'] == []
+    assert '45°' in words and '\nA\n' in words
     items = keep['tmp'].items
     got = sorted(it[3] for it in items if it[0] == 'tx' and re.fullmatch(r'(2X )?[\d.]+', it[3]))
     assert got == ['0', '0', '2X 12.7', '2X 13', '2X 36.7', '2X 37']           # 49.5 x 50 face, holes 24 apart: each place is shared by two holes (rule 62b)
@@ -175,7 +175,7 @@ def test_first_angle_puts_the_view_on_the_other_side(tmp_path):
 
 def test_a_view_at_its_own_scale_says_so(tmp_path):
     ck, words = draw(tmp_path, wedge().cut(on_face(Cylinder(3, 40))).solids()[0], aux_scale=1.0, scale=.5)
-    assert ck['aux_views'][0]['scale'] == '1:1' and 'VIEW A\nSCALE 1:1' in words
+    assert ck['aux_views'][0]['scale'] == '1:1' and '\nA (1:1)\n' in words
 
 
 def test_no_size_goes_on_a_view_that_does_not_look_straight_at_it(tmp_path):
@@ -204,7 +204,7 @@ def test_a_hole_no_sheet_calls_out_is_listed(tmp_path):
 
 
 def test_an_angled_cone_with_no_bore_is_listed(tmp_path):
-    ck, _ = draw(tmp_path, block(Pos(0, 0, 13) * Rot(0, 25, 0) * Cone(.5, 8, 14)))
+    ck, _ = draw(tmp_path, block(Pos(0, 0, 13) * Rot(0, 25, 0) * Cone(0.5, 8, 14)))
     assert [p for p, _ in problems(ck)] == ['angled_hole_not_called_out'] and 'cone in an angled face' in problems(ck)[0][1]
 
 
@@ -257,8 +257,8 @@ def test_the_label_of_a_view_is_nearer_its_own_view_than_any_other(tmp_path, mon
     seen = []; real = auxview._place
 
     def spy(sh, V, *a):
-        n = len(sh.items); ok = real(sh, V, *a); new = sh.items[n:]; label = next(dwg.text_shape(it) for it in new if it[0] == 'tx' and str(it[3]).startswith('VIEW '))
-        own = unary_union([dwg.text_shape(it) for it in new if it[0] == 'tx' and not str(it[3]).startswith('VIEW ')] + [LineString(it[1]) for it in new if it[0] == 'pl'])
+        n = len(sh.items); ok = real(sh, V, *a); new = sh.items[n:]; label = next(dwg.text_shape(it) for it in new if it[0] == 'tx' and re.fullmatch(r'[A-Z]( \(.*\))?', str(it[3])))
+        own = unary_union([dwg.text_shape(it) for it in new if it[0] == 'tx' and not re.fullmatch(r'[A-Z]( \(.*\))?', str(it[3]))] + [LineString(it[1]) for it in new if it[0] == 'pl'])
         seen.append((label.distance(own), min(label.distance(box(*v.bbox())) for v in V.values()))); return ok
     monkeypatch.setattr(auxview, '_place', spy); draw(tmp_path, strut())
     assert len(seen) == 2 and all(near < 9 and far >= auxview.LABEL_ROOM - .1 for near, far in seen)
