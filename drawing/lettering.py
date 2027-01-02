@@ -12,6 +12,9 @@ color        optional, when the engineer wants one on the callout, in their own 
 line         optional, ((x, y, z), (x, y, z)): the sketch line the text stands on. Without it the line is read from the letters
 up           optional, '+X', '-Y' ...: where the top of the letters points, when that is not up in the view that faces them (in an
              angled face: not uphill); there the axis that runs nearest that way
+
+spec `engraved_note`: one note on the drawing gives the depth and font of all its text, and each text it covers is called out by its
+letters alone. True, or {'font': ..., 'size': ...} when the rows don't give them. The depth is always the model's.
 """
 import re
 
@@ -40,7 +43,31 @@ def rows(spec):
         if e.get('size') is not None and not _said(e['size']): raise bad("'size' is a number in mm above 0, or words such as '24 PT'")
         b = np.array(e['box'], float)
         out.append(dict(e, text=str(e['text']).strip(), box=(b.min(0), b.max(0))))
+    if note := spec.get('_engraved_note'):
+        for i in note['rows']: out[i].update({k: note[k] for k in ('font', 'size') if note[k]}, in_note={'depth', *(k for k in ('font', 'size') if note[k])})
     return out
+
+
+def one_note(spec, solid):
+    """the sheet note that gives the depth and font of all the text, and their size when it is one size (the owner, 2027-01-02: "a note on
+    the drawing may specify depth and font for all machined text on the model"), or None. A text that differs keeps its full callout."""
+    import dwg
+    ask = spec.get('engraved_note'); spec.pop('_engraved_note', None)
+    if not ask: return None
+    if ask is not True and (not isinstance(ask, dict) or set(ask) - {'font', 'size'} or not (ask.get('size') is None or _said(ask['size']))):
+        raise ValueError(f"{spec.get('pn')}: engraved_note {ask!r}: True, or {{'font': ..., 'size': ...}}; the depth is the model's (DRAWING-RULES 50d)")
+    ask = {} if ask is True else ask; rs = rows(spec); got = [feat.text_faces(solid, r['box']) for r in rs]; low = lambda v: str(v or '').strip().upper()
+    kind = [None if g is None else (g['raised'], round(g['depth'], 3), low(r.get('font') or ask.get('font'))) for r, g in zip(rs, got)]
+    fits = lambda r, k: k and k[2] and (not ask.get('font') or k[2] == low(ask['font'])) and (not ask.get('size') or not r.get('size') or low(r['size']) == low(ask['size']))
+    can = [k for r, k in zip(rs, kind) if fits(r, k)]
+    if not can:
+        dwg.warned('50d', "'engraved_note' is set, but no text has a font the note could give: each keeps its own callout", spec.get('pn')); return None
+    most = max(can, key=can.count); on = [i for i, (r, k) in enumerate(zip(rs, kind)) if k == most and fits(r, k)]
+    sizes = {low(rs[i].get('size')): rs[i].get('size') for i in on}; size = ask.get('size') or (next(iter(sizes.values())) if len(sizes) == 1 else None)
+    spec['_engraved_note'] = dict(rows=on, font=ask.get('font') or rs[on[0]]['font'], size=size)
+    with dwg.placed(name='text'): deep = dwg.dlen(got[on[0]]['depth'], kind='depth')
+    what = 'RAISED TEXT' if most[0] else 'ENGRAVED TEXT'; every = all(i in on for i, k in enumerate(kind) if k and k[0] == most[0])
+    return (f'ALL {what}: ' if every else f'{what}, UNLESS OTHERWISE SPECIFIED: ') + ', '.join([f'FONT {most[2]}', *([f'SIZE {size_words(size, dwg.UNITS)}'] if size else []), f"{deep} {'HIGH' if most[0] else 'DEEP'}"]) + '.'
 
 
 def _said(size):
@@ -63,10 +90,11 @@ def size_words(size, units):
 
 
 def words(row, depth, raised, units):
-    """the callout: the letters and their depth, the font and its size, the color. What nobody gave is left out (`unsaid` lists it)."""
-    out = [f'TEXT "{row["text"]}" {depth} ' + ('HIGH' if raised else 'DEEP')]
-    said = [f"FONT: {str(row['font']).strip().upper()}"] if row.get('font') else []
-    if row.get('size'): said.append(('' if said else 'FONT ') + f"SIZE {size_words(row['size'], units)}")
+    """the callout: the letters and their depth, the font and its size, the color. What nobody gave is left out (`unsaid` lists it), and
+    what the drawing's one note says of all its text."""
+    told = row.get('in_note', ()); out = [f'TEXT "{row["text"]}"' + ('' if 'depth' in told else f' {depth} ' + ('HIGH' if raised else 'DEEP'))]
+    said = [f"FONT: {str(row['font']).strip().upper()}"] if row.get('font') and 'font' not in told else []
+    if row.get('size') and 'size' not in told: said.append(('' if said else 'FONT ') + f"SIZE {size_words(row['size'], units)}")
     if said: out.append(', '.join(said))
     if row.get('color'):
         by = COLOR_BY.get(row.get('color_by'))

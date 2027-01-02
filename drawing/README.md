@@ -7,6 +7,8 @@
 - `finishes.py` - the finish list and its wordings (43a); `python drawing/finishes.py` prints it. Tests: `tests/test_finish_list.py`.
 - `meshparts.py` - a part of an assembly that only comes as a mesh (16g). Tests: `tests/test_mesh_in_assembly.py`.
 - `offparts.py` - balloon leaders off the other parts of an exploded view (24a). Tests: `tests/test_leader_off_parts.py`.
+- `balloonlayout.py` - balloon patterns and spacing a person picks, spec `balloon_layout` (27c). Tests: `tests/test_balloon_layout.py`.
+- `modelflat.py` - the flat pattern the designer's model holds, read from the files its export leaves beside the STEP; adds one to a part built by a script (DRAWING-RULES 86a). Tests: `tests/test_model_flat.py`.
 - `ktable.py` - the user's own K factor table, `k-factors.csv` in their project or models folder (DRAWING-RULES 83a). Tests: `tests/test_k_table.py`.
 - `gate.py` - is this drawing ready? Turns the check report into open items, a READY / NOT READY line and an exit code (DRAWING-RULES 111); `textcheck.py` reads the words typed into a spec (13b, 42, 110). Tests: `tests/test_drawing_gate.py`, `tests/test_drawing_gate_engine.py`.
 - `typed.py` - the decimals the engineer typed, for the printed sizes (DRAWING-RULES 50a). Tests: `tests/test_model_decimals.py`.

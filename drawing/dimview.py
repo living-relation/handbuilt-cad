@@ -16,7 +16,7 @@ section views and details are the owner's exceptions and are not tested) and ret
                   measured edge, offset along the measured direction by `clear_min` to `clear_gap` page mm (defaults
                   0.3 and 1.2; closer prints as one line): two features line up behind each other and the reader cannot tell which one is meant.
                   Only an edge the view prints counts: one covered by solid counts only where hidden lines are drawn
-    along_dashed  a dimension or ordinate line runs along a hidden (dashed) or tangent (thin) edge of the view, closer than
+    along_dashed  a dimension or ordinate line runs along a dashed line (hidden or tangent edge) of the view, closer than
                   `dash_gap` page mm (default 0.8) for `dash_len` page mm or more (default 3.0), so the two read as one
     angle_not_true  an angle whose sides are not parallel to the screen: the view shows another angle than the model has
 
@@ -116,7 +116,7 @@ class _ViewGeom:
 
 
 def _dashed_lines(v):
-    """the view's hidden edges (dashed, hidden lines visible mode) and tangent edges (thin) on the page: a dimension's own thin lines read as one with them."""
+    """the view's dashed lines on the page: hidden edges (hidden lines visible mode) and tangent edges."""
     out = []
     if v.mode == 'hlv':
         out += v.hid

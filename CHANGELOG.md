@@ -14,15 +14,42 @@
 - A view with no room on sheet 1 goes alone on the next sheet, with its viewing line on sheet 1. Before, that sheet drew the front, top or right view again.
 - An engineer can ask for the same: `extra_sheets=[dict(aux_views=True, hide_views=['front', 'top', 'right'])]` with `aux_views: False` on sheet 1.
 
-## 2027-01-02: Drawings and tolerance blocks follow ISO standards, with three changes of our own
+## 2027-01-02: Drawings and tolerance blocks follow ISO standards, with four changes of our own
 
 - The tolerance block prints the ISO 2768 table for the part's process (ISO 13920 for welded parts) and says TOLERANCING ISO 8015. The size of a dimension picks its tolerance; its number of decimals no longer does. The ASME line is gone. ISO has millimeter limits only: an inch block says CONVERTED FROM ISO 2768-m, and no converted number is looser than the ISO one (0.2 mm prints 0.007).
 - Dimension values stay in the middle of their line. Inch sizes under 1 get a zero in front (0.375). A count prints with × (4× ⌀5).
-- A section, detail or view is named above it: `A-A`, `B (2:1)`. Tangent edges are thin solid lines. Dates print as 2027-01-02.
+- A section, detail or view is named above it: `A-A`, `B (2:1)`. Dates print as 2027-01-02.
 - The border counts from the top left corner and has centering marks, and the title block has a DOCUMENT TYPE box.
 - The program picks only ISO scales (1:1, 1:2, 1:5, 1:10 ...), so some parts take a second sheet. A person can still type any scale.
 - Radii and chamfers only the view from below shows now get that view on a second sheet when sheet 1 has no room; before, they were listed as missing.
-- Kept, against ISO: the decimal point, the value in the middle of its dimension line, dashed bend lines. Also kept: 11 x 17 sheets, third angle, and assemblies that refer to their component drawings.
+- Location values that would stand too close are spread apart, each on a jogged line, on every view; before, only on a flat pattern.
+- The hatching is left out behind the letter of a detail circle, so the letter reads.
+- The check names a detail circle that holds nothing small to enlarge. A snap ring groove in a bore is no longer called out as a counterbore: its diameter stands in the section, and its width where you put it, in the detail or the section.
+- Kept, against ISO: the decimal point, the value in the middle of its dimension line, dashed bend lines, dashed lines where a round starts. Also kept: 11 x 17 sheets, third angle, and assemblies that refer to their component drawings.
+
+## 2027-01-02: Pick how the balloons stand on a drawing
+
+- You can ask for a balloon layout: frame, circle, above, below, left, right, above and below, or left and right. Each comes tight, normal or loose. One choice can cover the whole drawing, or each view can have its own.
+- Say nothing and drawings look as they did (best fit).
+- When the paper has no room for your choice, the balloons move closer together first. If that isn't enough, best fit is used and you are told.
+
+## 2027-01-02: Hole table tags that already stand beside their hole stay put
+
+- A tag right beside its own hole was moved when another slot happened to be a little nearer off its corner. It now stays where it was put.
+- A tag that does have to move keeps clear of leaders, arrowheads and the full width of every line. When a line still runs through a moved tag, the drawing is held.
+
+## 2027-01-02: Every groove gets a section view, and one note can cover all engraved text
+
+- Every groove of a machined part is shown in a section across it: flat, round, V or dovetail, straight or all the way round, even when another view shows its end. The section also places its sides and its bottom when nothing else on the drawing does. One section serves all the grooves it cuts.
+- `engraved_note: True` prints one note, `ALL ENGRAVED TEXT: FONT ARIAL, SIZE 16, 0.5 DEEP.`, and each text it covers is called out by its letters only. A text that differs keeps its full callout. Without it nothing changes.
+- The label of a section view no longer touches long values under a small view.
+
+## 2027-01-02: Drawings of bent parts show the flat pattern from your model
+
+- The flat pattern on the sheet is the one in the CAD model, with the model's own bend lines and K factor. Before, the program worked one out from the bent shape.
+- A bent part the program could not unfold by itself had no flat pattern sheet. It gets one now, from the model.
+- When a model comes without its flat pattern, the drawing is still made, and you are asked for the flat pattern before it counts as ready.
+- A flat pattern from an older version of the part is noticed and not drawn.
 
 ## 2027-01-02: Every hole table tag stands at its own hole
 

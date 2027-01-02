@@ -78,6 +78,7 @@ GATED = {
     'radii_not_shown': ('54', 'radius has no callout', "add it, or raise it with spec 'radii'", REVIEW),
     'dim_crossings': ('62', 'dimension line is crossed', 'put the dimension on another side', REVIEW),
     'detail_scale_changed': ('68', 'detail is printed at another scale than asked', "give a smaller 'min_pg_r' or 'radius', or ask for the printed scale", REVIEW),
+    'details_empty': ('68', 'detail circle holds nothing small to enlarge', 'move its center onto the feature it is for, or leave the detail out', REVIEW),
     'typed_scale_problems': ('44b', 'typed scale is too large for its place', 'type a smaller one, give the view a sheet of its own, or leave the scale out', REVIEW),
     'added_tolerances': ('58', "tolerance beside a size", 'only the engineer gives one: take it off, or accept it with the initials of the engineer who gave it', REVIEW),
     'leaders_not_bent': ('108a', 'leader does not leave its feature at an angle and end level', 'move its text or balloon higher or lower, and off to one side', REVIEW),
@@ -93,6 +94,7 @@ GATED = {
 # what never counts on a bought part's drawing (40c; the owner, 2027-01-01: "There's no rules for dimension on them")
 DIMENSION_RULES = ('hole_flags', 'unclear_dims', 'typed_decimals_differ', 'engraved_text_problems', 'sizes_missing', 'htable_problems', 'htable_tags_off', 'radii_not_shown', 'dim_crossings')
 SHEET_METAL = {
+    'flat_not_the_models': ('86a', 'flat pattern', "export the model's flat pattern with the part (Fusion: sr_cadlib.export_flat), or ask the designer to add one to the model", REVIEW),
     'k_not_looked_for': ('83b', 'K factor', "read K in the CAD program (Fusion: the part's sheet metal rule; SOLIDWORKS: its Sheet-Metal feature) and give it as sheet_metal 'model_k', None when the model has none", REVIEW),
     'radius_not_read': ('78', 'bend radius', 'read it from the model', REVIEW),
     'holes_see_sheet': ('81', 'flat pattern cannot tell these holes apart', "say which is which in 'flat_notes_add'", REVIEW),

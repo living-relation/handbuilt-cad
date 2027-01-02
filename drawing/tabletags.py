@@ -8,6 +8,8 @@ and lists each tag a reader would take for another feature's (`<pdf>.checks.json
 
 A tag reads as its feature's when one of these holds:
     - its middle is inside the feature's outline;
+    - it stands right above, below, left or right of it, within BESIDE, and no other row's feature lies as near on one of those
+      sides (one that is only off a corner does not count, nor an edge of the part that happens to pass close by);
     - it is within REACH of it, and no other feature is as near;
     - a leader runs from it to the feature.
 A row that gives a datum of a group (a point on no outline) is measured from that point, against the other rows and against
@@ -23,10 +25,13 @@ from shapely.ops import polygonize, unary_union
 import dwg
 
 REACH = 6.0          # page mm from the feature's outline to the tag's letters
+BESIDE = 3.5         # page mm: a tag this close, straight above, below, left or right of its feature, stands beside it
 NEARER = 0.2         # page mm: another feature this close to being as near counts as near
 MIN_H = 1.4          # page mm: a table's tags are never made smaller than this to fit in their holes
 SIDE = .25           # page mm kept between a tag's letters and the outline they stand in
+CROSS = 8.0          # page mm of extra length a leader takes to keep off one line of the view
 LED = 1.2            # page mm: a leader's tip this close to the feature is on it
+AIR = 0.2            # page mm kept between a moved tag's letters and the ink of any line, arrowhead or text
 TEXT_GAP = 1.0       # page mm between a leader's end and the tag, as every callout has
 
 
@@ -87,12 +92,21 @@ def outlines(v, points):
     return own, near
 
 
+def _in_line(letters, g):
+    """True when the tag is straight above, below, left or right of outline g: the two overlap across the page or up it."""
+    a, b = letters.bounds, g.bounds
+    return any(min(a[k + 2], b[k + 2]) > max(a[k], b[k]) - 1e-6 for k in (0, 1))
+
+
 def misread(letters, own, near):
     """why a tag with these letters is not read as its own feature's, or None."""
     if own.contains(letters.centroid):
         return None
     d = letters.distance(own)
     rows, drawn = near
+    if d <= BESIDE and _in_line(letters, own) and not any(g.contains(letters.centroid) for g in (*rows, *drawn)) \
+            and not any(_in_line(letters, g) and letters.distance(g) < d + NEARER for g in rows):
+        return None
     group = own.geom_type == 'Point'
     if any(letters.distance(g) < d + NEARER for g in rows) or any(letters.distance(g) < (1e-6 if group else d + NEARER) for g in drawn):
         return 'another feature is as near to it as its own'
@@ -104,8 +118,22 @@ def led(sh, letters, own):
     return any(own.distance(Point(*ld.tip)) < LED and letters.distance(Point(*np.asarray(ld.path, float)[-1])) < 2 * TEXT_GAP for ld in sh.leaders)
 
 
-def _clear(letters, lines, taken):
-    return not lines.intersects(letters) and not any(letters.intersects(t) for t in taken)
+def ink(sh, v):
+    """everything drawn on the sheet so far that a tag must not touch, as wide as it prints: the view's lines, every other line
+    (leaders, dimensions) and the arrowheads."""
+    half = lambda sty: dwg.STY[sty][0] / 2
+    out = [LineString(p).buffer(half('vis')) for p in v.drawn_lines()]
+    for it in sh.items:
+        if it[0] == 'pl' and len(it[1]) > 1:
+            out.append(LineString([*it[1], it[1][0]] if it[3] else it[1]).buffer(half(it[2])))
+        elif it[0] == 'tri':
+            out.append(Polygon(it[1]))
+    return unary_union(out)
+
+
+def _clear(letters, drawn, taken):
+    s = letters.buffer(AIR)
+    return not drawn.intersects(s) and not any(s.intersects(t) for t in taken)
 
 
 def _open_to(letters, own, lines):
@@ -115,11 +143,12 @@ def _open_to(letters, own, lines):
     return lines.intersection(LineString([a, b])).difference(own.buffer(.1)).is_empty
 
 
-def _beside(own, near, tag, h, lines, taken):
-    """a place in the feature, else right beside it with no line through the letters or between the two, or None."""
+def _beside(own, near, tag, h, lines, drawn, taken, marked):
+    """a place in the feature (not where a center mark goes), else right beside it with no line through the letters or between the
+    two, or None."""
     c = own.centroid
     it = _tag(c.x, c.y, tag, h)
-    if own.buffer(-SIDE).contains(_letters(it)) and not any(_letters(it).intersects(t) for t in taken):
+    if own.buffer(-SIDE).contains(_letters(it)) and not drawn.intersects(_letters(it)) and _clear(_letters(it), Point(), taken) and not any(own.contains(m) for m in marked):
         return c.x, c.y
     b = own.bounds
     a = _letters(_tag(0, 0, tag, h)).bounds
@@ -127,21 +156,21 @@ def _beside(own, near, tag, h, lines, taken):
         xs, ys = (b[0] - gap - a[2], c.x, b[2] + gap - a[0]), (b[1] - gap - a[3], c.y, b[3] + gap - a[1])
         for i, j in ((1, 2), (2, 1), (1, 0), (0, 1), (2, 2), (0, 2), (2, 0), (0, 0)):
             s = _letters(_tag(xs[i], ys[j], tag, h))
-            if _clear(s, lines, taken) and not misread(s, own, near) and _open_to(s, own, lines):
+            if _clear(s, drawn, taken) and not misread(s, own, near) and _open_to(s, own, lines):
                 return xs[i], ys[j]
     return None
 
 
-def _leader(own, near, tag, h, at, lines, taken, leads):
+def _leader(own, near, tag, h, at, lines, drawn, arrows, taken, leads):
     """((x, y), path) of a tag with a leader to its feature: as near as it can be to the place that was asked for, or None."""
     c = np.array(own.centroid.coords[0])
     a = _letters(_tag(0, 0, tag, h)).bounds
     others = [*near[0], *near[1]]
     spots = [np.asarray(at, float)] + [c + r * np.array([math.cos(t), math.sin(t)]) for r in range(5, 26, 2) for t in np.radians(range(0, 360, 15))]
     best = None
-    for k, q in enumerate(spots):
+    for q in spots:
         s = _letters(_tag(*q, tag, h))
-        if any(s.intersects(t) for t in taken) or any(s.intersects(g) for g in others) or own.intersects(s) or (k and lines.intersects(s)):
+        if not _clear(s, drawn, taken) or any(s.intersects(g) for g in others) or own.intersects(s):
             continue
         for side in (1, -1):
             path = dwg.bent(c, (q[0] + (a[0] - TEXT_GAP if side > 0 else a[2] + TEXT_GAP), q[1]), side)
@@ -151,9 +180,10 @@ def _leader(own, near, tag, h, at, lines, taken, leads):
                     continue
                 path[0] = np.array((out if out.geom_type == 'LineString' else out.geoms[-1]).coords[0])
             g = LineString(path)
-            if dwg.lead_problem(path) or any(g.intersects(o) for o in (*others, *taken)) or any(dwg.leaders_meet(path, p) for p in leads):
+            if dwg.lead_problem(path) or g.intersects(s.buffer(AIR)) or any(g.intersects(o) for o in (*others, *taken, *arrows)) or any(dwg.leaders_meet(path, p) for p in leads):
                 continue
-            cost = float(np.linalg.norm(q - spots[0])) + g.length + dwg.lead_cost(path) + (25.0 if dwg.doubles_back(path) else 0.0)
+            cut = g.difference(own.buffer(.3)).intersection(lines)      # a leader over few lines of the view reads best
+            cost = (0 if cut.is_empty else CROSS * len(getattr(cut, 'geoms', [cut]))) + float(np.linalg.norm(q - spots[0])) + g.length + dwg.lead_cost(path) + (25.0 if dwg.doubles_back(path) else 0.0)
             if best is None or cost < best[0]:
                 best = cost, (float(q[0]), float(q[1])), path
     return best and best[1:]
@@ -167,6 +197,9 @@ def settle(sh, v, rows, h):
     own, near = outlines(v, [p for _, p, _ in rows])
     asked = [tuple(v.P(np.asarray(p, float)) + np.asarray(o, float)) for _, p, o in rows]
     lines = unary_union([LineString(p) for p in v.drawn_lines()])
+    drawn = ink(sh, v)
+    arrows = [Polygon(it[1]) for it in sh.items if it[0] == 'tri']
+    marked = [Point(*c) for c, _, _ in dwg.circle_marks(v.shape, v)] if v.shape is not None else []
     texts = [_letters(it) for it in sh.items if it[0] == 'tx']
 
     def attempt(hh):
@@ -178,7 +211,7 @@ def settle(sh, v, rows, h):
                 got[i] = (*asked[i], None)
                 taken.append(s)
         for i, (tag, _, _) in enumerate(rows):
-            if got[i] is None and (q := _beside(own[i], near[i], tag, hh, lines, taken)):
+            if got[i] is None and (q := _beside(own[i], near[i], tag, hh, lines, drawn, taken, marked)):
                 got[i] = (*q, None)
                 taken.append(_letters(_tag(*q, tag, hh)))
         return got, taken
@@ -194,7 +227,7 @@ def settle(sh, v, rows, h):
         got, taken = first
     leads = [ld.path for ld in sh.leaders]
     for i, (tag, _, _) in enumerate(rows):
-        if got[i] is None and (q := _leader(own[i], near[i], tag, hh, asked[i], lines, taken, leads)):
+        if got[i] is None and (q := _leader(own[i], near[i], tag, hh, asked[i], lines, drawn, arrows, taken, leads)):
             got[i] = (*q[0], q[1])
             taken += [_letters(_tag(*q[0], tag, hh)), LineString(q[1])]
             leads.append(q[1])
@@ -207,6 +240,9 @@ def check(sh, V, records):
     """the tags on the finished sheet that read as another feature's: [{view, tag, problem}]. It reads the sheet's own text, so a
     project that draws its tables itself is checked too."""
     out = []
+    moved = {}
+    for m in getattr(sh, 'htable_tags_moved', []):
+        moved.setdefault(m['view'], set()).add(m['tag'])
     tables = [box(*b) for b in getattr(sh, 'tables', [])]
     for vn in dict.fromkeys(r['view'] for r in records if r['kind'] == 'htable'):
         v = V.get(vn)
@@ -214,11 +250,14 @@ def check(sh, V, records):
         if v is None or not rs:
             continue
         own, near = outlines(v, [r['points'][0] for r in rs])
+        drawn = ink(sh, v) if moved.get(vn) else None
         for r, o, nr in zip(rs, own, near):
             s = [_letters(it) for it in sh.items if it[0] == 'tx' and str(it[3]) == r['name'] and not any(t.contains(Point(it[1], it[2])) for t in tables)]
             why = [misread(q, o, nr) for q in s]
             if not s:
                 out.append(dict(view=vn, tag=r['name'], problem='the tag is not on the view'))
+            elif r['name'] in moved.get(vn, ()) and any(q.intersects(drawn) for q in s):
+                out.append(dict(view=vn, tag=r['name'], problem='moved to its feature, but a line, leader or arrowhead runs through it'))
             elif all(why) and not any(led(sh, q, o) for q in s):
                 out.append(dict(view=vn, tag=r['name'], problem=why[0]))
     return out
