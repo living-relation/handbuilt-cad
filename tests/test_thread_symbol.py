@@ -226,18 +226,45 @@ def test_a_mesh_draws_its_outline_only():
     assert [w['kind'] for w in dwg.mesh_warnings('X', [('item 1', [ball])])] == ['mesh']
 
 
-def test_a_curve_cut_into_flats_draws_clean():
-    disc = extrude(RegularPolygon(20, 20), 6).solids()[0]
-    assert dwg.mesh_made(disc) == 'facets'
-    v = dwg.View(disc, 'front', 1.0)
-    assert not [q for q in v.vis if np.ptp(np.asarray(q)[:, 0]) < 1e-6 and abs(q[0][0]) < 19]
-    dwg.REAL_FACETS[0] = True
-    assert dwg.mesh_made(disc) is None and [q for q in dwg.View(disc, 'front', 1.0).vis if np.ptp(np.asarray(q)[:, 0]) < 1e-6 and abs(q[0][0]) < 19]
+@pytest.mark.parametrize('n', [6, 12, 20, 60])
+def test_a_many_sided_solid_draws_every_edge(n):
+    """a shape drawn with straight sides is that shape, however many it has (the owner, 2027-01-02: "it's whatever shape was drawn by
+    the user"; DRAWING-RULES 16); a real cylinder still has no line on its side."""
+    sides = lambda s, mode=None: {round(float(q[0][0]), 2) for q in dwg.View(s, 'front', 1.0, mode=mode).vis
+                                  if np.ptp(np.asarray(q)[:, 0]) < 1e-6 and np.ptp(np.asarray(q)[:, 1]) > 5}
+    post = extrude(RegularPolygon(20, n), 6).solids()[0]
+    seen = {round(v.X, 2) for v in post.vertices() if v.Y < 1e-6}
+    assert sides(post) == seen and len(seen) >= n // 2
+    assert dwg.mesh_made(post) is None and dwg.mesh_warnings('X', [('item 1', [post])]) == []
+    two = Compound([post, Pos(60, 0, 0) * _tri_ball()])      # a mesh beside it changes nothing for the post
+    assert {x for x in sides(two) if x < 21} == seen
+    assert sides(Cylinder(20, 6)) == {-20.0, 20.0}
 
 
-@pytest.mark.parametrize('n', [6, 8, 10])
-def test_a_real_polygon_keeps_its_edges(n):
-    assert dwg.mesh_made(extrude(RegularPolygon(20, n), 6).solids()[0]) is None
+def _upright(s, view, mode=None, hidden=False):
+    """where the upright lines of a view stand, left to right."""
+    v = dwg.View(s, view, 1.0, mode=mode)
+    return {round(float(q[0][0]), 1) + 0. for q in (v.hid if hidden else v.vis) if np.ptp(np.asarray(q)[:, 0]) < 1e-6 and np.ptp(np.asarray(q)[:, 1]) > 5}
+
+
+@pytest.mark.parametrize('n', [6, 12, 20])
+@pytest.mark.parametrize('view', ['front', 'right', 'left', 'back'])
+def test_every_side_view_has_every_edge_with_a_round_post_behind(n, view):
+    """the line down the back of a round post (never drawn) lines up with an edge of the post in front of it, in the right view: that
+    edge still shows (2027-01-02)."""
+    post = extrude(RegularPolygon(20, n), 40).solids()[0]; rod = Pos(-60, 0, 0) * Cylinder(20, 40, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    two = Compound([post, rod.solids()[0]])
+    x = {'front': lambda p: p.X, 'back': lambda p: -p.X, 'right': lambda p: p.Y, 'left': lambda p: -p.Y}[view]
+    seen = {'front': lambda p: p.Y < 1e-6, 'back': lambda p: p.Y > -1e-6, 'right': lambda p: p.X > -1e-6, 'left': lambda p: p.X < 1e-6}[view]
+    want = {round(x(p), 1) + 0. for p in post.vertices() if seen(p)}
+    assert _upright(post, view) == want
+    got = _upright(two, view)
+    if view == 'left':
+        assert got == {-20., 20.}                                          # the round post is in front: plain
+        assert want - got <= _upright(two, view, 'hlv', True)              # its edges behind it are hidden lines
+    else:
+        assert got == want | {'front': {-80., -40.}, 'back': {40., 80.}, 'right': {-20., 20.}}[view]      # and the round post's own two sides
+    assert 0. not in _upright(Compound([rod.solids()[0]]), 'right')        # a round post alone keeps its plain side
 
 
 def test_a_very_small_part_is_an_outline():

@@ -120,13 +120,19 @@ def _hook_strip():
     return s.solids()[0]
 
 
-def test_many_equal_slopes_are_not_a_curve_cut_into_flats():
-    """14 equal slopes off one face (ST185-FB-101, 2026-12-27) keep their lines and give no mesh warning (DRAWING-RULES 16c); a
-    round outline cut into flats is still found."""
-    s = _hook_strip()
-    assert dwg.mesh_made(s) is None and dwg.facet_curves(dwg._edge_face_map(s)) == []
-    for n in (12, 40):
-        assert len(dwg.facet_curves(dwg._edge_face_map(extrude(RegularPolygon(20, n), 6)))) == n
+def test_many_equal_slopes_are_no_mesh():
+    """14 equal slopes off one face (ST185-FB-101, 2026-12-27) keep their lines and give no mesh warning (DRAWING-RULES 16c)."""
+    assert dwg.mesh_made(_hook_strip()) is None
+
+
+def test_a_pyramid_of_many_sides_is_not_a_scan():
+    """a cone drawn with straight sides: flat triangles, but every side was drawn and all of them meet at the tip."""
+    n = 16
+    ring = [(20 * math.cos(2 * math.pi * k / n), 20 * math.sin(2 * math.pi * k / n), 0) for k in range(n)]
+    tri = [Face(Wire(Polyline(ring[k], ring[(k + 1) % n], (0, 0, 60), close=True).edges())) for k in range(n)]
+    s = Solid(Shell([Face(Wire(Polyline(*ring, close=True).edges()))] + tri))
+    assert not dwg.scan_like(s)
+    dwg.refuse_mesh('X', s)
 
 
 def test_real_facets_lets_a_design_of_flats_through(tmp_path):
