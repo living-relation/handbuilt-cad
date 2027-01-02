@@ -569,10 +569,13 @@ def made_from_note(spec):
     return notes+[line] if mf and not any(line.rstrip('.') in str(n).upper() for n in notes) else notes
 
 def finish_note(spec):
-    """the notes with 'FINISH: <finish>.' added from spec 'finish', the model's or the engineer's own words (DRAWING-RULES 43: the
-    finish is a note, the title block has no line for it). A FINISH note typed by hand stays; one that says something else stops."""
+    """the notes with 'FINISH: <finish>.' added from spec 'finish': one picked from the finish list (finishes.py) or the engineer's own
+    words, only when the engineer asked for it (DRAWING-RULES 43a; the finish is a note, the title block has no line for it). A FINISH
+    note typed by hand stays; one that says something else stops."""
     from revcompare import finish_of
-    notes=list(spec.get('notes') or []); fin=' '.join(str(spec.get('finish') or '').split()).rstrip('.')
+    import asked, finishes
+    if spec.get('finish'): asked.need(spec,'finish')
+    notes=list(spec.get('notes') or []); fin=finishes.text(spec.get('finish')).rstrip('.')
     typed=finish_of({},notes)
     if fin and typed and fin.upper() not in ' '.join(typed.split()).upper():
         raise ValueError(f"{spec.get('pn')}: the finish is {fin!r} but a note says FINISH: {typed!r}: one of them is wrong (DRAWING-RULES 43)")

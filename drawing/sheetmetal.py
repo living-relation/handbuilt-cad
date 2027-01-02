@@ -1953,8 +1953,8 @@ def cut_list(sh, x0, ytop, items, units=None, reads='up'):
     own setting, headings on top. The box and the CUT LIST title on top of it are the same either way."""
     y = table(sh, x0, ytop, CUT_COLS, ['ITEM', 'QTY', 'DESCRIPTION', 'MATERIAL / STOCK', 'LENGTH', 'ANGLE 1', 'ANGLE 2'],
               cut_rows(items, units), title='CUT LIST', h=2.0, reads=reads, row_at=sh.anch.setdefault('cut', {}))
-    sh.txt(x0, y - 2.5, 'LENGTH = LONG POINT TO LONG POINT. ANGLE = CUT ANGLE FROM SQUARE (0° = SQUARE).', h=2.0, ha='left', va='top')
-    return y - 5
+    sh.txt(x0, ytop + 1.5, 'LENGTH = LONG POINT TO LONG POINT. ANGLE = CUT ANGLE FROM SQUARE (0° = SQUARE).', h=2.0, ha='left', va='bottom')
+    return y
 
 
 PROCESS_NAMES = {'135': 'MAG', '141': 'TIG'}               # ISO 4063 numbers read from the standard's own list
@@ -2017,8 +2017,30 @@ def weld_rows(welds, process=None, units=None):
 def weld_table(sh, x0, ytop, rows):
     """WELD | TYPE | SIDE | SIZE | LENGTH | QTY | PROCESS (rule 103). Returns the bottom y."""
     y = table(sh, x0, ytop, WELD_COLS, ['WELD', 'TYPE', 'SIDE', 'SIZE', 'LENGTH', 'QTY', 'PROCESS'], rows, title='WELD TABLE', h=2.0)
-    sh.txt(x0, y - 2.5, 'WELD NO. IN EACH SYMBOL TAIL. QTY = PLACES.', h=2.0, ha='left', va='top')
-    return y - 5
+    sh.txt(x0, ytop + 1.5, 'WELD NO. IN EACH SYMBOL TAIL. QTY = PLACES.', h=2.0, ha='left', va='bottom')
+    return y
+
+
+TABLE_LINE = 5.0           # the line of small text over the cut list and the weld table
+PICTURE_MIN = 50.0         # the trimetric view gets at least this much height before the weld table moves beside the cut list
+BESIDE_TOP = 116.0         # a table left of the cut list stays under the front view and its sizes
+
+
+def weldment_tables(n_cut, n_weld=None):
+    """where a weldment sheet's tables go (rule 93a; the owner, 2026-12-31 and 2027-01-01: in the parts list's place, with the same small
+    gap, "or where it fits"): the cut list against the right border, KEEP_GAP above the title block; the weld table the same gap
+    above it. When that leaves the trimetric view too little room, the weld table stands left of the cut list instead.
+    Returns dict(cut=(x0, ytop), weld=(x0, ytop) or None, top=highest y used at the right, notes_w=width left for the notes)."""
+    right = PW - dwg.FRAME_M; tall = lambda n: (n + 2) * 4.6      # title, headings and n rows
+    cx = right - sum(CUT_COLS); base = dwg.floor_under(cx, right, PH, dwg.keepouts(1)); ct = base + tall(n_cut); out = dict(cut=(cx, ct), weld=None, top=ct + TABLE_LINE, notes_w=128)
+    if n_weld is not None:
+        wt = ct + TABLE_LINE + dwg.KEEP_GAP + tall(n_weld); wx = right - sum(WELD_COLS)
+        bx = cx - dwg.KEEP_GAP - sum(WELD_COLS); bt = base + tall(n_weld)
+        if PH - 40 - (wt + TABLE_LINE + 8) < PICTURE_MIN and bt + TABLE_LINE <= BESIDE_TOP:
+            out.update(weld=(bx, bt), notes_w=bx - 14 - dwg.KEEP_GAP - 9)      # 9: what the numbers in front of the notes take
+        else:
+            out.update(weld=(wx, wt), top=wt + TABLE_LINE)
+    return out
 
 
 def _text_problems(spec, sh):
@@ -2078,15 +2100,12 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     asm = Compound(children=shapes)
     bb = asm.bounding_box(); W, D, H = bb.size.X, bb.size.Y, bb.size.Z
     items = sorted(its, key=lambda it: int(it['item']))
-    ntab = len(items) + 2
-    cut_top = 62 + 3 + 5 + ntab * 4.6 + 4
     welds = list(spec.get('welds', []))
     wt = bool(spec.get('weld_table'))
     for w in welds:      # before the heavy work: a fillet with a groove angle, a square butt with one (rule 90a)
         weld_groove(w.get('kind', 'fillet'), w.get('side', 'arrow'), w.get('angle'), w.get('gap'), w.get('other_angle'), units)
     wnums, wrows = weld_rows(welds, process, units) if wt else ([], [])
-    wt_top = cut_top + (len(wrows) + 2) * 4.6 + 8 if wt else None
-    top = wt_top if wt else cut_top
+    place = weldment_tables(len(items), len(wrows) if wt else None); top = place['top']
     room = min(170 / max(W + D, 1), (262 - 122 - 38) / max(H + D, 1)); s = spec.get('scale') or pick_scale(room)
     cr = dwg.company_row(spec)   # whose design (DRAWING-RULES 43)
     info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=dwg.rev_box(spec, rev),
@@ -2140,15 +2159,15 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     for it in items:
         if it.get('balloon') is not None:
             tip = V['iso'].P(it['balloon']); _balloon(sh, it['item'], tip + np.asarray(it.get('balloon_off', (20, 10)), float), tip); nb += 1
-    cut_list(sh, 196, cut_top, items, units, reads)
+    cut_list(sh, *place['cut'], items, units, reads)
     if wt:
-        weld_table(sh, PW - dwg.FRAME_M - sum(WELD_COLS) - 2, wt_top, wrows)
+        weld_table(sh, *place['weld'], wrows)
     notes = edit_notes(list(spec.get('notes') or weld_notes([p for p in (w.get('process', process) for w in welds) if p], spec.get('weld_quality'))), spec.get('notes_edit'), spec.get('notes_add'))
     from part import trim_notes
     notes, refused, trimmed = trim_notes(spec['pn'], notes)      # no edge-break or deburr wording (DRAWING-RULES 19)
     notes = dwg.made_from_note(dict(spec, notes=notes))      # the second of two drawings names the first (DRAWING-RULES 58b)
     notes = dwg.finish_note(dict(spec, notes=notes))      # the finish is a note (DRAWING-RULES 43)
-    notes_block(sh, 14, 98, notes, h=2.3, width=128)
+    notes_block(sh, 14, 98, notes, h=2.3, width=place['notes_w'])
     weld_key(sh, 15, 45, units)
     lay = layout_problems(sh, 1); tsc = dwg.typed_scales([sh], lay)
     dwg.check_typed(spec['pn'], [sh])

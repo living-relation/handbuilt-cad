@@ -798,7 +798,7 @@ def _exploded(spec,items):
 def _make_assembly(spec,out_pdf,png_prefix=None):
     import threads as _TH, viewjobs
     viewjobs.answer(spec)      # a speed that is no choice is refused before the work starts
-    import asked; asked_ck=asked.report(spec,build_steps=any(spec.get('stage_sheets') or []))      # build steps only when a person asked (DRAWING-RULES 40b)
+    import asked; asked_ck=asked.report(spec,build_steps=any(spec.get('stage_sheets') or []),finish=spec.get('finish'))      # build steps only when a person asked (DRAWING-RULES 40b)
     scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
     REAL_FACETS[0]=bool(spec.get('real_facets')); _TH.forget(); forget_solids()
     _TH.show(spec.get('cosmetic_threads'))      # no thread lines in an assembly drawing unless a person turns them on (DRAWING-RULES 16e)

@@ -35,7 +35,8 @@ class RevLetterError(ValueError):
 def finish_of(spec, notes=None):
     """the finish: spec 'finish', else the note that starts with FINISH."""
     if spec.get('finish'):
-        return str(spec['finish'])
+        import finishes
+        return finishes.text(spec['finish'])
     return '; '.join(m.group(1) for n in notes or [] if (m := re.match(r'(?is)\s*FINISH\b\s*[:\-]?\s*(.+)', str(n))))
 
 

@@ -659,7 +659,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     views, hide_views, view_at, section, details, dims, scale, rotate ...), then any install-step sheets (DRAWING-RULES 31),
     in one PDF with one <pdf>.checks.json. Returns sheet 1's scale."""
     scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
-    import asked; asked_ck=asked.report(spec,build_steps=any(spec.get('stage_sheets') or []),bought_part=bought(spec.get('process')))      # only when a person asked (DRAWING-RULES 40b, 40c)
+    import asked; asked_ck=asked.report(spec,build_steps=any(spec.get('stage_sheets') or []),bought_part=bought(spec.get('process')),finish=spec.get('finish'))      # only when a person asked (DRAWING-RULES 40b, 40c)
     import bomcheck; bomcheck.check_own(spec)      # a part number and a description of its own (DRAWING-RULES 102)
     refuse_mesh_file(spec['pn'],spec['file'])      # a scan or mesh file is never a drawing's model (DRAWING-RULES 16d)
     apply_units(spec,spec['file'])   # units follow the model's STEP file, never assumed (DRAWING-RULES 43); converted only when printed

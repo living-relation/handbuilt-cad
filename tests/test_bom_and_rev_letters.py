@@ -177,7 +177,7 @@ def test_assembly_rev_by_rev(tmp_path):
 
 # ---------------------------------------------------------------- finish
 def test_the_finish_is_a_note():
-    f = lambda **k: dwg.finish_note(dict(pn='T-1', **k))
+    f = lambda **k: dwg.finish_note(dict(pn='T-1', asked_for=dict(finish='TP'), **k))
     assert f(notes=['ONE']) == ['ONE']
     assert f(notes=['ONE'], finish='clear anodize, type II.') == ['ONE', 'FINISH: clear anodize, type II.']
     assert f(notes=['FINISH: CLEAR ANODIZE, TYPE II'], finish='clear anodize') == ['FINISH: CLEAR ANODIZE, TYPE II']
