@@ -88,7 +88,7 @@ def size_words(size, units):
     if isinstance(size, str): return size.strip().upper()
     if units != 'in': return f'{size:.4f}'.rstrip('0').rstrip('.')
     s = f'{size / 25.4:.4f}'.rstrip('0').rstrip('.')
-    return s[1:] if s.startswith('0.') else s
+    return s
 
 
 def words(row, depth, raised, units):

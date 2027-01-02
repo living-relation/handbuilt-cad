@@ -102,7 +102,7 @@ def test_a_callout_keeps_clear_of_a_location_value_with_its_count(tmp_path, monk
     H.draw(tmp_path, H.angle(cut(30, 40, SlotOverall(26, 8)), H.hole(60, 18, 6), H.hole(20, 60, 4), H.hole(70, 60, 4)))
     with pymupdf.open(tmp_path / 'p.pdf') as d:
         w = d[-1].get_text('words'); k = 25.4 / 72; ph = d[-1].rect.height * k
-    counted = [box(min(a[0], b[0]) * k, ph - max(a[3], b[3]) * k, max(a[2], b[2]) * k, ph - min(a[1], b[1]) * k) for a, b in zip(w, w[1:]) if re.fullmatch(r'\dX', a[4]) and re.fullmatch(r'[\d.]+', b[4])]
+    counted = [box(min(a[0], b[0]) * k, ph - max(a[3], b[3]) * k, max(a[2], b[2]) * k, ph - min(a[1], b[1]) * k) for a, b in zip(w, w[1:]) if re.fullmatch(r'\d×', a[4]) and re.fullmatch(r'[\d.]+', b[4])]
     assert rooms and counted and all(q.buffer(-.4).within(r) for q in counted for r in rooms)
 
 

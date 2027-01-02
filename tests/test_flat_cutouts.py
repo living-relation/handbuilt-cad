@@ -106,19 +106,19 @@ def test_unequal_corners_are_not_one_callout():
 def test_slots_and_cutouts_are_sized_and_placed_on_the_flat_pattern_only(tmp_path):
     got, ck, formed, flat = draw(tmp_path, cut(21, 18, SlotOverall(20, 6)), cut(21, 53, SlotOverall(20, 6)), cut(57, 36, RectangleRounded(12, 30, 2.5)), hole(8, 8, 5), slot_style='center_to_center')
     assert got == {'6.0 X 14.0 CENTER TO CENTER THRU': 2, 'R2.5': 4} and ck['cutouts_not_sized'] == []
-    assert '2X 6.0 X 14.0 CENTER TO CENTER THRU' in flat
+    assert '2× 6.0 × 14.0 CENTER TO CENTER THRU' in flat
     for place in ('21.0', '18.0', '53.0', '51.0', '63.0'):
         assert place in flat and place not in formed
     assert 'SLOT' not in formed and 'R3.0' not in formed and 'R2.5' not in formed
     assert 'HOLE AND CUTOUT SIZES AND LOCATIONS, FLAT PATTERN AND BEND TABLE' in formed
-    assert 'HOLES AND CUTOUTS ARE SIZED AND PLACED HERE, BEFORE BENDING.' in flat and ' SLOTS ARE LOCATED BY THEIR CENTERS.' in flat and '4X R2.5' in flat and 'WIDE' not in flat and '36.0' not in flat
+    assert 'HOLES AND CUTOUTS ARE SIZED AND PLACED HERE, BEFORE BENDING.' in flat and ' SLOTS ARE LOCATED BY THEIR CENTERS.' in flat and '4× R2.5' in flat and 'WIDE' not in flat and '36.0' not in flat
     assert not json.load(open(tmp_path / 'p.checks.json'))['drafting_warnings']
 
 
 def test_a_slot_reads_on_the_flat_pattern_as_on_a_machined_part(tmp_path):
     """its end radius and a place for each radius centre, no callout and no place for its middle (rules 53, 81a; the owner, 2026-12-26)."""
     got, ck, formed, flat = draw(tmp_path, cut(21, 18, SlotOverall(20, 6)), cut(21, 53, SlotOverall(20, 6)), cut(57, 36, RectangleRounded(12, 30, 2.5)), hole(8, 8, 5))
-    assert got == {'R3.0': 4, 'R2.5': 4} and ck['cutouts_not_sized'] == [] and '4X R3.0' in flat and '4X R2.5' in flat
+    assert got == {'R3.0': 4, 'R2.5': 4} and ck['cutouts_not_sized'] == [] and '4× R3.0' in flat and '4× R2.5' in flat
     for place in ('14.0', '28.0', '18.0', '53.0', '51.0', '63.0'):      # each slot's two radius centres, and the window's sides
         assert place in flat
     assert '21.0' in flat.replace('121.0', '') and all(w not in flat for w in ('6.0 X 14', 'CENTER TO CENTER', 'LOCATED BY THEIR CENTERS', 'R3.0 THRU'))      # 21: the window's low side, not a slot's middle
@@ -149,7 +149,7 @@ def test_an_opening_whose_side_is_no_arc_is_a_warning(tmp_path, capsys):
 
 def test_equal_radii_of_odd_shapes_are_counted_together(tmp_path):
     f = fillet(make_face(Polyline((-8, -6), (8, -6), (8, 0), (0, 0), (0, 8), (-8, 8), close=True)).vertices(), 1.5)
-    got, _, formed, flat = draw(tmp_path, cut(30, 25, f)); assert got == {'R1.5': 6} and '6X R1.5' in flat and 'R1.5' not in formed
+    got, _, formed, flat = draw(tmp_path, cut(30, 25, f)); assert got == {'R1.5': 6} and '6× R1.5' in flat and 'R1.5' not in formed
 
 
 def test_a_wide_blank_keeps_its_ordinates_inside_the_frame(tmp_path):
@@ -172,7 +172,7 @@ def test_words_typed_on_a_slot_move_to_the_flat_pattern(tmp_path):
 def test_a_count_that_fits_no_group_stays_where_it_was_typed(tmp_path, capsys):
     tools = [cut(x, 35, SlotOverall(20, 6), 90) for x in (15, 35, 55)]; t = '2X SLOT 6.0 X 20.0 THRU'
     got, _, formed, _ = draw(tmp_path, *tools, auto_align=False, dims=[('note', 'top', (15 - 42, 0, TT), t, 30, 30)], slot_style='center_to_center')
-    assert got == {'6.0 X 14.0 CENTER TO CENTER THRU': 3} and t in formed and 'does not say which' in capsys.readouterr().out
+    assert got == {'6.0 X 14.0 CENTER TO CENTER THRU': 3} and t.replace('X', '×') in formed and 'does not say which' in capsys.readouterr().out
 
 
 def test_another_note_on_a_slot_stays_on_the_formed_view(tmp_path):
