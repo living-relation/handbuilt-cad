@@ -13,6 +13,16 @@
 - A hole's leader keeps 1.5 mm clear of other holes, a balloon's leader keeps off other parts where it can, balloons spread as far as the sheet allows, and a view's own scale stands right under it.
 - The owner, 2027-01-01: "Models drive the drawing, not the other way around. The drawing only must accurately show the model."
 
+## 2027-01-01: Bend lines are dashed; a flat pattern's position values stand on the same two sides
+
+- Every bend line on a flat pattern is a thin dashed line, on inch and metric sheets. Before: a long-short-short line on inch sheets and a plain thin line on metric. Note 2 on the sheet says so.
+- Every position value reads below or left of the blank, beside the 0,0 corner: a bend line's value too (it stood above or right), and a hole near the far edge (its value stood on that side for a shorter line). Only a value whose line would run through another hole or cut-out goes to the other side.
+- A bend's tag (B1) moved to the other end of its line, top or right, so it does not stand among the values.
+- Position values that would stand too close are jogged further apart than before, the group centred on where its values belong, and each jogged line ends straight at its value.
+- On the view of a blank's other face every value reads below or right, beside its 0,0 corner, and the view keeps clear of the flat pattern.
+- A flat pattern has no line of words under its title any more (blank size, same or opposite side), and nothing is written at a 0,0 corner that lies off the metal. The owner, 2027-01-01: "Remove the text notes".
+- The owner's words, 2027-01-01: "Bend lines must be dashed"; "All position dims should be on the same side of the view where possible." On the result: "Either is fine. Be flexible when things on all sides get dimensioned"; "Use additional jog in the jogged dim lines".
+
 ## 2027-01-01: An assembly is never tighter than a part in it, and bent bar is bent sheet metal
 
 - An assembly's tolerance block takes the loosest number of its parts in every row. Only machined parts: ±0.5 / ±0.25 / ±0.13 mm as before; with a bent part ±1 / ±0.5 / ±0.25; with welded sheet metal ±2 / ±1.5 / ±0.76.
@@ -23,16 +33,6 @@
 
 - MJF prints of any material: ±0.5 / ±0.4 / ±0.30 mm (inch .1 / .02 / .012) in width, length and height, plus the line OR ±0.3% OF SIZE IF LARGER. No XY and Z columns and no build direction arrow.
 - SLS, SLA and FDM prints keep a looser number for height and the build direction arrow. Their width and length take the numbers Hubs publishes: SLS and SLA ±0.5 / ±0.4 / ±0.30 mm (inch .1 / .02 / .012) or ±0.3% of the size if larger; FDM, and a print that names no method, ±1 / ±0.8 / ±0.50 (inch .1 / .03 / .020) or ±0.5%.
-
-## 2027-01-01: Bend lines are dashed; a flat pattern's position values stand on the same two sides
-
-- Every bend line on a flat pattern is a thin dashed line, on inch and metric sheets. Before: a long-short-short line on inch sheets and a plain thin line on metric. Note 2 on the sheet says so.
-- Every position value reads below or left of the blank, beside the 0,0 corner: a bend line's value too (it stood above or right), and a hole near the far edge (its value stood on that side for a shorter line). Only a value whose line would run through another hole or cut-out goes to the other side.
-- A bend's tag (B1) moved to the other end of its line, top or right, so it does not stand among the values.
-- Position values that would stand too close are jogged further apart than before, the group centred on where its values belong, and each jogged line ends straight at its value.
-- On the view of a blank's other face every value reads below or right, beside its 0,0 corner, and the view keeps clear of the flat pattern.
-- A flat pattern has no line of words under its title any more (blank size, same or opposite side), and nothing is written at a 0,0 corner that lies off the metal. The owner, 2027-01-01: "Remove the text notes".
-- The owner's words, 2027-01-01: "Bend lines must be dashed"; "All position dims should be on the same side of the view where possible." On the result: "Either is fine. Be flexible when things on all sides get dimensioned"; "Use additional jog in the jogged dim lines".
 
 ## 2027-01-01: Round posts, outside diameters and the chamfer round their end are sized on every part drawing
 

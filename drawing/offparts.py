@@ -17,11 +17,14 @@ WORTH = 1000.0    # one part less under a leader counts before any length
 def silhouettes(view, shapes):
     """{item: the area its shapes cover in the view, in page mm}."""
     import shapely
+    from build123d import Shape
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
     mid = np.array([(view.umin + view.umax) / 2, (view.vmin + view.vmax) / 2]); ctr = np.array([view.cx, view.cy]); out = {}
     for k, shs in shapes.items():
         tri = []
         for s in shs:
             size = max(s.bounding_box().size)
+            s = Shape(BRepBuilderAPI_Copy(s.wrapped, True, False).Shape())      # a display mesh changes the part's own bytes, and with them the views kept from an earlier build
             vs, ts = s.tessellate(max(size * .01, .05), .5)
             if ts:
                 p = np.array([tuple(q) for q in vs]); tri.append((ctr + (np.c_[p @ view.r, p @ view.u] - mid) * view.scale)[np.array(ts)])

@@ -36,9 +36,7 @@ Migrated 2026-11-23 from the old root `STATE.md` "Open" section (Dan's 2026-11-2
 
 ## Merge order
 Written 2026-12-30 18:05 ET from the main chat's word. Overwrite these lines when the order changes; take a PR out when it merges. A thread merges only when the main chat gives it its turn, because every one of these PRs changes the same text files.
-1. PR 305, pockets on a flat pattern and its dashed bend lines.
-2. The owner's answered drawing rules (answers of 2027-01-01; branch dan/project-thread-w0ecgq), which already holds PR 305.
-3. PR 321, false flags of the missing size check.
+1. PR 321, false flags of the missing size check.
 
 ## Open questions
 - **V1 Notes nobody typed:** a sheet still prints notes the program writes itself (flat pattern for cutting only, bend lines are center lines, formed sizes govern) and two bend table columns. Which stay? a) ⭐ none, only notes the engineer types (bend angle and radius stay in the table, a hole made after bending still says so) · b) keep the notes, take out the bend allowance and deduction columns · c) keep all

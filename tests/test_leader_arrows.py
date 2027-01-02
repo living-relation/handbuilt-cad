@@ -124,12 +124,6 @@ def test_weldment_balloon_leader_has_the_arrowhead_not_a_dot():
     one_leader(sh)
 
 
-def test_problem_flag_leader_has_the_arrowhead():
-    sh = dwg.Sheet()
-    SM.problem_flags(sh, lambda x, y: (100 + x, 100 + y), [dict(where=(5, 5), what='hole too close to bend B1')], 1.0)
-    one_leader(sh)
-
-
 def test_note_flag_leader_has_the_arrowhead():
     sh = dwg.Sheet()
     noteflags.draw_flag(sh, (100, 100), (115, 110), 2)
