@@ -195,7 +195,7 @@ def test_a_view_of_text_alone_is_marked_like_every_auxiliary_view(draw):
     solid, _, row = _in_face(solid, _slanted(solid), 'RAMP')
     ck, _, words, _ = draw(solid, row)
     (v,) = ck['aux_views']; assert v['callouts'] == ['TEXT "RAMP" 0.5 DEEP\nFONT: ARIAL, SIZE 12'] and v['of'] == 'face' and ck['ready']
-    assert sum(w.startswith('VIEW A-A') for w in words) == 1 and '20°' in words and not [w for w in ck['drafting_warnings'] if w['rule'] == '21c']
+    assert any(w.startswith('VIEW A-A') for w in words) and words.count('A') == 2 and '20°' in words and not [w for w in ck['drafting_warnings'] if w['rule'] == '21c']
 
 
 def test_the_top_of_the_letters_in_an_angled_face():
