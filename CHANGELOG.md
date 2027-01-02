@@ -6,6 +6,11 @@
 - Say nothing and drawings look as they did (best fit).
 - When the paper has no room for your choice, the balloons move closer together first. If that isn't enough, best fit is used and you are told.
 
+## 2027-01-02: Hole table tags that already stand beside their hole stay put
+
+- A tag right beside its own hole was moved when another slot happened to be a little nearer off its corner. It now stays where it was put.
+- A tag that does have to move keeps clear of leaders, arrowheads and the full width of every line. When a line still runs through a moved tag, the drawing is held.
+
 ## 2027-01-02: Every groove gets a section view, and one note can cover all engraved text
 
 - Every groove of a machined part is shown in a section across it: flat, round, V or dovetail, straight or all the way round, even when another view shows its end. The section also places its sides and its bottom when nothing else on the drawing does. One section serves all the grooves it cuts.
