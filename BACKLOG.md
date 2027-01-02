@@ -2,7 +2,7 @@
 
 Migrated 2026-11-23 from the old root `STATE.md` "Open" section (Dan's 2026-11-22 decision, live state in each repo). Lines are copied as written; the full old file is `archives/STATE-pre-v1-20261123.md`.
 
-Cleanup 2027-01-02: eight lines became tickets (GitHub issues 312 to 319, 323 and 324) and two finished lines were closed; all ten moved to `archives/BACKLOG-20270102.md`. Issue 320 (a short decision list) is new.
+Cleanup 2027-01-02: seven lines became tickets (GitHub issues 312 to 319 and 323) and three finished lines were closed; all ten moved to `archives/BACKLOG-20270102.md`. Issue 320 (a short decision list) is new.
 
 - [BKLG] 2026-12-18 (drawing review rules PR) Rotated sections (DRAWING-RULES 46): the engine only places sections in line with their parent (right / top / front slot), so it never draws a rotated one; if a project needs one, add the caption's curved turn arrow and degrees to the engine.
 - [BKLG] 2026-12-20 (skills spec PR) Gotchas reported from earlier work but not shown by anything in this repo, so left out of the skills: a half-installed apt package in WSL (interrupted upgrade) breaking the sim step (`dpkg --audit`, `apt-get install --reinstall <pkg>`); starting long WSL runs with `Start-Process wsl.exe -ArgumentList '-e','bash','<script>'`. Add them to cad-setup / cad-job-runner Gotchas if they are seen again on a PC.

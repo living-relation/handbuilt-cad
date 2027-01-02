@@ -1120,10 +1120,12 @@ def flat_texts(sm, flat):
     from shapely.ops import unary_union
     body, rows_ = sm['_texts']; out = []
     for i, q in sorted(sm['_model'].texts.items()):
-        row = rows_[i]; got = feat.text_faces(body, row['box']); vn = _P.TEXT_VIEW[got['axis'], got['side']]
-        c, u = (np.array(v, float) for v in dwg.VIEWDIR[vn]); r = np.cross(u, c)
-        v = SimpleNamespace(name=vn, r=r, u=u, uv=lambda p, r=r, u=u: np.array([np.asarray(p, float) @ r, np.asarray(p, float) @ u]))
-        line = [q['to'](r * e[0] + u * e[1]) for e in lettering.line(body, row, v)]; flatly = min(abs(line[1] - line[0])) < 1e-3
+        row = rows_[i]; got = feat.text_faces(body, row['box']); 
+        if got['axis'] is None: v = lettering.facing(got)
+        else:
+            vn = _P.TEXT_VIEW[got['axis'], got['side']]; c, u = (np.array(v, float) for v in dwg.VIEWDIR[vn]); r = np.cross(u, c)
+            v = SimpleNamespace(name=vn, r=r, u=u, uv=lambda p, r=r, u=u: np.array([np.asarray(p, float) @ r, np.asarray(p, float) @ u]))
+        line = [q['to'](v.r * e[0] + v.u * e[1] + (got['hi'] * got['n'] if got['axis'] is None else 0)) for e in lettering.line(body, row, v)]; flatly = min(abs(line[1] - line[0])) < 1e-3
         with dwg.placed(view='flat pattern', name='text'):
             t = lettering.words(row, dlen(got['depth'], kind='depth'), got['raised'], dwg.UNITS)
         out.append(dict(text=row['text'], near=q['near'], callout=t, area=unary_union(q['polys']).envelope, letters=q['polys'], line=line, ends=line[:1] if flatly else line,
