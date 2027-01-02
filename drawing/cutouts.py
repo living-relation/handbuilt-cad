@@ -97,10 +97,10 @@ def _at_angle(a):
 
 
 def slot_text(r, g, end='THRU', exact=True):
-    """a slot's callout (DRAWING-RULES 53): its width, the distance between its two radius centres (g: from one to the other, as the
+    """a slot's callout (DRAWING-RULES 53a), sizes only, never the word SLOT (51): its width, the distance between its two radius centres (g: from one to the other, as the
     view shows it), THRU or its depth, and how far it leans. The 'overall' way (53a) gives the overall length and says so."""
     L, word = (np.linalg.norm(g) + 2 * r, 'OVERALL') if dwg.SLOT['style'] == 'overall' else (np.linalg.norm(g), 'CENTER TO CENTER')
-    return f"SLOT {dlen(2 * r)} X {dlen(L, exact=exact)} {word} {end}" + _at_angle(_lean(g))
+    return f"{dlen(2 * r)} X {dlen(L, exact=exact)} {word} {end}" + _at_angle(_lean(g))
 
 
 class Cut:
@@ -109,7 +109,7 @@ class Cut:
     radii: [(radius, a point on the arc)] of the arcs called out on their own. sharp: a rounded corner of slanted sides is located as if sharp; meet: the lines that carry its two sides on to that corner. odd: it has a side no size can give."""
     def __init__(self, wire):
         from shapely.geometry import Polygon
-        S = self.segs = _segs(wire); self.poly = Polygon([tuple(p) for s in S for p in s.points()]).buffer(0); self.mark = None; self.radii = []; self.at = []; self.centers = []; self.d = None; self.odd = self.sharp = False; self.meet = []; self.sizes = []; self.corner = None; self.ends = None; self.dims = None
+        S = self.segs = _segs(wire); self.poly = Polygon([tuple(p) for s in S for p in s.points()]).buffer(0); self.mark = None; self.radii = []; self.arc_center = {}; self.at = []; self.centers = []; self.d = None; self.odd = self.sharp = False; self.meet = []; self.sizes = []; self.corner = None; self.ends = None; self.dims = None
         arcs = [s for s in S if s.kind == 'arc']; lines = [s for s in S if s.kind == 'line']
         if len(S) == 1 and arcs:
             self.kind = 'round'; self.d = 2 * S[0].r; self.mark = S[0].c; self.at = [self.mark]; self.text = self.name = f"⌀{dlen(self.d, kind='diameter')} THRU"
@@ -146,7 +146,7 @@ class Cut:
             x0, y0, x1, y1 = self.poly.bounds; self.sizes = [x1 - x0, y1 - y0]
         self.corner = fillets[0].r if len({round(s.r, 3) for s in fillets}) == 1 and not round_ else None
         self.text = 'CUTOUT THRU, CURVED SIDE PER 3D MODEL' if self.odd else ''      # the ordinates and radii say the rest
-        self.at = [p for p, _ in corners] + [s.c for s in round_]; self.radii = [(s.r, s.mid) for s in fillets + round_]
+        self.at = [p for p, _ in corners] + [s.c for s in round_]; self.radii = [(s.r, s.mid) for s in fillets + round_]; self.arc_center = {tuple(s.mid): s.c for s in fillets + round_}
         self.centers = [(s.c, s.r) for s in round_]
         if self.odd:                                          # at least how far it reaches
             x0, y0, x1, y1 = self.poly.bounds; self.at += [np.array([x0, y0]), np.array([x1, y1])]

@@ -1,6 +1,5 @@
-"""DRAWING-RULES 49 and 51 (the owner, 2026-12-22, on ST185-FB-109 rev M): a dimension goes only in a view where its feature
-can clearly be seen; two like features lined up behind each other are dimensioned where each can be told apart; an ordinate
-name says which edge is meant. The build lists every miss under 'unclear_dims' in <pdf>.checks.json (a warning)."""
+"""DRAWING-RULES 49 (the owner, 2026-12-22, on ST185-FB-109 rev M): a dimension goes only in a view where its feature
+can clearly be seen; two like features lined up behind each other are dimensioned where each can be told apart. The build lists every miss under 'unclear_dims' in <pdf>.checks.json (a warning)."""
 import json
 import os
 import sys
@@ -11,17 +10,6 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "drawing"))
 import dimview  # noqa: E402
-
-
-def test_name_needs_an_edge_word():
-    assert dimview.name_unclear("NOTCH")
-    assert dimview.name_unclear("2X SLOT")
-    assert not dimview.name_unclear("NOTCH TOP")
-    assert not dimview.name_unclear("SLOT CTR")
-    assert not dimview.name_unclear("LIP")          # a face, not a two-edged feature
-    assert not dimview.name_unclear("HOLE")
-    assert not dimview.name_unclear("NOTCH", feature_words=("SLOT",))
-    assert dimview.name_hint("NOTCH", "v") == "NOTCH TOP or NOTCH BOTTOM"
 
 
 def test_line_along_a_dashed_line():
@@ -65,7 +53,7 @@ def test_unclear_dims_are_listed(tmp_path):
     ])
     got = sorted((x['view'], x['dim'], x['problem']) for x in d['unclear_dims'])
     assert got == [('front', 'POCKET LEFT', 'hidden'),
-                   ('right', 'NOTCH', 'behind'), ('right', 'NOTCH', 'name_unclear')]
+                   ('right', 'NOTCH', 'behind')]
     b = [x for x in d['unclear_dims'] if x['problem'] == 'behind'][0]
     assert b['gap_mm'] == pytest.approx(0.6, abs=0.05) and b['depth_mm'] == pytest.approx(100.0, abs=0.5)
     assert b['sheet'] == 1 and d['ok'] is True        # a warning, never a failed build

@@ -19,15 +19,12 @@ section views and details are the owner's exceptions and are not tested) and ret
     along_dashed  a dimension or ordinate line runs along a dashed line (hidden or tangent edge) of the view, closer than
                   `dash_gap` page mm (default 0.8) for `dash_len` page mm or more (default 3.0), so the two read as one
     angle_not_true  an angle whose sides are not parallel to the screen: the view shows another angle than the model has
-    name_unclear  an ordinate name is a feature with two edges (NOTCH, SLOT, TAB ...) with no word saying which edge or the
-                  centre is meant: write NOTCH TOP, SLOT LEFT, TAB CTR (DRAWING-RULES 51)
 
 A warning, never a failed build: the agent moves the dimension to the view where the feature is sketched, or a section or
 detail, before the drawing goes out (cad-drawing step 5). One dimension the owner accepts as it is takes `'clear_ok': True`
-in its options; spec `clear_view_check: False` turns the whole check off; `clear_gap`, `clear_min`, `dash_gap`, `dash_len` and
-`ord_feature_words` / `ord_edge_words` (lists) tune it in the spec. Exact B-rep geometry only, never a mesh.
+in its options; spec `clear_view_check: False` turns the whole check off; `clear_gap`, `clear_min`, `dash_gap` and
+`dash_len` tune it in the spec. Exact B-rep geometry only, never a mesh.
 """
-import re
 
 import numpy as np
 
@@ -42,28 +39,6 @@ RAY_EPS = 0.05         # model mm: the rays are cast this far either side of the
 SEE_LEN = 3.0          # page mm: an edge that shows this close to the point still prints beside it
 DASH_GAP = 0.8         # page mm
 DASH_LEN = 3.0         # page mm
-
-# features that have two edges across the measured direction: the name must say which edge (or the centre) is meant
-FEATURE_WORDS = ('NOTCH', 'SLOT', 'POCKET', 'TAB', 'RIB', 'RECESS', 'SADDLE', 'TROUGH', 'HOOK', 'LAND', 'GROOVE', 'CUTOUT',
-                 'OPENING', 'WINDOW', 'RELIEF', 'BOSS', 'KEYWAY', 'CHANNEL', 'BAR', 'LUG', 'EAR', 'FLANGE', 'BEAD')
-EDGE_WORDS = ('TOP', 'BOTTOM', 'LEFT', 'RIGHT', 'FRONT', 'BACK', 'END', 'EDGE', 'SIDE', 'FACE', 'CTR', 'CENTER', 'CENTRE',
-              'CL', 'BASE', 'RIM', 'INSIDE', 'OUTSIDE', 'INNER', 'OUTER', 'UPPER', 'LOWER', 'NEAR', 'FAR', 'START', 'FLOOR',
-              'ROOT', 'TIP', 'MOUTH', 'AXIS', 'R', '⌀')
-
-
-def _words(name):
-    return set(re.findall(r"[A-Z0-9⌀]+", str(name).upper()))
-
-
-def name_unclear(name, feature_words=FEATURE_WORDS, edge_words=EDGE_WORDS):
-    """True when an ordinate name is a two-edged feature (NOTCH) with no word for the edge or centre meant (NOTCH TOP)."""
-    w = _words(name)
-    return bool(w & set(feature_words)) and not (w & set(edge_words))
-
-
-def name_hint(name, axis):
-    n = str(name).strip()
-    return (f"{n} TOP or {n} BOTTOM" if axis == 'v' else f"{n} LEFT, {n} RIGHT or {n} CTR")
 
 
 class _ViewGeom:
@@ -234,8 +209,6 @@ def check(sh, V, solid, records, skip_views=(), spec=None):
         return []
     gap = float(spec.get('clear_gap', CLEAR_GAP)); gmin = float(spec.get('clear_min', CLEAR_MIN))
     dgap = float(spec.get('dash_gap', DASH_GAP)); dlen = float(spec.get('dash_len', DASH_LEN))
-    fw = tuple(w.upper() for w in spec.get('ord_feature_words', FEATURE_WORDS))
-    ew = tuple(w.upper() for w in spec.get('ord_edge_words', EDGE_WORDS))
     geo, dashed, out = {}, {}, []
     for r in records:
         vn = r['view']
@@ -277,6 +250,4 @@ def check(sh, V, solid, records, skip_views=(), spec=None):
             if run >= dlen:
                 out.append(dict(base, problem='along_dashed', run_mm=round(run, 1),
                                 fix='the dimension line runs on a dashed line: move it to another view, or a section'))
-        if r['kind'] == 'ord' and r.get('name') and not r.get('origin') and name_unclear(r['name'], fw, ew):
-            out.append(dict(base, problem='name_unclear', fix=f"say which edge: {name_hint(r['name'], r.get('axis'))}"))
     return out

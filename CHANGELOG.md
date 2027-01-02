@@ -1,5 +1,28 @@
 # Changelog
 
+## 2027-01-01: Round posts, outside diameters and the chamfer round their end are sized on every part drawing
+
+- A round post, boss, disc or shaft gets its diameter on a leader to its circle, only in the view that shows the full circle. Its two ends and the chamfer round its end are sized in the side view. Before, none of these printed.
+- A circle that only shows from the other side gets that view. A neck or a groove inside a bore that no end view shows gets a lengthwise section, and its diameter goes there.
+- A diameter typed in a plain side view is listed and holds the drawing.
+- A hole on the centre of a round part no longer prints its distance from the rim.
+- A turned part says `⌀40` once instead of an overall width of 40.
+- The check that lists missing sizes now also lists an outside diameter or its chamfer.
+- The overall height no longer prints a loose number for the place where a chamfer ends.
+
+## 2026-12-30: A dimension never names its feature; a small radius moves to a larger view and shows its center
+
+- No dimension on any drawing carries a name or description any more: ordinates print the value alone, radii lose `INSIDE` / `OUTSIDE`, slot callouts lose the word `SLOT`, and bend locations on the flat pattern lose the bend's name (its tag still stands on the bend line). A tolerance the engineer types beside a value still prints.
+- A size typed by hand that names its feature prints as typed and is listed in the check report.
+- A radius under 2 mm on paper is called out on the sheet that shows the same view larger, when there is one. The radius the leader points to gets a center mark.
+- An ordinate's 0 line starts at the corner of the part, also when a step is cut out of that corner of the view. Before, it could start in empty space below the part.
+
+## 2026-12-30: A press brake punch or die has its own drawing template and tolerance block
+
+- Say a part is a press brake punch or die (the tool itself) and its drawing gets the machined metal tolerances plus one line, `GROUND SURFACES ±.0008` (±0.02 mm), for the surfaces the notes call ground.
+- The build says when the notes leave out the hardness, the ground surfaces or the largest load. It never fills one in.
+- Parts bent on a press brake keep their own block.
+
 ## 2027-01-01: One parts list row can hold bolts that go in both ways
 
 - The note that a bolt is dropped in head first can name single bolts of a row by their place; the others are still checked to back out head side first.

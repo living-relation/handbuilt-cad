@@ -19,9 +19,9 @@ PLATE = BLOCK - slot(10, 5, 40, 12)      # one slot 12 wide, 28 between its radi
 
 @pytest.mark.parametrize('style, want, x', [
     (None, ['2X R6'], ['0', '46', '74']),                           # the default: the end radius and a place for each radius centre
-    ('center_to_center', ['SLOT 12 X 28 CENTER TO CENTER THRU'], ['0', '60']),
-    ('Centre to Centre', ['SLOT 12 X 28 CENTER TO CENTER THRU'], ['0', '60']),
-    ('overall', ['SLOT 12 X 40 OVERALL THRU'], ['0', '60']),
+    ('center_to_center', ['12 X 28 CENTER TO CENTER THRU'], ['0', '60']),
+    ('Centre to Centre', ['12 X 28 CENTER TO CENTER THRU'], ['0', '60']),
+    ('overall', ['12 X 40 OVERALL THRU'], ['0', '60']),
     ('radius', ['2X R6'], ['0', '46', '74']),
     ('separate', [], ['0', '60']),                                  # two dimensions on the slot; these three place it by its middle
 ])
@@ -43,7 +43,7 @@ def test_a_blind_slots_depth_stands_beside_its_radius(draw):  # noqa: F811
 
 def test_a_leaning_slot_keeps_its_callout_in_the_separate_style(draw):  # noqa: F811
     _, _, words = draw(BLOCK - slot(10, 5, 30, 8, a=35), slot_style='separate')
-    assert 'SLOT 8 X 22 CENTER TO CENTER THRU' in ' '.join(words) and '35° TO HORIZONTAL' in ' '.join(words)
+    assert '8 X 22 CENTER TO CENTER THRU' in ' '.join(words) and '35° TO HORIZONTAL' in ' '.join(words)
 
 
 @pytest.mark.parametrize('style, how, marks', [(None, None, 2), (None, 'all', 2), ('radius', 'center', 2),      # the default places the two radius centres: those are marked, nothing else
@@ -72,7 +72,7 @@ def test_a_style_that_does_not_exist_stops_the_drawing(draw, spec):  # noqa: F81
 def test_the_style_never_depends_on_how_the_part_is_made(draw, process):  # noqa: F811
     """"The way that slots are dimensions doesn't change based on the way the part is made" (the owner, 2026-12-26)."""
     _, _, words = draw(PLATE, process=process); assert said(words) == ['2X R6']
-    _, _, words = draw(PLATE, process=process, slot_style='center_to_center'); assert said(words) == ['SLOT 12 X 28 CENTER TO CENTER THRU']
+    _, _, words = draw(PLATE, process=process, slot_style='center_to_center'); assert said(words) == ['12 X 28 CENTER TO CENTER THRU']
 
 
 def test_a_typed_overall_length_that_says_so_is_not_listed(draw):  # noqa: F811
@@ -81,11 +81,11 @@ def test_a_typed_overall_length_that_says_so_is_not_listed(draw):  # noqa: F811
 
 
 @pytest.mark.parametrize('style, has, hasnt', [
-    ('overall', ['SLOT 6.0 X 20.0 OVERALL THRU'], ['CENTER TO CENTER']),
-    (None, ['2X R3.0'], ['SLOT 6', 'CENTER TO CENTER', 'LOCATED BY THEIR CENTERS']),      # the default, as on a machined part
-    ('radius', ['2X R3.0'], ['SLOT 6', 'CENTER TO CENTER']),
-    ('center_to_center', ['SLOT 6.0 X 14.0', 'CENTER TO CENTER', 'LOCATED BY THEIR CENTERS'], ['R3.0']),
-    ('separate', ['6.0 THRU', '14.0'], ['SLOT 6', 'CENTER TO CENTER']),
+    ('overall', ['6.0 X 20.0 OVERALL THRU'], ['CENTER TO CENTER']),
+    (None, ['2X R3.0'], ['6.0 X 14', 'CENTER TO CENTER', 'LOCATED BY THEIR CENTERS']),      # the default, as on a machined part
+    ('radius', ['2X R3.0'], ['6.0 X 14', 'CENTER TO CENTER']),
+    ('center_to_center', ['6.0 X 14.0', 'CENTER TO CENTER', 'LOCATED BY THEIR CENTERS'], ['R3.0']),
+    ('separate', ['6.0 THRU', '14.0'], ['6.0 X 14', 'CENTER TO CENTER']),
 ])
 def test_a_flat_pattern_slot_in_each_style(tmp_path, style, has, hasnt):
     F.SM.set_units('mm'); _, ck, _ = draw_bent(tmp_path, F.angle(F.cut(20, 18, SlotOverall(20, 6))), **({'slot_style': style} if style else {})); *formed, flat = sheets(tmp_path)
