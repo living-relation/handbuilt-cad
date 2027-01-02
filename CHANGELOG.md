@@ -5,6 +5,13 @@
 - A tag right beside its own hole was moved when another slot happened to be a little nearer off its corner. It now stays where it was put.
 - A tag that does have to move keeps clear of leaders, arrowheads and the full width of every line. When a line still runs through a moved tag, the drawing is held.
 
+## 2027-01-02: Drawings of bent parts show the flat pattern from your model
+
+- The flat pattern on the sheet is the one in the CAD model, with the model's own bend lines and K factor. Before, the program worked one out from the bent shape.
+- A bent part the program could not unfold by itself had no flat pattern sheet. It gets one now, from the model.
+- When a model comes without its flat pattern, the drawing is still made, and you are asked for the flat pattern before it counts as ready.
+- A flat pattern from an older version of the part is noticed and not drawn.
+
 ## 2027-01-02: Every hole table tag stands at its own hole
 
 - A tag that was put nearer to another hole or slot than to its own now goes into its own hole or right beside it. Where the letters don't fit, the tags of that table get a little smaller, or the tag gets a leader to its hole. Tags that already read right stay where they were.

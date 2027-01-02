@@ -13,11 +13,11 @@ Updated: 2027-01-02 -- Claude (hole table tags already beside their hole stay pu
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Build the tickets labelled ready-for-agent (issues 312 to 320, 323).
+- [NEXT] Build the tickets labelled ready-for-agent (issues 312 to 320).
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 A hole table tag beside its own feature stays where it was put; 2027-01-02 A hole table tag stands in or right beside its own feature; 2027-01-02 A drawing check never looks at what the model owns (DECISIONS.md)
+- Latest_ADR: 2027-01-02 A hole table tag beside its own feature stays where it was put; 2027-01-02 A bent part's drawing shows the flat pattern its model holds; 2027-01-02 A hole table tag stands in or right beside its own feature (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)
