@@ -261,14 +261,15 @@ def _other_face(r, q=0):
 
 
 def test_flat_pattern_sheet_of_a_slanted_flange(tmp_path):
-    """rules 50a, 81, 83: 0,0 off the metal is said, with a corner to zero on; bend ordinates are values alone (51), a slanted
+    """rules 50a, 81, 83: 0,0 off the metal gets no words: none at the corner, none under the title, no sheet note (the owner,
+    2027-01-01: "Remove the text notes"); bend ordinates are values alone (51), a slanted
     line by both of its ends; its angle is a reference; sizes print as modeled."""
     (t,), ck = _texts(tmp_path, tray(), units='mm', model_units='mm')
-    for want in ('0,0 (OFF PART)', 'ZERO ON METAL USE THE CORNER AT X 22.1, Y 0', '20.0', '27.0', '113.0',
+    for want in ('20.0', '27.0', '113.0',
                  '143.0', '110.0', '80.0', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3X ⌀6 THRU', 'R2',
-                 'FORMED DIMENSIONS ON SHEET 1 GOVERN', 'SAME SIDE AS TOP VIEW, SHEET 1'):
+                 'FORMED DIMENSIONS ON SHEET 1 GOVERN'):
         assert want in t, want
-    assert not any(w in t for w in ('B3 LEFT', 'B3 RIGHT', '20.0 B1'))
+    assert not any(w in t for w in ('B3 LEFT', 'B3 RIGHT', '20.0 B1', '(OFF PART)', 'SAME SIDE', 'BLANK 1', 'OFF THE PART', 'ZERO ON METAL'))
     assert ck['origin_on_part'] is False and ck['side'] == 'same' and ck['formed_sheets'] == [1]
 
 
@@ -287,7 +288,7 @@ def test_the_note_names_every_sheet_with_formed_sizes(tmp_path):
 def test_a_flat_pattern_of_the_other_face_says_so(tmp_path):
     flat, bends = _other_face(U.unfold(tray(), SM.gauge('steel', 16)['k']))
     (t,), ck = _texts(tmp_path, tray(), sheet_metal=dict(flat=flat, bends=bends))
-    assert 'OPPOSITE SIDE TO TOP VIEW, SHEET 1' in t and ck['side'] == 'opposite' and ck['unfold']['differences'] == []
+    assert 'OPPOSITE SIDE' not in t and ck['side'] == 'opposite' and ck['unfold']['differences'] == []
     wrong = [dict(b, dir='DOWN' if b['dir'] == 'UP' else 'UP') for b in bends]  # UP and DOWN left as on the top view: the wrong hand
     sp = _spec(tmp_path, tray(), flat=flat, bends=wrong, nonstandard=dict(tol_in=.005)); SM.part_setup(sp)
     assert any('seen from the side the flat pattern shows' in d for d in sp['sheet_metal']['_unfold']['not_used'])
@@ -335,7 +336,7 @@ def test_an_unknown_side_is_never_printed_as_known(tmp_path):
         assert want in t, want
     assert ck['side'] == 'unknown' and any('flat_side' in w for w in ck['unfold']['warnings'])
     (t,), ck = _texts(tmp_path, solid, sheet_metal=dict(kw, flat_side='opposite'))
-    assert 'OPPOSITE SIDE TO TOP VIEW, SHEET 1' in t and 'B1 UP 90°' in t and 'NOT CONFIRMED' not in t
+    assert 'OPPOSITE SIDE' not in t and 'B1 UP 90°' in t and 'NOT CONFIRMED' not in t
     assert ck['side'] == 'opposite' and ck['unfold']['warnings'] == []
 
 

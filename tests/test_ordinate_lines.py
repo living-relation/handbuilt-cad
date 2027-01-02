@@ -97,20 +97,31 @@ def test_a_bend_line_is_dashed_its_place_below_and_its_tag_at_the_other_end():
         got = SM.flat_pattern_sheet(sh, flat, bends, SM.gauge('steel', 16), 1.5, dict(pn='P-1', title='PLATE', material='CRS', drawn='DG'), 1, 1, {})
         x0, y0, x1, y1 = got['view'].bbox()
         dashed = [it for it in sh.items if it[0] == 'pl' and it[2] == 'bend']; assert len(dashed) == 2 and dwg.STY['bend'][1] and got['bend_line_style'] == 'dashed'
-        tx = {str(it[3]): it for it in sh.items if it[0] == 'tx'}; b1, b2 = ('120', '70') if units == 'mm' else (dwg.dlen(120, u='in'), dwg.dlen(70, u='in'))
-        assert tx[b1][2] < y0 and tx[b2][1] < x0                       # its place: below, and on the left
+        tx = {str(it[3]): it for it in sh.items if it[0] == 'tx'}; f = 25.4 if units == 'in' else 1.
+        place = lambda v: next(it for t, it in tx.items() if t.replace('.', '', 1).isdigit() and abs(float(t) * f - v) < .2)      # the value alone, no name (rule 51)
+        assert place(120)[2] < y0 and place(70)[1] < x0                       # its place: below, and on the left
         assert tx['B1'][2] > y1 and tx['B2'][1] > x1                               # its tag: at the top end, and at the right end
         assert any('BEND LINES ARE BEND CENTER LINES (THIN DASHED)' in t for t in tx) or any('THIN DASHED' in str(n) for n in got.get('notes', []))
     SM.set_units('mm')
 
 
-def test_close_places_of_a_flat_pattern_stand_clear_of_each_other():
-    """with every place on the same two sides, places a millimetre or two apart bunch: their values keep a clear gap, over half
-    a text height, so three of them read apart (found on the sheet metal sample: 3, 2.94 B3 and 2.8392 stood line on line)."""
-    flat = blank(HOLE(20, 50, 1), HOLE(60, 51.5, 1), HOLE(100, 54, 1)); sh = Sheet()
-    SM.flat_pattern_sheet(sh, flat, [], SM.gauge('steel', 16), 1.5, dict(pn='P-1', title='PLATE', material='CRS', drawn='DG'), 1, 1, dict(flat_scale=1.0))
-    ys = sorted(it[2] for it in sh.items if it[0] == 'tx' and str(it[3]) in ('50', '51.5', '54')); assert len(ys) == 3
-    assert min(b - a for a, b in zip(ys, ys[1:])) >= 2.4 * SM.VALUE_PITCH - 1e-6 and SM.VALUE_PITCH >= 1.6
+def test_close_places_of_a_flat_pattern_are_jogged_well_apart():
+    """with every place on the same two sides, places a millimetre or two apart bunch (found on the sheet metal sample: 3, 2.94 and
+    2.8392 stood line on line). The owner, 2027-01-01, on their first jogs: "Use additional jog in the jogged dim lines": the
+    values of such a group stand 2.5 text heights apart, centred on where they belong, each line with two bends and a straight
+    end at its value; a value with room stays in line."""
+    flat = blank(HOLE(20, 50, 1), HOLE(60, 51.5, 1), HOLE(100, 54, 1), HOLE(140, 20, 1)); sh = Sheet()
+    got = SM.flat_pattern_sheet(sh, flat, [], SM.gauge('steel', 16), 1.5, dict(pn='P-1', title='PLATE', material='CRS', drawn='DG'), 1, 1, dict(flat_scale=1.0))
+    near, apart = SM.VALUE_JOG; assert near >= 1.6 and apart >= 2.5
+    tx = {str(it[3]): it for it in sh.items if it[0] == 'tx'}; ys = [tx[t][2] for t in ('50', '51.5', '54')]; y0 = got['view'].bbox()[1]
+    assert ys[1] - ys[0] == pytest.approx(2.4 * apart) and ys[2] - ys[1] == pytest.approx(2.4 * apart)
+    assert sum(ys) / 3 == pytest.approx(y0 + (50 + 51.5 + 54) / 3, abs=.01)                  # centred: the lowest goes down, the highest up
+    assert tx['20'][2] == pytest.approx(y0 + 20, abs=.01)                                    # room enough: in line, no jog
+    ends = lambda y: [it[1] for it in sh.ord_runs if it[0] == 'pl' and abs(it[1][-1][1] - y) < 1e-6 and it[1][-1][0] < tx['50'][1] + 1]
+    for y in ys:                                                                             # straight, slope, straight end
+        (q,) = ends(y); assert len(q) == 4 and q[0][1] == q[1][1] and q[2][1] == q[3][1] == y and abs(q[2][1] - q[1][1]) <= abs(q[2][0] - q[1][0]) + 1e-6
+    (q,) = ends(tx['20'][2]); assert len({round(z[1], 6) for z in q}) == 1
+    assert dwg.spread([0, 1, 2, 30], 3.84, 6) == pytest.approx([0, 6, 12, 30])              # the 0 at the datum never goes below its place
 
 
 def test_a_notch_is_reached_not_the_edge_under_it():
