@@ -23,7 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 7e4c99ef6190 2027-01-02: A hole table's sizes and the note that the 3D model gives the rest clear the missing size check; a round-bottom groove no view shows from its end is placed in the view that faces it, its radius in a section across it, enlarged when small (DRAWING-RULES 50b, 54c, 64)
+- 9e4fbfdf7977 2027-01-02: A hole table's sizes and the note that the 3D model gives the rest clear the missing size check; a round-bottom groove no view shows from its end is placed in the view that faces it, its radius in a section across it, enlarged when small (DRAWING-RULES 50b, 54c, 64)
 - 9cd367455f1a 2027-01-01: A diameter, outside or inside, is called out only on its circle, in the view that shows it in full; a side view carries one only as a section along its axis, added when no end view shows the circle (a neck, a groove in a bore) or asked for; post ends and the end chamfer's note go in the side view; a diameter that is the whole part replaces the overall size; a hole on the centre of a round part gets no place; the overall height prints no loose place (DRAWING-RULES 49a, 50b)
 - ebe7b14cca00 2027-01-01: A parts list row's head_first can name single bolts by their place (DRAWING-RULES 25b) (no copy change)
 - 64727bc798f2 2027-01-01: The engine holds a drawing when a screw drawn in place in an install step has no clear way in (DRAWING-RULES 25b) (no copy change)

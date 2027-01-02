@@ -843,10 +843,10 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         said_=troughs.callouts(gs,t_)
         try:
             got=more(ov,'a section across a round-bottom groove','54c',_trough_cut=said_); sc_=got[0].anch['view'][slot_].scale
-            small=[q[0] for q in said_.values() if len(q)==1 and q[0][0]['r']*sc_<RADIUS_CLEAR]      # an enlarged view shows one: a count stays where all of them show
-            if small:
-                ov=dict(ov,details=[troughs.detail(ax_,g,c,free[1+i],got[0].anch['view'][slot_].bbox(),i) for i,(g,c) in enumerate(small)])
-                try: got=more(ov,'a section across a round-bottom groove','54c',_trough_cut={r:q for r,q in said_.items() if not any(q[0] is w for w in small)})
+            small=troughs.small_groups(said_,sc_); little={round(q[0][0]['r'],3) for q in small}
+            if small and len(small)<len(free):
+                ov=dict(ov,details=[troughs.detail(ax_,q,free[1+i],got[0].anch['view'][slot_].bbox(),i) for i,q in enumerate(small)])
+                try: got=more(ov,'a section across a round-bottom groove','54c',_trough_cut={r:q for r,q in said_.items() if r not in little})
                 except RuntimeError as e: warned('54c',f"no room to enlarge the groove's radius: {e}",spec['pn'])
         except RuntimeError as e: warned('54c',f"no section across the round-bottom groove: {e}",spec['pn']); continue
         got[1]()
@@ -1752,7 +1752,7 @@ def _detail_body(sh,pv,dt,px,py):
         text,q=t[:2]; dx,dy=t[2] if len(t)>2 else (0.0,0.0); qq=P(q)
         sh.txt(qq[0]+dx,qq[1]+dy,text,h=2.2,ha='center',va='center')
     if dt.get('radii'):
-        with placed(view=lab): troughs.draw_radii(sh,P,dt['radii'],px,py,Rd,lambda r:'R'+dlen(r,kind='radius'))
+        with placed(view=lab): troughs.draw_radii(sh,P,dt['radii'],px,Rd,lambda r:'R'+dlen(r,kind='radius'))
     for a in dt.get('angs') or []:      # (vertex, p1, p2, {'r', 'text'})
         vx,p1,p2=a[:3]; q=P(vx)
         with placed(view=lab): partdims.ang(sh,q,[P(p1)-q,P(p2)-q],dict(a[3]) if len(a)>3 else {})

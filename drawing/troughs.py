@@ -87,13 +87,35 @@ def sheet(ax, t, gs, label):
                 hide_views=[k for k in ('front', 'top', 'right') if k not in (slot, up)], dims=[], aux_views=False, chamfers=False)
 
 
-def detail(ax, g, c, label, beside, n=0):
-    """the enlarged view of one small groove on its section, with its radius: right of the
-    section, as the owner saw it, where there is room; else where the placer finds a clear spot. beside: the section's page box."""
-    k = dwg.pick_scale(10.5 / g['r']); rd = 2.5 * g['r'] * k; at = (beside[2] + rd + 30, beside[3] + 15 - n * (2 * rd + 20))
+ROOM = 45.0      # mm on paper: the largest circle an enlarged view of several grooves gets (an agent's pick)
+
+
+def small_groups(said, scale):
+    """the radii under 2 mm on paper, [[(groove, centre), ...]]: each list is equal grooves near enough for one enlarged view that shows
+    them all at 2 mm or more, so its count is of what it shows (rules 54, 54b)."""
+    out = []
+    for r, qs in said.items():
+        if r * scale >= dwg.RADIUS_CLEAR: continue
+        side = np.abs(np.cross(qs[0][0]['d'], qs[0][0]['open'])); now = []
+        for q in sorted(qs, key=lambda q: (tuple(np.round(q[0]['open'], 3)), float(q[1] @ side), float(q[1] @ np.abs(q[0]['open'])))):
+            if now and (now[0][0]['open'] @ q[0]['open'] < .999 or dwg.pick_scale(ROOM / _span(now + [q])[1]) * r < dwg.RADIUS_CLEAR): out.append(now); now = []
+            now.append(q)
+        out.append(now)
+    return out
+
+
+def _span(qs):
+    """(middle, radius in mm) of the circle round these grooves in the cutting plane."""
+    c = np.array([c - .6 * g['r'] * g['open'] for g, c in qs]); mid = (c.min(0) + c.max(0)) / 2
+    return mid, max(np.linalg.norm(c - mid, axis=1)) + 2.5 * qs[0][0]['r']
+
+
+def detail(ax, qs, label, beside, n=0):
+    """the enlarged view of small equal grooves on their section, with their radius: right of the section, as the owner saw it, where
+    there is room; else where the placer finds a clear spot. beside: the section's page box."""
+    r = qs[0][0]['r']; mid, R = _span(qs); k = dwg.pick_scale(min(10.5 / r, ROOM / R)); rd = R * k; at = (beside[2] + rd + 30, beside[3] + 15 - n * (2 * rd + 20))
     room = at[0] + rd + 30 < dwg.PW - 12 and at[1] - rd - 18 > dwg.view_floor(2) and at[1] + rd < dwg.PH - 14
-    return dict(parent=SECTION[ax][0], label=label, center=tuple(float(x) for x in c - .6 * g['r'] * g['open']), radius=2.5 * g['r'],
-                scale=k, min_pg_r=3.0, radii=[(c, g)], **({'at': at} if room else {}))
+    return dict(parent=SECTION[ax][0], label=label, center=tuple(float(x) for x in mid), radius=R, scale=k, min_pg_r=3.0, radii=qs, **({'at': at} if room else {}))
 
 
 def on_section(V, slot, said):
@@ -106,9 +128,8 @@ def on_section(V, slot, said):
     return out
 
 
-def draw_radii(sh, P, radii, px, py, rd, say):
-    """the radius callouts of an enlarged view: the words right of its circle, and a mark on each centre (54b)."""
-    for k, (c, g) in enumerate(radii):
-        tip = arc_tip(P, c, g); y = tip[1] - 4 - 5 * k
-        dwg.radius_mark(sh, P(c), np.linalg.norm(tip - P(c)))
-        dwg.leader(sh, tip, (px + rd + 5, y), say(g['r']), side=1)
+def draw_radii(sh, P, qs, px, rd, say):
+    """the radius callout of an enlarged view: the words right of its circle, with the count it shows, and a mark on the centre (54b)."""
+    c, g = max(((c, g) for g, c in qs), key=lambda k: P(k[0])[0]); tip = arc_tip(P, c, g)
+    dwg.radius_mark(sh, P(c), np.linalg.norm(tip - P(c)))
+    dwg.leader(sh, tip, (px + rd + 5, tip[1] - 4), (f'{len(qs)}X ' if len(qs) > 1 else '') + say(g['r']), side=1)

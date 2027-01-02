@@ -119,7 +119,12 @@ def test_grooves_in_line_get_a_section_each(words):
 
 def test_grooves_side_by_side_share_a_section_and_a_count(words):
     ck, (one, two) = words(BLOCK - groove(-20) - Pos(0, 12, 0) * groove(-20) - Pos(0, -12, 0) * groove(-20))
-    assert {'18', '30', '42'} <= set(one) and '3X R1.3' in two and not any(w.startswith('DETAIL') for w in two) and ck['ready']
+    assert {'18', '30', '42'} <= set(one) and two.count('3X R1.3') == 1 and 'DETAIL B' in two and ck['ready']      # enlarged, all three in it
+
+
+def test_small_grooves_far_apart_get_an_enlarged_view_each(words):
+    ck, (_, two) = words(BLOCK - Pos(0, 25, 0) * groove(-20) - Pos(0, -25, 0) * groove(-20))
+    assert two.count('R1.3') == 2 and {'DETAIL B', 'DETAIL C'} <= set(two) and ck['ready']      # a count is of what its view shows
 
 
 def test_a_deep_groove_gets_the_height_of_its_centre(words):
