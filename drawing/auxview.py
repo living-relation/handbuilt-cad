@@ -26,7 +26,7 @@ import numpy as np
 import dwg
 import feat
 import lettering
-from dwg import PH, PW, STD_SCALES, TH, View, basis, centermark, leader, on_visible, scale_str, Sheet
+from dwg import STD_SCALES, TH, View, basis, centermark, leader, on_visible, scale_str, Sheet
 
 LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ'      # no I, O, Q: they read as digits
 MIN_HOLE = 2.5                            # page mm: a hole drawn smaller than this can't be read, so the view goes up in scale
@@ -385,7 +385,7 @@ class _Hits:
 
 def _inside(g):
     m = dwg.FRAME_M + 1; b = g.bounds
-    return b[0] >= m and b[1] >= m and b[2] <= PW - m and b[3] <= PH - m
+    return b[0] >= m and b[1] >= m and b[2] <= dwg.PW - m and b[3] <= dwg.PH - m
 
 
 def _in_line(hit, hull, aux, first):
@@ -405,7 +405,7 @@ def _spot(hit, hull, near):
     from shapely.affinity import translate
     from shapely import box
     m = dwg.FRAME_M + 1; ext = hull.bounds
-    x, y = (g.ravel() for g in np.meshgrid(np.arange(m - ext[0], PW - m - ext[2], 4.0), np.arange(m - ext[1], PH - m - ext[3], 4.0)))
+    x, y = (g.ravel() for g in np.meshgrid(np.arange(m - ext[0], dwg.PW - m - ext[2], 4.0), np.arange(m - ext[1], dwg.PH - m - ext[3], 4.0)))
     if not len(x):
         return None
     order = np.argsort(np.hypot(x + (ext[0] + ext[2]) / 2 - near[0], y + (ext[1] + ext[3]) / 2 - near[1]), kind='stable'); x, y = x[order], y[order]
@@ -447,7 +447,7 @@ def _arrow(sh, std, keep, mouths, d, label):
             for g in np.arange(1.5, 45.0, 1.5):
                 for shaft in (10, 7):
                     tip = at + n * g; tail = tip + n * shaft; c = tail + n * 4
-                    if min(c[0], c[1], PW - c[0], PH - c[1]) < dwg.FRAME_M + 5:
+                    if min(c[0], c[1], dwg.PW - c[0], dwg.PH - c[1]) < dwg.FRAME_M + 5:
                         continue
                     room, tight = (box(c[0] - w, c[1] - h, c[0] + w, c[1] + h) for w, h in ((3.2, 4), (2.4, 3)))
                     run = LineString([tip, tail])
@@ -593,7 +593,7 @@ def _place(sh, V, std, aux, spec, proc, letters, keep, angs):
         if not want and aux.edge_on:
             spots = [(t, _in_line(hit, _hull(t), aux, first)) for t in lays]
         if not want and all(c is None for _, c in spots):
-            near = aux.parent.P(aux.world()) if aux.parent is not None else (PW / 2, PH / 2)
+            near = aux.parent.P(aux.world()) if aux.parent is not None else (dwg.PW / 2, dwg.PH / 2)
             spots = ((t, _spot(hit, _hull(t), near)) for t in lays)
         tmp, at = next(((t, c) for t, c in spots if c is not None), (None, None))
         if at is not None:

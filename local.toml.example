@@ -21,6 +21,7 @@ company = ""           # DRAWING_COMPANY; title block top row, company name as t
 logo = ""              # DRAWING_LOGO; a PNG or JPG of the company logo (shown instead of the name text); relative = from the repo root. Locked like company; empty = name printed and "logo not set on this PC" in the checks report
 personal_company = ""  # DRAWING_PERSONAL_COMPANY; the name on the owner's personal projects (a repo with handbuilt-cad.toml [drawing] personal = true, or spec personal: True); empty = blank box, never the company above
 personal_logo = ""     # DRAWING_PERSONAL_LOGO; a PNG or JPG for those personal projects; empty = no logo
+sheet_size = ""        # the paper of every drawing made on this PC: A, A PORTRAIT, B, C, D, E, A4, A4 PORTRAIT, A3, A2, A1, A0; empty = B (11 x 17). A spec's sheet_size wins (DRAWING-RULES 43b)
 # naming_words_add = []  # extra words a part drawing's labels and notes must not use (DRAWING-RULES 105-106; warning only)
 # naming_words_ok = []   # default words this repo allows on part drawings (e.g. ["TERMINAL"])
 # DRAWN / rev-log BY are not set here: they are people's initials from ~/.drawing-initials or DRAWING_INITIALS (drawing/DRAWING-RULES.md rule 32)

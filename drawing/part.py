@@ -355,7 +355,7 @@ def place_leaders(sh,occ,pending,ymin=66):
                         for rr in (True,False):
                             tx=tip[0]+(dx if rr else -dx); ty=tip[1]+dy
                             r=text_rect(tx+(1 if rr else -1),ty,t,TH,'left' if rr else 'right','center')
-                            if r[0]<12 or r[2]>PW-12 or r[3]>PH-12 or r[1]<ymin: continue
+                            if r[0]<12 or r[2]>dwg.PW-12 or r[3]>dwg.PH-12 or r[1]<ymin: continue
                             cost=math.hypot(dx,dy)+(0 if rr==right else 10)+abs(dy)*0.2
                             if best and cost>=best[0]: continue
                             path=bent(c,(tx,ty),1 if rr else -1,r0)
@@ -670,6 +670,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     import asked; asked_ck=asked.report(spec,build_steps=any(spec.get('stage_sheets') or []),bought_part=bought(spec.get('process')),finish=spec.get('finish'),assembly_notes=asked.wants(spec,'assembly_notes'))      # only when a person asked (DRAWING-RULES 40b, 40c, 40d)
     import bomcheck; bomcheck.check_own(spec)      # a part number and a description of its own (DRAWING-RULES 102)
     refuse_mesh_file(spec['pn'],spec['file'])      # a scan or mesh file is never a drawing's model (DRAWING-RULES 16d)
+    set_sheet(spec,'a bent part' if spec.get('sheet_metal') else None)      # the paper, from the sheet template (DRAWING-RULES 43b)
     apply_units(spec,spec['file'])   # units follow the model's STEP file, never assumed (DRAWING-RULES 43); converted only when printed
     apply_material(spec)             # the model's material, unless a person typed over it for this drawing (DRAWING-RULES 42)
     REAL_FACETS[0]=bool(spec.get('real_facets')); forget_solids()
@@ -1240,7 +1241,7 @@ def _words(x):
 def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     """one part sheet (not rendered): returns (sheet, views, scale, info)."""
     solid=_load_solid(spec); thread_bores(solid,spec)
-    rlr=revlog_rect(revrows) if revrows is not None else (PW-10,PH-10,PW-10,PH-10)
+    rlr=revlog_rect(revrows) if revrows is not None else (dwg.PW-10,dwg.PH-10,dwg.PW-10,dwg.PH-10)
     hidden=False  # hidden lines come only from a view's display mode (DRAWING-RULES 14); spec 'hidden' is ignored
     bb=solid.bounding_box()
     W,D,H=bb.size.X,bb.size.Y,bb.size.Z
@@ -1260,20 +1261,22 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     Wf=V['front'].w; Hf=V['front'].h; Ht=V['top'].h; Wr=V[slot_right].w
     gx=gr=spec.get('gx',42); gy=gt=spec.get('gy',36)      # gr, gt: the gaps before the right and the top view
     lo=0 if sheet_no==1 else view_floor(1)-view_floor(sheet_no)   # sheets 2+: the thin strip frees 42 mm (DRAWING-RULES 98)
-    areaW=spec.get('areaW',280); areaH=spec.get('areaH',178+lo)   # 280: keeps views left of the rev log
+    ny_,nw_,nh_=dwg.notes_place(spec.get('notes'),sheet_no=sheet_no); gw_,gh_=dwg.page_grow(); slim=dwg.narrow()      # a narrow sheet: the views take its whole width, under the rev log, and the trimetric the free corner above the right view
+    areaW=spec.get('areaW',dwg.PW-(28 if slim else 151.8*gw_)); areaH=spec.get('areaH',(rlr[1]-4-view_floor(sheet_no)) if slim else dwg.PH-101.4+lo)-nh_   # left of the rev log
     if spec.get('_far_only') is not None:      # an added sheet: the views left off take no room
         if 'top' in spec['hide_views']: Ht=gt=0
         if 'right' in spec['hide_views']: Wr=gr=0
     # views that look the other way line up beyond the standard ones (left of the front, below it, right of the right view)
     more=[k for k in ('left','back','bottom') if k in V and k not in (spec.get('view_at') or {}) and k not in (spec.get('hide_views') or ())]
     Wm={k:V[k].w for k in more if k!='bottom'}; Hb=V['bottom'].h if 'bottom' in more else 0; gm=(gx*len(Wm),gy*bool(Hb))
+    if dwg.small(): gx,gr,gy,gt=(spec.get(k,d) for k,d in (('gx',30),('gx',30),('gy',33),('gy',33)))
     smax=min((areaW-gr-gm[0]-30)/(Wf+Wr+sum(Wm.values())),(areaH-gt-gm[1]-22)/(Hf+Ht+Hb))
     s=spec.get('scale') or pick_scale(smax); fits=s<=smax+1e-9; typed_s=isinstance(s,scales.Typed)
     if typed_s and spec.get('_added') and not fits: s=pick_scale(smax); fits=True; typed_s=False      # a sheet the engine adds: the person typed the scale for theirs
     for v in V.values(): v.scale=s; v.w=(v.umax-v.umin)*s; v.h=(v.vmax-v.vmin)*s
     # placement
     totW=Wf*s+gr+Wr*s; totH=Hf*s+gt+Ht*s
-    x0=22+(areaW-totW)/2+8; y0=spec.get('area_y0',86-lo)+(areaH-totH)/2
+    x0=(14+(areaW-totW)/2+4) if slim else 22+(areaW-totW)/2+8; y0=spec.get('area_y0',(view_floor(sheet_no)+14 if slim else 86-lo)+nh_)+(areaH-totH)/2
     fx=x0+Wf*s/2; fy=y0+Hf*s/2
     if projection_key(spec.get('projection'))=='first':
         # first angle (DRAWING-RULES 46): the top view below the front, the right view to its left; sections move with
@@ -1307,7 +1310,10 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             iso.scale=isc; iso.w=(iso.umax-iso.umin)*isc; iso.h=(iso.vmax-iso.vmin)*isc
             iso.place(*spec['iso_at'])
         else:
-            isb=(318,150,418,min(262,rlr[1]-6))   # below the rev log
+            isb=(dwg.PW-113.8*gw_,150*gh_,dwg.PW-13.8,min(dwg.PH-17.4,rlr[1]-6))   # below the rev log
+            if slim:
+                rb_,tb_=V[slot_right].bbox() if slot_right in V else (dwg.PW-90,0,dwg.PW-14,0),V['top'].bbox() if 'top' in V else (0,view_floor(sheet_no)+80,0,0)
+                isb=(max(rb_[0]-14,tb_[2]+12),max(tb_[1],rb_[3]+12)-4,dwg.PW-14,rlr[1]-6)
             isc=min(s,(isb[2]-isb[0])/(iso.umax-iso.umin),(isb[3]-isb[1]-10)/(iso.vmax-iso.vmin))
             iroom=isc; isc=spec.get('iso_scale') or pick_scale(isc)
             iso.scale=isc; iso.w=(iso.umax-iso.umin)*isc; iso.h=(iso.vmax-iso.vmin)*isc
@@ -1321,7 +1327,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         v.draw(sh,None)                       # standard views carry no label (DRAWING-RULES 44)
         if k=='iso' and abs(isc-s)>1e-9:
             sh.txt(v.cx,v.cy-v.h/2-4,f"SCALE {scale_str(isc)}",h=2.8,va='top',bold=True)
-    low=(0,73 if spec.get('notes') else 0,PW,PH)      # the notes stand below this line
+    low=(0,ny_+1 if spec.get('notes') else 0,dwg.PW,dwg.PH)      # the notes stand below this line
     if typed_s: scales.note(sh,'SHEET',s,[v.bbox() for k,v in V.items() if k!='iso'],None if spec.get('view_at') or spec.get('hide_views') else smax,low)
     if 'iso' in V: scales.note(sh,'TRIMETRIC',spec.get('iso_scale'),[V['iso'].bbox()],iroom,low)
     # section cutting line, on the view the section projects from (DRAWING-RULES 46)
@@ -1762,14 +1768,14 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     pending+=texts
     place_leaders(sh,occ,pending,ymin=view_floor(sheet_no))
     if sheet_no==1 and spec.get('_build_dir') is not None:
-        sh.build_mark=build_mark(sh,V,spec['_build_dir'],_obstacles(sh),keepouts(sheet_no,revrows),73 if spec.get('notes') else view_floor(1),spec.get('pn'))
+        sh.build_mark=build_mark(sh,V,spec['_build_dir'],_obstacles(sh),keepouts(sheet_no,revrows),ny_+1 if spec.get('notes') else view_floor(1),spec.get('pn'))
     info=dict(info0,scale=scale_str(s))
     frame(sh,info,sheet_no,n_sheets)
     if revrows is not None:
         nb=overlap_warnings(sh,rlr)
         if nb: warned('13a',f"{nb} view/dim lines run into the rev log table",spec['pn'])
     notes=list(spec.get('notes',[]))
-    if notes: notes_block(sh,14,72,notes,h=2.3,width=128)   # a sheet with no notes has no NOTES block (DRAWING-RULES 56)
+    if notes: notes_block(sh,14,dwg.notes_place(notes,sheet_no=sheet_no)[0],notes,h=2.3,width=nw_)   # a sheet with no notes has no NOTES block (DRAWING-RULES 56)
     for dt in spec.get('details',[]):
         draw_detail(sh,V[dt['parent']],snapped_detail(solid,dt))
     # section caption: its letters right above the view, over what stands there, a detail's letter too (ISO 128-3, 6.2.3; DRAWING-RULES 67)
@@ -1870,7 +1876,7 @@ def build_mark(sh,V,vec,obstacles,keep,floor,pn=None):
                 spots+=[(x0-g-w,y0+(y1-y0-h)*t),(x1+g,y0+(y1-y0-h)*t),(x0+(x1-x0-w)*t,y1+g),(x0+(x1-x0-w)*t,y0-g-h)]
         for a,b in spots:
             r=(a,b,a+w,b+h)
-            if a<FRAME_M+4 or b<floor or a+w>PW-FRAME_M-4 or b+h>PH-FRAME_M-4: continue
+            if a<FRAME_M+4 or b<floor or a+w>dwg.PW-FRAME_M-4 or b+h>dwg.PH-FRAME_M-4: continue
             if any(r[0]<k[2] and r[2]>k[0] and r[1]<k[3] and r[3]>k[1] for _,k in keep): continue
             if any(sbox(a-1.5,b-1.5,a+w+1.5,b+h+1.5).intersects(o) for o in obstacles): continue
             if vert:
@@ -1922,7 +1928,6 @@ def open_hatch(sh,bx):
 def draw_detail(sh,pv,dt):
     from shapely.strtree import STRtree
     from shapely.geometry import box as sbox
-    from dwg import PW,PH
     dt=dict(dt); R0=dt['radius']; Rd0=R0*dt['scale']; asked=dt['scale']
     # a small detail circle is grown to min_pg_r page mm on the parent (default 5.0; 2.5 to 3.5 suits small 4:1 details), and
     # when that makes the enlarged view too big its scale is lowered: never silently (DRAWING-RULES 68)
@@ -1950,10 +1955,10 @@ def draw_detail(sh,pv,dt):
                 +[np.array([[b[0],b[1]],[b[2],b[3]]]) for b in (_text_box(it) for it in tmp.items if it[0]=='tx')])
     fx0,fy0=P.min(0); fx1,fy1=P.max(0); Rd=R*sc
     FP=[]
-    for px in np.arange(16,PW-16,3.0):
-        for py in np.arange(16,PH-16,3.0):
+    for px in np.arange(16,dwg.PW-16,3.0):
+        for py in np.arange(16,dwg.PH-16,3.0):
             fp=(px+fx0-2,py+fy0-2,px+fx1+2,py+fy1+2)
-            if fp[0]<13 or fp[1]<13 or fp[2]>PW-13 or fp[3]>PH-13: continue
+            if fp[0]<13 or fp[1]<13 or fp[2]>dwg.PW-13 or fp[3]>dwg.PH-13: continue
             if SPoint(cpg).buffer(Rp+2).intersects(sbox(*fp)): continue
             if not hit(sbox(*fp)): FP.append(np.array([px,py]))
     # first-leg options: straight from circle (via=None) or a dogleg through a clear point

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-02: The sheet template sets the paper size
+
+- A drawing can be made on any of SolidWorks' usual sizes: A to E, and A4 to A0, with A and A4 also in portrait. Ask for one on the drawing, or set one for the whole PC. Say nothing and it is 11 x 17, as before.
+- The border, zones, title block, views and tables follow the paper. An assembly, a weldment or a bent part does not fit on A or A4, so it is drawn on the next size, and the log says so.
+
 ## 2027-01-02: Hole table tags no longer print on the edge of a small hole
 
 - A tag that nobody placed by hand moves just clear of its hole when a line would run through its letters. Places typed by an engineer stay.

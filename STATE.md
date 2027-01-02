@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: b62b35f
-Updated: 2027-01-02 -- Claude (hole table tags keep off the edge of small holes; no question is open)
+Last_Verified_SHA: 16a9433
+Updated: 2027-01-02 -- Claude (the sheet template sets the paper size, SolidWorks sizes; 11 x 17 unless asked)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -13,7 +13,6 @@ Updated: 2027-01-02 -- Claude (hole table tags keep off the edge of small holes;
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Let the sheet template set the paper size, with the default sizes of SolidWorks drawings (BACKLOG, answer M5).
 - [NEXT] Build the tickets labelled ready-for-agent (issues 312 to 320; 314 is moot, 1:30 is no ISO scale).
 
 ## Pointers

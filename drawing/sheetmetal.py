@@ -26,7 +26,7 @@ import math, os, re, numpy as np
 from collections import Counter
 from dwg import (Sheet, View, frame, render, dim_lin, leader, dlen, places_text, set_units, units_key, units_label, scale_str,
                  pick_scale, STD_SCALES, write_checks, layout_problems, notes_block, ordinate, centermark, circle_marks,
-                 resolve_revlog, check_tol, source_name, LayoutOverlap, MM_PER_IN, PW, PH, _tw)
+                 resolve_revlog, check_tol, source_name, LayoutOverlap, MM_PER_IN, _tw)
 import dwg
 import gate
 
@@ -875,7 +875,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     Returns a dict for the check report."""
     bb = flat.bounding_box()
     W, H = bb.size.X, bb.size.Y
-    room = min(200 / max(W, 1), 120 / max(H, 1)); s = sm.get('flat_scale') or pick_scale(room)
+    gw_, gh_ = dwg.page_grow(); tab_x = dwg.PW - 169.8 * gw_      # the blank left, the bend table right of it, on every paper size (rule 43b)
+    room = min((tab_x - 62) / max(W, 1), (dwg.PH - 159.4) / max(H, 1)); s = sm.get('flat_scale') or pick_scale(room)
     frame(sh, dict(info, scale=scale_str(s)), sheet_no, n_sheets)      # its SCALE box is for this sheet's own view (rule 98)
     V = View(flat, 'top', s); across = sm['_model'].across if flat is sm.get('_unfolded') and sm.get('_model') else sm.get('_across')
     import cutouts
@@ -891,7 +892,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     head = max(28, 10 + top_h + 4)                        # the title goes over the ordinates above the blank, and stays inside the frame
     off0 = origin_on_part(face, bb); zero = not off0      # the origin circle stands on the corner; off the metal nothing is drawn there: the two 0 places show it (the owner, 2027-01-01: "Remove the text notes")
     left_w = max(0, *(_tw(r['text'], 2.4) for r in plan[1] if not r['far']))      # the text on the left stays inside the frame
-    cx, cy = sm.get('flat_at', (max(30 + 100, dwg.FRAME_M + left_w + 16 + W * s / 2), min(160, PH - dwg.FRAME_M - 8 - head - H * s / 2)))
+    cx, cy = sm.get('flat_at', (max(130 * gw_, dwg.FRAME_M + left_w + 16 + W * s / 2), min(160 * gh_, dwg.PH - dwg.FRAME_M - 8 - head - H * s / 2)))
     V.place(cx, cy); V.draw(sh); dwg.scales.note(sh, 'FLAT PATTERN', s, [V.bbox()], room)
     x0, y0, x1, y1 = V.bbox()
     P = lambda X, Y: V.P((X, Y, bb.max.Z))
@@ -930,7 +931,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             dwg.warned('81b', f"sheet_metal 'other_face_sheet': {want} needs 'other_face_at', the place of the view on that sheet, so the view goes on a sheet of its own"); want = 'own'
         if here:
             bx = _drawn_box(draw)                          # the room it takes, from its middle
-            if not of_at and x1 + 12 + right_w + 2 - bx[0] + bx[2] <= PW - dwg.FRAME_M - 1 and (y0 + y1) / 2 + bx[1] >= 68 and (y0 + y1) / 2 + bx[3] <= PH - dwg.FRAME_M - 1:
+            if not of_at and x1 + 12 + right_w + 2 - bx[0] + bx[2] <= dwg.PW - dwg.FRAME_M - 1 and (y0 + y1) / 2 + bx[1] >= 68 and (y0 + y1) / 2 + bx[3] <= dwg.PH - dwg.FRAME_M - 1:
                 of_at = (float(x1 + 12 + right_w + 2 - bx[0]), float((y0 + y1) / 2))      # in line with the flat pattern, right of it
             if of_at:
                 of_box = _sbox(of_at[0] + bx[0], of_at[1] + bx[1], of_at[0] + bx[2], of_at[1] + bx[3])
@@ -972,11 +973,11 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     ords = [((r['pt'][0], y1), (r['pt'][0], y1 + 10 + wide(r))) for r in rows[0] if r['far']] + [((x1, r['pt'][1]), (x1 + 12 + wide(r), r['pt'][1])) for r in rows[1] if r['far']]
     runs = [(tuple(r['pt']), (r['pt'][0], y1 if r['far'] else y0) if k == 0 else (x1 if r['far'] else x0, r['pt'][1])) for k in (0, 1) for r in rows[k]]      # the ordinates' lines over the blank
     openings = [_page_poly(q, on) for q in [c.poly for c in cuts] + [g for t in texts if t['near'] for g in t['letters']]]
-    tx, ty = sm.get('bend_table_at', (max(262, x1 + 12 + right_w + 5), 228))
+    tx, ty = sm.get('bend_table_at', (max(tab_x, x1 + 12 + right_w + 5), dwg.PH - 51.4))
     if of_box is not None and bends and 'bend_table_at' not in sm:      # the bend table stands where that view goes: under the view, else the view takes a sheet of its own
         tb = _drawn_box(lambda sheet, at: bend_table(sheet, at[0], at[1], bends, g, r_mm, sm.get('order')), 0.)
         if of_box.intersects(_sbox(tx + tb[0] - 2, ty + tb[1] - 2, tx + tb[2] + 2, ty + tb[3] + 2)):
-            b_ = of_box.bounds; tx2, ty2 = min(max(262., b_[0] + 6), PW - dwg.FRAME_M - 3 - tb[2]), b_[1] - 1 - tb[3]
+            b_ = of_box.bounds; tx2, ty2 = min(max(tab_x, b_[0] + 6), dwg.PW - dwg.FRAME_M - 3 - tb[2]), b_[1] - 1 - tb[3]
             if ty2 + tb[1] >= dwg.FRAME_M + dwg.CONT_H + dwg.KEEP_GAP + 1 and tx2 >= 150:
                 tx, ty = tx2, ty2
             elif not sm.get('other_face_at'):
@@ -1169,7 +1170,7 @@ def _item_boxes(items):
 def _drawn_box(draw, gap=6.0):
     """(left, bottom, right, top) of what draw(sheet, at) draws, from `at`, with `gap` of clear room round it. Tried in the middle
     of a page, where a callout finds the same place as on the sheet (off the page its finder has other room)."""
-    trial = Sheet(); at = (PW / 2, 150.); draw(trial, at); a = np.array(_item_boxes(trial.items))
+    trial = Sheet(); at = (dwg.PW / 2, 150.); draw(trial, at); a = np.array(_item_boxes(trial.items))
     return (a[:, 0].min() - gap - at[0], a[:, 1].min() - gap - at[1], a[:, 2].max() + gap - at[0], a[:, 3].max() + gap - at[1])
 
 
@@ -1181,7 +1182,7 @@ def other_face(sh, flat, bends, s, at, far, words_of, units=None, across=None, z
     stands on a sheet of another scale, so its label gives its own.
     Returns {'callouts': [{'text', 'qty'}], 'not_sized': [...], 'at'}."""
     import cutouts
-    at = at if at is not None else (PW / 2 - 10, 150.)
+    at = at if at is not None else (dwg.PW / 2 - 10, 150.)
     bb = flat.bounding_box(); low = np.array([bb.min.X, bb.min.Y]); V = View(flat, 'bottom', s)
     V.r, V.u = -V.r, -V.u                                  # the bottom view turned half round: over left to right, up stays up
     V.vis, V.hid, V.tan = ([-q for q in ls] for ls in (V.vis, V.hid, V.tan))
@@ -2082,12 +2083,12 @@ def weldment_tables(n_cut, n_weld=None):
     gap, "or where it fits"): the cut list against the right border, KEEP_GAP above the title block; the weld table the same gap
     above it. When that leaves the trimetric view too little room, the weld table stands left of the cut list instead.
     Returns dict(cut=(x0, ytop), weld=(x0, ytop) or None, top=highest y used at the right, notes_w=width left for the notes)."""
-    right = PW - dwg.FRAME_M; tall = lambda n: (n + 2) * 4.6      # title, headings and n rows
-    cx = right - sum(CUT_COLS); base = dwg.floor_under(cx, right, PH, dwg.keepouts(1)); ct = base + tall(n_cut); out = dict(cut=(cx, ct), weld=None, top=ct + TABLE_LINE, notes_w=128)
+    right = dwg.PW - dwg.FRAME_M; tall = lambda n: (n + 2) * 4.6      # title, headings and n rows
+    cx = right - sum(CUT_COLS); base = dwg.floor_under(cx, right, dwg.PH, dwg.keepouts(1)); ct = base + tall(n_cut); out = dict(cut=(cx, ct), weld=None, top=ct + TABLE_LINE, notes_w=128)
     if n_weld is not None:
         wt = ct + TABLE_LINE + dwg.KEEP_GAP + tall(n_weld); wx = right - sum(WELD_COLS)
         bx = cx - dwg.KEEP_GAP - sum(WELD_COLS); bt = base + tall(n_weld)
-        if PH - 40 - (wt + TABLE_LINE + 8) < PICTURE_MIN and bt + TABLE_LINE <= BESIDE_TOP:
+        if dwg.PH - 40 - (wt + TABLE_LINE + 8) < PICTURE_MIN and bt + TABLE_LINE <= BESIDE_TOP:
             out.update(weld=(bx, bt), notes_w=bx - 14 - dwg.KEEP_GAP - 9)      # 9: what the numbers in front of the notes take
         else:
             out.update(weld=(wx, wt), top=wt + TABLE_LINE)
@@ -2129,6 +2130,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     import balloonlayout, balloonroom
     lay_b = balloonlayout.load(spec.get('balloon_layout'))['assembled']      # refused before the work starts when it is no choice (DRAWING-RULES 27c)
     dwg.scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
+    dwg.set_sheet(spec, 'a weldment')      # the paper, from the sheet template (DRAWING-RULES 43b)
     units = dwg.apply_units(spec, spec.get('file'))   # follows the model's STEP file, else spec 'units' (DRAWING-RULES 43)
     if units is None:
         raise dwg.UnitsUnknown(f"{spec.get('pn')}: weldment drawing needs the model's units (weld sizes, cut lengths); "
@@ -2160,7 +2162,8 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
         weld_groove(w.get('kind', 'fillet'), w.get('side', 'arrow'), w.get('angle'), w.get('gap'), w.get('other_angle'), units)
     wnums, wrows = weld_rows(welds, process, units) if wt else ([], [])
     place = weldment_tables(len(items), len(wrows) if wt else None); top = place['top']
-    room = min(170 / max(W + D, 1), (262 - 122 - 38) / max(H + D, 1)); s = spec.get('scale') or pick_scale(room)
+    gw_, gh_ = dwg.page_grow()      # views grow with the paper (rule 43b)
+    room = min((dwg.PW - 261.8 * gw_) / max(W + D, 1), (dwg.PH - 177.4) / max(H + D, 1)); s = spec.get('scale') or pick_scale(room)
     cr = dwg.company_row(spec)   # whose design (DRAWING-RULES 43)
     info = dict(doc_type='WELDMENT DRAWING', title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=dwg.rev_box(spec, rev),
                 revlog=revrows, company=cr['company'], logo=cr['logo'], drawn=spec['_drawn'], approved=spec.get('approved'), date=spec['_approval']['date'],
@@ -2179,12 +2182,12 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
         V['top'] = View(asm, 'top', s).place(fx, fy + H * s / 2 + 30 + D * s / 2)
         V['right'] = View(asm, 'right', s).place(fx + W * s / 2 + 70 + D * s / 2, fy)
     iso = View(asm, 'iso', 1.0)
-    box_w, box_h = 150, (PH - 10 - 30) - (top + 8)
+    box_w, box_h = 150 * gw_, (dwg.PH - 10 - 30) - (top + 8)
     iroom = min(box_w / iso.w, box_h / iso.h); isc = spec.get('iso_scale') or pick_scale(iroom)
-    V['iso'] = View(asm, 'iso', isc).place(345, top + 8 + box_h / 2)
+    V['iso'] = View(asm, 'iso', isc).place(dwg.PW - 86.8 * gw_, top + 8 + box_h / 2)
     for v in V.values():
         v.draw(sh)
-    dwg.scales.note(sh, 'SHEET', s, [V[k].bbox() for k in ('front', 'top', 'right')], room, (0, 99 if spec.get('notes') or welds else 0, PW, PH))
+    dwg.scales.note(sh, 'SHEET', s, [V[k].bbox() for k in ('front', 'top', 'right')], room, (0, 99 if spec.get('notes') or welds else 0, dwg.PW, dwg.PH))
     dwg.scales.note(sh, 'TRIMETRIC', isc, [V['iso'].bbox()], iroom)
     if isc != s:
         x0, y0, x1, y1 = V['iso'].bbox(); sh.txt((x0 + x1) / 2, y0 - 4, f"SCALE {scale_str(isc)}", h=2.6, va='top')
@@ -2226,7 +2229,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     notes_block(sh, 14, 98, notes, h=2.3, width=place['notes_w'])
     weld_key(sh, 15, 45, units)
     if laid:      # a picked layout, once all that stands on the sheet is known (DRAWING-RULES 27c)
-        box = V['iso'].bbox(); room = balloonroom.around(sh, V['iso'], (dwg.FRAME_M + 3, dwg.FRAME_M + 3, PW - dwg.FRAME_M - 3, PH - dwg.FRAME_M - 3))
+        box = V['iso'].bbox(); room = balloonroom.around(sh, V['iso'], (dwg.FRAME_M + 3, dwg.FRAME_M + 3, dwg.PW - dwg.FRAME_M - 3, dwg.PH - dwg.FRAME_M - 3))
         lead = lambda c, a, r: _circle_lead(a, c, r); none = lambda num, paths: np.zeros(len(paths))
         got = None if lay_b.best else balloonlayout.arrange(lay_b, laid, box, 9, BALLOON_R, 2.0, room, lead)
         if not got:

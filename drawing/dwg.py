@@ -23,7 +23,52 @@ plt.rcParams['font.family']=[n for n in ('DejaVu Sans','DejaVu Sans Mono','OpenS
 plt.rcParams['lines.scale_dashes']=False
 plt.rcParams['hatch.linewidth']=0.7
 plt.rcParams['pdf.fonttype']=42
-PW,PH=431.8,279.4
+# the sheet sizes SolidWorks drawings offer, landscape unless the name says otherwise: mm wide, mm high (DRAWING-RULES 43b)
+SHEET_SIZES={'A':(279.4,215.9),'A PORTRAIT':(215.9,279.4),'B':(431.8,279.4),'C':(558.8,431.8),'D':(863.6,558.8),'E':(1117.6,863.6),
+             'A4':(297.,210.),'A4 PORTRAIT':(210.,297.),'A3':(420.,297.),'A2':(594.,420.),'A1':(841.,594.),'A0':(1189.,841.)}
+SHEET='B'; PW,PH=SHEET_SIZES[SHEET]      # the sheet being drawn: always read as dwg.PW, dwg.PH, never imported by value
+
+def sheet_key(name):
+    """a sheet size as it is typed ('a3', 'ANSI B', 'A4 (ISO) portrait') -> its name in SHEET_SIZES."""
+    k=' '.join(re.sub(r'\b(ANSI|ISO|SIZE|LANDSCAPE)\b|[()_,-]',' ',str(name).upper()).split())
+    if k not in SHEET_SIZES: raise ValueError(f"sheet_size {name!r}: pick one of {', '.join(SHEET_SIZES)} (DRAWING-RULES 43b)")
+    return k
+
+def set_sheet(spec=None,what=None):
+    """set the paper of the drawing being built: spec 'sheet_size', else this PC's template (local.toml [drawing] sheet_size), else B.
+    what: a kind of drawing whose tables and views need 11 x 17 or A3 at least ('a weldment'): on a smaller size it is drawn on that one, and says so."""
+    global SHEET,PW,PH
+    import settings
+    SHEET=sheet_key((spec or {}).get('sheet_size') or (settings.read_local().get('drawing') or {}).get('sheet_size') or 'B')
+    if what and SHEET_SIZES[SHEET][0]<400:
+        big='A3' if SHEET.startswith('A4') else 'B'; print(f"NOTE: {(spec or {}).get('pn')}: {what} does not fit on size {SHEET}: drawn on {big} (DRAWING-RULES 43b)"); SHEET=big
+    PW,PH=SHEET_SIZES[SHEET]; return SHEET
+
+def page_grow():
+    """how much wider and higher than 11 x 17 the sheet is; 1 when it is not (the view areas grow with the paper, never with the blocks)."""
+    b=SHEET_SIZES['B']; return max(1.,PW/b[0]),max(1.,PH/b[1])
+
+def tol_pad(): return 2. if tol_w()==TOL_W else 1.      # clear space beside the tolerance rows
+
+def small(): return PW<400      # A and A4: smaller gaps between the views, and the notes stand above the blocks
+
+def tol_w():
+    """the tolerance block's width: a little less on A landscape, so that it still stands beside the title block."""
+    return min(TOL_W,PW-2*FRAME_M-TB_W) if not narrow() else TOL_W
+
+def narrow():
+    """a sheet too narrow for the title block and the tolerance block side by side: the tolerance block stands on top of the title block."""
+    return PW-2*FRAME_M<TB_W+80
+
+def notes_place(notes,h=2.3,width=128.,sheet_no=1):
+    """where a part sheet's notes go: (y of the title, text width, height they take from the views). Left of the tolerance block; on a small
+    sheet, where nothing is left beside it, above the blocks (DRAWING-RULES 43b)."""
+    if not small(): return 72.,min(width,tol_block_rect()[0]-FRAME_M-14.),0.
+    w=min(width,PW-28.) if notes else width; tall=6+sum(h*1.6*(wrapped(n,h,w).count('\n')+1)+1 for n in notes or ()); return view_floor(sheet_no)+tall,w,tall if notes else 0.
+
+def wrapped(n,h,width):
+    import textwrap
+    return textwrap.fill(n.replace('\n',' '),int(width/(h*0.84)),subsequent_indent='     ')
 MM2PT=72/25.4
 # two line widths, 1:2, line group 0.5 (ISO 128-24 table 2): wide 0.5 mm, narrow 0.25 mm; the frame 0.7 mm (ISO 5457)
 WIDE,NARROW=0.50,0.25
@@ -1079,7 +1124,7 @@ def render(sheets,pdf_path,dxf_path=None,png_prefix=None):
     _UNCHECKED[os.path.abspath(pdf_path)]=[dict(sheet=i+1,**x) for i,sh in enumerate(sheets) for x in sh.covered_unchecked]
     with PdfPages(pdf_path,metadata=dict(Creator=gate.CREATOR)) as pdf:
         for i,sh in enumerate(sheets):
-            fig=plt.figure(figsize=(17,11)); ax=fig.add_axes([0,0,1,1]); ax.set_xlim(0,PW); ax.set_ylim(0,PH); ax.axis('off')
+            fig=plt.figure(figsize=(PW/25.4,PH/25.4)); ax=fig.add_axes([0,0,1,1]); ax.set_xlim(0,PW); ax.set_ylim(0,PH); ax.axis('off')
             batch={}   # solid polylines of one style drawn in one call, joined by NaN breaks; dashed ones each on their own so every dash pattern starts at its line's end
             for it in sh.items:
                 k=it[0]
@@ -2205,7 +2250,7 @@ def tol_text_h(lines):
     """the tolerance rows' text height: 2.2 mm, smaller only when a long block would run past its box or into the
     projection box under it (DRAWING-RULES 46); a block that would need less than TOL_TEXT_MIN prints a WARNING."""
     room=TOL_TEXT_TOP-PROJ_H-0.6   # 1.75 x the text height per row: the rendered line pitch (linespacing 1.25)
-    th=int(100*min(2.2,(TOL_W-4)/max(1e-9,_tw('\n'.join(lines),1.0)),room/(len(lines)*1.75)))/100
+    th=int(100*min(2.2,(tol_w()-2*tol_pad())/max(1e-9,_tw('\n'.join(lines),1.0)),room/(len(lines)*1.75)))/100
     if th<TOL_TEXT_MIN: warned('58',f"tolerance block text {th} mm is under {TOL_TEXT_MIN} mm: shorten the block")
     return th
 
@@ -2230,7 +2275,7 @@ def BOTTOM_ROW(info,sheet_no,n_sheets):
     DRAWN BY and APPROVED BY hold initials only; DATE, right of APPROVED BY, is the row's one date: the day the drawing was
     approved, blank until then, never the day it was drawn (the owner, 2026-12-24; approval_stamp)."""
     u=units_label(info.get('units'))
-    return [('SCALE',26,str(info.get('scale','-')),False),('UNITS',20,u,False),('SIZE',20,'B',True),
+    return [('SCALE',26,str(info.get('scale','-')),False),('UNITS',20,u,False),('SIZE',20,SHEET.split()[0],True),
             ('SHEET',26,f"{sheet_no} OF {n_sheets}",False),('DRAWN BY',25,initials_only(info['drawn'],'DRAWN BY'),False),
             ('APPROVED BY',34,initials_only(info.get('approved'),'APPROVED BY'),False),
             ('DATE',27,str(info.get('date') or '') if str(info.get('approved') or '').strip() else '',False)]
@@ -2248,15 +2293,16 @@ def projection_box(sh,a,b,c,d,pk):
     sh.txt(x+gw+3,cy,t,h=VALUE_H,ha='left',bold=True)
 
 def tol_block_rect():
-    x0=PW-FRAME_M-TB_W; return (x0-TOL_W,FRAME_M,x0,FRAME_M+TOL_H)
+    if narrow(): x1=PW-FRAME_M; return (x1-TOL_W,FRAME_M+TB_H,x1,FRAME_M+TB_H+TOL_H)
+    x0=PW-FRAME_M-TB_W; return (x0-tol_w(),FRAME_M,x0,FRAME_M+TOL_H)
 
 def cont_block_rect():
     """the continuation strip of sheets 2+: as wide as title block + tolerance block, CONT_H tall."""
-    x1=PW-FRAME_M; return (x1-TB_W-TOL_W,FRAME_M,x1,FRAME_M+CONT_H)
+    x1=PW-FRAME_M; return (x1-sum(w for _,w in cont_cols()),FRAME_M,x1,FRAME_M+CONT_H)
 
 def view_floor(sheet_no=1):
     """lowest y a view cell may use: 4 mm above the blocks (sheet 1: title block, sheets 2+: the strip)."""
-    return FRAME_M+(TB_H if sheet_no==1 else CONT_H)+4
+    return FRAME_M+(TB_H+TOL_H*narrow() if sheet_no==1 else CONT_H)+4
 
 def keepouts(sheet_no=1,revlog=None):
     """[(name, rect)] of the frame's own blocks that nothing else may touch: sheet 1 has the title block, tolerance
@@ -2357,15 +2403,16 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     m=FRAME_M
     sh.pl([(m,m),(PW-m,m),(PW-m,PH-m),(m,PH-m)],'border',closed=True)
     sh.pl([(5,5),(PW-5,5),(PW-5,PH-5),(5,PH-5)],'thin',closed=True)
-    # zones 8 x 4: numbers from the left, letters from the top (ISO 5457, 4.4)
-    for i in range(1,8):
-        x=m+i*(PW-2*m)/8; sh.line((x,5),(x,m),'thin'); sh.line((x,PH-5),(x,PH-m),'thin')
-    for i in range(8):
-        x=m+(i+.5)*(PW-2*m)/8; sh.txt(x,7.5,str(i+1),h=2.5); sh.txt(x,PH-7.5,str(i+1),h=2.5)
-    for j in range(1,4):
-        y=m+j*(PH-2*m)/4; sh.line((5,y),(m,y),'thin'); sh.line((PW-5,y),(PW-m,y),'thin')
-    for j in range(4):
-        y=m+(j+.5)*(PH-2*m)/4; L='DCBA'[j]; sh.txt(7.5,y,L,h=2.5); sh.txt(PW-7.5,y,L,h=2.5)
+    # zones, 8 x 4 on 11 x 17, always an even number: numbers from the left, letters from the top, no I or O (ISO 5457, 4.4)
+    nx,ny=2*round(PW/108),2*round(PH/140)
+    for i in range(1,nx):
+        x=m+i*(PW-2*m)/nx; sh.line((x,5),(x,m),'thin'); sh.line((x,PH-5),(x,PH-m),'thin')
+    for i in range(nx):
+        x=m+(i+.5)*(PW-2*m)/nx; sh.txt(x,7.5,str(i+1),h=2.5); sh.txt(x,PH-7.5,str(i+1),h=2.5)
+    for j in range(1,ny):
+        y=m+j*(PH-2*m)/ny; sh.line((5,y),(m,y),'thin'); sh.line((PW-5,y),(PW-m,y),'thin')
+    for j in range(ny):
+        y=m+(j+.5)*(PH-2*m)/ny; L='ABCDEFGHJKLMNP'[ny-1-j]; sh.txt(7.5,y,L,h=2.5); sh.txt(PW-7.5,y,L,h=2.5)
     for a,b in (((PW/2,5),(PW/2,m)),((PW/2,PH-5),(PW/2,PH-m)),((5,PH/2),(m,PH/2)),((PW-5,PH/2),(PW-m,PH/2))): sh.line(a,b,'border')      # centring marks (ISO 5457, 4.3)
     sh.cells=[]   # every labelled box of the title block or strip: (label, (a,b,c,d), value, value height, bold), for cell_problems
     def box(a,b,c,d,label,val,vh=VALUE_H,bold=False,dy=-1.2):
@@ -2407,13 +2454,13 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     box(x0,y0,x0+DOC_W,y0+8,'DOCUMENT TYPE',info.get('doc_type') or 'PART DRAWING',SOURCE_H)      # ISO 7200 asks for it (DRAWING-RULES 43)
     box(x0+DOC_W,y0,x1,y0+8,'SOURCE',src,SOURCE_H)
     # tolerance block left of title block; the projection box across its bottom (DRAWING-RULES 46)
-    tx0,_,tx1,ty1=tol_block_rect()
+    tx0,y0,tx1,ty1=tol_block_rect()
     sh.pl([(tx0,y0),(tx1,y0),(tx1,ty1),(tx0,ty1)],'tb',closed=True)
     projection_box(sh,tx0,y0,tx1,y0+PROJ_H,projection_key(info.get('projection')))
     tol=check_tol(info.get('tol'),info.get('units')) or tol_block(info.get('units'),info.get('process'))
-    sh.txt(tx0+2,y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
+    sh.txt(tx0+tol_pad(),y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
     lines=str(tol).split('\n')
-    sh.txt(tx0+2,y0+TOL_TEXT_TOP,tol,h=tol_text_h(lines),ha='left',va='top')
+    sh.txt(tx0+tol_pad(),y0+TOL_TEXT_TOP,tol,h=tol_text_h(lines),ha='left',va='top')
     if sheet_no==1 and info.get('revlog') is not None:
         revlog_table(sh,info['revlog'])
     sh.frame_span=(i0,len(sh.items)); sh.sheet_no=sheet_no
@@ -2422,6 +2469,10 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
 CONT_COLS=(('UNLESS OTHERWISE SPECIFIED',TOL_W-6),('COMPANY',46),('PART / DWG NO.',45),('REV',14),('SIZE',12),
            ('SCALE',27),('UNITS',18),('SHEET',22))   # widths in mm, 270 in all = tolerance block + title block;
 # SCALE holds a scale such as '1:12.5' and UNITS 'inches' at the standard size, 1 mm clear. The widths are fixed: no text changes them
+
+def cont_cols():
+    """the strip's boxes on this sheet: a narrow sheet leaves out the one that points at sheet 1 for the tolerances."""
+    return CONT_COLS[PW-2*FRAME_M<TB_W+TOL_W:]
 
 def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
     """sheets 2+ (DRAWING-RULES 98; the owner 2026-12-21, option B): one CONT_H strip with the drawing
@@ -2432,10 +2483,10 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
     first=('TOLERANCES + NOTES: SEE SHEET 1',False); lab1='UNLESS OTHERWISE SPECIFIED'
     vals={'UNLESS OTHERWISE SPECIFIED':first,
           'COMPANY':(company_text(info),True),'PART / DWG NO.':(info['pn'],True),
-          'REV':(info.get('rev','1'),True),'SIZE':('B',True),'SCALE':(info.get('scale','-'),False),
+          'REV':(info.get('rev','1'),True),'SIZE':(SHEET.split()[0],True),'SCALE':(info.get('scale','-'),False),
           'UNITS':(units_label(info.get('units')),False),'SHEET':(f"{sheet_no} OF {n_sheets}",False)}
     x=x0
-    for lab,w in CONT_COLS:
+    for lab,w in cont_cols():
         v,b=vals[lab]; v=str(v)
         if lab=='COMPANY':   # logo picture or name, as on sheet 1 (DRAWING-RULES 43, 98)
             sh.pl([(x,y0),(x+w,y0),(x+w,y1),(x,y1)],'thin',closed=True); sh.txt(x+1,y1-1,lab,h=1.8,ha='left',va='top')
@@ -2484,8 +2535,9 @@ def revlog_layout(rows,max_h=REVLOG_MAX_H):
         if tot<=max_h or max(hd,ho)<=REVLOG_HMIN+1e-9: return cells,hts,(hd,ho),tot
         hd=round(max(REVLOG_HMIN,hd-0.1),2); ho=round(max(REVLOG_HMIN,ho-0.1),2)
 
-def revlog_rect(rows,x1=PW-10,y1=PH-10):
+def revlog_rect(rows,x1=None,y1=None):
     """page rect (x0,y0,x1,y1) the rev log table will occupy: title + header + rows (wrapped heights)."""
+    x1,y1=x1 or PW-FRAME_M,y1 or PH-FRAME_M
     tot=revlog_layout(rows)[3]
     return (x1-sum(REVLOG_COLS),y1-tot,x1,y1)
 
@@ -2496,10 +2548,11 @@ def _fit(t,w,h,hmin=1.3):
         n=max(3,int((w-1.5)/(h*0.82))-3); t=t[:n].rstrip()+'...'
     return t,h
 
-def revlog_table(sh,rows,x1=PW-10,y1=PH-10):
+def revlog_table(sh,rows,x1=None,y1=None):
     """Rev | Description | By | Date table in the top-right corner of sheet 1. rows: revs.RevEntry list
     (already filtered/capped by revs.table_rows). Same width and corner always; long text wraps, rows grow.
     Returns its rect and reserves it in sh.rects."""
+    x1,y1=x1 or PW-FRAME_M,y1 or PH-FRAME_M
     cells,hts,(hd,ho),tot=revlog_layout(rows)
     x0,y0=x1-sum(REVLOG_COLS),y1-tot; rh=REVLOG_RH
     xs=np.cumsum([x0]+list(REVLOG_COLS))
@@ -2776,11 +2829,9 @@ def edit_notes(notes, edit=None, add=None):
 def notes_block(sh,x,y,notes,h=2.6,title='NOTES:',width=136,start=1,anchor=True):
     """a numbered list under its title, from `start`; returns the y below it. anchor=False: not the sheet's NOTES (a problem
     list), so revision triangles and note flags never land on it."""
-    import textwrap
     sh.txt(x,y,title,h=3.0,ha='left',va='top',bold=True)
     yy=y-5
-    nc=int(width/(h*0.84))
-    notes=[textwrap.fill(n.replace('\n',' '),nc,subsequent_indent='     ') for n in notes]
+    notes=[wrapped(n,h,width) for n in notes]
     for i,n in enumerate(notes,start):
         sh.txt(x,yy,f"{i}.  {n}",h=h,ha='left',va='top')
         nh=h*1.6*(n.count('\n')+1)
@@ -2793,7 +2844,7 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     """<pdf minus .pdf>.checks.json: what the engine's drawing rules found, plus the printed notes, for project gates."""
     sha=hashlib.sha256(open(out_pdf,'rb').read()).hexdigest()[:16]
     d=dict(pn=pn,pdf_sha=sha,engine_rules='2027-01-02',tangent_edges_in_pictorial=True,tangent_edges_all_views=True,
-           dotted_explode_lines=True,notes=list(notes or []),tol_block=tol or tol_block(),units=UNITS)
+           dotted_explode_lines=True,notes=list(notes or []),tol_block=tol or tol_block(),units=UNITS,sheet_size=SHEET)
     if log is not None:
         d['balloon_views']=log.views
         d['not_ballooned']=sorted(map(str,(extra or {}).get('not_ballooned',[])))

@@ -116,6 +116,7 @@ These are about the model; the full rule is in CAD-RULES.md.
     - Bottom row: SCALE, UNITS, SIZE, SHEET, DRAWN BY, APPROVED BY, DATE. Initials only, one date (57).
     - The finish is a note, only when the engineer asks for one: see 43a.
     - Every value prints at one size; only text too long for its box wraps or shrinks. Boxes never move.
+43b. **The sheet template sets the paper size:** 11 x 17 (B) unless the spec's `sheet_size` or this PC's `local.toml` names another of SolidWorks' sizes: A, A portrait, B to E, A4, A4 portrait, A3 to A0. Typed page places are for the size they were typed on. [build: test_sheet_sizes]
 43a. **A finish prints only when the engineer asks for it:** picked from the finish list (`python drawing/finishes.py`) or typed, as the note `FINISH: ...`, with the engineer's initials in `asked_for`. Never added by itself. [build: test_finish_list]
 98. **Sheets 2 and later carry one thin continuation strip, not the full title block,** and point to sheet 1 for tolerances and notes. [build: test_title_block]
 
