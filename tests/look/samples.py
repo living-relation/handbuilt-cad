@@ -49,6 +49,29 @@ def inch_block(out):
                         extra_sheets=[dict(views=['front', 'top', 'right'], hide_views=['right'])]), os.path.join(out, 'inch_block.pdf'))
 
 
+def brake_die(out):
+    """a V die for a press brake: the tooling block with its ground-surfaces line, and the end profile large on sheet 2 (rule 58d)."""
+    import math
+    from build123d import Axis, Plane, Polygon, export_step, extrude, fillet
+    import part
+    top, half, slot, x = 3.5, .5, .06, 12 * IN
+    root = top - half / math.tan(math.radians(44)); neck = root + slot / math.tan(math.radians(44)); floor = neck - .12
+    side = [(.25, 0), (.25, .5), (1, .5), (1, top), (half, top), (slot, neck), (slot, floor)]
+    pts = [(y * IN, z * IN) for y, z in side + [(-y, z) for y, z in reversed(side)]]
+    b = extrude(Plane.YZ * Polygon(*pts, align=None), x)
+    b = fillet([e for e in b.edges().filter_by(Axis.X) if abs(e.center().Z - top * IN) < .01 and abs(abs(e.center().Y) - half * IN) < .01], .06 * IN)
+    step = os.path.join(out, 'brake_die.step'); export_step(b.solids()[0], step)
+    at = lambda y, z: (x, y * IN, z * IN)
+    part.make_part(dict(file=step, pn='LOOK-9', title='SAMPLE V DIE, 1.000 V, 88 DEG', material='4140 STEEL', process='brake_die, mill', process_confirmed=True, model_units='in',
+                        shown_decimals=dict(unit='in', decimals=3, zeros=True, angle=0), revs=[('A', 'Initial', '', 'TP')],
+                        notes=['GRIND TOP FACE, V FACES, SHOULDER RADII, SEATING FACES AND TANG SIDES.', 'HARDEN WORKING SURFACES TO 52 HRC MIN, .079 DEEP MIN.', 'MAX LOAD: TBD BY ENGINEER.'],
+                        extra_sheets=[dict(views=['front', 'top', 'right'], hide_views=['front', 'top'], scale='2:1', view_at={'right': (215, 165)}, dims=[
+                            ('ord', 'right', 'u', 'below', at(-1, 0), [(at(-half, top), 'V OPENING LEFT'), (at(-.25, 0), 'TANG LEFT'), (at(-slot, floor), 'RELIEF SLOT LEFT'), (at(slot, floor), 'RELIEF SLOT RIGHT'),
+                                                                      (at(.25, 0), 'TANG RIGHT'), (at(half, top), 'V OPENING RIGHT'), (at(1, .5), 'BODY')]),
+                            ('ord', 'right', 'v', 'left', at(-.25, 0), [(at(-1, .5), 'SEATING FACE'), (at(-slot, floor), 'RELIEF SLOT BOTTOM'), (at(-slot, neck), 'RELIEF SLOT TOP'), (at(-1, top), 'TOP FACE')]),
+                            ('ang', 'right', at(0, root), at(-half, top), at(half, top), {'r': 20})])]), os.path.join(out, 'brake_die.pdf'))
+
+
 def hole_walls(out):
     """a milled U-bracket: a hole through both wings, one through the near wing only, and a base hole counterbored from below, so the
     words for walls (THRU ALL, THRU NEAR SIDE ONLY) and a callout in the view that shows the step are in a sample (rules 21a, 21b)."""
@@ -110,7 +133,7 @@ def _example(spec, out, name, weld=False):
     (sheetmetal.make_weldment if weld else part.make_part)(getattr(make_sample, spec)(out), os.path.join(out, name + '.pdf'))
 
 
-SAMPLES = dict(plate=plate, inch_block=inch_block, hole_walls=hole_walls, assembly=assembly, circuit_board=circuit_board, sheet_metal=sheet_metal, bent_bar=bent_bar, weldment=weldment)
+SAMPLES = dict(plate=plate, inch_block=inch_block, brake_die=brake_die, hole_walls=hole_walls, assembly=assembly, circuit_board=circuit_board, sheet_metal=sheet_metal, bent_bar=bent_bar, weldment=weldment)
 
 
 def main(engine, out, names):

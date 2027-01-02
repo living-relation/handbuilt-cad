@@ -262,13 +262,14 @@ def _other_face(r, q=0):
 
 
 def test_flat_pattern_sheet_of_a_slanted_flange(tmp_path):
-    """rules 50a, 81, 83: 0,0 off the metal is said, with a corner to zero on; bend ordinates carry the bend's tag, a slanted
-    one LEFT and RIGHT in both directions; its angle is a reference; sizes print as modeled."""
+    """rules 50a, 81, 83: 0,0 off the metal is said, with a corner to zero on; bend ordinates are values alone (51), a slanted
+    line by both of its ends; its angle is a reference; sizes print as modeled."""
     (t,), ck = _texts(tmp_path, tray(), units='mm', model_units='mm')
-    for want in ('0,0 (OFF PART)', 'ZERO ON METAL USE THE CORNER AT X 22.1, Y 0', '20.0 B1', '27.0 B2', '113.0 B3 LEFT',
-                 '143.0 B3 RIGHT', '110.0 B3 LEFT', '80.0 B3 RIGHT', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3X ⌀6 THRU', 'R2',
+    for want in ('0,0 (OFF PART)', 'ZERO ON METAL USE THE CORNER AT X 22.1, Y 0', '20.0', '27.0', '113.0',
+                 '143.0', '110.0', '80.0', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3X ⌀6 THRU', 'R2',
                  'FORMED DIMENSIONS ON SHEET 1 GOVERN', 'SAME SIDE AS TOP VIEW, SHEET 1'):
         assert want in t, want
+    assert not any(w in t for w in ('B3 LEFT', 'B3 RIGHT', '20.0 B1'))
     assert ck['origin_on_part'] is False and ck['side'] == 'same' and ck['formed_sheets'] == [1]
 
 

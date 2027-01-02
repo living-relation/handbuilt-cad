@@ -48,11 +48,11 @@ def _mm():
 # --- what an opening is -------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize('sketch, a, text', [
-    (SlotOverall(20, 6), 0, 'SLOT 6 X 14 CENTER TO CENTER THRU'),
-    (SlotOverall(20, 6), 90, 'SLOT 6 X 14 CENTER TO CENTER THRU'),
-    (SlotOverall(20, 6), 30, 'SLOT 6 X 14 CENTER TO CENTER THRU\n30° TO HORIZONTAL'),
-    (SlotOverall(20, 6), 150, 'SLOT 6 X 14 CENTER TO CENTER THRU\n30° TO HORIZONTAL'),
-    (SlotOverall(20.25, 6.15), 0, 'SLOT 6.15 X 14.1 CENTER TO CENTER THRU'),      # the model's own size (rule 50a)
+    (SlotOverall(20, 6), 0, '6 X 14 CENTER TO CENTER THRU'),
+    (SlotOverall(20, 6), 90, '6 X 14 CENTER TO CENTER THRU'),
+    (SlotOverall(20, 6), 30, '6 X 14 CENTER TO CENTER THRU\n30° TO HORIZONTAL'),
+    (SlotOverall(20, 6), 150, '6 X 14 CENTER TO CENTER THRU\n30° TO HORIZONTAL'),
+    (SlotOverall(20.25, 6.15), 0, '6.15 X 14.1 CENTER TO CENTER THRU'),      # the model's own size (rule 50a)
 ])
 def test_a_slot_is_one_callout_and_its_centre(sketch, a, text):
     """the way the engineer picks with spec slot_style 'center_to_center' (rule 53a)."""
@@ -105,8 +105,8 @@ def test_unequal_corners_are_not_one_callout():
 
 def test_slots_and_cutouts_are_sized_and_placed_on_the_flat_pattern_only(tmp_path):
     got, ck, formed, flat = draw(tmp_path, cut(21, 18, SlotOverall(20, 6)), cut(21, 53, SlotOverall(20, 6)), cut(57, 36, RectangleRounded(12, 30, 2.5)), hole(8, 8, 5), slot_style='center_to_center')
-    assert got == {'SLOT 6.0 X 14.0 CENTER TO CENTER THRU': 2, 'R2.5': 4} and ck['cutouts_not_sized'] == []
-    assert '2X SLOT 6.0 X 14.0 CENTER TO CENTER THRU' in flat
+    assert got == {'6.0 X 14.0 CENTER TO CENTER THRU': 2, 'R2.5': 4} and ck['cutouts_not_sized'] == []
+    assert '2X 6.0 X 14.0 CENTER TO CENTER THRU' in flat
     for place in ('21.0', '18.0', '53.0', '51.0', '63.0'):
         assert place in flat and place not in formed
     assert 'SLOT' not in formed and 'R3.0' not in formed and 'R2.5' not in formed
@@ -121,7 +121,7 @@ def test_a_slot_reads_on_the_flat_pattern_as_on_a_machined_part(tmp_path):
     assert got == {'R3.0': 4, 'R2.5': 4} and ck['cutouts_not_sized'] == [] and '4X R3.0' in flat and '4X R2.5' in flat
     for place in ('14.0', '28.0', '18.0', '53.0', '51.0', '63.0'):      # each slot's two radius centres, and the window's sides
         assert place in flat
-    assert '21.0' in flat.replace('121.0', '') and all(w not in flat for w in ('SLOT 6', 'CENTER TO CENTER', 'LOCATED BY THEIR CENTERS', 'R3.0 THRU'))      # 21: the window's low side, not a slot's middle
+    assert '21.0' in flat.replace('121.0', '') and all(w not in flat for w in ('6.0 X 14', 'CENTER TO CENTER', 'LOCATED BY THEIR CENTERS', 'R3.0 THRU'))      # 21: the window's low side, not a slot's middle
     assert 'SLOT' not in formed and 'R3.0' not in formed and not json.load(open(tmp_path / 'p.checks.json'))['drafting_warnings']
 
 
@@ -137,7 +137,7 @@ def test_only_slots_no_holes(tmp_path):
 
 def test_a_slot_in_the_flange_and_a_window_across_the_bend(tmp_path):
     solid_tools = (in_flange(SlotOverall(14, 5)), Pos(82, 60, 4) * Box(20, 8, 12))
-    got, _, formed, flat = draw(tmp_path, *solid_tools, slot_style='center_to_center'); assert got['SLOT 5.0 X 9.0 CENTER TO CENTER THRU'] == 1 and len(got) == 1
+    got, _, formed, flat = draw(tmp_path, *solid_tools, slot_style='center_to_center'); assert got['5.0 X 9.0 CENTER TO CENTER THRU'] == 1 and len(got) == 1
     assert '56.0' in flat and '64.0' in flat and 'R2.5' not in formed
 
 
@@ -155,7 +155,7 @@ def test_equal_radii_of_odd_shapes_are_counted_together(tmp_path):
 def test_a_wide_blank_keeps_its_ordinates_inside_the_frame(tmp_path):
     """a blank about 200 long and 100 or more high stopped the drawing: its left ordinates ran over the border."""
     solid = H.TU.strip([150, 90, 45], w=100, t=TT, r=2.0).cut(cut(30, 50, SlotOverall(24, 7))).solids()[0]
-    _, ck, _ = H.draw(tmp_path, solid, slot_style='center_to_center'); assert ck['cutout_callouts'] == [{'text': 'SLOT 7.0 X 17.0 CENTER TO CENTER THRU', 'qty': 1}]
+    _, ck, _ = H.draw(tmp_path, solid, slot_style='center_to_center'); assert ck['cutout_callouts'] == [{'text': '7.0 X 17.0 CENTER TO CENTER THRU', 'qty': 1}]
     _, ck, _ = H.draw(tmp_path, solid); assert ck['cutout_callouts'] == [{'text': 'R3.5', 'qty': 2}]
 
 
@@ -165,14 +165,14 @@ def test_words_typed_on_a_slot_move_to_the_flat_pattern(tmp_path):
     tools = cut(20, 18, SlotOverall(20, 6)), cut(20, 53, SlotOverall(20, 6)); mine = 'SLOT 6.0 +0.2/-0.0 X 20.0 THRU'
     note = lambda t: dict(auto_align=False, dims=[('note', 'top', (20 - 42, 18 - 35, TT), t, 30, 30)])                # the engine centres the part
     got, _, formed, flat = draw(tmp_path, *tools, **note(mine)); assert got == {mine: 1, 'R3.0': 2} and mine not in formed      # the other slot keeps its end radius
-    got, _, formed, flat = draw(tmp_path, *tools, slot_style='center_to_center', **note(mine)); assert got == {mine: 1, 'SLOT 6.0 X 14.0 CENTER TO CENTER THRU': 1} and mine not in formed
+    got, _, formed, flat = draw(tmp_path, *tools, slot_style='center_to_center', **note(mine)); assert got == {mine: 1, '6.0 X 14.0 CENTER TO CENTER THRU': 1} and mine not in formed
     got, _, formed, _ = draw(tmp_path, *tools, **note('2X ' + mine)); assert got == {mine: 2} and 'SLOT' not in formed      # the engineer's words size both: no radius beside them
 
 
 def test_a_count_that_fits_no_group_stays_where_it_was_typed(tmp_path, capsys):
     tools = [cut(x, 35, SlotOverall(20, 6), 90) for x in (15, 35, 55)]; t = '2X SLOT 6.0 X 20.0 THRU'
     got, _, formed, _ = draw(tmp_path, *tools, auto_align=False, dims=[('note', 'top', (15 - 42, 0, TT), t, 30, 30)], slot_style='center_to_center')
-    assert got == {'SLOT 6.0 X 14.0 CENTER TO CENTER THRU': 3} and t in formed and 'does not say which' in capsys.readouterr().out
+    assert got == {'6.0 X 14.0 CENTER TO CENTER THRU': 3} and t in formed and 'does not say which' in capsys.readouterr().out
 
 
 def test_another_note_on_a_slot_stays_on_the_formed_view(tmp_path):
@@ -184,14 +184,14 @@ def test_a_supplied_blank_is_sized_too(tmp_path):
     solid = angle(cut(20, 18, SlotOverall(20, 6)), cut(57, 36, RectangleRounded(12, 30, 2.5))); r = U.unfold(solid, .42)
     _, ck, _ = H.draw(tmp_path, solid, sm=dict(flat=r.flat, bends=r.bends)); assert {c['text'] for c in ck['cutout_callouts']} == {'R3.0', 'R2.5'}
     _, ck, _ = H.draw(tmp_path, solid, sm=dict(flat=r.flat, bends=r.bends), slot_style='center_to_center')
-    assert {c['text'] for c in ck['cutout_callouts']} == {'SLOT 6.0 X 14.0 CENTER TO CENTER THRU', 'R2.5'} and 'R2.5' not in sheets(tmp_path)[0]
+    assert {c['text'] for c in ck['cutout_callouts']} == {'6.0 X 14.0 CENTER TO CENTER THRU', 'R2.5'} and 'R2.5' not in sheets(tmp_path)[0]
 
 
 # --- where the words go -------------------------------------------------------------------------------------------------
 
 def test_a_leader_keeps_off_the_openings():
     from shapely.geometry import box
-    q = box(50, 40, 90, 60); tips = [np.array(p, float) for p in ((80, 60), (60, 60), (80, 40), (60, 40))]; t = 'SLOT 6.0 X 14.0 CENTER TO CENTER THRU'
+    q = box(50, 40, 90, 60); tips = [np.array(p, float) for p in ((80, 60), (60, 60), (80, 40), (60, 40))]; t = '6.0 X 14.0 CENTER TO CENTER THRU'
     tip, off = SM._callout_spot(tips, 0, t, (14, 12), (20, 20, 200, 160), [], [], openings=[q])
     lead = SM._callout_lead(tip, off, 0); assert not q.buffer(-.1).intersects(lead) and not SM._callout_box(tip, off, t, 2.5).intersects(q)
     wall = [box(20, 63, 200, 160), box(20, 20, 200, 37), box(95, 20, 200, 160), box(20, 20, 45, 160)]

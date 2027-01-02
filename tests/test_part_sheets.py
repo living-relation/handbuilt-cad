@@ -105,7 +105,7 @@ def test_section_cut_line_is_on_its_parent_view(tmp_path, capture):
 
 
 def test_named_ordinates_hole_table_angle_and_section_caption_below(tmp_path, capture):
-    """Rules 51, 52, 65, 67: names on ordinate lines, positive values from the bottom-left 0, a hole table with size lines and
+    """Rules 51, 52, 65, 67: values alone on ordinate lines, positive values from the bottom-left 0, a hole table with size lines and
     datums, and the section caption under the ordinate text."""
     f = _plate(tmp_path)
     holes = [((-20, -8, 10), 'HOLE'), ((20, -8, 10), 'HOLE')]
@@ -119,15 +119,14 @@ def test_named_ordinates_hole_table_angle_and_section_caption_below(tmp_path, ca
     part.make_part(sp, str(tmp_path / 'o.pdf'))
     sh = capture[0]
     t = _texts(sh)
-    assert '0 END FACE' in t or 'END FACE 0' in t
-    assert 'HOLE 10' in t and 'END 60' in t
+    assert '10' in t and '60' in t and not any(w in x.split() for x in t for w in ('END', 'WALL')) and 'HOLE' not in t      # the values alone (rule 51)
     assert not any(x.startswith('-') and x[1:2].isdigit() for x in t)
     for want in ('HOLE TABLE', 'TAG', 'X LOC', 'Y LOC', 'SIZE', 'A1', 'A2', '⌀4.0 THRU', '0,0 = LEFT EDGE, BOTTOM EDGE', '90°'):
         assert want in t
     assert 'A1 - A2: ⌀4.0 THRU' not in t                  # the size line went into the SIZE column (rule 52)
     assert t.count('⌀4.0 THRU') == 2
     cap = [it for it in sh.items if it[0] == 'tx' and it[3] == 'SECTION A-A'][0]
-    ordtxt = [it for it in sh.items if it[0] == 'tx' and str(it[3]).startswith(('EDGE', 'WALL', '0.0 EDGE', '30.0'))]
+    ordtxt = [it for it in sh.items if it[0] == 'tx' and str(it[3]) in ('0', '30') and it[2] < 200 and abs(it[1] - cap[1]) < 60]
     assert ordtxt
     low = min(dwg._text_box(it)[1] for it in ordtxt)
     assert dwg._text_box(cap)[3] <= low + 1e-6                # caption top is under the lowest ordinate text

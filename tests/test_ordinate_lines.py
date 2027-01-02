@@ -86,7 +86,7 @@ def test_every_place_reads_below_or_left_however_far_its_line_runs():
     (X, Y), _ = plan(blank(HOLE(185, 60), HOLE(20, 30), HOLE(150, 95)), bend)
     assert not any(r['far'] for q in (X, Y) for r in q.values())
     assert Y['60']['q'] == pytest.approx(185) and X['150']['q'] == pytest.approx(95)      # each line still runs to its hole
-    assert X['120 B1']['q'] == pytest.approx(0) and Y['70 B2']['q'] == pytest.approx(0)       # a bend line's place starts at its near end
+    assert X['120']['q'] == pytest.approx(0) and Y['70']['q'] == pytest.approx(0)       # a bend line's place starts at its near end
 
 
 def test_a_bend_line_is_dashed_its_place_below_and_its_tag_at_the_other_end():
@@ -97,8 +97,9 @@ def test_a_bend_line_is_dashed_its_place_below_and_its_tag_at_the_other_end():
         got = SM.flat_pattern_sheet(sh, flat, bends, SM.gauge('steel', 16), 1.5, dict(pn='P-1', title='PLATE', material='CRS', drawn='DG'), 1, 1, {})
         x0, y0, x1, y1 = got['view'].bbox()
         dashed = [it for it in sh.items if it[0] == 'pl' and it[2] == 'bend']; assert len(dashed) == 2 and dwg.STY['bend'][1] and got['bend_line_style'] == 'dashed'
-        tx = {str(it[3]): it for it in sh.items if it[0] == 'tx'}; place = lambda end: next(it for t, it in tx.items() if t.endswith(end) and t != end.strip())
-        assert place(' B1')[2] < y0 and place(' B2')[1] < x0                       # its place: below, and on the left
+        tx = {str(it[3]): it for it in sh.items if it[0] == 'tx'}; f = 25.4 if units == 'in' else 1.
+        place = lambda v: next(it for t, it in tx.items() if t.replace('.', '', 1).isdigit() and abs(float(t) * f - v) < .2)      # the value alone, no name (rule 51)
+        assert place(120)[2] < y0 and place(70)[1] < x0                       # its place: below, and on the left
         assert tx['B1'][2] > y1 and tx['B2'][1] > x1                               # its tag: at the top end, and at the right end
         assert any('BEND LINES ARE BEND CENTER LINES (THIN DASHED)' in t for t in tx) or any('THIN DASHED' in str(n) for n in got.get('notes', []))
     SM.set_units('mm')
@@ -106,7 +107,7 @@ def test_a_bend_line_is_dashed_its_place_below_and_its_tag_at_the_other_end():
 
 def test_close_places_of_a_flat_pattern_stand_clear_of_each_other():
     """with every place on the same two sides, places a millimetre or two apart bunch: their values keep a clear gap, over half
-    a text height, so three of them read apart (found on the sheet metal sample: 3, 2.94 B3 and 2.8392 stood line on line)."""
+    a text height, so three of them read apart (found on the sheet metal sample: 3, 2.94 and 2.8392 stood line on line)."""
     flat = blank(HOLE(20, 50, 1), HOLE(60, 51.5, 1), HOLE(100, 54, 1)); sh = Sheet()
     SM.flat_pattern_sheet(sh, flat, [], SM.gauge('steel', 16), 1.5, dict(pn='P-1', title='PLATE', material='CRS', drawn='DG'), 1, 1, dict(flat_scale=1.0))
     ys = sorted(it[2] for it in sh.items if it[0] == 'tx' and str(it[3]) in ('50', '51.5', '54')); assert len(ys) == 3

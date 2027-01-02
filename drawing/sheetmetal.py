@@ -928,8 +928,8 @@ def sheets_text(nos):
 
 def bend_ordinates(bends, x0=0.0, y0=0.0):
     """([(across, name), ...], [(up, name), ...]) of the bend lines from the blank's 0,0 at (x0, y0), named (rules 51, 81):
-    a square line once by its tag (B1); a slanted one by both of its ends, B3 LEFT and B3 RIGHT, the same two names in both
-    directions. Bends at one place share a line."""
+    a square line once by its tag (B1); a slanted one by both of its ends, B3 LEFT and B3 RIGHT. The names are for the check
+    report and for sizes typed by name, never printed (rule 51): the bend's tag stands on its line. Bends at one place share a line."""
     out = ([], [])
     for b in bends:
         ax = _bend_axis(b)
@@ -988,7 +988,7 @@ def flat_ordinates(face, bb, bends, V, s, across=None):
             got.append(dict(v=v, text=t, bent=any(abs(v - q) <= .05 for q in bent), q=qb if far else qa, centre=mb if far else ma, far=int(far), n=1 if edge else len(own)))
         for v, n in bend_ordinates(bends, *low)[k]:            # bend lines: below and left, with every other place
             q = min(float(p[1 - k] - low[1 - k]) for b in bends for p in (b['p0'], b['p1']) if abs(p[k] - low[k] - v) <= .06)
-            got.append(dict(v=v, text=f"{dwg.size_at('flat pattern', 'XY'[k], v, n, exact=not across)} {n}", q=q, centre=False, far=0, n=1))
+            got.append(dict(v=v, text=f"{dwg.size_at('flat pattern', 'XY'[k], v, n, exact=not across)}", q=q, centre=False, far=0, n=1))
         out.append(got)
     return out
 
@@ -1166,7 +1166,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         tip = pts[0]
         if off is None:
             find = lambda t, **kw: _callout_spot(pts, r, t, usual, (x0, y0, x1, y1), lines_, dots, **dict(dict(ords=ords, taken=taken, leads=leads, outline=cut, openings=openings), **kw))
-            two = re.sub(r'^(\S.*?\d( WIDE)?) (X \d|X \.\d)', r'\1\n\3', txt, count=1)      # a cut-out's size on two lines, where one line finds no room
+            two = re.sub(r'^(\S*?\d( WIDE)?) (X \d|X \.\d)', r'\1\n\3', txt, count=1)      # a cut-out's size on two lines, where one line finds no room
             three = txt.replace(' CENTER TO CENTER', '\nCENTER TO CENTER', 1)
             got, txt = next(((g, t) for kw in (dict(soft=runs), dict(soft=runs, back=True), dict(soft=runs, least=True)) for t in dict.fromkeys((txt, two, three)) if (g := find(t, clear_only=True, **kw))), (None, txt))      # off the ordinates' lines wherever there is room (rule 62a)
             tip, off = got or find(txt)
@@ -1189,7 +1189,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         co = sm.get('callout_off', {}); off = next((co[k] for k in (dlen(dia), dwg.fmt(dia, 2)) if k in co), None)
         put_callout(pts, dia * s / 2, txt, off, (12 + 6 * i, 10 + 5 * i))
     # slots and cut-outs: one callout for each kind, then one for each arc size of the odd shapes (rule 81a)
-    words = {}; cut_said = two_dims; kinds = {}; arcs = {}
+    words = {}; cut_said = two_dims; kinds = {}; arcs = {}; arc_c = {}
     for c, t in sm.get('_cut_words') or []:
         q = next((k for k in cuts if own_blank and k.poly.centroid.distance(_spt(low + np.array(c.poly.centroid.coords[0]))) < .05), None)
         words.update({id(k): t for k in ([q] if q else [k for k in cuts if k.name == c.name and not own_blank])})
@@ -1200,11 +1200,14 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         kinds.setdefault(t, []).append(c)
         for r, q in [] if c.kind == 'slot' and id(c) in words else c.radii:      # the engineer's own words size this slot: no radius callout beside them
             with dwg.placed(view='flat pattern', name='cutout'):
-                arcs.setdefault(dlen(r, kind='radius') + (f' {end}' if end and not t else ''), []).append(on(q))      # a pocket's depth goes with its radius, as a blind slot's does (rule 53)
+                arcs.setdefault(dlen(r, kind='radius') + (f' {end}' if end and not t else ''), []).append(on(q)); arc_c.setdefault(tuple(np.round(on(q), 4)), (c.arc_center.get(tuple(q)), r * s))      # a pocket's depth goes with its radius, as a blind slot's does (rule 53)
     for t, cc in ((t, cc) for t, cc in kinds.items() if t):
         n = len(cc); cut_said.append(dict(text=t, qty=n))
         put_callout([on(q) for c in sorted(cc, key=lambda c: c.poly.centroid.coords[0][::-1]) for q in c.tips()], 0, (f"{n}X " if n > 1 else '') + t, sm.get('callout_off', {}).get(t), (14, 12))
     for t, pts in arcs.items():
+        ctr, rp = arc_c[tuple(np.round(pts[0], 4))]      # the dimensioned radius shows its centre (rule 54b)
+        if ctr is not None and not any(np.linalg.norm(on(ctr) - q) < .5 for q, _ in dots):
+            dwg.radius_mark(sh, on(ctr), rp)
         put_callout(pts, 0, (f"{len(pts)}X " if len(pts) > 1 else '') + f"R{t}", sm.get('callout_off', {}).get(f"R{t}"), (8, 8)); cut_said.append(dict(text=f"R{t}", qty=len(pts)))
     # ordinates from the bottom-left corner (flat_ordinates)
     far_ = [[r for r in rows[k] if r['far']] for k in (0, 1)]

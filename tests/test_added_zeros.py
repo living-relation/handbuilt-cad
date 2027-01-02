@@ -52,7 +52,7 @@ LIN = dict(ordinates=False, dims=[('lin', 'top', B(20, 15), B(40, 15), 'h', 'bel
     ({'size': '20.00', 'view': 'top', 'axis': 'X'}, {}, '20.00'),                       # the engine's own ordinates
     ({'size': '100.00', 'view': 'front'}, {}, '100.00'),                                 # an overall size
     ({'size': '60.00', 'view': 'right'}, dict(ordinates=False), '60.00'),                # the same, as a plain dimension
-    ({'size': '70.00', 'name': 'BORE'}, dict(dims=[ORD]), '70.00 BORE'),
+    ({'size': '70.00', 'name': 'BORE'}, dict(dims=[ORD]), '70.00'),
     ({'size': '40.00', 'name': 'A2'}, dict(dims=[TABLE]), '40.00'),                      # a hole table place
     ({'size': '20.00', 'name': 'PITCH'}, LIN, '20.00'),
     ({'size': '2.00', 'view': 'C'}, dict(details=[DETAIL]), '2.00'),                     # a detail's own dimension
