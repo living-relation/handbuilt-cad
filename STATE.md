@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: b319d54
-Updated: 2027-01-02 -- Claude (the toolkit owns its drawing values and never copies from the vault; question V1 is open)
+Last_Verified_SHA: 32eec90
+Updated: 2027-01-02 -- Claude (auxiliary views show the whole part, their labels clear of other views; V1 answered; no question is open)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -14,11 +14,10 @@ Updated: 2027-01-02 -- Claude (the toolkit owns its drawing values and never cop
 
 ## Next Single Step
 - [NEXT] Build the tickets labelled ready-for-agent (issues 312 to 320, 323).
-- [NEXT] Build the owner's answer to V1 (notes nobody typed), BACKLOG.md under Open questions, once it is given.
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 This toolkit owns its drawing values and never copies from the vault; 2027-01-02 The word ASSEMBLY on a parts list row is no process; 2027-01-02 A typed callout's width and depth count (DECISIONS.md)
+- Latest_ADR: 2027-01-02 An auxiliary view shows every visible edge of the whole part; 2027-01-02 The notes the program writes itself stay; 2027-01-02 This toolkit owns its drawing values and never copies from the vault (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)

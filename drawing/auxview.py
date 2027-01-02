@@ -3,7 +3,7 @@
 A size goes only in a view where the feature is parallel to the screen (the owner, 2026-12-24), so each angled face with holes in
 it gets its own view, square to the face: VIEW A, with a viewing arrow A at the face. It works the way Fusion, SolidWorks,
 Inventor and Onshape make one: projected square off the edge the face shows as in a standard view (the parent), lined up with it, turned
-with it, at the parent's scale, and only the face itself is drawn. It holds the hole callouts (the same as a straight hole's,
+with it, at the parent's scale. Like every projected view it shows all the visible edges of the whole part, not the face alone. It holds the hole callouts (the same as a straight hole's,
 part.hole_callouts) and the hole places, ordinates from the face's bottom-left corner; the parent gets the angle of the face.
 
 No room lined up: the view moves, still turned as it would be there, so it needs no turning note. No room on the sheet: part._make_part
@@ -33,7 +33,10 @@ MIN_HOLE = 2.5                            # page mm: a hole drawn smaller than t
 ALIKE = 3                                 # more directions than this with the very same callouts share one view, and its callout counts them all
 ARROW_ROOM = 20.0                         # page mm between the face and its view, for the viewing arrow and its letter
 FAR_TIP = 8.0                             # page mm: an arrow tip farther than this from its face is listed
-ORD_AT = 9.0                              # page mm from the face to its ordinate values
+ORD_AT = 9.0                              # page mm from the part's outline to the ordinate values
+VIEW_GAP = 6.0                            # page mm kept clear round the view and its callouts
+LABEL_GAP = 3.0                           # page mm from the view down to its own label
+LABEL_ROOM = 12.0                         # page mm kept clear round that label, so it never reads as another view's
 
 
 def used_labels(specs):
@@ -194,16 +197,13 @@ def _turn(f, v):
     return M, n
 
 
-def _near(solid, lo, hi):
-    """the part cut to a block round this (x, y) area: the hidden-line pass takes seconds on a whole round part and
-    milliseconds on this."""
-    from build123d import Box, Compound, Pos
-    pad = .5 * np.linalg.norm(hi - lo) + 1; lo, hi = lo - pad, hi + pad; bb = solid.bounding_box()
-    if lo[0] <= bb.min.X and lo[1] <= bb.min.Y and hi[0] >= bb.max.X and hi[1] >= bb.max.Y:
-        return solid
-    cut = solid.intersect(Pos(*(lo + hi) / 2, (bb.min.Z + bb.max.Z) / 2) * Box(*(hi - lo), bb.size.Z + 2))
-    got = cut.solids() if cut is not None else []
-    return Compound(got) if got else solid
+def _outline(view):
+    """the area the whole part covers in this view, in the view's own plane."""
+    from shapely.geometry import LineString, MultiPoint
+    from shapely.ops import polygonize, unary_union
+    ls = [np.asarray(p)[:, :2] for p in view.vis + view.tan if len(p) > 1]
+    got = unary_union([*polygonize(unary_union([LineString(p) for p in ls]))]); full = MultiPoint(np.vstack(ls)).convex_hull
+    return got if np.allclose(got.bounds or (0,) * 4, full.bounds, atol=.1) else full      # an outline with a gap in it: the room round all of it
 
 
 class _Aux:
@@ -221,7 +221,8 @@ class _Aux:
         self.area = unary_union(faces) if self.flat else unary_union([box(*(i['c'][:2] - 2 * r), *(i['c'][:2] + 2 * r)) for i in mine]).envelope
         b = np.array(self.area.bounds); self.mid = (b[:2] + b[2:]) / 2
         self.z = mine[0]['hole']['hi']
-        self.view = View(_near(f.solid, b[:2], b[2:]), 'top', 1.0, defl=.002, threads=self._threads(f, [i['hole'] for i in mine if 'rim' not in i], spec or {}))
+        self.view = View(f.solid, 'top', 1.0, defl=.01, threads=self._threads(f, [i['hole'] for i in mine if 'rim' not in i], spec or {}))
+        self.body = _outline(self.view)
         self.seen = [i for i in mine if _whole(self.view, _mouth(i))]
         # the page angle of the face's own up and across, whichever is the more level: its ordinates run along these
         t = math.degrees(math.atan2(self.n[1], self.n[0])) % 90; self.phi = t - 90 if t > 45 else t
@@ -243,16 +244,10 @@ class _Aux:
     def draw(self, sc, label, s0, side, ords):
         """the view on a sheet of its own round (0, 0), or None when a callout finds no room beside it."""
         from shapely.affinity import affine_transform
-        from shapely.geometry import LineString
-        import part
-        at = self.at(sc); tmp = Sheet(); clip = self.area.buffer(.02)
+        at = self.at(sc); tmp = Sheet()
         for p, sty in self.view.lines(sc):
-            if len(p) < 2:
-                continue
-            g = LineString(p).intersection(clip)
-            for q in getattr(g, 'geoms', [g]):
-                if q.geom_type == 'LineString' and q.length > .1:
-                    tmp.pl([at(c) for c in q.coords], sty)
+            if len(p) > 1:
+                tmp.pl([at(c) for c in p], sty)
         for i in self.seen:
             if 'rim' in i:                                # the line the text stands on, a little past its last letter (DRAWING-RULES 50d)
                 a, b = (at(q) for q in i['line']); tmp.line(a, b + (b - a) / np.linalg.norm(b - a) * dwg.EXT_OVER, 'dim')
@@ -262,7 +257,7 @@ class _Aux:
             with dwg.placed(view=label):
                 self._ordinates(tmp, sc)
         (a, b), (c, d) = self.M * sc; e = -self.M @ self.mid * sc
-        body = affine_transform(self.area, [a, b, c, d, *e])
+        body = affine_transform(self.body, [a, b, c, d, *e])
         rows = []
         for t, ii in self.groups:
             mine = [i for i in ii if any(i is q for q in self.seen)]
@@ -270,8 +265,8 @@ class _Aux:
                 rows.append((_count(t, len(ii)), mine))
         if not _say(tmp, rows, self.seen, at, sc, body, side):
             return None
-        x0, y0, x1, _ = _extent(tmp)
-        tmp.txt(0 if x0 < 0 < x1 else (x0 + x1) / 2, y0 - 3, f'VIEW {label}' + (f'\nSCALE {scale_str(sc)}' if abs(sc - s0) > 1e-9 else ''), h=3.5, bold=True, va='top')
+        y0 = _extent(tmp)[1]; x0, _, x1, _ = body.bounds      # under the view and everything round it, in the middle of the part
+        tmp.txt((x0 + x1) / 2, y0 - LABEL_GAP, f'VIEW {label}' + (f'\nSCALE {scale_str(sc)}' if abs(sc - s0) > 1e-9 else ''), h=3.5, bold=True, va='top')
         tmp.said = [t for t, _ in rows]
         return tmp
 
@@ -285,22 +280,26 @@ class _Aux:
     def _ordinates(self, tmp, sc):
         """hole places from the face's bottom-left corner, square to the face (no minus signs, DRAWING-RULES 65)."""
         from dwg import dlen, near_same, ordinate
+        from shapely.geometry import LineString
         w = math.radians(self.phi); R = np.array([[math.cos(w), -math.sin(w)], [math.sin(w), math.cos(w)]])      # the face's level frame -> page
         lay = lambda q: R.T @ self.at(1.0)(q)
         rim = np.array([lay(q) for g in getattr(self.area, 'geoms', [self.area]) for q in g.exterior.coords]); lo = rim.min(0)
+        full = np.array([lay(q) for g in getattr(self.body, 'geoms', [self.body]) for q in g.exterior.coords]); ends = full.min(0), full.max(0)      # the values stand off the whole part
+        drawn = _Hits([LineString([lay(q) for q in p]) for p in self.view.vis if len(p) > 1])
         loc = Sheet(); C = np.array([lay(q) for i in self.seen for q in self._placed(i, lay)])
         for k, axis in ((0, 'x'), (1, 'y')):
-            pts, vals, mid, seen = [], [], set(), []
+            pts, vals, mid, seen = [], [], set(), []; off = lambda s: ends[s > 0][1 - k] + s * ORD_AT / sc
             for v in [lo[k]] + near_same(C[:, k]):
                 on = rim[np.abs(rim[:, k] - v) < .01] if v == lo[k] else C[np.abs(C[:, k] - v) < .01]
-                p = np.zeros(2); p[k] = v; p[1 - k] = on[:, 1 - k].min()      # the first feature from the value's side (rule 62b)
+                p = {s: np.insert([v], 1 - k, (on[:, 1 - k] * s).max() * s) for s in (-1, 1)}      # the first feature from the value's side (rule 62b)
                 with dwg.placed(axis=axis.upper()):
                     t = dlen(v - lo[k], kind='distance')
                 if t not in seen:
                     if v != lo[k]:
                         mid.add(len(pts))      # on the nearest hole's centre; the count says how many holes share the place (rules 62a, 62b)
-                    pts.append(p * sc); seen.append(t); vals.append(t if v == lo[k] else dwg.counted(len(on), t))
-            ordinate(loc, pts, axis, None, lo[1 - k] * sc - ORD_AT, vals, centers=mid)
+                    pts.append(p); seen.append(t); vals.append(t if v == lo[k] else dwg.counted(len(on), t))
+            s = min((-1, 1), key=lambda s: sum(drawn.count(LineString([p[s], np.insert([p[s][k]], 1 - k, off(s))])) for p in pts[1:]))
+            ordinate(loc, [p[s] * sc for p in pts], axis, None, off(s) * sc, vals, centers=mid)      # left and below, or the side its lines reach across less of the part
         for it in loc.items:
             if it[0] == 'tx':
                 b = dwg._text_box(it); c = R @ [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; rot = it[7] + self.phi
@@ -310,10 +309,11 @@ class _Aux:
 
 
 def _say(tmp, rows, holes, at, sc, body, side):
-    """the callouts beside the view: level text, on the nearest spot clear of the face and its ordinates, with a leader that
+    """the callouts beside the view: level text, on the nearest spot clear of the part and the ordinates, with a leader that
     crosses no other hole. False when one finds no spot."""
     import part
     from shapely.geometry import LineString, MultiPoint, Point, box
+    bb = body.bounds; far = max(130, int(bb[2] - bb[0]) + 60); high = max(60, 5 * int((bb[3] - bb[1]) / 5))
     for text, ii in sorted(rows, key=lambda r: -max(at(i['c'])[1] for i in r[1])):
         hit = _Hits(part._obstacles(tmp) + [body]); words = _Hits([dwg.text_shape(it) for it in tmp.items if it[0] == 'tx'] or [Point(1e6, 0)])
         W = max(dwg._tw(q, TH) for q in text.split('\n')); H = (text.count('\n') + 1) * TH * 1.6; best = None
@@ -321,8 +321,8 @@ def _say(tmp, rows, holes, at, sc, body, side):
             others = [(MultiPoint([at(p) for p in q['rim']]).convex_hull if 'rim' in q else Point(*at(q['c'])).buffer(q['rmax'] * sc)).buffer(1) for q in holes if q is not i]
             for s in (1, -1):
                 c, r = _tip(i, at, s); r = i['rmax'] * sc if r is None else r
-                for dx in range(8, 130, 4):
-                    for dy in range(-60, 61, 5):
+                for dx in range(8, far, 4):
+                    for dy in range(-high, high + 1, 5):
                         cost = math.hypot(dx, dy) + 10 * (s != side) + .3 * abs(dy)
                         if best and cost >= best[0]:
                             continue
@@ -348,11 +348,12 @@ def _extent(tmp):
 
 
 def _hull(tmp):
-    """the room the whole view takes on the page, round (0, 0)."""
+    """the room the whole view takes on the page, round (0, 0), with its label clear of every other view."""
     from shapely.geometry import LineString, Polygon
     from shapely.ops import unary_union
     g = [LineString(it[1]) for it in tmp.items if it[0] == 'pl'] + [Polygon(it[1]) for it in tmp.items if it[0] == 'tri']
-    return unary_union(g + [dwg.text_shape(it) for it in tmp.items if it[0] == 'tx']).convex_hull.buffer(2)
+    words = [(dwg.text_shape(it), str(it[3]).startswith('VIEW ')) for it in tmp.items if it[0] == 'tx']
+    return unary_union([unary_union(g + [w for w, _ in words]).convex_hull.buffer(VIEW_GAP)] + [w.buffer(LABEL_ROOM) for w, own in words if own]).convex_hull
 
 
 def _paste(sh, tmp, at):
@@ -372,6 +373,9 @@ class _Hits:
 
     def __call__(self, q):
         return any(self.g[k].intersects(q) for k in self.t.query(q))
+
+    def count(self, q):
+        return len(self.t.query(q, predicate='intersects'))
 
 
 def _inside(g):
