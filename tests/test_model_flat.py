@@ -9,7 +9,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", d) for d in ("drawing", "tools", os.path.join("tools", "checks"), os.path.join("examples", "sheetmetal"))]
 sys.path.insert(0, HERE)
-from build123d import Box, Cylinder, Location, Pos, export_step, import_step  # noqa: E402
+from build123d import Box, Cylinder, Location, Pos, Rot, export_step, import_step  # noqa: E402
 import gate  # noqa: E402
 import geom as G  # noqa: E402
 import modelflat as MF  # noqa: E402
@@ -100,6 +100,18 @@ def test_a_model_without_a_flat_pattern_is_drawn_as_it_is(tmp_path, capsys):
                _spec(tmp_path, tray(), model_flat=None, flat=G.flat()[0], bends=G.flat()[2])):                                                          # and a typed one stands in for nothing
         for _ in range(2):                                 # drawn twice, the same
             SM.part_setup(sp); sm = sp['sheet_metal']; assert sm['flat'] is None and sm['_no_blank'] == 'the model has no flat pattern' and _open(sm) == []
+
+
+def test_a_flat_plate_gets_no_flat_pattern(tmp_path, capsys):
+    """the owner, 2027-01-02: "A flat plate is a flat plate. Only bent parts gets flat patterns"."""
+    import fitz
+    import part
+    plate = Pos(50, 40, .75) * (Box(100, 80, 1.5) - Pos(20, 0, 0) * Box(30, 20, 9) - Pos(-30, 0, 0) * Cylinder(3, 9))
+    sp = _spec(tmp_path, plate); pdf = str(tmp_path / 'f.pdf'); part.make_part(sp, pdf); txt = ' '.join(fitz.open(pdf)[0].get_text().split()); ck = json.load(open(tmp_path / 'f.checks.json'))
+    assert ck['sheets'] == 1 and not any(w in txt for w in ('FLAT PATTERN', 'BEND', 'FORMED')) and {'2.17', '3.35', '1.18', '1.97'} <= set(txt.split())
+    assert ck['sizes_missing'] == [] and not [o for o in gate.found(ck) if o['rule'] in ('86a', '83b', '78')] and 'export' not in capsys.readouterr().out.lower()
+    assert SM.is_flat_plate(Rot(20, 30, 0) * (plate + Pos(50, 40, 1.5) * Cylinder(4, 12, align=UPZ))) and not SM.is_flat_plate(tray())      # a stud is no bend
+    bar = _spec(tmp_path, Pos(50, 7.5, 1.5) * Box(100, 15, 3), stock='bar', cut='saw'); SM.part_setup(bar); assert bar['sheet_metal']['_g']['width_mm'] == 15
 
 
 def test_cut_outs_and_notches_are_sized_on_the_formed_part(tmp_path, monkeypatch):

@@ -486,6 +486,20 @@ def bent_sizes(solid):
     return out, angled.Angled(faces, near, t)
 
 
+def is_flat_plate(solid):
+    """a sheet or bar with no bend: both its faces lie in two parallel planes (rule 86a; the owner, 2027-01-02: "A flat plate is a flat plate.
+    Only bent parts gets flat patterns"). A stud or an embossed letter on it makes no bend; a hem or an offset has more planes."""
+    import unfold as U
+    faces = [U._Face(f) for f in solid.faces()]
+    try:
+        t = U._thickness(faces, solid)
+    except U.UnfoldError:
+        return False
+    skins = [g for g in faces if g.kind == 'PLANE' and g.t is not None and abs(g.t - t) <= U.TOL]; n = max(skins, key=lambda g: g.f.area).n
+    at = [float(g.o @ n) for g in skins]
+    return all(abs(abs(g.n @ n) - 1) < 1e-6 for g in skins) and max(at) - min(at) <= t + U.TOL
+
+
 def cut_sides(solid):
     """the straight cut edges of the sheet that are square to X, Y or Z, as [(axis, position, a point on the edge, the sheet's normal there)]: its
     outline, notches and cut-outs. The flat pattern gives their places; where a drawing has none, the formed part's views must (rule 86a)."""
@@ -1607,7 +1621,7 @@ def part_k(spec, sm, mk, t_mm):
 def unfold_model(spec, sm, mk):
     """the flat pattern, bend list and inside radius from the formed model (spec 'file'), rule 86a. A supplied flat is drawn only when it
     is shown to be the model's (unfold_report). No blank at all, and sm['_no_blank'] says why, when the model can't be unfolded, also with a
-    flat supplied, when no K is known, or when the model itself has none (sm['_model_has_none']: nothing is open then): the formed part is
+    flat supplied, when no K is known, or when the model itself has none or is a flat plate (sm['_model_has_none']: nothing is open then): the formed part is
     drawn without a flat pattern, and the blank is never guessed."""
     import modelflat as MF
     import part as _P
@@ -1640,6 +1654,13 @@ def unfold_model(spec, sm, mk):
     sm['_after'] = after_bend(body, sm.get('after_bend')); named = []
     if none:                                               # the drawing shows the model: what it does not have is not drawn and not asked for
         no_blank(sm, 'the model has no flat pattern', U.thickness(body), supplied); sm['_model_has_none'] = True
+        return
+    if is_flat_plate(body):
+        try:
+            r = U.unfold(body, TRY_K)                      # a bar's width is read from it
+        except U.UnfoldError:
+            r = None
+        no_blank(sm, 'the part is a flat plate, it has no bends', U.thickness(body), supplied, r); sm['_model_has_none'] = True
         return
     def k(t_mm):                                          # the same K part_setup prints, picked once the thickness is read
         v = part_k(spec, sm, mk, t_mm)[0]; named.append(v)
@@ -1810,7 +1831,7 @@ def unfold_report(sm, k_from=None):
 def flat_not_the_models(sm):
     """[what is open] when nobody looked whether the model holds a flat pattern, or the one exported is another version's (rule 86a; the
     owner, 2027-01-02: "Every bent part gets a flat pattern in the model which must be shown in the drawing"). The drawing is made all the
-    same. A model that has none leaves nothing open ("If the model has none, there is nothing for the drawing to ask for")."""
+    same. A model that has none, or a flat plate, leaves nothing open ("If the model has none, there is nothing for the drawing to ask for")."""
     uf = sm.get('_unfold') or {}
     if sm.get('_from_model') or sm.get('_model_has_none') or uf.get('source') == 'supplied' or (not sm.get('_no_blank') and sm.get('bends') is not None and not len(sm['bends'])):
         return []
