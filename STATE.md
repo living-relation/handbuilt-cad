@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 03b6c89
-Updated: 2027-01-02 -- Claude (the Cursor refresh makes no hidden clone any more; clones only in projects/active; questions Q1 and W4 are open, see BACKLOG.md)
+Updated: 2027-01-02 -- Claude (the Cursor refresh makes no hidden clone any more; clones only in projects/active; question Q1 is open, see BACKLOG.md)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.

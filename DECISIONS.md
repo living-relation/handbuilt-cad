@@ -449,3 +449,5 @@ One dated line per decision, newest last. CAD rules live in `CAD-RULES.md` and p
   - **Tests:** `tests/test_hole_table_tags.py`
 - 2027-01-02: On the owner's PCs a clone, worktree or new repo is made only in `projects\active`; a second copy is `<repo>-<task>`, deleted when done. The Cursor copy refresh downloads main as a zip instead of cloning it, and the toolkit-patch skill works in `projects\active`. A cloud machine and a plain Linux machine are not meant. The owner, 2027-01-02, in a message he let through from another project: "project folders may exist only inside projects/active. No hidden project folders, ever. Unless where it would break default Claude functionality." Stopping a command that makes one elsewhere is for the general plugin, not this one.
   - **Tests:** `tests/test_cursor_copy_refresh.py`
+- 2027-01-02: The CAD job folders (`cad-parts` in the WSL home) stay where they are; they hold big job files, not repos. The owner, 2027-01-02, W4 on a card: "a) ⭐ Keep them there".
+  - **No test:** a place on his PCs; nothing in the repo can check it.
