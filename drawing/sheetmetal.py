@@ -805,7 +805,7 @@ def table(sh, x0, ytop, cols, header, rows, title=None, h=2.2, rh=4.6, reads='do
     return y
 
 
-BEND_COLS = (12, 19, 13, 17, 9, 22, 23)
+BEND_COLS = (12, 19, 13, 17, 22, 23)
 
 
 def direction_lines(bends, side_known=True, top_sheet=1):
@@ -832,23 +832,19 @@ def bend_len(v):
 NOT_READ = 'NOT READ'
 
 
-def k_text(g):
-    """'K = .40, ASSUMED, NOT FROM THE MODEL'; a K the engineer gave prints alone (rule 83)."""
-    return f"K = {g['k']:.2f}".replace('= 0.', '= .') + ('' if g['k_given'] else ', ASSUMED, NOT FROM THE MODEL')
-
-
 def bend_table(sh, x0, ytop, bends, g, r_mm, order=None, side_known=True, top_sheet=1):
-    """BEND | DIRECTION | ANGLE | INSIDE R | K | BEND ALLOW. | BEND DEDUCT. (rule 83), then the UP / order line. A direction
+    """BEND | DIRECTION | ANGLE | INSIDE R | BEND ALLOW. | BEND DEDUCT. (rule 83), then the UP / order line. K is an engineering
+    value and is not on the drawing; the check report has it (83b). A direction
     nobody can back up prints '-'; so do the allowance and deduction of a bend whose radius was not read (rule 78)."""
     rows = []
     for b in bends:
         a = float(b['angle']); r = b.get('r', r_mm)          # the model's angle; never assumed (rule 78)
         with dwg.placed(view='bend table', name=b['id']):
             ang, rad = dwg.dang(a), NOT_READ if r is None else bend_radius(r)
-        rows.append([b['id'], b.get('dir') or '-' if side_known else '-', ang, rad, f"{g['k']:.2f}".lstrip('0'),
+        rows.append([b['id'], b.get('dir') or '-' if side_known else '-', ang, rad,
                      '-' if r is None else bend_len(bend_allowance(a, r, g['t_mm'], g['k'])),
                      '-' if r is None or a >= 180 else bend_len(bend_deduction(a, r, g['t_mm'], g['k']))])     # a hem has no mold line corner
-    y = table(sh, x0, ytop, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
+    y = table(sh, x0, ytop, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'BEND ALLOW.', 'BEND DEDUCT.'],
               rows, title='BEND TABLE')
     lines = direction_lines(bends, side_known, top_sheet)
     if order and lines[0].startswith('UP'):
@@ -856,8 +852,6 @@ def bend_table(sh, x0, ytop, bends, g, r_mm, order=None, side_known=True, top_sh
     elif order:
         lines.append(f"BEND ORDER: {order}.")
     lines += slant_lines(bends)
-    if bends and not g['k_given']:
-        lines.append(f"{k_text(g)}.")
     for i, line in enumerate(lines):
         sh.txt(x0, y - 3 - 3.6 * i, line, h=2.2, ha='left', va='top')
     return y - 6 - 3.6 * (len(lines) - 1)
@@ -1087,10 +1081,10 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             find = lambda t, **kw: _callout_spot(pts, r, t, usual, (x0, y0, x1, y1), lines_, dots, **dict(dict(ords=ords, taken=taken, leads=leads, outline=cut, openings=openings), **kw))
             two = re.sub(r'^(\S*?\d( WIDE)?) (X \d|X \.\d)', r'\1\n\3', txt, count=1)      # a cut-out's size on two lines, where one line finds no room
             three = txt.replace(' CENTER TO CENTER', '\nCENTER TO CENTER', 1)
-            got, txt = next(((g, t) for kw in (dict(soft=runs), dict(soft=runs, back=True), dict(soft=runs, least=True)) for t in dict.fromkeys((txt, two, three)) if (g := find(t, clear_only=True, **kw))), (None, txt))      # off the ordinates' lines wherever there is room (rule 62a)
+            got, txt = next(((g, t) for gap in (dwg.HOLE_GAP, 0) for kw in (dict(soft=runs), dict(soft=runs, back=True), dict(soft=runs, least=True)) for t in dict.fromkeys((txt, two, three)) if (g := find(t, clear_only=True, keep=gap, **kw))), (None, txt))      # off the ordinates' lines wherever there is room (rule 62a)
             tip, off = got or find(txt)
             if _sbox(x0, y0, x1, y1).intersects(_callout_box(tip, off, txt, 2.5)):      # that place is on the blank: its words go off it, to the nearest clear side (rule 108b)
-                out, t = next(((g, t) for t in dict.fromkeys((txt, two, three)) if (g := find(t, outside=True, soft=runs, floor=68., taken=taken + keep, bands=bands))), (None, txt))
+                out, t = next(((g, t) for gap in (dwg.HOLE_GAP, 0) for t in dict.fromkeys((txt, two, three)) if (g := find(t, outside=True, keep=gap, soft=runs, floor=68., taken=taken + keep, bands=bands))), (None, txt))
                 if out:
                     (tip, off), txt = out, t
                 else:                                      # no side has room: on the blank, a warning
@@ -1242,7 +1236,7 @@ def _callout_lead(tip, off, r):
     return SLine(dwg.bent(tip, np.asarray(tip, float) + np.asarray(off[:2], float), _side(off), r))
 
 
-def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(), leads=(), outline=(), openings=(), clear_only=False, soft=(), least=False, back=False, outside=False, floor=0., bands=()):
+def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(), leads=(), outline=(), openings=(), clear_only=False, soft=(), least=False, back=False, outside=False, floor=0., bands=(), keep=dwg.HOLE_GAP):
     """(hole, text offset) for a flat pattern hole callout: the first hole with the usual offset, unless its text would sit
     on a hole, a bend line (or that line's ordinate), an edge of the blank (outline) or a callout already there (taken), or cross
     that one's leader (leads), or its text sit on an ordinate's line (soft) or on a cut-out (openings) or its leader cross one. Then the nearest clear spot above the blank, else right of it, else on it, from any of the equal
@@ -1251,7 +1245,8 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(),
     least: of the clear places, the one whose text breaks the fewest of the ordinates' lines.
     outside: only places where the words stand off the blank, on any side of it and above `floor` (DRAWING-RULES 108b): the one with the
     shortest leader, a leader counted 20 mm longer for each bend line or ordinate line it crosses, and 10 mm longer in bands, the strips where
-    the ordinates' values stand; None when no side has room."""
+    the ordinates' values stand; None when no side has room.
+    keep: how far the leader stays from every hole that is not its own (DRAWING-RULES 27b)."""
     from shapely.geometry import LineString as SLine, Point as SPoint, box as sbox
     x0, y0, x1, y1 = box
     lines = list(taken) + [SLine(o).buffer(1.5) for o in ords]          # the bend ordinates with their text
@@ -1271,6 +1266,8 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(),
     openings = list(openings); room = [q.buffer(.8) for q in openings]
     inner = [(q.buffer(-.1), q.exterior.buffer(.4)) for q in openings]      # not across one, and not along its edge
     through = lambda tip, o: any(q.intersects(_callout_lead(tip, o, r)) or e.intersection(_callout_lead(tip, o, r)).length > 1.5 for q, e in inner)
+    near_by = lambda tip: [(SPoint(tuple(c)), rr + keep * (np.linalg.norm(c - tip) > rr + keep)) for c, rr in holes if np.linalg.norm(c - tip) > 1e-6]      # one the tip is that close to already: off the hole itself
+    grazes = lambda tip, o: any(_callout_lead(tip, o, r).distance(q) < d - 1e-6 for q, d in near_by(tip))
     blank = sbox(x0, y0, x1, y1)
     if outside:
         b = text((0., 0.), (0., 0., 1)).bounds; up = (b[3] - b[1]) / 2; solid = [l for l in lines if not any(l is f for f in folds)]
@@ -1282,7 +1279,7 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(),
             lead = _callout_lead(tip, o, r)
             if dwg.lead_problem(lead.coords) or through(tip, o) or any(l.intersects(t) for l in lines + dots + edges) or any(l.intersects(lead) for l in solid):
                 return None
-            if any(lead.distance(SPoint(tuple(c))) < rr - 1e-6 for c, rr in holes if np.linalg.norm(c - tip) > 1e-6):
+            if grazes(tip, o):
                 return None
             return math.hypot(*o[:2]) + 20 * (sum(f.intersects(lead) for f in folds) + sum(q.intersects(lead) for q in runs_)) + 2 * dwg.lead_cost(np.array(lead.coords)) + 10 * any(q.intersects(t) for q in bands)
         tips = list({id(p): p for k in (0, 1) for sg in (1, -1) for p in sorted(pts, key=lambda p: sg * p[k])[:3]}.values())      # the ones nearest each side
@@ -1302,7 +1299,7 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(),
                 best = (c, tip, o)
         return best and best[1:]
     if (not dwg.lead_problem(_callout_lead(pts[0], off, r).coords) and not any(l.intersects(text(pts[0], off)) for l in lines + dots + edges + room + soft) and not any(l.intersects(_callout_lead(pts[0], off, r)) for l in leads)
-            and not through(pts[0], off)):
+            and not through(pts[0], off) and not grazes(pts[0], off)):
         return pts[0], off
 
     if least:
@@ -1313,7 +1310,7 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(),
         if dwg.lead_problem(lead.coords) or any(e.intersects(t) for e in edges + room + soft) or through(tip, o):
             return False
         return (not any(l.intersects(t) or l.intersects(lead) for l in lines) and not any(q.intersects(t) for q in dots)
-                and not any(lead.distance(SPoint(tuple(c))) < rr - 1e-6 for c, rr in holes if np.linalg.norm(c - tip) > 1e-6)
+                and not grazes(tip, o)
                 and t.bounds[0] > dwg.FRAME_M + 2 and t.bounds[2] < dwg.PW - dwg.FRAME_M - 2)
     high = sorted(pts, key=lambda p: -p[1])[:8 if least else None]
     grid, fine = (sorted(((dx, dy) for dx in range(-60, 61, n) for dy in range(-48, 49, 4) if abs(dx) > 5), key=lambda o: math.hypot(*o)) for n in (6, 2))
@@ -1352,7 +1349,7 @@ def _callout_spot(pts, r, txt, off, box, bends, holes, h=2.5, ords=(), taken=(),
         return got
     if clear_only:
         return None
-    bad = lambda tip, o: (9 * bool(dwg.lead_problem(_callout_lead(tip, o, r).coords)) + sum(q.intersects(text(tip, o)) for q in lines + dots + edges + room) + 2 * through(tip, o)
+    bad = lambda tip, o: (9 * bool(dwg.lead_problem(_callout_lead(tip, o, r).coords)) + sum(q.intersects(text(tip, o)) for q in lines + dots + edges + room) + 2 * through(tip, o) + grazes(tip, o)
                           + sum(q.intersects(_callout_lead(tip, o, r)) for q in leads))
     return min(((pts[0], off), *((tip, o) for o in grid[:60] for tip in pts[:8])), key=lambda q: bad(*q))      # nothing is clear: the least crossed
 
@@ -1398,6 +1395,7 @@ def part_setup(spec):
     else:
         g = gauge(sm['material'], sm.get('gauge'))
     k, src, at = part_k(spec, sm, mk, g['t_mm'])
+    sm['_k_problem'] = k_not_looked_for(sm, src)
     g.update(k=k, k_given=src in ('engineer', 'model'), k_from=src, k_table=at)
     for b in sm.get('bends') or []:
         if b.get('angle') is None:
@@ -1449,6 +1447,15 @@ def part_setup(spec):
 # ---------------------------------------------------------------- which K (rules 83, 83a)
 class _NoK(Exception):
     pass
+
+
+def k_not_looked_for(sm, src):
+    """[what is open] when the blank is worked out with a K that is not the model's and nobody looked for the model's (rule 83b; the
+    owner, 2027-01-02: "It must come from the model by default if it's there"). A STEP file does not carry K, so the job reads it in the CAD
+    program and passes sheet_metal['model_k'], None when the model has none."""
+    if src in ('engineer', 'model') or 'model_k' in sm or (sm.get('bends') is not None and not len(sm['bends'])):
+        return []
+    return [{'table': 'the K used is from the K factor table', 'assumed': "the K used is the metal's usual one"}[src] + ", and the model's own K was not looked for"]
 
 
 def part_k(spec, sm, mk, t_mm):
@@ -1754,8 +1761,7 @@ def default_part_notes(g, r_mm, units=None, bends=None, override=False, holes=Fa
     note = bend_note(r_mm, bends) if bent else ''
     return [f"MATERIAL: {material_line(g['material'], g, units, tol=not override).replace(chr(10), ', ')}.",
             (note + ' ' if note else '') + "FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.",
-            f"{_openings(holes, cuts) + ' SIZES AND LOCATIONS, ' if holes or cuts else ''}FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET."
-            + (f" {k_text(g)}." if bent else '')]
+            f"{_openings(holes, cuts) + ' SIZES AND LOCATIONS, ' if holes or cuts else ''}FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET."]
 
 
 edit_notes = dwg.edit_notes

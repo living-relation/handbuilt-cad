@@ -545,21 +545,22 @@ def test_weldment_draws_without_a_material(tmp_path):
     assert '135 2 PL' in tails['given'] and 'WELD QUALITY ISO 5817-C' in tails['given']
 
 
-def test_no_radius_no_number_and_an_assumed_k_says_so():
-    """rules 78, 83: a radius nobody read is not made up; the usual K is marked as assumed, the engineer's is not."""
+def test_no_radius_no_number_and_no_k_on_the_drawing():
+    """rules 78, 83b: a radius nobody read is not made up; K is an engineering value and is nowhere on the drawing, wherever it is from."""
     dwg.set_units('in'); b = [dict(id='B1', angle=90, p0=(0, 0), p1=(0, 9), dir='UP')]
     assert SM.bend_note(None, b) == 'ALL BENDS 90°. INSIDE RADIUS NOT READ FROM THE MODEL.'
     assert SM.bend_note(None, [dict(b[0], r=1.0)]) == 'ALL BENDS 90°. INSIDE RADII PER BEND TABLE.'
     spec = dict(units='in', sheet_metal=dict(material='Steel', cut='laser', thickness_mm=.0598 * IN, bends=b))
     SM.part_setup(spec); sm = spec['sheet_metal']; said = ' '.join(spec['notes'])
     assert sm['_r'] is None and any('no inside radius was read for B1' in w for w in sm['_warnings'])
-    assert 'K = .40, ASSUMED, NOT FROM THE MODEL.' in said
+    assert 'K =' not in said and 'ASSUMED' not in said
     for gone in ('CUT FROM', 'ROLLING', 'OWN BEND', 'R.071'):
         assert gone not in said
     row = lambda g, r: [t[3] for t in _table_text(b, g, r)]
-    said = row(sm['_g'], None); assert 'NOT READ' in said and said.count('-') == 2 and any('ASSUMED' in t for t in said)
+    said = row(sm['_g'], None); assert 'NOT READ' in said and said.count('-') == 2 and not {'K', '.40'} & set(said) and not any('ASSUMED' in t or 'K =' in t for t in said)
     given = dict(units='in', sheet_metal=dict(material='Steel', cut='laser', thickness_mm=.0598 * IN, bends=b, radius=1.5, k=.44)); SM.part_setup(given)
-    assert 'K = .44.' in ' '.join(given['notes']) and 'ASSUMED' not in ' '.join(given['notes'] + row(given['sheet_metal']['_g'], 1.5))
+    said = given['notes'] + row(given['sheet_metal']['_g'], 1.5)
+    assert not any(t in ('K', '.44') or 'K =' in t or 'ASSUMED' in t for t in said)
 
 
 def _table_text(bends, g, r):

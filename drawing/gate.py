@@ -94,6 +94,7 @@ GATED = {
     'release_warnings': ('111', 'warning while drawing', None, RELEASE),
 }
 SHEET_METAL = {
+    'k_not_looked_for': ('83b', 'K factor', "read K in the CAD program (Fusion: the part's sheet metal rule; SOLIDWORKS: its Sheet-Metal feature) and give it as sheet_metal 'model_k', None when the model has none", REVIEW),
     'model_problems': ('99', 'model fails a sheet metal check', 'change the model, or the owner accepts it by name (rule 99)', REVIEW),
     'stock_warnings': ('75', 'stock', 'use standard stock', REVIEW),
     'holes_see_sheet': ('81', 'flat pattern cannot tell these holes apart', "say which is which in 'flat_notes_add'", REVIEW),

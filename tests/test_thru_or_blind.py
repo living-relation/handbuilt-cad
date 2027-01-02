@@ -123,25 +123,30 @@ def test_angled_blind_holes_across_a_round_part():
 
 
 @pytest.mark.parametrize('skin', [.00015, .0005, .0009, .002, .005])
-def test_metal_left_is_a_floor_however_thin_and_the_engineer_is_told(skin):
-    """under 0.001 mm used to print THRU, as a slip in the model. Metal is left, so the depth prints; a floor under 0.01 mm is listed."""
+def test_metal_left_is_a_floor_however_thin_and_nothing_warns(skin):
+    """under 0.001 mm used to print THRU, as a slip in the model. Metal is left, so the depth prints, and no warning comes with
+    it (the owner, 2027-01-01: "no warning ever")."""
     s = Box(60, 40, 30).cut(bore(30, 8, 2 * (60 - skin))).solids()[0]; spec = dict(units='mm')
     (_, t), = part.hole_callouts(s, 'machined', spec)[0]
-    assert 'THRU' not in t and t.startswith('⌀8 ↧') and spec['_hole_thin'] == [('X', '⌀8 hole', pytest.approx(skin, abs=1e-5), 1)]
-    import draftcheck
-    w, = draftcheck.thin_floors(spec)
-    assert (w['rule'], w['problem'], w['view']) == ('21a', 'hole_floor_thin', 'right') and 'not THRU' in w['fix']
-
-
-def test_a_floor_of_real_thickness_is_not_listed():
-    s = Box(60, 40, 30).cut(bore(30, 8, 2 * 59)).solids()[0]; spec = dict(units='mm')
-    assert [t for _, t in part.hole_callouts(s, 'machined', spec)[0]] == ['⌀8 ↧59'] and spec['_hole_thin'] == []
+    assert 'THRU' not in t and t.startswith('⌀8 ↧')
+    assert not spec['_hole_flags'] and not spec['_hole_unread'] and '_hole_thin' not in spec
 
 
 def test_a_hair_of_metal_between_two_bores_is_a_wall():
     spec = dict(units='mm'); s = Box(60, 40, 30).cut(bore(30, 8, 60), bore(-30, 8, 60 - .0003)).solids()[0]
     got = part.hole_callouts(s, 'machined', spec)[0]
-    assert all(t.startswith('⌀8 ↧') for _, t in got) and sum(map(len, got.values())) == 2 and sum(q[3] for q in spec['_hole_thin']) == 2
+    assert all(t.startswith('⌀8 ↧') for _, t in got) and sum(map(len, got.values())) == 2
+
+
+@pytest.mark.parametrize('process', ['machined', 'printed', 'FDM', 'sheet metal', 'laser cut', 'welded', 'molded'])
+def test_the_hole_words_are_the_same_on_every_kind_of_part(process):
+    """rule 21e (the owner, 2027-01-01: "Wording applies to all parts not just bent bracket"): a hole through both walls and one through
+    the near wall only are named the same whatever the part is made by."""
+    tube = Box(80, 60, 40) - Box(90, 50, 30)
+    for tool, words in ((Cylinder(4, 80), 'THRU ALL'), (Pos(0, 0, 15) * Cylinder(4, 30), 'THRU NEAR SIDE ONLY')):
+        spec = dict(units='mm')
+        got = [t for _, t in part.hole_callouts((tube - tool).solids()[0], process, spec)[0]]
+        assert got == ['⌀8 ' + words] and not spec['_hole_flags'] and not spec['_hole_unread']
 
 
 def test_an_exit_through_two_faces_a_hair_apart():

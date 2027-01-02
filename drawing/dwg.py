@@ -935,7 +935,8 @@ def leaders_meet(p,q):
     return bool(g.crosses(h)) or (not any(np.linalg.norm(p[e]-q[e])<LEAD_GAP for e in (0,-1)) and g.distance(h)<LEAD_GAP)
 
 def leader_crossings(sheets):
-    """every place where a leader runs over a balloon, a text or another leader, for the checks report. A warning, never an open item
+    """every place where a leader runs over a balloon, a text or another leader, or through or within HOLE_GAP of a hole that is not its
+    own (27b), for the checks report. A warning, never an open item
     (DRAWING-RULES 27a; the owner, 2026-12-26: "it can't be a blocker"). Two leaders that touch or lie on each other count like two
     that cross (leaders_meet)."""
     from shapely.geometry import LineString,Point
@@ -946,8 +947,11 @@ def leader_crossings(sheets):
         bal=[(f'balloon {n}',Point(*c).buffer(r)) for n,at in sh.anch['balloon'].items() for c,r in at]
         txt=[(f"text {str(it[3]).split(chr(10))[0]}",text_shape(it,.3*it[4],.2)) for i,it in enumerate(sh.items) if it[0]=='tx' and not f0<=i<f1 and len(str(it[3]).strip())>1
              and not (len(it)>9 and it[9]) and not any(it is q for q in ang) and not any(g.contains(Point(it[1],it[2])) for _,g in bal)]      # a balloon's own number is the balloon
+        holes=[(f"hole {t}",np.asarray(q,float),float(r)) for _,q,r,t in getattr(sh,'hole_leaders',[])]
         for k,(n,g,p) in enumerate(L):
-            over=[b for b,q in bal if b!=n and g.intersection(q).length>0.5]+[t for t,q in txt if g.intersection(q).length>1.0]
+            own=lambda q,r,p=p: min(np.linalg.norm(p[0]-q),np.linalg.norm(p[-1]-q))<=r+.6      # the hole it points at
+            over=list(dict.fromkeys(h for h,q,r in holes if not own(q,r) and g.distance(Point(*q))<r+HOLE_GAP-.05))
+            over+=[b for b,q in bal if b!=n and g.intersection(q).length>0.5]+[t for t,q in txt if g.intersection(q).length>1.0]
             over+=[f'leader of {m}' for m,_,other in L[k+1:] if leaders_meet(p,other)]
             out+=[dict(sheet=no,leader=n,over=o) for o in over]
     return out
@@ -2145,6 +2149,7 @@ FRAME_M=10.0               # border inset from the sheet edge
 TB_W,TB_H=178.0,52.0       # title block, bottom right inside the border
 TOL_W,TOL_H=92.0,40.0      # "unless otherwise specified" block, left of the title block
 VALUE_H,TITLE_H,SOURCE_H=3.2,4.6,2.2   # title-block value text: one standard size, the title larger, the source file smaller
+HOLE_GAP=1.5               # clear space a hole's leader keeps from every other hole (DRAWING-RULES 27b; the owner, 2027-01-01)
 KEEP_GAP=3.0               # clear space a table or note keeps from the title block, tolerance block, rev log and border
 CONT_H=10.0                # sheets 2+: one continuation strip this tall replaces both blocks (ASME Y14.1 para 6.3; DRAWING-RULES 98)
 

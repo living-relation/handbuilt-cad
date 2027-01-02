@@ -36,21 +36,21 @@ def _run(spec):
     return spec['sheet_metal']['_g'], ' '.join(spec['notes'])
 
 
-def test_no_table_and_no_k_reads_as_before(tmp_path, monkeypatch):
+def test_no_table_and_no_k_uses_the_usual_k(tmp_path, monkeypatch):
     monkeypatch.delenv(KT.ENV, raising=False); monkeypatch.delenv('MODELS_DIR', raising=False)
     monkeypatch.chdir(tmp_path)
     spec = dict(units='in', sheet_metal=dict(material='Steel', cut='laser', thickness_mm=T16, bends=BEND, radius=1.5))
     g, said = _run(spec)
     assert g['k'] == .40 and g['k_from'] == 'assumed' and g['k_table'] is None and not g['k_given']
-    assert 'K = .40, ASSUMED, NOT FROM THE MODEL.' in said
+    assert 'K =' not in said and 'ASSUMED' not in said
 
 
 def test_order_part_k_then_model_k_then_table_then_usual(tmp_path):
     _table(tmp_path, 'material,thickness,k\nsteel,,0.44\n')
     g, said = _run(_spec(tmp_path, k=.33, model_k=.36))
-    assert (g['k'], g['k_from'], g['k_given']) == (.33, 'engineer', True) and 'K = .33.' in said
+    assert (g['k'], g['k_from'], g['k_given']) == (.33, 'engineer', True)
     g, said = _run(_spec(tmp_path, model_k=.36))
-    assert (g['k'], g['k_from'], g['k_given']) == (.36, 'model', True) and 'K = .36.' in said and 'ASSUMED' not in said
+    assert (g['k'], g['k_from'], g['k_given']) == (.36, 'model', True) and 'K =' not in said
     g, said = _run(_spec(tmp_path))
     assert (g['k'], g['k_from']) == (.44, 'table') and g['k_table'].endswith('k-factors.csv line 2')
     g, said = _run(_spec(tmp_path, material='Stainless Steel', t=.0625 * IN))      # no row for stainless
@@ -59,12 +59,19 @@ def test_order_part_k_then_model_k_then_table_then_usual(tmp_path):
     assert (g['k'], g['k_from']) == (.40, 'assumed')
 
 
-def test_a_table_k_keeps_todays_words_until_the_owner_picks_new_ones(tmp_path):
-    """The owner's rule of 2026-12-26: no change to what a drawing says without his own words. A K from the table is
-    not the model's, so the line under it stays the one printed today."""
+def test_the_models_k_is_looked_for_first(tmp_path):
+    """rule 83b (the owner, 2027-01-02: "It must come from the model by default if it's there"): a K from the table or the usual K holds the
+    drawing until someone has looked in the model; None says that it has none."""
+    import gate
     _table(tmp_path, 'steel,,0.44\n')
-    g, said = _run(_spec(tmp_path))
-    assert not g['k_given'] and 'K = .44, ASSUMED, NOT FROM THE MODEL.' in said
+    def left(**sm):
+        spec = _spec(tmp_path, **sm); _run(spec); return spec['sheet_metal']['_k_problem']
+    for sm in (dict(model_k=.36), dict(k=.33), dict(model_k=None)):
+        assert left(**sm) == []
+    got = left(); assert len(got) == 1 and 'K factor table' in got[0]
+    assert 'usual one' in left(k_table=False)[0]
+    o, = gate.found(dict(sheet_metal=dict(k_not_looked_for=got)))
+    assert o['rule'] == '83b' and o['when'] == gate.REVIEW and 'model_k' in o['fix']
 
 
 def test_closest_row_wins(tmp_path):
