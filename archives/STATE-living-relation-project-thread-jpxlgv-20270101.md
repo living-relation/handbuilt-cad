@@ -19,6 +19,6 @@ Updated: 2027-01-01 -- Claude (an assembly is never tighter than a part in it; b
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-01 An assembly's tolerance block is never tighter than a part in it; 2027-01-01 SLS, SLA and FDM prints keep a looser number for height; D-2027-01-01-answers-of-2332 (DECISIONS.md)
+- Latest_ADR: 2027-01-01 An assembly's tolerance block is never tighter than a part in it; 2027-01-01 SLS, SLA and FDM prints keep a looser number for height (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
