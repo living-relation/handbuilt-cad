@@ -23,7 +23,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- ce414a460e4b 2027-01-02: A bent part whose model has no flat pattern shows the formed part alone: no FLAT PATTERN sheet, nothing asked for, nothing left open; a model nobody looked in stays open for whoever makes the drawing (DRAWING-RULES 86a)
+- 5bc5f22e81eb 2027-01-02: A bent part whose model has no flat pattern shows the formed part alone: no FLAT PATTERN sheet, nothing asked for, nothing left open; a model nobody looked in stays open for whoever makes the drawing (DRAWING-RULES 86a)
+- d7e970f53553 2027-01-02: A person can pick the balloon layout (frame, circle, rows or columns on one or two sides; tight, normal, loose) for a drawing, a view or a step; with no choice nothing changes (DRAWING-RULES 27c)
 - 8ad60239be97 2027-01-02: A hole table tag straight beside its own feature stays where it was put; a moved one keeps clear of leaders, arrowheads and the full width of every line, or the drawing is held (DRAWING-RULES 52)
 - 17136324726f 2027-01-02: Every groove gets a section view; one note may give the depth and font of all engraved text (DRAWING-RULES 50d, 54d)
 - d6c249dc6ee7 2027-01-02: A bent part's flat pattern sheet shows the flat pattern the designer's model holds, with its bend lines and K; without one the drawing is made and the designer is asked for it (DRAWING-RULES 86a)
