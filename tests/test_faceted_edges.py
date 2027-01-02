@@ -79,7 +79,7 @@ def test_drawing_calls_out_only_the_real_chamfers(tmp_path):
 
 def test_chamfer_too_small_to_print_gets_no_leader(tmp_path):
     ck = _draw(tmp_path, chamfer(Box(60, 40, 8, align=MIN).edges().filter_by(Axis.Z), 0.1).solids()[0], model_units='in')
-    assert ck['chamfers'] == [dict(view='top', text='.00 X 45°', count=4, shown=False, why='too small to print', sheet=1)]
+    assert ck['chamfers'] == [dict(view='top', text='0.00 X 45°', count=4, shown=False, why='too small to print', sheet=1)]
 
 
 def test_text_over_text_is_listed(tmp_path):

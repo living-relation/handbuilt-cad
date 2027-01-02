@@ -1,5 +1,6 @@
 """The blank unfolded from the formed model (DRAWING-RULES 86a): size, bend lines, holes and bend directions against blanks
 worked out by hand (BA = angle (R + K t)), what it refuses, and the drawing made with no flat pattern supplied."""
+import re
 import json
 import math
 import os
@@ -224,7 +225,7 @@ def test_drawing_with_no_flat_supplied(tmp_path):
     ck = json.load(open(tmp_path / 't.checks.json')); sm = ck['sheet_metal']
     assert ck['sheets'] == 2 and ck['layout_overlaps'] == [] and sm['bends'] == ['B1', 'B2', 'B3'] and sm['unfold']['source'] == 'model'
     p1, p2 = (p.get_text() for p in fitz.open(str(tmp_path / 't.pdf')))
-    assert 'X 45°' not in p1 and 'BEND TABLE' in p2 and '3X ⌀.24 THRU' in p2 and '60°' in p2
+    assert not re.search('[X×] 45°', p1) and 'BEND TABLE' in p2 and '3× ⌀0.24 THRU' in p2 and '60°' in p2
     assert ck['chamfers'] == []
 
 
@@ -269,7 +270,7 @@ def test_flat_pattern_sheet_of_a_slanted_flange(tmp_path):
     line by both of its ends; its angle is a reference; sizes print as modeled."""
     (t,), ck = _texts(tmp_path, tray(), units='mm', model_units='mm')
     for want in ('20.0', '27.0', '113.0',
-                 '143.0', '110.0', '80.0', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3X ⌀6 THRU', 'R2',
+                 '143.0', '110.0', '80.0', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3× ⌀6 THRU', 'R2',
                  'FORMED DIMENSIONS ON SHEET 1 GOVERN'):
         assert want in t, want
     assert not any(w in t for w in ('B3 LEFT', 'B3 RIGHT', '20.0 B1', '(OFF PART)', 'SAME SIDE', 'BLANK 1', 'OFF THE PART', 'ZERO ON METAL'))
