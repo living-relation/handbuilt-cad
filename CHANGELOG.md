@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-02: A groove's full path is dimensioned, and engraved text gets its one note by itself
+
+- The view that looks straight into a groove now gives its full path: where it starts and stops, and where it runs. Before, the length of a flat or V groove that stopped inside the part was on no view. The section gives the depth.
+- Every drawing with engraved text prints one note, `ALL ENGRAVED TEXT: FONT ARIAL, SIZE 16, 0.5 DEEP.`, and each text is called out by its letters. A text that differs says its own. `engraved_note: False` turns it off.
+
 ## 2027-01-02: Drawings and tolerance blocks follow ISO standards, with four changes of our own
 
 - The tolerance block prints the ISO 2768 table for the part's process (ISO 13920 for welded parts) and says TOLERANCING ISO 8015. The size of a dimension picks its tolerance; its number of decimals no longer does. The ASME line is gone. ISO has millimeter limits only: an inch block says CONVERTED FROM ISO 2768-m, and no converted number is looser than the ISO one (0.2 mm prints 0.007).

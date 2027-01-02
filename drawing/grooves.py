@@ -112,7 +112,7 @@ def _floors(solid):
 
 
 def straight(solid):
-    """the straight grooves: the floors above with a side that rises on both hands. [dict(d, axis or None when it runs along none, t, up, p,
+    """the straight grooves: the floors above with a side that rises on both hands. [dict(d, axis, t, up, p,
     depth, width, points: what places it, kind)]"""
     out = []; cuts = {}; bb = solid.bounding_box(); size = _np(bb.max) - _np(bb.min); ends = feat.slots(solid); found = []
     for c in _floors(solid):
@@ -128,8 +128,9 @@ def straight(solid):
             if not any(stop) and thick < .99 * min(np.abs(side) @ size, np.abs(up) @ size): continue      # right through the part's thinnest way: a notch in its edge
             if c['kind'] != 'round' and any(abs(abs(s['d'] @ up) - 1) < 1e-6 and all(abs((e - p) @ side) < .01 for e in s['ends']) for s in _with_d(ends)): continue      # a slot with round ends (53)
             ax = next((x for x, v in feat.AX.items() if abs(abs(v @ d) - 1) < 1e-6), None)
+            if ax is None: continue
             slant = q['slant'] and c['kind'] != 'round'; pts = [c['centre'] + d * (mid - c['centre'] @ d)] if c['kind'] == 'round' else [cut.world(w) for w in (*q['floor'], *q['tops'])]
-            found.append(dict(d=feat.AX[ax] if ax else d, axis=ax, t=c['t'] if ax is None or feat.AX[ax] @ d > 0 else (-c['t'][1], -c['t'][0]), up=up, p=p, depth=q['depth'], width=q['width'], points=pts, kind=c['kind'], ring=False, slant=slant,
+            found.append(dict(d=feat.AX[ax], axis=ax, t=c['t'] if feat.AX[ax] @ d > 0 else (-c['t'][1], -c['t'][0]), up=up, p=p, depth=q['depth'], width=q['width'], points=pts, kind=c['kind'], ring=False, slant=slant,
                               feet=[cut.world(w) for w in q['floor']]))
             break
     for g in sorted(found, key=lambda g: (g['kind'] == 'V', -g['width'])):      # the undercut sides of a T or a dovetail stand on its floor: one groove
@@ -163,7 +164,7 @@ def rings(solid):
                 walls = [t + .01 * np.sign((t - mid) @ side) * side - .01 * np.asarray(up) for t in q['tops']]
                 turn = lambda p, k: base + p[0] * d + p[1] * (math.cos(k) * out_ + math.sin(k) * np.cross(d, out_))
                 if not all(not _inside(solid, turn(mid + h, k)) and _inside(solid, turn(mid - h, k)) and all(_inside(solid, turn(t, k)) for t in walls) for k in np.arange(8) * math.pi / 4 + .1): continue
-                out.append(dict(d=d, axis=ax, t=None, up=up[0] * d + up[1] * out_, p=cut.world(mid), base=base, depth=q['depth'], width=q['width'], kind='ring', ring=True, slant=q['slant'], arc=None,
+                out.append(dict(d=d, axis=ax, t=None, up=up[0] * d + up[1] * out_, p=cut.world(mid), base=base, depth=q['depth'], width=q['width'], kind='ring', ring=True, slant=q['slant'], arc=None, face=face, out=up[1] > 0, rim=[base + t[0] * d for t in q['tops']],
                                 points=[base + w_[0] * d + w_[1] * near for w_ in ((q['arc'][0],) if q['arc'] else (a, b, *q['tops']) if q['slant'] else (a, b) if face else ())]))
                 if q['arc']: out[-1].update(arc=(out[-1]['points'][0], float(q['arc'][1])), open=up[0] * d + up[1] * near, across=c)
         if len(out) == was: barren.add(look)
@@ -183,6 +184,33 @@ def cut_by_plane(g, slot, origin):
 def left(gs, sections):
     """the grooves none of these sections cuts."""
     return [g for g in gs if not any(s and cut_by_plane(g, s['slot'], s['origin']) for s in sections)]
+
+
+def face(g, views):
+    """the one of these views {name: View} that looks into a groove, or None: a ring round a shaft is seen from the side, one in a face
+    square to it, and one in a bore by none."""
+    if g['ring']: return next((k for k, v in views.items() if (v.c @ g['up'] > .999 if g['face'] else g['out'] and abs(v.c @ g['d']) < 1e-6)), None)
+    k = max(views, key=lambda k: views[k].c @ g['up'], default=None)
+    return k if k and views[k].c @ g['up'] > .7 and abs(views[k].c @ g['d']) < 1e-6 else None
+
+
+def path(g, v, box):
+    """where a groove runs, in the view `v` that looks into it: [(0 across or 1 up, point, is it an end)], its ends inside the part and
+    every line along it that view draws (the centre of a round one). A ring in a face: ['circle' in place of 0 or 1], by its diameter.
+    Flat-bottomed rings get theirs by rule 49a."""
+    if g['ring']:
+        if not (g['slant'] or g['arc']): return []
+        i = 0 if abs(g['d'] @ v.r) > .5 else 1; seen = all(dwg.on_visible(v, v.P(q)) for q in g['rim'])
+        if not g['face']: return [(i, q, False) for q in g['points'] if (seen if g['arc'] else dwg.on_visible(v, v.P(g['base'] + (q @ g['d']) * g['d'])))]
+        return [('circle', q, False) for q in g['points'] if g['arc'] or dwg.on_visible(v, v.P(q))]
+    i = 0 if abs(g['d'] @ v.r) > .5 else 1; k = int(np.argmax(np.abs(g['d']))); at = lambda q, t: q + (t - q @ g['d']) * g['d']; out = []
+    for t in g['t']:
+        q = at(g['p'], t)
+        if min(abs(q[k] - b) for b in (box[0][k], box[1][k])) > .03 and dwg.on_visible(v, v.P(q)): out.append((i, q, True))
+    ts = [g['t'][0] + f * (g['t'][1] - g['t'][0]) for f in (.5, .35, .65, .2, .8)]
+    for n, q in enumerate(g['points'][:1] if g.get('told') else g['points']):
+        if g['kind'] == 'round' or g.get('told') or any(dwg.on_visible(v, v.P(at(q, t))) for t in ts): out.append((1 - i, q, False))
+    return out
 
 
 def plan(gs):
