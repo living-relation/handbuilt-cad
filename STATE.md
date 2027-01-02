@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 17539fd
+Last_Verified_SHA: ded8575
 Updated: 2027-01-01 -- Claude (PR 305: pockets of a bent part are on the flat pattern; bend lines are dashed and every position value reads below or left, the owner's two remarks on its picture; it waits for his yes to question D5)
 
 ## Current Goal

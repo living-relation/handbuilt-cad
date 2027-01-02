@@ -23,7 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 6ebc069ed02a 2027-01-01: Bend lines are thin dashed on every flat pattern, and every position value, a bend line's too, reads below or left beside 0,0, its tag at the line's other end (DRAWING-RULES 62a, 82); a blind hole or pocket of a bent part is on the flat pattern, in the face it is cut from, one in the other face in a view of that face (DRAWING-RULES 81b) (PR 305)
+- 5baddd068de1 2027-01-01: Bend lines are thin dashed on every flat pattern, and every position value, a bend line's too, reads below or left beside 0,0, close values 1.6 text heights apart, a bend's tag at the line's other end (DRAWING-RULES 62a, 82); a blind hole or pocket of a bent part is on the flat pattern, in the face it is cut from, one in the other face in a view of that face (DRAWING-RULES 81b) (PR 305)
 - ebe7b14cca00 2027-01-01: A parts list row's head_first can name single bolts by their place (DRAWING-RULES 25b) (no copy change)
 - 64727bc798f2 2027-01-01: The engine holds a drawing when a screw drawn in place in an install step has no clear way in (DRAWING-RULES 25b) (no copy change)
 - 6c8656f46612 2027-01-01: A bolt dropped in head first backs out point first on an exploded view when its BOM row says why (head_first); every copy of a screw is checked (DRAWING-RULES 25b) (no copy change)
