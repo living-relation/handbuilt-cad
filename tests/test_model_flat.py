@@ -76,6 +76,17 @@ def test_a_flat_that_lies_anywhere_in_the_model_is_laid_square(tmp_path):
     assert r == 'same'
 
 
+def test_a_flat_made_from_the_other_face_is_turned_over(tmp_path):
+    """in CAD either face can be held still; the sheet is the same (tried in Fusion 2707.1.38: the bends come mirrored, UP as DOWN)."""
+    def over(rec):
+        t = rec['thickness_mm']; f = tmp_path / 'part-flat.step'; export_step(Location((0, 0, t), (0, 180, 0)) * import_step(str(f)), str(f))
+        for b in rec['bends']:
+            b.update(up=not b['up'], p0=[-b['p0'][0], b['p0'][1], t], p1=[-b['p1'][0], b['p1'][1], t])
+    (tmp_path / 'z').mkdir(); plain, _ = _with_flat(tmp_path / 'z', tray()); SM.part_setup(plain)
+    sp, _ = _with_flat(tmp_path, tray(), edit=over); SM.part_setup(sp); sm = sp['sheet_metal']
+    assert sm['_unfold']['warnings'] == [] and _open(sm) == [] and sm['bends'] == plain['sheet_metal']['bends']
+
+
 def test_no_flat_from_the_model_is_asked_for(tmp_path, capsys):
     import part
     sp = _spec(tmp_path, tray(), k=K); part.make_part(sp, str(tmp_path / 'a.pdf')); o, = _open(sp['sheet_metal'])      # drawn all the same

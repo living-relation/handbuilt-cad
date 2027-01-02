@@ -13,7 +13,7 @@ Updated: 2027-01-02 -- Claude (flat pattern from the model)
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Try sr_cadlib.export_flat on a bent part in Fusion Desktop on the work PC (app lock), then archive this file and merge.
+- [NEXT] Merge PR 332 once its checks pass (export tried in Fusion 2707.1.38, same blank as the program to 0.000001 mm).
 
 ## Pointers
 - Branch_States: none
