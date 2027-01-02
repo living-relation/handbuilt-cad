@@ -7,6 +7,10 @@
 - A circle is drawn as a circle when it was modeled as one, as before. A body made from a scan or mesh still shows only its outline.
 - A pyramid with many sides is no longer mistaken for a scan and refused.
 
+## 2027-01-02: Hole table tags no longer print on the edge of a small hole
+
+- A tag that nobody placed by hand moves just clear of its hole when a line would run through its letters. Places typed by an engineer stay.
+
 ## 2027-01-02: Drawings and tolerance blocks follow ISO standards, with four changes of our own
 
 - The tolerance block prints the ISO 2768 table for the part's process (ISO 13920 for welded parts) and says TOLERANCING ISO 8015. The size of a dimension picks its tolerance; its number of decimals no longer does. The ASME line is gone. ISO has millimeter limits only: an inch block says CONVERTED FROM ISO 2768-m, and no converted number is looser than the ISO one (0.2 mm prints 0.007).
