@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 0047ab6
-Updated: 2027-01-02 -- Claude (assemblies refer to component drawings, fewer notes and checks, two-letter revisions fit; no question is open)
+Last_Verified_SHA: 75fadeb
+Updated: 2027-01-02 -- Claude (drawings and tolerance blocks follow ISO; M4, M5 and M6 answered; no question is open)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -13,11 +13,12 @@ Updated: 2027-01-02 -- Claude (assemblies refer to component drawings, fewer not
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Build the tickets labelled ready-for-agent (issues 312 to 320, 323).
+- [NEXT] Let the sheet template set the paper size, with the default sizes of SolidWorks drawings (BACKLOG, answer M5).
+- [NEXT] Build the tickets labelled ready-for-agent (issues 312 to 320, 323; 314 is moot, 1:30 is no ISO scale).
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 A drawing check never looks at what the model owns; 2027-01-02 Notes on how parts go together are left off unless asked; 2027-01-02 Assemblies get no tolerances (DECISIONS.md)
+- Latest_ADR: 2027-01-02 Drawings and tolerance blocks follow ISO; 2027-01-02 The drawing sheet template sets the paper size; 2027-01-02 Assemblies get no tolerances (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)
