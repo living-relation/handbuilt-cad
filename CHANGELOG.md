@@ -12,6 +12,11 @@
 - The check names a detail circle that holds nothing small to enlarge. A snap ring groove in a bore is no longer called out as a counterbore: its diameter stands in the section, and its width where you put it, in the detail or the section.
 - Kept, against ISO: the decimal point, the value in the middle of its dimension line, dashed bend lines. Also kept: 11 x 17 sheets, third angle, and assemblies that refer to their component drawings.
 
+## 2027-01-02: Hole table tags that already stand beside their hole stay put
+
+- A tag right beside its own hole was moved when another slot happened to be a little nearer off its corner. It now stays where it was put.
+- A tag that does have to move keeps clear of leaders, arrowheads and the full width of every line. When a line still runs through a moved tag, the drawing is held.
+
 ## 2027-01-02: Every groove gets a section view, and one note can cover all engraved text
 
 - Every groove of a machined part is shown in a section across it: flat, round, V or dovetail, straight or all the way round, even when another view shows its end. The section also places its sides and its bottom when nothing else on the drawing does. One section serves all the grooves it cuts.

@@ -1468,7 +1468,6 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     _with_rec(partdims.ords,sh,V,dl,recs)
     for r_ in _with_rec(partdims.htable,sh,V,dl,recs): occ.add(r_)
     _with_rec(partdims.angs,sh,V,dl,recs)
-    import tabletags; sh.htable_tags_off=tabletags.check(sh,V,recs)      # DRAWING-RULES 52
     sh.table_sizes=[(p_,'XYZ'[int(np.argmax(np.abs(V[r_['view']].c)))],str(r_['size'])) for r_ in recs if r_['kind']=='htable' and r_.get('size') and r_['view'] in V for p_ in r_['points']]
     sh.note_sizes=[(p_,r_['text']) for r_ in recs if r_['kind']=='note' and r_.get('text') for p_ in r_['points']]
     for r_ in recs:
@@ -1783,6 +1782,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                 a_,b_=(V[r_['view']].uv(q)-V[r_['view']].uv(r_['points'][0]) for q in r_['legs']); given[r_['view']].append(dimview._angle(a_,b_))
         auxview.draw(sh,V,solid,spec,proc,keepouts(sheet_no,revrows),secslot,given)
     break_at_text(sh)
+    import tabletags; sh.htable_tags_off=tabletags.check(sh,V,recs)      # on everything this sheet draws (DRAWING-RULES 52)
     import draftcheck      # drafting practice (DRAWING-RULES 109); a warning, never a fail
     try: sh.drafting_warnings=draftcheck.sheet(sh,V,recs,spec,solid,secslot)
     except Exception as e:      # never lose a drawing over the check itself
