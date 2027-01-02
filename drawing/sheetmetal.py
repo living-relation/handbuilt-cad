@@ -1138,7 +1138,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     if of_box is not None:
         taken.append(of_box)
     yb = bend_table(sh, tx, ty, bends, g, r_mm, sm.get('order'), bool(seen), top_sheet)
-    half = 40 / 2 + 2; taken.append(_sbox((x0 + x1) / 2 - half, title_y - 2, (x0 + x1) / 2 + half, title_y + 10))      # the title
+    half = max(40, x1 - x0) / 2 + 2; taken.append(_sbox((x0 + x1) / 2 - half, title_y - 2, (x0 + x1) / 2 + half, title_y + 10))      # the title, and the strip beside it over the blank: no callout stands at the title's level
     if bends:
         taken.append(_sbox(tx - 1, yb, dwg.PW, ty + 3))
 
