@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-02: Drawings of bent parts show the flat pattern from your model
+
+- The flat pattern on the sheet is the one in the CAD model, with the model's own bend lines and K factor. Before, the program worked one out from the bent shape.
+- A bent part the program could not unfold by itself had no flat pattern sheet. It gets one now, from the model.
+- When a model comes without its flat pattern, the drawing is still made, and you are asked for the flat pattern before it counts as ready.
+- A flat pattern from an older version of the part is noticed and not drawn.
+
 ## 2027-01-02: Assemblies get no tolerances, and drawings get fewer notes and checks
 
 - The tolerance block of every assembly and sub-assembly, and of an assembled circuit board, says REFER TO COMPONENT DRAWINGS. Cables and harnesses keep their own block. Nobody is asked any more how an assembly's parts are made.
