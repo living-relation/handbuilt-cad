@@ -351,9 +351,11 @@ def _areas(found, sheets, views_by_sheet):
     return out
 
 
-def apply(spec, sheets, rev, revlog_path=None, PW=431.8, PH=279.4, anchors=None):
+def apply(spec, sheets, rev, revlog_path=None, PW=None, PH=None, anchors=None):
     """Draw the triangles for `rev` on `sheets`; returns the checks.json fields (see the module docstring).
     anchors: {sheet anchor: sheet no} (sheetrefs.anchor_map) for marks whose "sheet" names an anchor."""
+    import dwg
+    PW, PH = PW or dwg.PW, PH or dwg.PH
     marks, acc = load(spec, revlog_path)
     rep = dict(rev_marks={}, rev_marks_unplaced=[], rev_marks_accumulate=acc, rev_marks_grouped=[])
     if not marks or not rev or rev in ('-', ''):

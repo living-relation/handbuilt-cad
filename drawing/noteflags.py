@@ -82,8 +82,9 @@ def _spot(obs, tip, number, pref):
     return best and best[1:]
 
 
-def apply(spec, sheets, PW=431.8, PH=279.4):
+def apply(spec, sheets, PW=None, PH=None):
     """place every spec['note_flags'] entry on its sheet. Returns the check-report fields."""
+    PW, PH = PW or dwg.PW, PH or dwg.PH
     flags = list(spec.get('note_flags') or [])
     rep = dict(note_flags=0, note_flag_problems=[])
     if not flags:

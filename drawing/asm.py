@@ -1,6 +1,7 @@
 import math, numpy as np, textwrap
 from build123d import *
 from scipy.spatial import cKDTree
+import dwg
 from dwg import *
 from dwg import _tw, write_checks
 from part import text_rect, Occ
@@ -229,7 +230,7 @@ def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,note
     if not anchors: return []
     if log is not None and not lay.usual: log.cur['layout']=str(lay)
     if not lay.best:
-        rm=room or _BR.Room(bounds or PAPER); b=view.bbox()
+        rm=room or _BR.Room(bounds or paper()); b=view.bbox()
         got=_BL.arrange(lay,anchors,(b[0],b[1]-below,b[2],b[3]),margin,r,BAL_GAP,rm,balloon_lead,drop,free=free,tips=tips,edges=_other_edges(over))
         if got:
             out,left=got
@@ -294,7 +295,7 @@ def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,note
         tiers+=1
     spots=[(x,y) for t in range(tiers) for q in [tier_rect(t)] for x,y in _round(q,2.5) if free is None or free((x,y))]
     out=_clear_leaders(out,r,bounds,spots,over,lay.gap)
-    room=room or _BR.Room(bounds or (FRAME_M,FRAME_M,PW-FRAME_M,PH-FRAME_M))
+    room=room or _BR.Room(bounds or (FRAME_M,FRAME_M,dwg.PW-FRAME_M,dwg.PH-FRAME_M))
     def clear(o):      # off the other parts where a free place exists (DRAWING-RULES 24a)
         if not off or log is None: return o
         o,over_=offparts.settle(o,view,*off,r,margin,lay.gap,room,balloon_lead,free)
@@ -485,8 +486,8 @@ def bom_place(spec,W):
     try: x,y=float(p[0]),float(p[1]); ok=len(p)==2
     except (TypeError,ValueError,IndexError): ok=False
     if not ok: raise ValueError(f"bom_place {p!r}: give (x, y) in mm, the lower right corner of the parts list on sheet 1")
-    if not (FRAME_M+W<=x<=PW-FRAME_M+1e-6 and FRAME_M<=y<=PH-FRAME_M-20):
-        raise ValueError(f"bom_place {p!r} puts the parts list off the sheet: x from {FRAME_M+W:.0f} to {PW-FRAME_M:.0f}, y from {FRAME_M:.0f} to {PH-FRAME_M-20:.0f}")
+    if not (FRAME_M+W<=x<=dwg.PW-FRAME_M+1e-6 and FRAME_M<=y<=dwg.PH-FRAME_M-20):
+        raise ValueError(f"bom_place {p!r} puts the parts list off the sheet: x from {FRAME_M+W:.0f} to {dwg.PW-FRAME_M:.0f}, y from {FRAME_M:.0f} to {dwg.PH-FRAME_M-20:.0f}")
     return x,y
 
 def bom_plan(rows,rh,ytop1,colw=BOM_COLS,ko1=None,first_cols=None,place1=None):
@@ -497,10 +498,10 @@ def bom_plan(rows,rh,ytop1,colw=BOM_COLS,ko1=None,first_cols=None,place1=None):
     first_cols: at most this many columns on the first continuation sheet (spec ortho_sheet 'bom' keeps the rest of
     that sheet free for the front / top / right views); those go against the left border, the same space above the strip.
     place1: (right edge, bottom) a person typed for sheet 1's list (spec bom_place); its rows then run up to the border."""
-    W=sum(colw); x1=PW-FRAME_M; step=W+BOM_COL_GAP
-    n1=bom_fit(rows,rh,PH-FRAME_M-KEEP_GAP,place1[1]) if place1 else bom_fit(rows,rh,ytop1,floor_under(x1-W,x1,ytop1,ko1))
+    W=sum(colw); x1=dwg.PW-FRAME_M; step=W+BOM_COL_GAP
+    n1=bom_fit(rows,rh,dwg.PH-FRAME_M-KEEP_GAP,place1[1]) if place1 else bom_fit(rows,rh,ytop1,floor_under(x1-W,x1,ytop1,ko1))
     rest=rows[n1:]; pages=[]
-    ytop=PH-FRAME_M-14.0              # under the sheet title
+    ytop=dwg.PH-FRAME_M-14.0              # under the sheet title
     ybase=floor_under(FRAME_M,x1,ytop)      # every column stands a little space above the title strip
     most=int((x1-BOM_CONT_X0+BOM_COL_GAP+1e-6)//step)      # columns side by side, with room for a triangle left of the first
     if rest and not most: raise ValueError(f"BOM columns {W:.0f} mm wide do not fit on a sheet")
@@ -635,9 +636,9 @@ def _ortho_balloons(sh,v,vn,sbk,log,drawn,am,margin=ORTHO_MARGIN,lay=_BL.USUAL):
     log.view(f"{vn.upper()} VIEW")
     r=4.0; m=FRAME_M
     def bad(c):
-        if c[0]-r<m or c[1]-r<m or c[0]+r>PW-m or c[1]+r>PH-m: return True
+        if c[0]-r<m or c[1]-r<m or c[0]+r>dwg.PW-m or c[1]+r>dwg.PH-m: return True
         return any(c[0]+r>a and c[0]-r<cc and c[1]+r>b and c[1]-r<d for a,b,cc,d in old)
-    out=balloon_view(sh,v,sbk,log,margin=margin,am=am,drawn=drawn,free=lambda c: not bad(c),room=_BR.around(sh,v,PAPER),drop=set(sbk),lay=lay)
+    out=balloon_view(sh,v,sbk,log,margin=margin,am=am,drawn=drawn,free=lambda c: not bad(c),room=_BR.around(sh,v,paper()),drop=set(sbk),lay=lay)
     if any(bad(c) for _,c,_ in out) or not out:
         del sh.items[ni:]; del sh.rects[nr:]; del sh.leaders[nl:]; del log.views[nv:]; log.ballooned=done; del log.held[nh:]
         for k in list(sh.anch['balloon']):
@@ -646,7 +647,7 @@ def _ortho_balloons(sh,v,vn,sbk,log,drawn,am,margin=ORTHO_MARGIN,lay=_BL.USUAL):
         return []
     return out
 
-PAPER=(FRAME_M+3,FRAME_M+3,PW-FRAME_M-3,PH-FRAME_M-3)      # balloons keep 3 mm off the border
+def paper(): return (FRAME_M+3,FRAME_M+3,dwg.PW-FRAME_M-3,dwg.PH-FRAME_M-3)      # balloons keep 3 mm off the border
 
 def _second_views(log,places,live,drawn,am):
     """a balloon in another view for each item that was left out of a crowded one (DRAWING-RULES 27a): the view that takes the most
@@ -754,7 +755,7 @@ def add_stage_sheets(sheets,items,groups,ctx,info,nsheets,log,iso='iso',notes=No
         sh=Sheet()
         n=len(stages); cols=2 if n>1 else 1; rows=math.ceil(n/cols)
         no_=len(sheets)+1
-        gx0,gy0,gx1,gy1=14,view_floor(no_),PW-14,PH-14   # sheets 2+: only the thin strip below (DRAWING-RULES 98)
+        gx0,gy0,gx1,gy1=14,view_floor(no_),dwg.PW-14,dwg.PH-14   # sheets 2+: only the thin strip below (DRAWING-RULES 98)
         cw=(gx1-gx0)/cols; ch=(gy1-gy0)/rows
         _done=set()
         cells=[]
@@ -835,6 +836,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     its,mesh_parts=_MP.ready(spec['pn'],spec['items']); spec=dict(spec,items=its) if mesh_parts else spec      # a mesh part is drawn as well as it can be, never held (DRAWING-RULES 16g)
     as_modeled=spec['items']; spec,bds=_BD.swapped(spec); _BD.say(spec['pn'],bds)      # circuit boards draw as a plain board with their main parts (DRAWING-RULES 16f)
     spec,thr,thr_left=_TH.swapped(spec)      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
+    set_sheet(spec,'an assembly')      # the paper, from the sheet template (DRAWING-RULES 43b)
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
     projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
     # an assembly gets no tolerances, its parts' stack up: its block refers to their drawings (DRAWING-RULES 58e, the owner 2027-01-02).
@@ -890,7 +892,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     keep_,refused,trimmed=trim_notes(spec['pn'],spec.get('notes'),asked_ck['asked_for'].get('assembly_notes')); st_new,r_,t_=trim_step_notes(spec)
     spec.update(st_new,notes=finish_note(dict(spec,notes=keep_))); refused+=r_; trimmed+=t_      # spec is this build's own copy (_resolve_sheet_refs)
     lviews=spec.get('label_views',[])
-    bom_x1=bplace[0] if bplace else PW-FRAME_M; bom_x0=bom_x1-sum(bcol)
+    bom_x1=bplace[0] if bplace else dwg.PW-FRAME_M; bom_x0=bom_x1-sum(bcol)
     # automatic: against the right border, a little space above the title block (DRAWING-RULES 102a)
     bbase=bplace[1] if bplace else floor_under(bom_x0,bom_x1,bceil,keepouts(1,revrows))
     sh.bom_typed=bool(bplace)
@@ -926,12 +928,12 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     cands=[]
     ivs=[x[1] for x in isos]
     if ortho_bom:      # L0: no size views on sheet 1, the trimetric views get the whole area left of the BOM
-        B=(14,70,bx0,PH-14); fi=fit_iso(ivs,B)
+        B=(14,view_floor(1)+4,bx0,dwg.PH-14); fi=fit_iso(ivs,B)
         if fi[0]>0: cands.append((fi[0],'L0',None,B,None,fi))
     # L1: ortho left column region A, isos right below BOM
     for frac in (np.linspace(0.3,0.75,10) if not ortho_bom else []):
-        xa=14+(PW-28)*frac
-        A=(14,70,min(xa,bx0),PH-14); B=(xa,max(70,btop+4),PW-14,ybot-4)
+        xa=14+(dwg.PW-28)*frac
+        A=(14,view_floor(1)+4,min(xa,bx0),dwg.PH-14); B=(xa,max(view_floor(1)+4,btop+4),dwg.PW-14,ybot-4)
         if B[3]-B[1]<60 or A[2]-A[0]<60: continue
         s=min((A[2]-A[0]-gx-26)/(Wf+Wr),(A[3]-A[1]-gy-36)/(Hf+Ht))
         fi=fit_iso(ivs,B)
@@ -939,8 +941,8 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         cands.append((min(fi[0],np.sqrt(pick_scale(s)*1.4*fi[0])),'L1',A,B,s,fi))
     # L2: isos on top-left, ortho bottom-left (for tall BOMs)
     for frac in (np.linspace(0.35,0.65,7) if not ortho_bom else []):
-        ya=70+(PH-84)*frac
-        A=(14,70,bx0,ya); B=(14,ya,bx0,PH-14)
+        ya=view_floor(1)+4+(dwg.PH-14-view_floor(1)-4)*frac
+        A=(14,view_floor(1)+4,bx0,ya); B=(14,ya,bx0,dwg.PH-14)
         s=min((A[2]-A[0]-gx-26)/(Wf+Wr),(A[3]-A[1]-gy-36)/(Hf+Ht))
         fi=fit_iso(ivs,B)
         if s<=0 or fi[0]<=0: continue
@@ -959,7 +961,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
             V['top'].place(ox+V['front'].w/2,oy+V['front'].h+gy+V['top'].h/2)
             V['right'].place(ox+V['front'].w+gx+V['right'].w/2,oy+V['front'].h/2)
         for v in V.values(): v.draw(sh); sh.rects.append(v.bbox())
-        scales.note(sh,'SHEET',s,[v.bbox() for v in V.values()],room,(0,A[1],PW,PH))
+        scales.note(sh,'SHEET',s,[v.bbox() for v in V.values()],room,(0,A[1],dwg.PW,dwg.PH))
         # overall reference dims
         # from the real edges, on the side whose extension lines cross the fewest lines (DRAWING-RULES 62)
         def at9(v): return lambda sd,pr:{'below':v.bbox()[1]-9,'above':v.bbox()[3]+9,'left':v.bbox()[0]-9,'right':v.bbox()[2]+9}[sd]
@@ -975,7 +977,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     big=max([q for q in (iso_t,ex_t) if isinstance(q,scales.Typed)],default=None); ty=None if ortho_bom or not isinstance(s_t,scales.Typed) else s_t
     fit_t=lambda c:min(1.0,c[4]/ty if ty else 1.0,c[5][0]*0.92/big if big else 1.0)      # under 1: not enough room
     _,lay,A,B,s,(si,horiz)=max(cands,key=lambda c:(round(fit_t(c),9),c[0]))
-    ry0=A[1] if A else 70
+    ry0=A[1] if A else view_floor(1)+4
     if not ortho_bom:
         room=s; s=s_t or pick_scale(s)
         draw_ortho(sh,A,s,s,room)
@@ -993,7 +995,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         for j,(_,w,*_) in enumerate(isos):
             if j<k: a=w.bbox(); later.append((a[0]-20,a[1]-20,a[2]+20,a[3]+20))
             elif j>k: later.append(cell_of(j))
-        return _BR.around(sh,v,PAPER,later)
+        return _BR.around(sh,v,paper(),later)
     elsewhere=iso_last      # a crowded view may leave an item to another one, unless the spec says which view has which balloon
     for k,(lbl,v,which,drawn,exd) in enumerate(isos):
         cell=cell_of(k)
@@ -1006,7 +1008,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         # labeling isn't needed"); only a label the spec typed itself is printed. The label still names the view in the checks.
         cap=lbl if lbl not in ISO_LABELS else None
         v.place((cell[0]+cell[2])/2,(cell[1]+cell[3])/2+(5 if cap else 0))
-        v.draw(sh); occ.add(v.bbox()); scales.note(sh,'EXPLODED VIEW' if exd else 'TRIMETRIC',own,[v.bbox()],si*0.92,(0,B[1],PW,PH))
+        v.draw(sh); occ.add(v.bbox()); scales.note(sh,'EXPLODED VIEW' if exd else 'TRIMETRIC',own,[v.bbox()],si*0.92,(0,B[1],dwg.PW,dwg.PH))
         low=under_view(sh,v,cap,None if scales.same(isc,isc0 if ortho_bom else s) else isc)
         if which=='assembled' and iso_last:   # ballooned last, only with what no other view can show (DRAWING-RULES 26)
             iso_last=(lbl,v,drawn,cell,low); continue
@@ -1035,13 +1037,13 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     for pi,cols in enumerate(bpages):
         sh=Sheet(); no_=len(sheets)+1
         frm="{sheet:main}" if pi==0 else "{sheet:bom:%d}"%pi
-        sh.txt(PW/2,PH-FRAME_M-4,ref(f"BILL OF MATERIALS (CONTINUED FROM {frm})"),h=3.6,bold=True,va='top')
+        sh.txt(dwg.PW/2,dwg.PH-FRAME_M-4,ref(f"BILL OF MATERIALS (CONTINUED FROM {frm})"),h=3.6,bold=True,va='top')
         for ci,(x1c,ybc,rs) in enumerate(cols):
             last=ci==len(cols)-1 and pi<len(bpages)-1
             bom_draw(sh,rs,brh,x1c,ybc,bcol,bh,note=ref("BOM CONTINUED ON {sheet:bom:%d}"%(pi+2)) if last else None)
         bsc=info1['scale']   # a sheet of tables alone carries the drawing's own scale, sheet 1's (DRAWING-RULES 44a)
         if ortho_bom and pi==0:   # the size views in the free area right of the BOM column, as large as fit (DRAWING-RULES 13c)
-            A=(max(cols[-1][0],BOM_CONT_X0+sum(bcol))+BOM_COL_GAP,view_floor(no_),PW-FRAME_M-2,PH-FRAME_M-14)
+            A=(max(cols[-1][0],BOM_CONT_X0+sum(bcol))+BOM_COL_GAP,view_floor(no_),dwg.PW-FRAME_M-2,dwg.PH-FRAME_M-14)
             sf=min((A[2]-A[0]-gx-26)/(Wf+Wr),(A[3]-A[1]-gy-36)/(Hf+Ht))
             if sf<=0: raise LayoutOverlap(f"{spec['pn']}: ortho_sheet 'bom': no room for the front / top / right views beside the BOM")
             os_=s_t or pick_scale(sf); draw_ortho(sh,A,os_,os_,sf)   # the title block carries this scale
@@ -1056,7 +1058,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         lsh=[s for it in items if it['item'] not in hide and not it.get('hide_in_asm') for s in (it.get('shapes') or [])]+list(ctx)
         v=View(Compound(lsh),lv.get('view','top'),1.0); sh.label_view=str(lv.get('view','top'))
         fl=view_floor(len(sheets)+1)
-        colw=lv.get('col_w',112); area=(14+colw,fl,PW-14-colw,PH-24)
+        colw=lv.get('col_w',112); area=(14+colw,fl,dwg.PW-14-colw,dwg.PH-24)
         sc=min((area[2]-area[0]-28)/(v.umax-v.umin),(area[3]-area[1]-16)/(v.vmax-v.vmin))
         room=sc; sc=lv.get('scale') or pick_scale(sc)
         v.scale=sc; v.w=(v.umax-v.umin)*sc; v.h=(v.vmax-v.vmin)*sc
@@ -1064,9 +1066,9 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         v.draw(sh); scales.note(sh,f'LABEL VIEW {li+1}',sc,[v.bbox()],room,area)
         log.view(f"LABELS {li+1}")
         ents=_label_entries(v,items,lv,lsh,log)
-        column_labels(sh,v,ents,(14,fl,PW-14,PH-16),log=log,th=lv.get('text_h',2.2),col_w=colw)
-        sh.txt(PW/2,PH-14,lv.get('title','FUSE, RELAY AND WIRE LABELS'),h=3.6,bold=True,va='top')
-        sh.txt(PW/2,PH-20,f"{lv.get('view','top').upper()} VIEW  SCALE {scale_str(sc)}",h=2.6,va='top')
+        column_labels(sh,v,ents,(14,fl,dwg.PW-14,dwg.PH-16),log=log,th=lv.get('text_h',2.2),col_w=colw)
+        sh.txt(dwg.PW/2,dwg.PH-14,lv.get('title','FUSE, RELAY AND WIRE LABELS'),h=3.6,bold=True,va='top')
+        sh.txt(dwg.PW/2,dwg.PH-20,f"{lv.get('view','top').upper()} VIEW  SCALE {scale_str(sc)}",h=2.6,va='top')
         frame(sh,dict(info,scale=scale_str(sc)),len(sheets)+1,nsheets)
         sheets.append(sh)
     add_stage_sheets(sheets,items,spec.get('stage_sheets',[]),ctx,info,nsheets,log,iso=spec.get('iso','iso'),notes=spec.get('stage_notes'),scale=spec.get('step_scale'),elsewhere=bool(iso_last),lay=lays['steps'])
@@ -1076,7 +1078,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         if ortho_no is not None:
             for vn in ('front','top','right'):
                 if rest(): _ortho_balloons(sheets[ortho_no-1],V[vn],vn,{it['item']:it['shapes'] for it in rest()},log,list(allsh+ctx),am,lay=lays[vn])
-        places=[(sheets[ortho_no-1],V[vn],f"{vn.upper()} VIEW",ORTHO_MARGIN,PAPER,lays[vn],False) for vn in ('front','top','right')] if ortho_no is not None else []
+        places=[(sheets[ortho_no-1],V[vn],f"{vn.upper()} VIEW",ORTHO_MARGIN,paper(),lays[vn],False) for vn in ('front','top','right')] if ortho_no is not None else []
         if iso_last is not True:
             lbl,v,drawn,cell,low=iso_last; box=(cell[0]+1,cell[1]+(1 if lbl in ISO_LABELS else 10),cell[2]-1,cell[3]-1); places.append((sheets[0],v,lbl,9,box,lays['assembled'],True))
             if rest():
@@ -1085,9 +1087,9 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
         if log.held: _second_views(log,places,live,list(allsh+ctx),am)
     assert len(sheets)==nsheets and [s.sheet_no for s in sheets]==[o[0] for o in order], "sheet order drifted from the plan"
     import noteflags as _NF
-    nf=_NF.apply(spec,sheets,PW=PW,PH=PH)   # numbered note flags (DRAWING-RULES 101), before the triangles
+    nf=_NF.apply(spec,sheets,PW=dwg.PW,PH=dwg.PH)   # numbered note flags (DRAWING-RULES 101), before the triangles
     import revmarks as _RM
-    rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None,PW=PW,PH=PH,anchors=ref.amap)
+    rm=_RM.apply(spec,sheets,rev,revsrc if revsrc and os.path.isfile(str(revsrc)) else None,PW=dwg.PW,PH=dwg.PH,anchors=ref.amap)
     rm.update(_RM.check(spec,rev,rm,revsrc if revsrc and os.path.isfile(str(revsrc)) else None))
     # nothing may touch the title block, tolerance block, rev log or border (tables, notes, views, balloons, triangles)
     lay=[p for i,s in enumerate(sheets) for p in layout_problems(s,i+1)]
