@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-02: No more hidden project folders
+
+- The Cursor copy updates from a plain download. Before, every update made a hidden git clone on the PC.
+- Work on a toolkit patch happens in its own folder in `projects\active`, not in a scratch folder.
+- The Cursor text for cloud machines no longer makes a clone on your own PC. Paste it again from INSTALL.md to get that.
+
 ## 2027-01-02: Drawings of bent parts show the flat pattern from your model
 
 - The flat pattern on the sheet is the one in the CAD model, with the model's own bend lines and K factor. Before, the program worked one out from the bent shape.

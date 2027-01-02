@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -38,7 +39,7 @@ class Base(unittest.TestCase):
         write(self.dest / "skills" / "gone" / "SKILL.md", "old skill")
         write(self.dest / ".source-commit", OLD + "\n")
 
-    def fake_clone(self, url, into):
+    def fake_download(self, url, into):
         self.assertEqual(url, cr.REPO)
         for name in cr.INCLUDE:
             write(into / name / "new.txt", "new")
@@ -48,7 +49,7 @@ class Base(unittest.TestCase):
         return NEW
 
     def clone_with_files(self, url, into):
-        self.fake_clone(url, into)
+        self.fake_download(url, into)
         for name in cr.FILES:
             write(into / name, "new " + name)
         return NEW
@@ -61,7 +62,7 @@ class Pass(Base):
         self.assertFalse(cr.is_cursor_copy(ROOT))
 
     def test_refresh_replaces_only_the_copied_folders_and_stamps(self):
-        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, clone_to=self.fake_clone)
+        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, download_to=self.fake_download)
         self.assertEqual(state["status"], "refreshed")
         for name in cr.INCLUDE:
             self.assertTrue((self.dest / name / "new.txt").is_file())
@@ -71,7 +72,7 @@ class Pass(Base):
         self.assertFalse((self.dest / "tools").exists(), "only the install-plugins folders are copied")
         self.assertFalse((self.dest / ".git").exists())
         self.assertEqual(cr.copy_commit(self.dest), NEW)
-        self.assertFalse((self.folder / cr.TMP_NAME).exists(), "temp clone deleted")
+        self.assertFalse((self.folder / cr.TMP_NAME).exists(), "download deleted")
         self.assertIn("Reload Window", cr.pending_note(self.folder))
         self.assertEqual(cr.pending_note(self.folder), "", "note passed on once")
 
@@ -80,13 +81,13 @@ class Pass(Base):
         for name in cr.FILES:
             write(self.dest / name, "have")
         state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW,
-                                   clone_to=lambda u, i: self.fail("must not clone"))
+                                   download_to=lambda u, i: self.fail("must not download"))
         self.assertEqual(state["status"], "current")
         self.assertEqual(cr.pending_note(self.folder), "")
 
     def test_refresh_copies_the_files_the_cursor_hooks_read(self):
         write(self.dest / "drawing" / "TEMPLATE-LOG.md", "old log")
-        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, clone_to=self.clone_with_files)
+        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, download_to=self.clone_with_files)
         self.assertEqual(state["status"], "refreshed")
         for name in cr.FILES:
             self.assertEqual((self.dest / name).read_text(encoding="utf-8"), "new " + name)
@@ -98,22 +99,22 @@ class Pass(Base):
     def test_current_copy_without_the_files_is_refreshed_once(self):
         # A copy made by the older script: its commit is current, but it has none of the single files.
         write(self.dest / ".source-commit", NEW + "\n")
-        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, clone_to=self.clone_with_files)
+        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, download_to=self.clone_with_files)
         self.assertEqual(state["status"], "refreshed")
         self.assertEqual(cr.missing_files(self.dest), [])
         again = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW,
-                                   clone_to=lambda u, i: self.fail("must not clone"))
+                                   download_to=lambda u, i: self.fail("must not download"))
         self.assertEqual(again["status"], "current")
 
     def test_a_file_main_does_not_have_is_tried_once_not_every_pass(self):
         write(self.dest / ".source-commit", NEW + "\n")
         write(self.dest / "SETUP-ID", "stale")
-        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, clone_to=self.fake_clone)
+        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, download_to=self.fake_download)
         self.assertEqual(state["status"], "refreshed")
         self.assertFalse((self.dest / "SETUP-ID").exists(), "a file main dropped leaves the copy")
         self.assertTrue(cr.missing_files(self.dest))
         again = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW,
-                                   clone_to=lambda u, i: self.fail("must not clone"))
+                                   download_to=lambda u, i: self.fail("must not download"))
         self.assertEqual(again["status"], "current")
 
     def test_a_copy_fresh_from_install_plugins_gets_the_files_on_its_first_pass(self):
@@ -121,32 +122,45 @@ class Pass(Base):
         for script in ("install-plugins.ps1", "install-plugins.sh"):
             self.assertNotIn(cr.STAMP, (ROOT / script).read_text(encoding="utf-8-sig"))
         (self.dest / cr.STAMP).unlink()
-        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, clone_to=self.clone_with_files)
+        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, download_to=self.clone_with_files)
         self.assertEqual(state["status"], "refreshed")
         self.assertEqual(cr.missing_files(self.dest), [])
 
     def test_offline_changes_nothing(self):
         state = cr.background_pass(self.folder, self.dest, head_of=lambda u: "",
-                                   clone_to=lambda u, i: self.fail("must not clone"))
+                                   download_to=lambda u, i: self.fail("must not download"))
         self.assertEqual(state["status"], "skipped")
         self.assertTrue((self.dest / "skills" / "old.txt").exists())
 
-    def test_failed_clone_keeps_copy_and_reports(self):
+    def test_download_unpacks_a_zip_and_makes_no_repo(self):
+        packed = self.tmp / "archive" / "HEAD.zip"
+        packed.parent.mkdir()
+        with zipfile.ZipFile(packed, "w") as z:
+            z.writestr("repo-abc/skills/new/SKILL.md", "new skill")
+            z.writestr("repo-abc/README.md", "x")
+            z.comment = NEW.encode()
+        into = self.tmp / "into"
+        write(into / "old.txt", "left over")
+        self.assertEqual(cr.download(self.tmp.as_uri(), into), NEW)
+        self.assertEqual(sorted(p.name for p in into.iterdir()), ["README.md", "skills"])
+        self.assertTrue((into / "skills" / "new" / "SKILL.md").is_file())
+
+    def test_failed_download_keeps_copy_and_reports(self):
         def boom(url, into):
-            raise RuntimeError("git clone failed: nope")
-        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, clone_to=boom)
+            raise RuntimeError("download failed: nope")
+        state = cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, download_to=boom)
         self.assertEqual(state["status"], "failed")
-        self.assertTrue((self.dest / "skills" / "old.txt").exists(), "a failed clone never touches the copy")
+        self.assertTrue((self.dest / "skills" / "old.txt").exists(), "a failed download never touches the copy")
         self.assertIn("failed", cr.pending_note(self.folder))
 
     def test_dry_run_changes_nothing(self):
         cr.background_pass(self.folder, self.dest, dry_run=True, head_of=lambda u: NEW,
-                           clone_to=lambda u, i: self.fail("must not clone"))
+                           download_to=lambda u, i: self.fail("must not download"))
         self.assertTrue((self.dest / "skills" / "old.txt").exists())
         self.assertFalse((self.folder / cr.STATE_NAME).exists())
 
     def test_note_and_background_pass_in_the_same_start(self):
-        cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, clone_to=self.fake_clone)
+        cr.background_pass(self.folder, self.dest, head_of=lambda u: NEW, download_to=self.fake_download)
         old = time.time() - 7200
         os.utime(self.folder / cr.STATE_NAME, (old, old))
         spawned = []
@@ -266,7 +280,7 @@ class Hook(unittest.TestCase):
                 (into / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / name, into / name)
             return NEW
-        state = cr.background_pass(folder, dest, head_of=lambda u: NEW, clone_to=real_clone)
+        state = cr.background_pass(folder, dest, head_of=lambda u: NEW, download_to=real_clone)
         self.assertEqual(state["status"], "refreshed")
         self.assertEqual((dest / rel).read_bytes(), (ROOT / rel).read_bytes())
         # A copy stamped current but made before the script was carried is refreshed once more.

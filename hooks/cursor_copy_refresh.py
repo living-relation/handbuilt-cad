@@ -13,10 +13,10 @@ and that note was not passed on yet, and (2) starts a detached background pass, 
 HBCAD_CURSOR_REFRESH_MINUTES (default 30) per PC.
 
 The pass reads main's newest commit (`git ls-remote <repo> HEAD`) and the commit the copy was made from
-(`.source-commit` in the copy; none counts as stale). When they differ it shallow-clones main into
+(`.source-commit` in the copy; none counts as stale). When they differ it downloads main as a zip (never a git clone, DECISIONS 2027-01-02 project folders) into
 %LOCALAPPDATA%\\handbuilt-cad\\cursor-refresh-tmp, replaces the folders install-plugins copies (.cursor-plugin, skills,
-commands, hooks) with the clone's, copies the single files the Cursor hooks read (FILES: the CAD rules, the setup id,
-the drawing rules, template log and copy list, and the app lock script the session note names), writes `.source-commit`, and deletes the temp clone. A copy whose
+commands, hooks) with the download's, copies the single files the Cursor hooks read (FILES: the CAD rules, the setup id,
+the drawing rules, template log and copy list, and the app lock script the session note names), writes `.source-commit`, and deletes the download. A copy whose
 commit is current but which lacks one of those files (made by an older version of this script) is refreshed once
 more. It touches only this plugin's own copy: no other plugin, no Cursor settings, nothing outside that folder and
 the temp folder.
@@ -34,6 +34,8 @@ import stat
 import subprocess
 import sys
 import time
+import urllib.request
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -56,7 +58,7 @@ LOCK_NAME = "cursor-copy-refresh.lock"
 LOG_NAME = "cursor-copy-refresh.log"
 TMP_NAME = "cursor-refresh-tmp"
 LOCK_STALE_S = 30 * 60
-GIT_TIMEOUT_S = 180
+DOWNLOAD_TIMEOUT_S = 180
 LOG_KEEP = 300
 
 
@@ -135,15 +137,24 @@ def _rm(path: Path) -> None:
             path.unlink()
 
 
-def clone(url: str, into: Path) -> str:
+def download(url: str, into: Path) -> str:
+    """Unpack main's zip from GitHub into the folder; return its commit (GitHub writes it in the zip's comment).
+    A download, never a git clone: a project folder is made only in projects/active."""
     if into.exists():
         _rm(into)
-    r = subprocess.run(["git", "clone", "-q", "--depth", "1", url, str(into)], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       timeout=GIT_TIMEOUT_S, creationflags=_no_window())
-    if r.returncode != 0:
-        raise RuntimeError("git clone failed: " + " ".join((r.stderr or "").split())[:200])
-    return subprocess.run(["git", "-C", str(into), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=30, creationflags=_no_window()).stdout.strip()
+    into.mkdir(parents=True)
+    packed = into / "main.zip"
+    with urllib.request.urlopen(url.rstrip("/") + "/archive/HEAD.zip", timeout=DOWNLOAD_TIMEOUT_S) as r, open(packed, "wb") as f:
+        shutil.copyfileobj(r, f)
+    with zipfile.ZipFile(packed) as z:
+        commit = z.comment.decode("ascii", "replace").strip()
+        z.extractall(into)
+    packed.unlink()
+    (top,) = list(into.iterdir())  # everything sits in one <repo>-<commit> folder
+    for item in list(top.iterdir()):
+        item.rename(into / item.name)
+    top.rmdir()
+    return commit
 
 
 def sync(src: Path, dest: Path, commit: str) -> int:
@@ -189,7 +200,7 @@ def _log(folder: Path, line: str) -> None:
         pass
 
 
-def background_pass(folder: Path, dest: Path, dry_run: bool = False, head_of=remote_head, clone_to=clone) -> dict:
+def background_pass(folder: Path, dest: Path, dry_run: bool = False, head_of=remote_head, download_to=download) -> dict:
     url = REPO
     want = head_of(url)
     have = copy_commit(dest)
@@ -203,7 +214,7 @@ def background_pass(folder: Path, dest: Path, dry_run: bool = False, head_of=rem
     else:
         tmp = folder / TMP_NAME
         try:
-            got = clone_to(url, tmp)
+            got = download_to(url, tmp)
             sync(tmp, dest, got or want)
             result = {"status": "refreshed", "detail": "%s -> %s" % (have[:7] or "unknown", (got or want)[:7])}
         except Exception as exc:  # noqa: BLE001

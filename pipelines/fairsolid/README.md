@@ -37,9 +37,11 @@ Tests: `.venv\Scripts\python.exe -m pytest -q` (about 8 minutes). See `AGENTS.md
 ### Linux / WSL
 
 Fairsolid also runs on Linux and in WSL (Ubuntu). It lives in handbuilt-cad (the old `living-relation/fairsolid`
-repo was deleted on 2026-10-21), so clone handbuilt-cad onto the Linux file system (not `/mnt/c`) and give
+repo was deleted on 2026-10-21), so use the handbuilt-cad clone and give
 `pipelines/fairsolid/` its own Python 3.13 venv with [uv](https://docs.astral.sh/uv/) (or `bash setup.sh --with-fairsolid`).
-It matches the Windows pin, 3.13.12:
+It matches the Windows pin, 3.13.12. **On a Windows PC with WSL don't clone again:** the one clone is in the Windows
+projects folder (`projects\active\handbuilt-cad`) and WSL uses it through its link, so skip the first line. The clone
+line is for a plain Linux machine:
 
     git clone https://github.com/living-relation/handbuilt-cad ~/projects/handbuilt-cad
     cd ~/projects/handbuilt-cad/pipelines/fairsolid
