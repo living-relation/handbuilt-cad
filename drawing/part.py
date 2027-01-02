@@ -73,14 +73,13 @@ def text_notes(sh,V,solid,spec,skip=None):
         sh.line(a,b+d*EXT_OVER,'dim'); sh.text_lines.append((vn,ends))      # it starts at the point that is placed, and runs on a little past the last letter
         with placed(view=vn,name='text'): t=lettering.words(row,dlen(got['depth'],kind='depth'),got['raised'],dwg.UNITS)
         sh.texts.append(dict(text=row['text'],view=vn,depth_mm=round(got['depth'],3),raised=got['raised'],faces=got['faces'],callout=t,line_mm=np.round(ends,3).tolist(),
-                             missing=lettering.missing(solid,row,v))); out.append((v,tip,t,tip[0]>=v.cx,None))
+                             missing=lettering.missing(solid,row,v),unsaid=lettering.unsaid(row))); out.append((v,tip,t,tip[0]>=v.cx,None))
     return out
 
 def text_problems(spec,shown):
-    """the engraved rows no sheet calls out, each with the reason, and what is still missing in the callouts of the others."""
+    """the engraved rows no sheet calls out, each with the reason, and what does not fit the letters in the callouts of the others.
+    A font or size nobody gave yet is a note, never a hold (the owner, 2027-01-01: "How could font be missing?")."""
     solid=_load_solid(dict(spec)); out=[]; rows=lettering.rows(spec)
-    ask=[r for r in rows if r.get('color') is None]      # a color in the CAD file that nobody spoke about
-    own=lettering.cad_colors(spec['file'],_load_solid(dict(spec),as_filed=True),[r['box'] for r in ask],spec.get('solid_index',0)) if ask else []
     for row in rows:
         say=lambda why: out.append(f'text "{row["text"]}": {why}')
         t=next((t for t in shown if t['text']==row['text']),None)
@@ -88,7 +87,9 @@ def text_problems(spec,shown):
             got=feat.text_faces(solid,row['box'])
             say('no letter faces of the model lie in its box' if got is None else f"no sheet shows the {TEXT_VIEW[got['axis'],got['side']]} view that faces it"); continue
         for why in t['missing']: say(why)
-        if any(r is row and c for r,c in zip(ask,own)): say("the CAD file gives the letters another color than the part: say which finish with 'color', or 'color': False when it is only for the screen")
+        for why in t['unsaid']: print(f"NOTE: {spec.get('pn')}: text \"{row['text']}\": {why} (DRAWING-RULES 50d)")
+        fl=(spec.get('sheet_metal') or {}).get('_flat_texts')
+        if fl is not None and not t['raised'] and row['text'] not in fl: say("the flat pattern does not show it, so it is called out on the formed view only")
     for t in out: print(f"WARNING: {spec.get('pn')}: {t} (DRAWING-RULES 50d)")
     return out
 

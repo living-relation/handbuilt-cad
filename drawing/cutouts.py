@@ -192,7 +192,11 @@ def of(face):
 
 
 def top(flat):
-    return max(flat.faces(), key=lambda f: f.center().Z)
+    return max(flat.faces(), key=lambda f: (round(f.center().Z, 4), f.area))      # not the island in a letter
+
+
+def bottom(flat):
+    return min(flat.faces(), key=lambda f: (round(f.center().Z, 4), -f.area))
 
 
 class Told:
