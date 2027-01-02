@@ -29,14 +29,14 @@ MM2PT=72/25.4
 WIDE,NARROW=0.50,0.25
 STY={'vis':(WIDE,None),'hid':(NARROW,(3.0,0.75)),'ctr':(NARROW,(6,0.75,0.2,0.75)),'thin':(NARROW,None),
      'dim':(NARROW,None),'border':(0.7,None),'tb':(WIDE,None),
-     'expl':(NARROW,(0.4,1.4)),'cut':(WIDE,(12,1.5,0.5,1.5)),'detail':(NARROW,None),'tan':(NARROW,None),'bend':(NARROW,(3.0,0.75))}
+     'expl':(NARROW,(0.4,1.4)),'cut':(WIDE,(12,1.5,0.5,1.5)),'detail':(NARROW,None),'tan':(NARROW,(1.2,0.9)),'bend':(NARROW,(3.0,0.75))}
 # continuous narrow lines (ISO 128-24, 01.1): 'detail' = the circle
-# round a detail (.12), 'tan' = tangent edges (.1, DRAWING-RULES 14); 'cut' = the cutting plane, long-dashed dotted wide (04.2)
+# round a detail (.12), 'tan' = tangent edges, dashed, shorter than hidden (the owner, DRAWING-RULES 14); 'cut' = the cutting plane, long-dashed dotted wide (04.2)
 # 'expl' = dotted assembly lines in exploded views; 'bend' = a flat pattern's bend lines: dashed, the owner's own rule (82), where
 # ISO 128-24 has a continuous narrow line (01.1.11), which looks the same as the lines that place the holes
 DXF_LAYER={'vis':('VISIBLE','CONTINUOUS',7),'hid':('HIDDEN','HIDDEN',8),'ctr':('CENTER','CENTER',1),'thin':('THIN','CONTINUOUS',7),
      'dim':('DIM','CONTINUOUS',3),'border':('BORDER','CONTINUOUS',7),'tb':('TITLE','CONTINUOUS',7),
-     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'detail':('DETAIL','CONTINUOUS',5),'tan':('TANGENT','CONTINUOUS',7),'bend':('BEND','DASHED',6)}
+     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'detail':('DETAIL','CONTINUOUS',5),'tan':('TANGENT','DOT',7),'bend':('BEND','DASHED',6)}
 TH=3.0  # standard text height mm
 # ---------------- units and the "unless otherwise specified" block ----------------
 # Units follow the model (DRAWING-RULES 43; the owner 2026-12-21): the STEP file's length unit (or the Fusion design
@@ -1317,7 +1317,7 @@ def lines_in_box(lines,shape,r,u,pad=1.0):
     return kept,len(lines)-len(kept)
 
 # View display modes, set per view as in SOLIDWORKS (DRAWING-RULES 14; the owner 2026-12-21). Every line mode draws
-# tangent edges thin solid ('tan'); seams of closed surfaces and mesh facet
+# tangent edges dashed ('tan', shorter dashes than hidden lines); seams of closed surfaces and mesh facet
 # lines are never drawn in any mode. Hidden lines come only from a view's mode, never on their own.
 #   hlr           hidden lines removed (default): visible solid, hidden not shown
 #   hlv           hidden lines visible:           visible solid, hidden dashed
@@ -1811,7 +1811,7 @@ class View:
         return np.array([ex,Q[pick,j]] if k==0 else [Q[pick,j],ex])
     def draw(s,sh,label=None,label_scale=True):
         # the view's display mode decides what is drawn (DRAWING-RULES 14): hidden lines only in hlv (dashed) and wire
-        # (solid), tangent edges thin solid in every line mode, shaded modes fill the faces, plain shaded has no lines at all
+        # (solid), tangent edges dashed in every line mode, shaded modes fill the faces, plain shaded has no lines at all
         if s.shade is not None:   # shaded faces as a picture under the lines, about 12 px per page mm
             pad=0.5/max(s.scale,1e-9); uv0=(s.umin-pad,s.vmin-pad); uv1=(s.umax+pad,s.vmax+pad)
             img=shade_raster(s.shade,uv0,uv1,12*s.scale)
@@ -2118,6 +2118,8 @@ def counted(n,text):
     """a size or a place that n equal features share: the count goes first ('2X 60', '4X ⌀5 THRU'), as SolidWorks prints it."""
     return f"{n}X {text}" if n>1 else text
 
+VALUE_JOG=(1.6,2.5)     # place values closer than 1.6 text heights are jogged, and stand 2.5 apart, on every view (DRAWING-RULES 62a)
+
 def spread(cs,near,apart):
     """where values wanted at cs stand: one closer than near to its neighbour is jogged, and the values of such a group stand
     apart from each other, the group centred on where its values belong (the owner, 2027-01-01: "Use additional jog in the
@@ -2143,23 +2145,22 @@ def jog_end(c,pos):
     than 45 degrees up to 6 mm of jog; 3 mm when the value stands in line."""
     return 3. if abs(pos-c)<1e-6 else 2.+min(max(abs(pos-c),3.),6.)
 
-def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8,lines=(),centers=(),pitch=1.25,jog=None):
+def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8,lines=(),centers=(),jog=VALUE_JOG):
     """ordinate dims: pts page points, axis 'x' (vertical ext lines to y=at) or 'y'; a value may be given already
     printed (a string). Each line runs from its point, on the feature, out to its value (DRAWING-RULES 62a): from the centre
     mark itself for a point listed in centers (its index), EXT_GAP off an edge. Its point is the first feature at that place,
     the one nearest the value: the line never runs on to the next one or across the view, and the value carries the count of
     the features that share the place (`counted`, DRAWING-RULES 62b). lines: the view's drawn lines, so an extension line
-    breaks where an edge runs along it. pitch: values that would stand closer than pitch x h are moved apart, each on a jogged line.
+    breaks where an edge runs along it.
     jog (near, apart), in text heights: the values of a group closer than near stand apart from each other, centred (spread),
-    each on a line with two bends: straight from the feature, a slope, and a short straight end at the value."""
+    each on a line with two bends: straight from the feature, a slope, and a short straight end at the value. Returns where the values stand, in the order of pts."""
     # base_pg: page coordinate of datum, vals: values
     k=0 if axis=='x' else 1; j=1-k
     order=np.argsort([p[k] for p in pts])
-    last=-1e9; put=spread([p[k] for p in pts],h*jog[0],h*jog[1]) if jog else None
+    put=spread([p[k] for p in pts],h*jog[0],h*jog[1])
     for i in order:
         p=pts[i]; v=vals[i]; c=p[k]
-        pos=put[i] if jog else max(c,last+h*pitch); last=pos
-        sgn=1 if at>p[j] else -1; bent=bool(jog) and abs(pos-c)>1e-6
+        pos=put[i]; sgn=1 if at>p[j] else -1; bent=abs(pos-c)>1e-6
         runs=ext_runs(lines,k,c,p[j]+(0 if i in centers else sgn*EXT_GAP),at-sgn*(jog_end(c,pos) if bent else 3))
         for n,(a,e) in enumerate(runs):
             q=[(c,a),(c,e)]+(([(pos,at-sgn*2.)] if bent else [])+[(pos,at-sgn*0.5)] if n==len(runs)-1 else [])
@@ -2168,6 +2169,7 @@ def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8,lines=(),centers=(),pitch=1.25,jo
         if k==0: sh.txt(pos,at,t,h=h,rot=90,ha='center',va='bottom' if sgn>0 else 'top')
         else: sh.txt(at,pos,t,h=h,ha='left' if sgn>0 else 'right')
         sh.ord_runs.append(sh.items[-1])
+    return put
 
 def break_at_text(sh,clear=0.8):
     """an ordinate's extension line stops either side of any words it would run through (DRAWING-RULES 62a). Called when the

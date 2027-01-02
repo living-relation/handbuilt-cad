@@ -7,7 +7,7 @@ Spec dims (in a sheet's 'dims' list, beside 'lin', 'note' and 'text'):
         above it), 'v' up the view (lines run to a column left or right of it); origin is the model point printed as 0
         (the view's bottom-left datum faces, so no value is negative); each line starts at its point and carries the
         value alone. The name is never printed (DRAWING-RULES 51): it tells the line apart in the check report. Only a
-        tolerance written in it prints, after the value ('±.001'). Values closer than one text height are jogged apart.
+        tolerance written in it prints, after the value ('±.001'). Close values are jogged well apart (DRAWING-RULES 62a).
     ('htable', view, origin, [('A1', point[, (dx, dy) or None[, 'SIZE CALLOUT']]), ...],
         {'at': (x, y) top-left of the table, 'size_of': {'A': '⌀4.0 THRU', 'B3': 'SLOT 2.6 X 11.4 CENTER TO CENTER THRU'},
          'sizes': ['A1 - A24: SLOT 2.6 X 11.4 CENTER TO CENTER THRU'], 'datums': ['...'], 'blocks': 2, 'tag_off': (dx, dy), 'title': 'HOLE TABLE'})
@@ -36,7 +36,6 @@ import dwg
 import tabletags
 
 ORD_H = 2.5          # ordinate text height
-ORD_STEP = 3.6       # least spacing between two ordinate lines' text
 
 
 def _floors(sh):
@@ -82,19 +81,18 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
         fl = _floors(sh)
         fl[tuple(box)] = min(fl.get(tuple(box), 1e9), at - 0.5 - longest)
     n0 = len(sh.items)
-    last = -1e9
-    for pg, val, name, p3, is_origin in rows:
+    put = dwg.spread([r[0][k] for r in rows], h * dwg.VALUE_JOG[0], h * dwg.VALUE_JOG[1])      # close values stand apart (DRAWING-RULES 62a)
+    for (pg, val, name, p3, is_origin), pos in zip(rows, put):
         n1 = len(sh.items)
         c = pg[k]
-        pos = max(c, last + ORD_STEP)
-        last = pos
+        bend = min(dwg.jog_end(c, pos), off - 0.5) if abs(pos - c) > 1e-6 else 3.0      # where its slope starts, before the value
         if axis == 'u':
             sgn = 1 if at > pg[1] else -1
-            sh.pl([(c, pg[1] + sgn * dwg.EXT_GAP), (c, at - sgn * 3.0), (pos, at - sgn * 0.5)], 'dim')
+            sh.pl([(c, pg[1] + sgn * dwg.EXT_GAP), (c, at - sgn * bend), (pos, at - sgn * min(2.0, bend / 2)), (pos, at - sgn * 0.5)], 'dim')
             sh.txt(pos, at, say(val, name), h=h, rot=90, ha='center', va='bottom' if sgn > 0 else 'top')
         else:
             sgn = 1 if at > pg[0] else -1
-            sh.pl([(pg[0] + sgn * dwg.EXT_GAP, c), (at - sgn * 3.0, c), (at - sgn * 0.5, pos)], 'dim')
+            sh.pl([(pg[0] + sgn * dwg.EXT_GAP, c), (at - sgn * bend, c), (at - sgn * min(2.0, bend / 2), pos), (at - sgn * 0.5, pos)], 'dim')
             sh.txt(at, pos, say(val, name), h=h, ha='left' if sgn > 0 else 'right', va='center')
         if rec is not None:
             rec.append(dict(kind='ord', name=name, value=val, points=[p3], items=sh.items[n1:], axis=axis,

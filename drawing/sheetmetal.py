@@ -675,7 +675,7 @@ def _outline(wire):
 
 
 # ---------------------------------------------------------------- flat-pattern sheet
-VALUE_JOG = (1.6, 2.5)     # place values of a flat pattern closer than 1.6 text heights are jogged, and stand 2.5 apart: all on two sides, they bunch (rule 62a)
+VALUE_JOG = dwg.VALUE_JOG
 
 
 def bend_style(units=None):
@@ -1073,7 +1073,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         for far in (0, 1):
             rr = [r for r in rows[k] if r['far'] == far]
             if rr:
-                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [dwg.counted(r['n'], r['text']) for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']}, jog=VALUE_JOG)
+                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [dwg.counted(r['n'], r['text']) for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']})
     dwg.break_at_text(sh)
     if zero:
         sh.circle((x0, y0), dwg.ORIGIN_R, 'dim')
@@ -1276,7 +1276,7 @@ def other_face(sh, flat, bends, s, at, far, words_of, units=None, across=None, z
         text_line(sh, t, on); said.append(dict(text=t['callout'], qty=1)); put([on(q) for q in t['tips']], 0, t['callout'], (14, 12))
     for k, axis, where in ((0, 'x', y0 - 12), (1, 'y', x1 + 12)):
         if rr := rows[k]:
-            ordinate(sh, [r_['pt'] for r_ in rr], axis, org, where, [dwg.counted(r_['n'], r_['text']) for r_ in rr], h=2.4, lines=edges, centers={i for i, r_ in enumerate(rr) if r_['centre']}, jog=VALUE_JOG)
+            ordinate(sh, [r_['pt'] for r_ in rr], axis, org, where, [dwg.counted(r_['n'], r_['text']) for r_ in rr], h=2.4, lines=edges, centers={i for i, r_ in enumerate(rr) if r_['centre']})
     dwg.break_at_text(sh)
     if zero:
         sh.circle((x1, y0), dwg.ORIGIN_R, 'dim')

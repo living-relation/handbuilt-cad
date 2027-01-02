@@ -1628,6 +1628,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             HC=np.array([v.uv(p) for p in ordpts.get(vn,[])]).reshape(-1,2); lines=v.drawn_lines()
             ends=[[v.uv(e) for e in s_['ends']] for s_ in slot_list() if abs(abs(v.c@feat.AX[s_['axis']])-1)<1e-6]      # a slot's two radius centres are one feature
             one_feature=lambda q:next((('slot',n) for n,ee in enumerate(ends) if any(np.linalg.norm(q-e)<.01 for e in ee)),(round(float(q[0]),3),round(float(q[1]),3)))
+            reach=[[],[]]      # where the values stand: a spread group can reach past the view
             for i,at,side,vals_ in ((0,atx,ax_side,[datum[0]]+ux),(1,aty,ay_side,[datum[1]]+uy)):
                 if len(vals_)==1 and (spec.get('ord_at') or spec.get('_profile') or (sh.posts and ord_on and along(vn,i) in sh.posts['full'])): continue      # a section that places holes one way only: no lone 0 the other way
                 j=1-i; up=side in ('above','right'); near=max if up else min; far=min if up else max
@@ -1645,9 +1646,10 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                     if q is None and abs(c-(v.umax,v.vmax)[i] if turned[i] else c-(v.umin,v.vmin)[i])<1e-6: pg=v.edge_point('hv'[i],'max' if turned[i] else 'min',side)
                     else: p[j]=q if q is not None else (v.vmax if up else v.vmin) if i==0 else (v.umax if up else v.umin); pg=v.uv2pg(p)
                     seen.append(val); PP.append(pg); VV.append(dwg.counted(nn,size_at(vn,'XY'[i],val)))
-                ordinate(sh,PP,'xy'[i],None,at,VV,lines=lines,centers=mid)
-            occ.add((x0_,min(y1_,atx-4),x1_,atx+16) if ax_side=='above' else (x0_,atx-16,x1_,max(y0_,atx+4)))
-            occ.add((aty-14,y0_,min(x0_,aty+3),y1_) if ay_side=='left' else (max(x1_,aty-3),y0_,aty+14,y1_))
+                reach[i]=ordinate(sh,PP,'xy'[i],None,at,VV,lines=lines,centers=mid)
+            (xa,xb),(ya,yb)=((min([a,*r_]),max([b,*r_])) for a,b,r_ in ((x0_,x1_,reach[0]),(y0_,y1_,reach[1])))
+            occ.add((xa,min(y1_,atx-4),xb,atx+16) if ax_side=='above' else (xa,atx-16,xb,max(y0_,atx+4)))
+            occ.add((aty-14,ya,min(x0_,aty+3),yb) if ay_side=='left' else (max(x1_,aty-3),ya,aty+14,yb))
     # radii
     sh.radii_not_shown=[]; sh.radii_far=[]; sh.radii_on=set(); sh.radii_off=[]; sh.radii_hidden=[]
     rlist=[]

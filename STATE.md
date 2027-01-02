@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: c933237
-Updated: 2027-01-02 -- Claude (drawings and tolerance blocks follow a modified ISO; M4, M5 and M6 answered; M7 is open, see BACKLOG.md)
+Updated: 2027-01-02 -- Claude (drawings and tolerance blocks follow a modified ISO; M4, M5 and M6 answered; M4 to M7 answered)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
