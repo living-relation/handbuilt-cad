@@ -38,7 +38,7 @@ def draw(tmp_path, monkeypatch):
             ords.append((axis, [str(x) for x in values], [np.array(p) for p in pts])), ordinate(sh, pts, axis, datum, at, values, *a, **k))[1])
         monkeypatch.setattr(dwg.Sheet, 'txt', lambda s, x, y, t, *a, **k: (words.append(str(t)), txt(s, x, y, t, *a, **k))[1])
         monkeypatch.setattr(dwg.Sheet, 'line', lambda s, a, b, sty='thin': (thin.append((np.array(a), np.array(b))), line(s, a, b, sty))[1])
-        spec = dict(dict(file=f, pn='P-1', title='PLATE', material='6061', process='milled', process_confirmed=True, engraved=[row] if row else []), **kw)
+        spec = dict(dict(file=f, pn='P-1', title='PLATE', material='6061', process='milled', process_confirmed=True, engraved=[row] if row else [], engraved_note=False), **kw)
         part.make_part(spec, str(tmp_path / 'p.pdf'))
         monkeypatch.undo(); monkeypatch.setenv('DRAWING_INITIALS', 'TP')
         return spec['_checks'], ords, words, thin
@@ -126,12 +126,16 @@ def test_one_note_gives_the_depth_and_font_of_all_the_text(draw):
     two = BLOCK - Pos(0, 15, 19.5) * extrude(Text('SPARK', font_size=12, font_path=FONT), 2) - Pos(0, -15, 19.5) * extrude(Text('OUT', font_size=12, font_path=FONT), 2)
     rows = [dict(text='SPARK', box=((-40, 5, 19), (40, 25, 21)), font='Arial', size=12), dict(text='OUT', box=((-40, -25, 19), (40, -5, 21)), font='Arial', size=12, color='BLACK')]
     said = lambda w: ([q for q in w if q.startswith('TEXT "')], [' '.join(q.split()[1:]) for q in w if 'ENGRAVED TEXT' in q])
-    ck, _, w, _ = draw(two, engraved=rows, engraved_note=True)
+    ck, _, w, _ = draw(two, engraved=rows, engraved_note=None)      # nobody has to ask for it
     assert said(w) == (['TEXT "SPARK"', 'TEXT "OUT"\nCOLOR: BLACK'], ['ALL ENGRAVED TEXT: FONT ARIAL, SIZE 12, 0.5 DEEP.']) and ck['ready'] and len(ck['engraved_text']) == 2
     _, _, w, _ = draw(two, engraved=[rows[0], dict(rows[1], font='Courier')], engraved_note=dict(font='arial'))      # one that differs keeps its own callout
     assert said(w) == (['TEXT "SPARK"', 'TEXT "OUT" 0.5 DEEP\nFONT: COURIER, SIZE 12\nCOLOR: BLACK'], ['ENGRAVED TEXT, UNLESS OTHERWISE SPECIFIED: FONT ARIAL, SIZE 12, 0.5 DEEP.'])
     _, _, w, _ = draw(two, engraved=[rows[0], dict(rows[1], size=11)], engraved_note=True)      # two sizes: each says its own
     assert said(w) == (['TEXT "SPARK"\nFONT SIZE 12', 'TEXT "OUT"\nFONT SIZE 11\nCOLOR: BLACK'], ['ALL ENGRAVED TEXT: FONT ARIAL, 0.5 DEEP.'])
+    _, _, w, _ = draw(two, engraved=[{k: v for k, v in r.items() if k != 'font'} for r in rows], engraved_note=None)      # no font known: the depth alone
+    assert said(w) == (['TEXT "SPARK"', 'TEXT "OUT"\nCOLOR: BLACK'], ['ALL ENGRAVED TEXT: SIZE 12, 0.5 DEEP.'])
+    for kw in (dict(engraved_note=False), dict(engraved_note=None, notes=['ALL MACHINED TEXT: ARIAL.'])):      # turned off; the engineer's own note
+        _, _, w, _ = draw(two, engraved=rows, **kw); assert said(w)[1] == [] and 'TEXT "SPARK" 0.5 DEEP\nFONT: ARIAL, SIZE 12' in w
     with pytest.raises(ValueError, match='50d'): draw(two, engraved=rows, engraved_note=dict(depth=1))
 
 
@@ -153,7 +157,7 @@ def test_a_bent_part_has_its_text_on_the_flat_pattern_too(tmp_path):
     finally:
         feat.TEXT[:] = []
     assert [(t['text'], t['near'], t['callout']) for t in sm['engraved_text']] == [
-        ('SPARK', True, 'TEXT "SPARK" 0.5 DEEP\nFONT: ARIAL, SIZE 12'), ('OUT 8', False, 'TEXT "OUT 8" 0.5 DEEP\nFONT SIZE 10')]
+        ('SPARK', True, 'TEXT "SPARK"'), ('OUT 8', False, 'TEXT "OUT 8" 0.5 DEEP\nFONT SIZE 10')]
     assert sm['hole_callouts'] == [dict(text='⌀5.0 THRU', qty=2)] and sm['cutout_callouts'] == [] and sm['pockets'] == dict(near=0, far=0)      # no letter is sized as a pocket
     assert sm['other_face']['callouts'] == [dict(text='TEXT "OUT 8" 0.5 DEEP\nFONT SIZE 10', qty=1)] and sm['unfold']['warnings'] == []
     at = np.array([42., 35., 0.]); plain = unfold.unfold(T.angle(T.hole(15, 10, 5), T.hole(15, 60, 5)), .42).flat.volume
@@ -184,7 +188,7 @@ def test_text_in_an_angled_flange_gets_a_view_square_to_it_and_its_own_depth_on_
         _, sm, _ = T.draw(tmp_path, solid, engraved=[row])
     finally:
         feat.TEXT[:] = []
-    ck = json.load(open(tmp_path / 'p.checks.json')); said = 'TEXT "FLAP" 0.5 DEEP\nFONT: ARIAL, SIZE 12'
+    ck = json.load(open(tmp_path / 'p.checks.json')); said = 'TEXT "FLAP"'      # the depth and the font are in the sheet note (50d)
     assert [(t['view'], t['callout']) for t in ck['engraved_text']] == [('A', said)] and ck['engraved_text_problems'] == []
     assert [t['callout'] for t in sm['engraved_text']] == [said] and sm['unfold']['warnings'] == []
     (v,) = ck['aux_views']; assert v['direction'] == pytest.approx([-.7071, 0, .7071], abs=1e-3) and v['callouts'] == [said]

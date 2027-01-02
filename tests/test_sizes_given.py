@@ -64,11 +64,11 @@ SIDES = [('Y', '35.3'), ('Y', '38.7')]
     ((50, 7, 15.55), '3.4 WIDE, 4.45 DEEP', []), ((50, 5.3, 20), '3.4 WIDE, 4.45 DEEP', []),      # on the floor; on an edge
     ((50, 7, 15.55), '3 WIDE, 4.45 DEEP', SIDES),
 ])
-def test_a_callouts_width_and_depth_count(draw, at, text, left):
+def test_a_callouts_width_and_depth_count(draw, words, at, text, left):
     place = ('ord', 'right', 'u', 'below', (50, -30, 0), [((50, 7, 20), 'GROOVE')])
     note = ('note', 'right', at, text, 20, 20)
     assert missing(draw(FLOORED, dims=[place, note])) == left
-    assert missing(draw(FLOORED, dims=[note])) != []      # nothing places it
+    ck, (one, two) = words(FLOORED, dims=[note]); assert missing(ck) == left and sum(q in one + two for q in ('35.3', '38.7')) == (not left)      # the engine places one side, the width is said (54d)
 
 
 def test_a_stand_in_for_the_table_keeps_its_sizes():

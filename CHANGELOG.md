@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-02: A groove's full path is dimensioned, and engraved text gets its one note by itself
+
+- The view that looks straight into a groove now gives its full path: where it starts and stops, and where it runs. Before, the length of a flat or V groove that stopped inside the part was on no view. The section gives the depth.
+- Every drawing with engraved text prints one note, `ALL ENGRAVED TEXT: FONT ARIAL, SIZE 16, 0.5 DEEP.`, and each text is called out by its letters. A text that differs says its own. `engraved_note: False` turns it off.
+
 ## 2027-01-02: Hole table tags that already stand beside their hole stay put
 
 - A tag right beside its own hole was moved when another slot happened to be a little nearer off its corner. It now stays where it was put.

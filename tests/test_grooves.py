@@ -31,27 +31,36 @@ def test_what_is_not(solid):      # a pocket, a step, a hole, a slot with round 
     assert grooves.find(solid.solids()[0]) == []
 
 
-def test_a_flat_groove_is_sized_in_its_section(words):
+def test_a_flat_groove_gets_its_path_in_the_view_that_looks_into_it_and_its_depth_in_the_section(words):
     ck, (one, two) = words(FLAT)
-    assert 'SECTION A-A' in two and {'34', '40', '16'} <= set(two) and not {'34', '40', '16'} & set(one) and missing(ck) == [] and ck['ready']
+    assert {'34', '40'} <= set(one) and {'SECTION A-A', '16'} <= set(two) and not {'34', '40'} & set(two) and '16' not in one and missing(ck) == [] and ck['ready']
+
+
+@pytest.mark.parametrize('solid, path, sheet', [
+    (BLOCK - Pos(-20, 7, 20) * Box(80, 6, 8), {'34', '40', '70'}, 0), (BLOCK - Pos(0, 7, 20) * Box(60, 6, 8), {'34', '40', '20', '80'}, 0),      # it stops inside the part: at one end, at both
+    (BLOCK - Pos(-20, 0, 20) * Rot(45, 0, 0) * Box(80, 10, 10), {'22.9', '30', '37.1', '70'}, 0), (BLOCK - groove(50), {'30', '93.5'}, 0),      # a V; a round one
+    (BLOCK - Pos(0, 7, 0) * Box(60, 6, 8), {'34', '40', '20', '80'}, 1),      # in the back of the part: a view from there
+    (SHAFT - Pos(0, 0, 30) * Torus(10, 2), {'⌀20'}, 0)])      # round in a face: the circle it runs on
+def test_the_full_path_is_in_the_view_that_looks_into_the_groove(words, solid, path, sheet):
+    ck, pages = words(solid); assert path <= set(pages[sheet]) and not any((path - {'20'}) & set(p) for i, p in enumerate(pages) if i != sheet) and missing(ck) == []
 
 
 def test_one_section_cuts_all_it_can_and_a_size_is_given_once(words):
     ck, pages = words(FLAT - Pos(0, -12, 20) * Box(120, 4, 8), dims=[('ord', 'right', 'u', 'below', (50, -30, 0), [((50, 4, 20), ''), ((50, 10, 20), '')])])
-    assert len(pages) == 2 and {'16', '20'} <= set(pages[1]) and '34' not in pages[1] and missing(ck) == []
+    assert len(pages) == 2 and {'16', '20'} <= set(pages[0]) and pages[0].count('34') == 1 and '34' not in pages[1] and missing(ck) == []
     assert len(words(FLAT, section=dict(slot='right', origin=(0, 0, 10), label='A-A'))[1]) == 1      # the engineer's own section cuts it
 
 
 def test_a_v_groove_called_out_in_the_end_view_gets_its_place_only(words):
     _, (one, two) = words(BLOCK - Pos(0, 0, 20) * Rot(45, 0, 0) * Box(120, 6, 6))
-    assert '2X 4.2 X 45°' in one and '30' in two and '15.8' not in two
-    assert {'22.9', '30', '37.1', '12.9'} <= set(words(VEE)[1][1])      # too wide for a chamfer's callout: all of it
+    assert '2X 4.2 X 45°' in one and '30' in one and '15.8' not in two
+    _, (one, two) = words(VEE); assert {'22.9', '30', '37.1'} <= set(one) and '12.9' in two      # too wide for a chamfer's callout: all of it
 
 
 def test_a_round_ring_gets_its_radius_and_a_v_ring_its_depth(words):
-    _, (one, two) = words(SHAFT - Pos(0, 0, 10) * Torus(15, 2)); assert {'R2', '40'} <= set(two) and 'R2' not in one
+    _, (one, two) = words(SHAFT - Pos(0, 0, 10) * Torus(15, 2)); assert 'R2' in two and '40' in one and not {'R2'} & set(one) and '40' not in two
     vee = Pos(0, 0, 10) * Cylinder(20, 6) - Pos(0, 0, 8.5) * Cone(15, 12, 3) - Pos(0, 0, 11.5) * Cone(12, 15, 3)
-    assert {'37', '43', '3'} <= set(words(SHAFT - vee)[1][1])
+    _, (one, two) = words(SHAFT - vee); assert {'37', '40', '43'} <= set(one) and '3' in two
 
 
 def test_a_neck_gets_one_section_not_two(words):
