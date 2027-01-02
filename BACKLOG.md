@@ -34,7 +34,7 @@ Migrated 2026-11-23 from the old root `STATE.md` "Open" section (Dan's 2026-11-2
 - [BKLG] 2027-01-01 (the owner's answers of 23:32 ET, D-2027-01-01-answers-of-2332; serves F1 of GOAL.md; the main chat gives these to a building thread) To build or change, each with a before and after picture where a drawing looks different:
   - I8, MJF part: one tolerance number in every direction.
   - H22: a finish note picked by the engineer from the finish list, only when asked for, never by itself.
-  - J1: K prints only in the bend table's K column, with no words on where it came from (the sentence under the table and in the sheet 1 note goes, for an assumed K too); K comes from the model by default when it is there, so the job that exports from Fusion must read the sheet metal rule's K and pass it on (`sheet_metal.model_k`), because a STEP file carries none.
+  - J1: no K anywhere on a drawing: the bend table's K column goes, and so does the sentence under the table and in the sheet 1 note (for an assumed K too; the check report keeps it); bend allowance and deduction stay; K comes from the model by default when it is there, so the job that exports from Fusion must read the sheet metal rule's K and pass it on (`sheet_metal.model_k`), because a STEP file carries none.
   - U6: a hole's leader stays 1.5 mm clear of other holes (printed-part/printed-like-machined.bundle, its last three changes).
   - U8: leader length is whatever fits best; 20 mm and 42 mm are no fixed limits.
   - U11: a view's own scale label sits right under the view.
