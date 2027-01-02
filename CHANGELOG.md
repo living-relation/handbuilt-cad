@@ -3,7 +3,7 @@
 ## 2027-01-02: No more hidden project folders
 
 - The Cursor copy updates from a plain download. Before, every update made a hidden git clone on the PC.
-- Work on a toolkit patch happens in its own folder in `projects\active`, not in a scratch folder.
+- Work on a toolkit patch happens in a throwaway clone in the projects folder's `_scratch`, never in a temp or hidden folder.
 - The Cursor text for cloud machines no longer makes a clone on your own PC. Paste it again from INSTALL.md to get that.
 
 ## 2027-01-02: Hole table tags that already stand beside their hole stay put

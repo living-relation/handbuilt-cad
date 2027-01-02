@@ -17,7 +17,7 @@ fits (scan-to-parametric skill). Fix only real bugs, where a stage crashes or re
 - Always run the venv: `.venv\Scripts\fairsolid.exe ...` (or `.venv\Scripts\python.exe -m fairsolid.cli ...`).
   Don't install into the system Python, and don't set PYTHONIOENCODING.
 - On Linux / WSL, use the checkout's own venv: `.venv/bin/fairsolid ...` (setup in README,
-  "Linux / WSL"). Keep the clone on the Linux file system, not `/mnt/c`. Use `runs/X` paths.
+  "Linux / WSL"). A plain Linux machine keeps its clone on its own file system; on a Windows PC, WSL uses the one Windows clone. Use `runs/X` paths.
   Other tools find it through `FAIRSOLID_HOME` (handbuilt-cad's `tools/scan_helper.py` falls back to this folder).
 - Put each scan in its own new folder under `runs\`. Never reuse or overwrite an existing run
   folder unless the user asks. `runs\` is not committed.

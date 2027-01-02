@@ -10,7 +10,7 @@ Use this whenever an agent improves tools, docs or scripts in a shared CAD toolk
 **Problems found in the handbuilt-cad plugin itself** while using it in another repo follow CAD-RULES.md "Problems with the handbuilt-cad plugin: report, don't fix": the reviewer is the "HB and WS Plugins" project, never you or another agent in that repo. Stop after step 7, put the plugin-problem block from that rule in your reply (with the scratch folder path if you made a patch), and skip steps 8 and 9. A patch is optional there; the block alone is enough.
 
 ## Steps
-1. **Separate clone only.** Work in a disposable clone of its own, beside the live ones: `<projects folder>\active\<repo>-<task>`. On the user's PCs a clone goes nowhere else: not the temp folder, `_scratch`, a hidden folder or the WSL home (DECISIONS.md, 2027-01-02). WSL reaches it under `/mnt/c/`. Never edit the user's or another agent's working copy of the repo.
+1. **Separate clone only.** Work in a disposable clone of its own, in the projects folder's place for throwaway work: `<projects folder>\_scratch\<task>`. On the user's PCs never in the temp folder, a hidden folder or the WSL home (DECISIONS.md, 2027-01-02). WSL reaches it under `/mnt/c/`. Never edit the user's or another agent's working copy of the repo.
 2. **Confirm clean start.** `git status` clean; note the base commit SHA (origin/main). Confirm the live checkouts are still clean and on the expected SHA before you finish.
 3. **Small scope.** Touch only the files the task names (tool plus its How-To-Use doc when docs are needed).
 4. **Patch, don't commit.** Produce a patch that applies cleanly to the base SHA. No commits and no pushes from the worker.

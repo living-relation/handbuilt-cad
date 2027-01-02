@@ -9,7 +9,7 @@ cad_staging = ""       # CAD_STAGING; scratch output for renders/reports (outsid
 freecad_dir = ""       # FREECAD_DIR; folder that holds bin/freecadcmd(.exe)
 fairsolid_runs = ""    # FAIRSOLID_RUNS; where pipeline run folders go (outside the repo)
 parts_home = ""        # HBCAD_PARTS_HOME; empty = ~/cad-parts (WSL/Linux home). Part build scripts (<job>/src) and working outputs (<job>/runs/<stamp>)
-scratch_dir = ""       # SCRATCH_DIR; handoff packs for toolkit patches (outside every live checkout; the clone itself goes in <projects>/active)
+scratch_dir = ""       # SCRATCH_DIR; handoff packs for toolkit patches (outside every live checkout; the clone itself goes in <projects>/_scratch)
 
 [cleanup]
 keep_days = ""            # HBCAD_KEEP_DAYS; empty = 90. Failed or unfinished runs stay this long for a retry (tools/cad_sweep.py)
