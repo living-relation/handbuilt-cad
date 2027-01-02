@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01: The drawing check also looks at screws drawn in their place in an install step
+
+- A screw that no view pulls out is checked for a clear way in. When a part behind its head closes that side, the drawing is held until its parts list row says it is dropped in head first, and why.
+- A person can accept such an item as it is. No drawing looks different.
+
 ## 2027-01-01: The drawing check no longer holds a clean assembly drawing for its relay and part names
 
 - A name that only ends like a standard (relay K-EPS-EN, terminal 30) is not read as one, and neither is a view name.

@@ -903,7 +903,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         want=[it['item'] for it in spec['stage_items'] if it.get('shapes') and not it.get('no_balloon')]
         extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]
         import steps as _ST
-        extra_ck.update(_EX.report(spec['pn'],exp,items=stg['stage_items']))
+        extra_ck.update(_EX.report(spec['pn'],exp,items=stg['stage_items'],vs=_EX.views(dict(stage_sheets=groups))))
         extra_ck.update(circuit_boards=bds,**_ST.report(spec['pn'],groups,spec.get('stage_items')))      # each step against what earlier steps fitted (DRAWING-RULES 31a)
     notes=list(spec.get('notes',[]))
     import revcompare as _RC

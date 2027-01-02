@@ -195,6 +195,40 @@ def test_a_bolt_dropped_in_head_first_backs_out_point_first_when_its_row_says_wh
     assert explode.report('T-1', [], items=[row, _row(Box(1, 1, 1), **why)])['head_first_screws'] == [dict(item=1, why=why['head_first'])]
 
 
+def _seated(vec, blocks, base=True, **kw):
+    """seated_screw_problems of a screw with its head below (z -10), drawn in place in step 1."""
+    its = [_row(_screw(up=False), desc=SCREW, **kw)] + [dict(item=k + 2, qty=1, desc='DECK', shapes=[b]) for k, b in enumerate(blocks)]
+    rest = [k + 2 for k in range(len(blocks))]
+    st = dict(no=1, base=rest + [1]) if base else dict(no=1, base=rest, custom=[(1, its[0]['shapes'][0], vec)])
+    return [p['problem'] for p in explode.seated(its, [('STEP 1', st), ('STEP 2', dict(no=2, base=rest + [1]))])]
+
+
+@pytest.mark.parametrize('base', [True, False])
+def test_a_bolt_drawn_in_place_needs_a_way_in(base):
+    """ST185-FB-100B: three stud bolts dropped in head first were drawn seated, so nothing looked at their direction."""
+    pocket = Pos(0, 0, -10) * Box(30, 30, 12) - Pos(0, 0, -5) * Cylinder(3.8, 10)            # closed under the head (z -10), open above
+    why = dict(head_first='head sits in the pocket, nut on top')
+    assert _seated((0, 0, 0), [pocket], base) == ['no_way_in_head_side'] and _seated((0, 0, 0), [pocket], base, **why) == []
+    deck = _plate(-6, 3)                                                                     # a plain hole, head below it
+    assert _seated((0, 0, 0), [deck], base) == [] and _seated((0, 0, 0), [deck], base, **why) == ['no_way_in_point_side']
+    assert _seated((0, 0, 0), [pocket, deck], base, **why) == ['no_way_in_point_side']       # boxed in on both sides
+    assert _seated((0, 0, 0), [Pos(0, 0, -40) * Box(30, 30, 4)], base) == []                 # far enough away to get it in
+
+
+def test_a_bolt_that_a_view_pulls_out_is_checked_there_only():
+    pocket = Pos(0, 0, -10) * Box(30, 30, 12) - Pos(0, 0, -5) * Cylinder(3.8, 10)
+    its = [_row(_screw(up=False), desc=SCREW), dict(item=2, qty=1, desc='DECK', shapes=[pocket])]
+    st = ('STEP 1', dict(no=1, base=[1, 2]))
+    assert explode.seated(its, [('EXPLODED VIEW', dict(base=[2], move=[(1, UP)])), st]) == []
+    assert explode.seated(its, [('EXPLODED VIEW', dict(base=[1, 2]))]) == []                 # not an install step
+    two = [dict(its[0], qty=2, shapes=[_screw(up=False), _screw(x=60)]), its[1]]
+    got = explode.seated(two, [st])
+    assert [(p['item'], p['view'], [w[0] for w in p['where']]) for p in got] == [(1, 'STEP 1', [0.0])]
+    import gate
+    i, = gate.found(explode.report('T-1', [], items=two, vs=[st]))
+    assert i['rule'] == '25b' and 'head_first' in i['fix'] and 'item 1' in i['text']
+
+
 def test_a_turned_part_is_refused():
     b = Box(30, 10, 4); turned = Rotation(0, 0, 90) * b
     assert [(p['item'], p['problem']) for p in explode.check([_row(b)], [('V', dict(custom=[(1, turned, UP)]))])] == [(1, 'turned')]
