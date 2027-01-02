@@ -50,7 +50,7 @@ Migrated 2026-11-23 from the old root `STATE.md` "Open" section (Dan's 2026-11-2
 
 ## Merge order
 Written 2026-12-30 18:05 ET from the main chat's word. Overwrite these lines when the order changes; take a PR out when it merges. A thread merges only when the main chat gives it its turn, because every one of these PRs changes the same text files.
-1. PR 307, an assembly is never tighter than its parts: no question left (I8 is answered).
+None waiting: PR 307 and PR 305 are merged (2027-01-02).
 
 ## Open questions
 None waiting. Every question was answered by the owner by 2027-01-01 23:47 ET (D-2027-01-01-answers-already-given, D-2027-01-01-answers-of-2332). The main chat keeps the order and asks: one question at a time, each with a real picture ("Show me. Always."), only after looking for the answer in his own words; a thread sends its questions there. A picture is drawn with the current code, never taken from an older sheet. Cards he was shown on 2026-12-27 as U8 and U9 were other questions (slot depth, slot radii).
