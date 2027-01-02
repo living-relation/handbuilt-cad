@@ -174,11 +174,11 @@ More detail: [For AI agents](AI-agents.md).
   ```
 
   Keep run folders outside the repo.
-- `tools/rev.py` makes the next version folder `$MODELS_DIR/<job>/rev<LETTER>/` with its SUMMARY.md (A-Z skipping I, L, O, Q; existing job folder names are kept). `--clerical` makes `rev<LETTER>.<NN>/`. `--prune` lists version folders beyond the 2 latest; `--prune --apply` deletes them (never a folder holding a 3D scan). The STEP itself is AP242, written by `tools/step_release.py`:
+- `tools/rev.py` makes the next version folder `$MODELS_DIR/<Claude project>/<job>/rev<LETTER>/` with its SUMMARY.md (A-Z skipping I, L, O, Q; existing job folder names are kept). `--clerical` makes `rev<LETTER>.<NN>/`. `--prune` lists version folders older than the newest; `--prune --apply` deletes them (never a folder holding a 3D scan). The STEP itself is AP242, written by `tools/step_release.py`:
 
   ```bash
   export MODELS_DIR=~/models
-  .venv/bin/python tools/rev.py bracket --source ~/work/bracket
+  .venv/bin/python tools/rev.py bracket --project "3D Printing" --source ~/work/bracket   # --project: needed for a new job
   ```
 
   AP242 STEP and drawings go there, not into this repo; print STLs and renders stay in the parts home. The full filing steps are the `publish-to-models` skill.

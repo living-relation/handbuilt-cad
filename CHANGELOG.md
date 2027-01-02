@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-02: Models are filed in one folder per Claude project, newest version only
+
+- A finished part goes into its Claude project's folder inside your models folder, for example `3D Printing/bracket/revA`. The first time a part is filed, its project has to be named.
+- A part that is already there is found in whatever project folder it sits in, and its rev letters go on. A part that was not moved into its project folder yet stops the filing with a note, so it never starts over at rev A.
+- Only the newest version is kept. The one before it goes after the new one is filed and checked. 3D scans are never deleted.
+- Job packs find parts in the project folders too.
+
 ## 2027-01-02: Drawings and tolerance blocks follow ISO standards, with four changes of our own
 
 - The tolerance block prints the ISO 2768 table for the part's process (ISO 13920 for welded parts) and says TOLERANCING ISO 8015. The size of a dimension picks its tolerance; its number of decimals no longer does. The ASME line is gone. ISO has millimeter limits only: an inch block says CONVERTED FROM ISO 2768-m, and no converted number is looser than the ISO one (0.2 mm prints 0.007).

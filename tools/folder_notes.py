@@ -14,7 +14,8 @@ and, from templates/notes/*.md:
   <parts_home>/<job>/README.md               the job: src/, runs/, paired models folder
   <parts_home>/<job>/src/README.md           the build scripts, how to run, paired models folder
   <parts_home>/<job>/runs/README.md          working outputs only, cleanup rule
-  <models>/<job>/README.md                   the job, its version folders (one line each from SUMMARY.md), paired parts-home folder
+  <models>/<Claude project>/README.md        what a project folder is, when it holds jobs
+  <models>/<Claude project>/<job>/README.md  the job, its version folders (one line each from SUMMARY.md), paired parts-home folder
 setup.sh runs it; publish-to-models runs it after filing a new job.
 """
 import argparse, os, re, sys
@@ -22,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
+import rev
 
 ROOT = Path(__file__).resolve().parents[1]
 TPL = ROOT / "templates" / "notes"
@@ -80,6 +82,14 @@ def paired_parts(parts_home: Path, job_name: str):
     return sorted(hits, key=lambda p: p.name)[-1]
 
 
+def paired_models(models: Path | None, job_name: str):
+    """The models job of a parts-home job, in whatever project folder it is. None: not filed yet, or not clear which."""
+    try:
+        return rev.find_existing(models, job_name) if models else None
+    except rev.RevError:
+        return None
+
+
 def rev_line(rev: Path):
     """One line for a rev folder, from its SUMMARY.md: the heading after 'revX:', else a 'What changed' / 'Was' line, else the model files."""
     s = rev / "SUMMARY.md"
@@ -106,17 +116,25 @@ def rev_line(rev: Path):
     return ("model files: " + ", ".join(steps[:4]) + (" ..." if len(steps) > 4 else "")) if steps else "no SUMMARY.md / model file at top level"
 
 
-def jobs(base: Path, warn=None, models=False):
+def jobs(base: Path, warn=None, models=False, depth=rev.GROUP_DEPTH):
     """Job folders under base. Parts home: `<name>_<MMDD>`. Models: that, `<subject>-rev<current>`, or any
-    folder that holds `rev*` version folders (existing names are kept). Other visible folders go to warn()."""
+    folder that holds `rev*` version folders (existing names are kept). Other visible folders go to warn().
+    In the models folder a job may sit in its Claude project's folder (or a group folder inside that)."""
     out = []
     for d in sorted(p for p in base.iterdir() if p.is_dir()):
         if LEGACY_JOB_RE.match(d.name) or (models and (MODELS_JOB_RE.match(d.name) or revs(d))):
             out.append(d)
+        elif models and depth and (inside := jobs(d, None, True, depth - 1)):
+            out += inside
         elif warn and not d.name.startswith(("_", ".")):
             need = "rev* version folders, a _MMDD suffix or <subject>-rev<current>" if models else "a _MMDD suffix, e.g. part_1021"
             warn(f"warning: {d} is not a job folder (name needs {need}); no note written or checked")
     return out
+
+
+def projects(models: Path):
+    """Folders directly in the models folder that hold jobs: one per Claude project."""
+    return sorted({models / j.relative_to(models).parts[0] for j in jobs(models, models=True) if j.parent != models})
 
 
 def _stderr(msg):
@@ -133,7 +151,8 @@ def run(parts_home: Path, models: Path | None, dry=False, warn=_stderr):
     if parts_home.is_dir():
         write_new(parts_home / "AGENTS.md", (ROOT / "templates" / "parts-home" / "AGENTS.md").read_text(), dry, log)
         for job in jobs(parts_home, warn):
-            mpath = (show(models / job.name) + f" ($MODELS_DIR/{job.name})") if models else "$MODELS_DIR/" + job.name
+            mjob = paired_models(models, job.name)
+            mpath = f"{show(mjob)} ($MODELS_DIR/{mjob.relative_to(models).as_posix()})" if mjob else "$MODELS_DIR/<Claude project>/" + job.name
             write_new(job / "README.md", tpl("job.md", job=job.name, models=mpath), dry, log)
             write_new(job / "src" / "README.md", tpl("src.md", job=job.name, models=mpath), dry, log)
             write_new(job / "runs" / "README.md", tpl("runs.md", job=job.name), dry, log)
@@ -141,6 +160,8 @@ def run(parts_home: Path, models: Path | None, dry=False, warn=_stderr):
         for n in ("AGENTS.md", "README.md"):
             text = (ROOT / "templates" / "models-folder" / n).read_text()
             write_new(models / n, text, dry, log)
+        for p in projects(models):
+            write_new(p / "README.md", tpl("models-project.md", project=p.name), dry, log)
         for job in jobs(models, warn, models=True):
             rl = "\n".join(f"- `{r.name}`: {rev_line(r)}" for r in revs(job)) or "- (no rev folders yet)"
             ph = paired_parts(parts_home, job.name)
@@ -161,6 +182,7 @@ def layout_dirs(parts_home: Path, models: Path | None, warn=None):
             out += [job, job / "src", job / "runs"]
     if models and models.is_dir():
         out.append(models)
+        out += projects(models)
         out += jobs(models, warn, models=True)
     return [d for d in out if d.is_dir()]
 

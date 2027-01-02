@@ -132,3 +132,16 @@ def test_fairsolid_source_only_when_asked(job):
 def test_old_grok_handoff_builder_is_gone():
     assert not (ROOT / "pipelines" / "fairsolid" / "scripts" / "make_handoff.py").exists()
     assert not (ROOT / "pipelines" / "fairsolid" / "scripts" / "handoff_templates").exists()
+
+
+def test_model_is_found_in_its_claude_project_folder(job):
+    models = job["models"]
+    (models / "ST185").mkdir()
+    (models / "bracket").rename(models / "ST185" / "bracket")
+    _, names, _ = build(job)
+    assert "model/revB/bracket.step" in names
+    (models / "Other" / "bracket" / "revC").mkdir(parents=True)
+    with pytest.raises(SystemExit, match="--models-project"):
+        build(job)
+    _, names, _ = build(job, "--models-project", "ST185")
+    assert "model/revB/bracket.step" in names
