@@ -673,6 +673,11 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                                "model's units or spec 'units' after checking the model (DRAWING-RULES 43)")
         import sheetmetal as _SM
         _SM.part_setup(spec)
+        if sm.get('_no_blank'):      # no flat pattern on this drawing, so the formed part's sheets give what it would have given (DRAWING-RULES 86a)
+            print(f"NOTE: {spec['pn']}: no flat pattern is drawn, only the formed part: {sm['_no_blank']} (DRAWING-RULES 86a)")
+            own=[spec]+list(spec.get('extra_sheets') or [])
+            for k in ('hole_callouts','ordinates','radii'):
+                if all(o.get(k,o is not spec and spec.get(k)) is False for o in own): [o.pop(k,None) for o in own]
     if spec.get('notes_edit') or spec.get('notes_add'):   # the user's typing on the generated notes (DRAWING-RULES 100)
         spec['notes']=edit_notes(list(spec.get('notes') or []),spec.pop('notes_edit',None),spec.pop('notes_add',None))
     spec['notes'],notes_refused,notes_trimmed=edge_notes(spec)
@@ -688,7 +693,8 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     refuse_angled(spec['pn'],angled_dims(spec,extra))   # before the heavy work
     import asm as _A0
     nst=_A0.stage_sheet_count(groups)
-    n=1+len(extra)+nst+(1 if sm else 0)
+    blank=bool(sm) and not sm.get('_no_blank')      # a flat pattern sheet
+    n=1+len(extra)+nst+blank
     cr=company_row(spec)   # whose design: locked to this PC's company and logo unless the spec names a customer (DRAWING-RULES 43)
     info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],units=spec.get('units'),source=src,rev=rev_box(spec,rev),
               revlog=revrows,company=cr['company'],logo=cr['logo'],projection=spec.get('projection'),
@@ -707,7 +713,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     # a part is dimensioned the same however it is made: every hole, slot and radius, with its place, and no parentheses the
     # engineer did not type (DRAWING-RULES 50e; the owner, 2026-12-26). Only a purchased part, which nobody makes, keeps its lighter sheet
     proc='purchased' if bought(spec.get('process')) else 'machined'
-    if sm:      # hole sizes and places go on the flat pattern, where the holes are made; the formed views don't repeat them (DRAWING-RULES 81)
+    if blank:      # hole sizes and places go on the flat pattern, where the holes are made; the formed views don't repeat them (DRAWING-RULES 81)
         sm_calls=_SM.formed_callouts(spec,proc,sm,_SM.typed_sizes([spec]+extra)); sm['_told']=_SM.flat_tells(sm_calls,sm)
         _SM.cutouts_told([spec]+extra,sm)
     sheets=[]; drawn=[]; flags=[]; shown=defaultdict(list); s1=None; iso_tan=0
@@ -830,7 +836,8 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     spec['_revlog_src']=revsrc
     if extra: spec['_hole_flags']=flags
     sm_ck=None
-    if sm:   # the FLAT PATTERN sheet right after the part sheets (DRAWING-RULES 80-86)
+    if sm and not blank: sm_ck=dict(gauge=sm['_g']['name'],material=sm['_g']['material'],cut=sm['cut'],thickness_in=round(sm['_g']['t'],4),stock=sm['_stock'],unfold=sm['_unfold'])
+    if blank:   # the FLAT PATTERN sheet right after the part sheets (DRAWING-RULES 80-86)
         g=sm['_g']; flat=_SM.load_flat(sm); bends=list(sm.get('bends') or [])
         fsh=Sheet(); no=1+len(extra)+1
         res=_SM.flat_pattern_sheet(fsh,flat,bends,g,sm['_r'],dict(info,scale=scale_str(s1),revlog=None,_s1=s1),no,n,sm,info['units'],
@@ -854,10 +861,8 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                    inside_radius_in=None if sm['_r'] is None else round(sm['_r']/25.4,3),k=g['k'],k_from=g.get('k_from') or ('engineer' if g['k_given'] else 'assumed'),k_table=g.get('k_table'),k_not_looked_for=sm.get('_k_problem') or [],
                    stock=sm['_stock'],bar_mm=[round(g['t_mm'],3),round(g['width_mm'],3)] if g.get('bar') else None)
         sm_ck['unfold']=uf=sm['_unfold']      # where the blank came from, and what the model says about it (DRAWING-RULES 86a)
-        if uf['reason']: print(f"WARNING: {spec['pn']}: the supplied flat pattern was used and not checked: the model could not be unfolded: {uf['reason']} (DRAWING-RULES 86a)")
         for w in uf['warnings']: print(f"WARNING: {spec['pn']}: unfolding the model: {w} (DRAWING-RULES 86a)")
         if uf.get('not_used'): print(f"NOTE: {spec['pn']}: the supplied flat pattern is not the model's ({'; '.join(uf['not_used'])}), so the sheet shows the blank unfolded from the model (DRAWING-RULES 86a)")
-        for w in uf['differences']: print(f"WARNING: {spec['pn']}: the supplied flat pattern does not match the model: {w} (DRAWING-RULES 86a)")
         for w in sm_ck['holes_see_sheet']: print(f"WARNING: {spec['pn']}: flat pattern: the callouts of the {w} holes could not be told apart, so it points to the formed part's sheet: say which is which in sheet_metal 'flat_notes_add' (DRAWING-RULES 81)")
         for w in sm_ck['cutouts_not_sized']: print(f"WARNING: {spec['pn']}: flat pattern: a cutout {w} has a curved side that is no arc, so its sizes don't fully give its shape: the note on it points to the 3D model (DRAWING-RULES 81a)")
         for w in sm_ck['pockets_not_sized']: print(f"WARNING: {spec['pn']}: flat pattern: the blind hole or pocket {w} has no flat floor, so its depth is not printed (DRAWING-RULES 81b)")
@@ -896,7 +901,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     import draftcheck
     try: dfw=draftcheck.drawing(spec,_load_solid(dict(spec)),sheets[:1+len(extra)],szm+edge_ck['radii_not_shown'])
     except Exception as e: print(f"WARNING: {spec['pn']}: drafting check failed: {e!r}"); dfw=[draftcheck.failed(e)]
-    npart=1+len(extra)+(1 if sm else 0)+bool(sm_ck and (sm_ck.get('other_face') or {}).get('own'))   # part sheets, the flat pattern and its other face; install-step sheets name other parts on purpose
+    npart=1+len(extra)+blank+bool(sm_ck and (sm_ck.get('other_face') or {}).get('own'))   # part sheets, the flat pattern and its other face; install-step sheets name other parts on purpose
     nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
     check_typed(spec['pn'],sheets)      # a typed size that is not the model's: no drawing (DRAWING-RULES 50c)
     render(sheets,out_pdf,out_dxf,png_prefix)

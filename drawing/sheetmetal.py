@@ -577,7 +577,7 @@ def flat_tells(callouts, sm):
         elif own:
             ok = c['xy'] and any(math.dist(m['c'], (bb.min.X + c['xy'][0], bb.min.Y + c['xy'][1])) < .05 for m in marks)
         else:
-            ok = (len({q['text'] for q in alike}) == 1 and not (c['steps'] and (not sm.get('_flat_side') or not c['xy']))
+            ok = (len({q['text'] for q in alike}) == 1 and not (c['steps'] and not c['xy'])
                   and (c['steps'] or sum(abs(m['d'] - c['d']) < .02 for m in marks) >= len(alike)))
         if ok and not c['see']:
             out.add(c['hole']['id'])
@@ -720,16 +720,6 @@ def table(sh, x0, ytop, cols, header, rows, title=None, h=2.2, rh=4.6, reads='do
 BEND_COLS = (12, 19, 13, 17, 22, 23)
 
 
-def direction_lines(bends, side_known=True, top_sheet=1):
-    """what the bend table says about UP and DOWN. They are read from the side the flat pattern shows, so while nobody knows
-    which side that is, or a bend came with no direction, the sheet sends the shop to the formed views (rules 80, 83)."""
-    no = [b['id'] for b in bends if not side_known or not b.get('dir')]
-    out = ['UP = TOWARD VIEWER.'] if len(no) < len(bends) or not bends else []
-    if no:
-        out.append(f"{'DIRECTIONS' if len(no) == len(bends) else '- ='} NOT CONFIRMED. BEND AS SHOWN ON SHEET {top_sheet}.")
-    return out
-
-
 def bend_radius(v):
     """'R.071', 'R2.0': a bend's inside radius as modeled; one with no exact number keeps 3 places in inches, 2 in mm (rule 83)."""
     return 'R' + dlen(v, kind='radius', least=2 if units_key(dwg.UNITS) == 'mm' else 3)
@@ -744,25 +734,20 @@ def bend_len(v):
 NOT_READ = 'NOT READ'
 
 
-def bend_table(sh, x0, ytop, bends, g, r_mm, order=None, side_known=True, top_sheet=1):
+def bend_table(sh, x0, ytop, bends, g, r_mm, order=None):
     """BEND | DIRECTION | ANGLE | INSIDE R | BEND ALLOW. | BEND DEDUCT. (rule 83), then the UP / order line. K is an engineering
-    value and is not on the drawing; the check report has it (83b). A direction
-    nobody can back up prints '-'; so do the allowance and deduction of a bend whose radius was not read (rule 78) or whose K is not known."""
+    value and is not on the drawing; the check report has it (83b). '-' stands for the allowance and deduction of a bend whose radius was not read (rule 78) or whose K is not known."""
     rows = []
     for b in bends:
         a = float(b['angle']); r = b.get('r', r_mm)          # the model's angle; never assumed (rule 78)
         with dwg.placed(view='bend table', name=b['id']):
             ang, rad = dwg.dang(a), NOT_READ if r is None else bend_radius(r)
-        rows.append([b['id'], b.get('dir') or '-' if side_known else '-', ang, rad,
+        rows.append([b['id'], b.get('dir') or '-', ang, rad,
                      '-' if r is None or g['k'] is None else bend_len(bend_allowance(a, r, g['t_mm'], g['k'])),
                      '-' if r is None or g['k'] is None or a >= 180 else bend_len(bend_deduction(a, r, g['t_mm'], g['k']))])     # a hem has no mold line corner
     y = table(sh, x0, ytop, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'BEND ALLOW.', 'BEND DEDUCT.'],
               rows, title='BEND TABLE')
-    lines = direction_lines(bends, side_known, top_sheet)
-    if order and lines[0].startswith('UP'):
-        lines[0] += f" BEND ORDER: {order}."
-    elif order:
-        lines.append(f"BEND ORDER: {order}.")
+    lines = ['UP = TOWARD VIEWER.' + (f" BEND ORDER: {order}." if order else '')]      # read from the side the flat pattern shows (rules 80, 83)
     lines += slant_lines(bends)
     for i, line in enumerate(lines):
         sh.txt(x0, y - 3 - 3.6 * i, line, h=2.2, ha='left', va='top')
@@ -915,7 +900,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     org = P(bb.min.X, bb.min.Y)
     ty = y1 + head
     sh.txt((x0 + x1) / 2, ty + 5, 'FLAT PATTERN', h=3.8, bold=True)
-    seen = sm.get('_flat_side')                           # the face shown: UP and DOWN in the bend table say it; no words under the title (the owner, 2027-01-01: "Remove the text notes")
+    seen = sm.get('_flat_side') or 'same'                           # the face shown: UP and DOWN in the bend table say it; no words under the title (the owner, 2027-01-01: "Remove the text notes")
     title_y = ty + 3
     sty = bend_style(units)
     for b in bends:
@@ -967,7 +952,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         c = next((c for c in alike if own_blank and c['xy'] and math.dist(P(bb.min.X + c['xy'][0], bb.min.Y + c['xy'][1]), pc) < .05), None)
         if c is None and alike:                           # a supplied blank, or a hole in a bend: told by size alone
             c = alike[0]
-            if len({q['text'] for q in alike}) > 1 or (c['steps'] and (not seen or not c['xy'])):
+            if len({q['text'] for q in alike}) > 1 or (c['steps'] and not c['xy']):
                 c = dict(c, see=True)
         with dwg.placed(view='flat pattern', at=_P.on_axis(c['hole'], c['back']) if c else lambda p: False):
             first = f"⌀{dlen(d, kind='diameter')} THRU"
@@ -991,7 +976,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     openings = [_page_poly(q, on) for q in [c.poly for c in cuts] + [g for t in texts if t['near'] for g in t['letters']]]
     tx, ty = sm.get('bend_table_at', (max(262, x1 + 12 + right_w + 5), 228))
     if of_box is not None and bends and 'bend_table_at' not in sm:      # the bend table stands where that view goes: under the view, else the view takes a sheet of its own
-        tb = _drawn_box(lambda sheet, at: bend_table(sheet, at[0], at[1], bends, g, r_mm, sm.get('order'), bool(seen), top_sheet), 0.)
+        tb = _drawn_box(lambda sheet, at: bend_table(sheet, at[0], at[1], bends, g, r_mm, sm.get('order')), 0.)
         if of_box.intersects(_sbox(tx + tb[0] - 2, ty + tb[1] - 2, tx + tb[2] + 2, ty + tb[3] + 2)):
             b_ = of_box.bounds; tx2, ty2 = min(max(262., b_[0] + 6), PW - dwg.FRAME_M - 3 - tb[2]), b_[1] - 1 - tb[3]
             if ty2 + tb[1] >= dwg.FRAME_M + dwg.CONT_H + dwg.KEEP_GAP + 1 and tx2 >= 150:
@@ -1002,7 +987,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         dwg.warned('81b', f"the view of the blank's other face has no room on sheet {sheet_no}, so it goes on a sheet of its own: say where with sheet_metal 'other_face_at'")
     if of_box is not None:
         taken.append(of_box)
-    yb = bend_table(sh, tx, ty, bends, g, r_mm, sm.get('order'), bool(seen), top_sheet)
+    yb = bend_table(sh, tx, ty, bends, g, r_mm, sm.get('order'))
     half = max(40, x1 - x0) / 2 + 2; taken.append(_sbox((x0 + x1) / 2 - half, title_y - 2, (x0 + x1) / 2 + half, title_y + 10))      # the title, and the strip beside it over the blank: no callout stands at the title's level
     if bends:
         taken.append(_sbox(tx - 1, yb, dwg.PW, ty + 3))
@@ -1113,15 +1098,13 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         notes[0] += ' ROUNDED CORNERS ARE LOCATED AS IF SHARP.'
     if sm.get('_after') and not sm.get('flat_notes'):
         n = len(sm['_after']); notes.append(f"{n} HOLE{'S' if n > 1 else ''} MADE AFTER BENDING {'ARE' if n > 1 else 'IS'} NOT IN THIS BLANK; SEE SHEET {callout_sheet}.")
-    if not seen and not sm.get('flat_notes'):
-        notes.append(f"THE SIDE OF THE PART SHOWN HERE IS NOT CONFIRMED; THE FORMED VIEWS ON SHEET {top_sheet} GOVERN.")
     if other and other['sheet'] != sheet_no and not sm.get('flat_notes'):
         n = len(behind) + len(far_text); k = sheet_no + 1 if other['sheet'] == 'own' else other['sheet']
         notes.append(f"{n} FEATURE{'S' if n > 1 else ''} CUT FROM THE OTHER FACE {'ARE' if n > 1 else 'IS'} SIZED ON SHEET {k}.")
     notes = edit_notes(notes, sm.get('flat_notes_edit'), sm.get('flat_notes_add'))
     notes_block(sh, 14, 64, notes, h=2.3, width=128)
     return dict(blank=[round(W / IN, 3), round(H / IN, 3)], flat_scale=scale_str(s), bends=[b['id'] for b in bends],
-                bend_line_style='dashed', side=seen or 'unknown', origin_on_part=off0 is None, formed_sheets=list(formed), view=V, hole_callouts=said, holes_see_sheet=sorted(see),
+                bend_line_style='dashed', side=seen, origin_on_part=off0 is None, formed_sheets=list(formed), view=V, hole_callouts=said, holes_see_sheet=sorted(see),
                 other_face=other, pockets=dict(near=sum(q['near'] for q in pk), far=len(behind)), pockets_not_sized=[f"at X {dlen(q['c'][0] - low[0])}, Y {dlen(q['c'][1] - low[1])}" for q in unsized],
                 engraved_text=[dict(text=t['text'], near=t['near'], callout=t['callout']) for t in texts], cutout_callouts=cut_said, cutouts_not_sized=[f"at X {dlen(q[0])}, Y {dlen(q[1])}" for c in cuts if c.odd for q in [np.array(c.poly.centroid.coords[0]) - low]])
 
@@ -1498,7 +1481,8 @@ def part_setup(spec):
         if not 0 < float(b['angle']) <= 180:
             raise GaugeError(f"bend {b.get('id', '?')} angle {b['angle']} is not 0 to 180°: that is no bend of a model (rule 78)")
     sm['_unfold'] = unfold_report(sm, part_k(spec, sm, mk, r.t_mm)[1] if r else None)
-    t_mm = r.t_mm if r else sm.get('thickness_mm')       # the model's own, never a typed one
+    loose = sm.get('_loose') or {}                       # no flat pattern on this drawing: what the model still says
+    t_mm = r.t_mm if r else loose.get('t_mm') or sm.get('thickness_mm')       # the model's own, never a typed one
     if t_mm is None and sm.get('flat') is not None:
         bb = load_flat(sm).bounding_box(); t_mm = min(bb.size.X, bb.size.Y, bb.size.Z)
     ns = sm.get('nonstandard'); ns = ns if isinstance(ns, dict) else {}
@@ -1510,17 +1494,17 @@ def part_setup(spec):
         raise ValueError(f"sheet_metal['stock'] must be one of {STOCK_KINDS}, got {stock!r} (rule 75)")
     sm['_stock'] = stock or 'sheet'
     if stock == 'bar':
-        if t_mm is None or (sm.get('flat') is None and sm.get('stock_width_mm') is None):
+        width = bar_width(load_flat(sm), sm.get('bends')) if sm.get('flat') is not None else loose.get('width_mm') or sm.get('stock_width_mm')      # the model's own, never another one
+        if t_mm is None or (width is None and not loose):
             raise GaugeError('bar stock takes its thickness and width from the flat model: set sheet_metal[\'flat\'] (rule 75)')
-        width = bar_width(load_flat(sm), sm.get('bends')) if sm.get('flat') is not None else sm['stock_width_mm']      # the model's own, never another one
-        g = bar_row(sm['material'], t_mm, width, sm.get('spec'))
+        g = bar_row(sm['material'], t_mm, width, sm.get('spec')) if width is not None else nonstandard_row(sm['material'], t_mm)
     elif t_mm is not None or ns.get('t_in'):
         t_mm = t_mm if t_mm is not None else ns['t_in'] * IN
         g = nonstandard_row(sm['material'], t_mm, ns.get('tol_in')) if sm.get('nonstandard') else gauge_from_model(sm['material'], t_mm, sm.get('gauge'))
     else:
         g = gauge(sm['material'], sm.get('gauge'))
     k, src, at = part_k(spec, sm, mk, g['t_mm'])
-    sm['_k_problem'] = k_not_looked_for(sm, src if k is not None else 'none')
+    sm['_k_problem'] = [] if sm.get('_no_blank') else k_not_looked_for(sm, src if k is not None else 'none')
     g.update(k=k, k_given=src in ('engineer', 'model'), k_from=src, k_table=at)
     sm['_g'] = g
     sm['_r'] = sm.get('radius')                            # None: nobody read it, and none is made up (rule 78)
@@ -1536,7 +1520,7 @@ def part_setup(spec):
                                       process=spec.get('process'))
     if not spec.get('notes'):
         import cutouts
-        spec['notes'] = default_part_notes(g, sm['_r'], spec.get('units'), sm.get('bends'),
+        spec['notes'] = [f"MATERIAL: {spec['material'].replace(chr(10), ', ')}."] if sm.get('_no_blank') else default_part_notes(g, sm['_r'], spec.get('units'), sm.get('bends'),
                                           holes=sm.get('flat') is not None and any(h['round'] for h in _flat_holes(max(load_flat(sm).faces(), key=lambda f: f.center().Z))),
                                           cuts=sm.get('flat') is not None and any(c.kind != 'round' for c in cutouts.of(cutouts.top(load_flat(sm)))))
     spec['notes'] = edit_notes(spec['notes'], spec.get('notes_edit'), spec.get('notes_add'))
@@ -1545,15 +1529,11 @@ def part_setup(spec):
 
 
 # ---------------------------------------------------------------- which K (rules 83, 83a)
-class _NoK(Exception):
-    pass
-
-
 def k_not_looked_for(sm, src):
     """[what is open] when the blank is worked out with a K that is not the model's and nobody looked for the model's (rule 83b; the
     owner, 2027-01-02: "It must come from the model by default if it's there"). A STEP file does not carry K, so the job reads it in the CAD
     program and passes sheet_metal['model_k'], None when the model has none."""
-    if src in ('engineer', 'model') or 'model_k' in sm or (sm.get('bends') is not None and not len(sm['bends'])):
+    if src in ('engineer', 'model', 'flat') or 'model_k' in sm or (sm.get('bends') is not None and not len(sm['bends'])):
         return []
     return [{'table': 'the K used is from the K factor table', 'assumed': "the K used is the metal's usual one",
              'none': 'no K is known, so the bend table gives no allowance and no deduction'}[src] + ", and the model's own K was not looked for"]
@@ -1562,7 +1542,8 @@ def k_not_looked_for(sm, src):
 def part_k(spec, sm, mk, t_mm):
     """(K, where it came from, the table row or None) for one part, first match wins (rule 83a): 'engineer' the K given
     for this part (sheet_metal['k']); 'model' the model's own K when the job passes it (sheet_metal['model_k'], e.g. the
-    K of the Fusion sheet metal rule or the SOLIDWORKS Sheet-Metal feature); 'table' the user's own K factor table
+    K of the Fusion sheet metal rule or the SOLIDWORKS Sheet-Metal feature); 'flat' the one a supplied flat pattern was
+    unfolded with (flat_k); 'table' the user's own K factor table
     (ktable.py); 'assumed' the usual K of the metal, None for a metal that has none."""
     import ktable
     for key, src in (('k', 'engineer'), ('model_k', 'model')):
@@ -1571,6 +1552,8 @@ def part_k(spec, sm, mk, t_mm):
             if not 0 < k < 1:
                 raise GaugeError(f"sheet_metal[{key!r}] = {sm[key]!r} is not a K factor: it is a number between 0 and 1 (rule 83)")
             return k, src, None
+    if sm.get('_flat_k') is not None:
+        return sm['_flat_k'], 'flat', None
     try:
         row = ktable.k_for(spec, mk, t_mm)
     except ktable.KTableError as e:
@@ -1582,37 +1565,41 @@ def part_k(spec, sm, mk, t_mm):
 
 # ---------------------------------------------------------------- the blank from the formed model (rule 86a)
 def unfold_model(spec, sm, mk):
-    """the flat pattern, bend list and inside radius from the formed model (spec 'file'), when the spec supplies no flat
-    (rule 86a). A supplied flat is used as it is, and the model is unfolded only to check it. A model that can't be unfolded
-    and has no supplied flat raises GaugeError with the reason: the blank is never guessed."""
+    """the flat pattern, bend list and inside radius from the formed model (spec 'file'), rule 86a. A supplied flat is drawn only when it
+    is shown to be the model's (unfold_report). No blank at all, and sm['_no_blank'] says why, when the model can't be unfolded, also with a
+    flat supplied, or when no K is known: the formed part is drawn without a flat pattern, and the blank is never guessed."""
     import part as _P
     import unfold as U
+    if sm.get('_supplied'):                                # the last run put it aside: look again
+        sm['flat'], sm['bends'] = sm.pop('_supplied'); sm.pop('_flat', None)
     own = sm.get('flat') is not None and sm['flat'] is sm.get('_unfolded')      # this spec's last run made it: make it again
     supplied = sm.get('flat') is not None and not own
-    sm['_model'] = sm['_model_error'] = sm['_after'] = None; sm['_unfolded'] = None
+    for k in ('_model', '_after', '_unfolded', '_no_blank', '_flat_k', '_unfold_at', '_loose'):
+        sm[k] = None
     if not spec.get('file'):
         return
     if not supplied and not own and sm.get('bends'):
         raise GaugeError("sheet_metal['bends'] is set without its flat pattern: leave both out to unfold the model, or give both (rule 86a)")
+    import lettering
+    body = _P._load_solid(dict(spec)); sm['_after'] = after_bend(body, sm.get('after_bend')); named = []
     def k(t_mm):                                          # the same K part_setup prints, picked once the thickness is read
-        v = part_k(spec, sm, mk, t_mm)[0]
-        if v is None:
-            raise _NoK
-        return v
+        v = part_k(spec, sm, mk, t_mm)[0]; named.append(v)
+        return TRY_K if v is None else v
+    at = sm['_unfold_at'] = lambda k_: U.unfold(without_holes(body, sm['_after']), k_, [q['box'] for q in lettering.rows(spec)])
     try:
-        body = _P._load_solid(dict(spec)); sm['_after'] = after_bend(body, sm.get('after_bend'))
-        import lettering
-        r = U.unfold(without_holes(body, sm['_after']), k, [q['box'] for q in lettering.rows(spec)])
-    except _NoK:
-        if supplied:
-            return                                        # part_setup asks for K
-        raise GaugeError(f"{MATERIALS[mk]['name']} has no default K: set sheet_metal['k'] to unfold the model, or add a row for it to your K factor table (rules 83, 83a)") from None
+        r = at(k)
     except U.UnfoldError as e:
-        if not supplied:
-            raise GaugeError(f"The formed model could not be unfolded: {e}. Fix the model, or supply its flat pattern: sheet_metal['flat'] "
-                             "(a STEP or solid, thickness along Z) with sheet_metal['bends'] (rule 86a)") from e
-        sm['_model_error'] = str(e); return
+        no_blank(sm, f"the model could not be unfolded: {e}" + (", so the supplied flat pattern can't be checked against it" if supplied else '')
+                 + ". Draw the bends in the model as the sheet has them, or unfold it in the CAD program and fix what it reports", U.thickness(body), supplied)
+        return
     sm['_model'] = r; sm['_texts'] = (body, lettering.rows(spec))
+    if named[0] is None:
+        one = flat_k(sm, load_flat(sm), r) if supplied else None
+        if one is None:
+            no_blank(sm, f"{MATERIALS[mk]['name']} has no usual K and none was given: set sheet_metal['model_k'] to the model's own, or add a row for it to the K factor table (rules 83, 83a)",
+                     r.t_mm, supplied, r)
+            return
+        sm['_flat_k'], sm['_model'] = one; r = sm['_model']
     if supplied:
         one = {round(b['r'], 3) for b in r.bends}
         if sm.get('radius') is None and len(one) == 1:     # the model's own radius, for a flat that came without one
@@ -1622,6 +1609,31 @@ def unfold_model(spec, sm, mk):
     if given is not None and r.radius_mm is not None and abs(given - r.radius_mm) > .01:
         print(f"NOTE: {spec.get('pn')}: sheet_metal['radius'] says R{given:g} mm, the model has R{r.radius_mm:g} mm: the model's is used (DRAWING-RULES 78)")
     use_own_blank(sm, r)
+
+
+TRY_K = .4            # only to lay the blank out while K is worked out from a supplied flat; never printed, never drawn with
+
+
+def no_blank(sm, why, t_mm, supplied, r=None):
+    """this drawing has no flat pattern sheet; a supplied flat is put aside, because nobody can show that it is the model's."""
+    sm['_no_blank'] = why; sm['_loose'] = dict(t_mm=t_mm, width_mm=bar_width(r.flat, r.bends) if r else None); sm['_model'] = None
+    if supplied:
+        sm['_supplied'] = (sm['flat'], sm.get('bends')); sm.pop('_flat', None)
+    sm['flat'] = None; sm['bends'] = []
+
+
+def flat_k(sm, flat, r):
+    """(K, the model unfolded with it) when one K between 0 and 1 makes the model's blank exactly the supplied flat, else None: a STEP
+    does not carry K, but a flat the CAD program unfolded shows which one it used (rule 86a)."""
+    size = lambda s: np.array([s.bounding_box().size.X, s.bounding_box().size.Y]); at = sm['_unfold_at']
+    a, b = size(at(.3).flat), size(at(.5).flat); grow = (b - a) / .2; f = size(flat); tried = []
+    for want in (f, f[::-1]):                              # as it lies, or a quarter turn round
+        n = int(np.argmax(grow))
+        if grow[n] > 1e-6 and 0 < (k := .3 + (want[n] - a[n]) / grow[n]) < 1 and not any(abs(k - q) < 1e-6 for q in tried):
+            tried.append(k); m = at(float(k))
+            if not flat_differences(sm, flat, m)[0]:
+                return round(float(k), 4), m
+    return None
 
 
 FLAT_SIDES = ('same', 'opposite')
@@ -1636,66 +1648,37 @@ def _angles(bends, flip=False):
 
 
 def flat_side(face, bends, model_face, model_bends):
-    """'same' when a supplied flat's near face is the top view's side of the model, 'opposite' when it shows the other face
-    (a mirror image, UP and DOWN swapped), None when it can't be told. The outline with its holes decides, at any quarter
-    turn; a blank whose outline is the same from both faces is told by where its bends are and which way they go."""
+    """'same' when a supplied flat is the model's blank seen from the top view's side, 'opposite' when it is that blank seen from the other
+    face (a mirror image, UP and DOWN swapped), None when it is not that blank. At any quarter turn its outline and every hole lie within
+    .1 mm of the model's, and every bend line, with its angle and direction, lies where the model has it. A blank that is the same from
+    both faces is 'same'."""
     from shapely import affinity
     from shapely.geometry import Polygon as SPoly
     def norm(f, bs):
         p = SPoly(_outline(f.outer_wire()), [_outline(w) for w in f.inner_wires()]).buffer(0)
         x0, y0, x1, y1 = p.bounds; c = np.array([(x0 + x1) / 2, (y0 + y1) / 2])
-        return affinity.translate(p, *-c), [((np.asarray(b['p0'][:2]) + np.asarray(b['p1'][:2])) / 2 - c, a) for b, a in zip(bs, (_angles([b])[0] for b in bs))]
+        return affinity.translate(p, *-c), [(np.asarray(b['p0'][:2]) - c, np.asarray(b['p1'][:2]) - c, _angles([b])[0]) for b in bs]
     (a, ab), (b, bb) = norm(face, bends), norm(model_face, model_bends)
-    miss, fits = [], []
-    for flip in (False, True):
-        m = affinity.scale(a, -1, 1, origin=(0, 0)) if flip else a; mb = [(c * (-1 if flip else 1, 1), k) for c, k in ab]
-        ds = []
+    for side, flip in (('same', False), ('opposite', True)):
+        m = affinity.scale(a, -1, 1, origin=(0, 0)) if flip else a
         for q in range(4):
-            r = np.linalg.matrix_power(np.array([[0, -1], [1, 0]]), q)
-            left = list(bb)
-            for c, (ang, d) in mb:                     # each bend finds its own, within what another K moves it
-                k = (ang, _FLIP.get(d, d) if flip else d)
-                hit = next((i for i, (o, ok) in enumerate(left) if ok == k and np.linalg.norm(r @ c - o) < 2), None)
+            r = np.linalg.matrix_power(np.array([[0, -1], [1, 0]]), q); left = list(bb)
+            for p0, p1, (ang, d) in ab:
+                p0, p1 = (r @ (p * (-1 if flip else 1, 1)) for p in (p0, p1)); k = (ang, _FLIP.get(d, d) if flip else d); u = (p1 - p0) / max(np.linalg.norm(p1 - p0), 1e-9)
+                off = lambda o: max(abs(u[0] * (e - p0)[1] - u[1] * (e - p0)[0]) for e in o[:2])      # the model's line from this one
+                hit = next((i for i, o in enumerate(left) if o[2] == k and off(o) < .1 and np.linalg.norm((o[0] + o[1] - p0 - p1) / 2) < np.linalg.norm(p1 - p0) / 2 + .1), None)
                 if hit is None:
                     break
                 left.pop(hit)
             else:
-                left = left or None
-            ds.append((affinity.rotate(m, 90 * q, origin=(0, 0)).symmetric_difference(b).area, left is None))
-        miss.append(min(d for d, _ in ds)); fits.append(ds)
-    lim = .002 * b.area                                # the same limit as the outline difference in unfold_report
-    if min(miss) > .05 * b.area:
-        return None
-    if abs(miss[0] - miss[1]) > lim:
-        return FLAT_SIDES[miss[1] < miss[0]]
-    fits = [any(ok for d, ok in ds if d <= min(miss) + lim) for ds in fits]
-    return 'same' if fits[0] else 'opposite' if fits[1] else None
+                if not left and affinity.rotate(m, 90 * q, origin=(0, 0)).symmetric_difference(b).buffer(-.05).area < 1e-3:
+                    return side
+    return None
 
 
-def unfold_report(sm, k_from=None):
-    """where the blank came from, for the check report: {'source': 'model' | 'supplied', 'checked_against_model', 'reason',
-    'warnings', 'differences', 'not_used'}. A supplied flat is compared with the unfolded model: size, cut area, holes and bends.
-    One that is not the model's is not drawn: the sheet shows the model's own blank (rule 86a). Also settles which side the flat pattern is seen from (sm['_flat_side'],
-    rule 80): the model's own blank always shows the top view's side; a supplied flat is looked at, else sheet_metal
-    ['flat_side'] says. None when neither can tell: the sheet then names no side and no bend directions."""
-    named = sm.get('flat_side')
-    if named not in (None,) + FLAT_SIDES:
-        raise ValueError(f"sheet_metal['flat_side'] must be one of {FLAT_SIDES}, got {named!r} (rule 80)")
-    r = sm.get('_model'); supplied = sm.get('flat') is not None and sm['flat'] is not sm.get('_unfolded')
-    out = dict(source='supplied' if supplied else 'model' if r else None, checked_against_model=bool(r), reason=sm.get('_model_error'),
-               warnings=list(r.warnings) if r else [], differences=[])
-    sm['_flat_side'] = named if supplied else 'same'
-    no_side = ("nobody can tell which side the supplied flat pattern shows, so its sheet names no side and no bend "
-               "directions: look, and set sheet_metal['flat_side'] to 'same' or 'opposite'")
-    no_dir = [b['id'] for b in sm.get('bends') or [] if not b.get('dir')] if supplied else []
-    if no_dir:
-        out['warnings'].append(f"no direction was given for {', '.join(no_dir)}, so the bend table prints none: set 'dir' to 'UP' (toward the "
-                               "viewer of the flat pattern) or 'DOWN'")
-    if supplied and not r and named is None:
-        out['warnings'].append(no_side)
-    if not (supplied and r):
-        return out
-    flat = load_flat(sm); diff = out['differences']; bends = list(sm.get('bends') or [])
+def flat_differences(sm, flat, r):
+    """([what makes a supplied flat another blank than the unfolded model r], the side it is seen from or None) (rule 86a)."""
+    diff = []; bends = list(sm.get('bends') or [])
     size = lambda s: sorted((s.bounding_box().size.X, s.bounding_box().size.Y), reverse=True)
     a, b = size(flat), size(r.flat)
     if max(abs(x - y) for x, y in zip(a, b)) > .1:
@@ -1706,27 +1689,41 @@ def unfold_report(sm, k_from=None):
         diff.append(f"{len(fa.inner_wires())} holes, the model has {len(fb.inner_wires())}")
     elif not diff and abs(fa.area - fb.area) > .002 * fb.area:
         diff.append('the cut outline or a hole size is not the same')
-    seen = flat_side(fa, bends, fb, r.bends)
-    if seen is None and named is None:
-        out['warnings'].append(no_side)
-    elif seen and named and seen != named:
-        diff.append(f"sheet_metal['flat_side'] says {named}, but the flat pattern shows the {'opposite side to' if seen == 'opposite' else 'same side as'} the top view")
-    sm['_flat_side'] = seen or named
-    flip = sm['_flat_side'] == 'opposite'                  # UP and DOWN are read from the side the flat pattern shows
-    have, want = _angles(bends), _angles(r.bends, flip)
-    if have != want and (sm['_flat_side'] or have != _angles(r.bends, True)):      # side unknown: right from either side will do
+    have, want = _angles(bends), _angles(r.bends)
+    if have not in (want, _angles(r.bends, True)):
         say = lambda bs: ', '.join(f"{n}X {a:g}° {d}" for (a, d), n in sorted(Counter(bs).items())) or 'none'
-        diff.append(f"bends {say(have)}, the model has {say(want)}" + (' seen from the side the flat pattern shows' if flip else ''))
+        diff.append(f"bends {say(have)}, the model has {say(want)}")
     rad = lambda bs, main: sorted(round(float(x), 2) for b in bs if (x := b.get('r', main)) is not None)
     if (ra := rad(bends, sm.get('radius'))) and ra != (rb := rad(r.bends, r.radius_mm)) and (len(ra) != len(rb) or max(abs(x - y) for x, y in zip(ra, rb)) > .011):
         diff.append('bend radii ' + ', '.join(f'R{x:g}' for x in ra) + ' mm, the model has ' + ', '.join(f'R{x:g}' for x in rb) + ' mm')
     if abs(min(flat.bounding_box().size) - r.t_mm) > .01:
         diff.append(f"{min(flat.bounding_box().size):.3f} mm thick, the model is {r.t_mm:.3f} mm")
-    # a blank of another size can come from another K: only when the model's own K is known, or something else differs too, is it
-    # sure which of the two is the model's
-    if diff and (k_from in ('engineer', 'model') or len(diff) > 1 or not diff[0].startswith('blank ')) and not (len(diff) == 1 and diff[0].startswith('sheet_metal')):
-        use_own_blank(sm, r); sm['_flat_side'] = 'same'
-        out.update(source='model', warnings=list(r.warnings), differences=[], not_used=diff)
+    side = flat_side(fa, bends, fb, r.bends)
+    if side is None and not diff:
+        diff.append('a hole, an edge or a bend line is in another place, or UP and DOWN are not as seen from the side it shows')
+    elif not diff and abs(flat.volume - r.flat.volume) > .0005 * r.flat.volume:
+        diff.append('a pocket, counterbore or countersink is not the same')
+    return diff, side
+
+
+def unfold_report(sm, k_from=None):
+    """where the blank came from, for the check report: {'source': 'model' | 'supplied' | None, 'checked_against_model', 'reason' (why there
+    is none), 'warnings', 'not_used'}. A supplied flat is drawn when it is the model's blank, with the K given or, when nobody gave one, with the
+    K it was unfolded with (flat_k). One that is not the model's is not drawn: the sheet shows the model's own blank (rule 86a). Also keeps
+    which side the flat pattern is seen from (sm['_flat_side'], rule 80)."""
+    r = sm.get('_model'); supplied = sm.get('flat') is not None and sm['flat'] is not sm.get('_unfolded')
+    out = dict(source='supplied' if supplied else 'model' if r else None, checked_against_model=bool(r), reason=sm.get('_no_blank'),
+               warnings=list(r.warnings) if r else [])
+    sm['_flat_side'] = 'same'
+    if not (supplied and r):
+        return out
+    diff, side = flat_differences(sm, load_flat(sm), r)
+    if diff and k_from not in ('engineer', 'model') and (one := flat_k(sm, load_flat(sm), r)):
+        sm['_flat_k'], r = one; sm['_model'] = r; diff, side = flat_differences(sm, load_flat(sm), r)
+    if diff:
+        use_own_blank(sm, r); out.update(source='model', not_used=diff)
+    else:
+        sm['_flat_side'] = side
     return out
 
 

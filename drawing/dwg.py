@@ -857,6 +857,7 @@ def old_keys(spec):
         if spec.get(k) is not None: print(f"WARNING: {spec.get('pn')}: spec '{k}' is not used any more: {why} (DRAWING-RULES 50a)")
     for k in ('mode','accepted'):
         if (spec.get('sheet_metal') or {}).get(k): print(f"NOTE: {spec.get('pn')}: sheet_metal {k!r} is not used any more: the drawing shows the model as it is and checks it against no design guideline (DRAWING-RULES 86)")
+    if (spec.get('sheet_metal') or {}).get('flat_side'): print(f"NOTE: {spec.get('pn')}: sheet_metal 'flat_side' is not used any more: a supplied flat pattern is compared with the model, which says its side (DRAWING-RULES 86a)")
     if (spec.get('sheet_metal') or {}).get('hardware'):
         print(f"WARNING: {spec.get('pn')}: sheet_metal 'hardware' is not used any more: a part drawing shows the holes as modeled; the hardware "
               "goes on the assembly drawing and its parts list (DRAWING-RULES 86b)")

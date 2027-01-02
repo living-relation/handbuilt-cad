@@ -146,6 +146,14 @@ def _thickness(faces, solid):
     return sum(t * s for t, s in same) / sum(s for _, s in same)
 
 
+def thickness(solid):
+    """the sheet's thickness in mm of a model, also of one that can't be unfolded; None when it has no flat faces."""
+    try:
+        return _thickness([_Face(f) for f in solid.faces()], solid)
+    except UnfoldError:
+        return None
+
+
 def _inside(g):
     """a point well inside a flat face (never in one of its holes)."""
     return _spots(g)[0]

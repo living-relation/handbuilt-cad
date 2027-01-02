@@ -151,8 +151,10 @@ def found(ck):
             out += [_item(key, row, e) for e in (v if isinstance(v, (list, tuple)) else [v] if v else [])]
     add = lambda rule, key, text, fix, when=REVIEW: out.append(dict(rule=rule, key=key, text=text, fix=fix, when=when))
     uf = (ck.get('sheet_metal') or {}).get('unfold') or {}
-    for w in list(uf.get('warnings') or []) + list(uf.get('differences') or []) + ([uf['reason']] if uf.get('reason') else []):
-        add('86a', 'unfold', f"flat pattern and model: {w}", 'make the blank and the model agree')
+    for w in uf.get('warnings') or []:
+        add('86a', 'unfold', f"flat pattern and model: {w}", 'look at that place on the flat pattern')
+    if uf.get('reason'):
+        add('86a', 'unfold', f"the drawing has no flat pattern: {uf['reason']}", 'the formed part is drawn; the flat pattern follows once this is cleared')
     for e in ck.get('dims_made_ordinate') or []:
         if e.get('not_printed'):
             add('50', 'dims_made_ordinate', f"typed text {e['not_printed']} is not printed ({e.get('view')}, {e.get('dim')})", "put it on the ordinate's name")
