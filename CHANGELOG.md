@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-02: An auxiliary view shows the whole part, and its label stays clear of other views
+
+- A view square to an angled face (`VIEW A`) drew only that face. It now shows every visible edge of the whole part, like any projected view.
+- Callouts and location values stand off the whole part, on the side where their lines cross the least of it.
+- The `VIEW A` label keeps 12 mm away from every other view, so it can't be read as that view's label.
+- The bigger view sometimes needs a smaller scale, printed under it, or a sheet of its own. Round parts with many angled holes take some seconds longer.
+
 ## 2027-01-02: A sub-assembly no longer counts as machined, and a groove's typed width counts as its size
 
 - A parts list row that only says ASSEMBLY counted as machined, so the assembly could ask for more than that sub-assembly holds. It now counts like any part nobody gave a process: bent sheet metal, and an open item before release. Give the row the tolerance block on its own drawing.

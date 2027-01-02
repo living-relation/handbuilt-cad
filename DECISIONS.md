@@ -420,3 +420,6 @@ One dated line per decision, newest last. CAD rules live in `CAD-RULES.md` and p
   - **No test:** it says which project owns the values; no code here reads from the vault, so there is nothing to run.
 - 2027-01-02: The notes the program writes itself (flat pattern for cutting only, formed sizes govern, bend lines are center lines) and the bend table's allowance and deduction columns stay on the sheet (answers V1). The owner picked "c) Keep all as shown" on the card, over the ⭐ "None of them", as the main chat reported it. Nothing changes on a drawing; do not ask again.
   - **Tests:** `tests/test_flat_hole_callouts.py`
+- 2027-01-02: An auxiliary view shows every visible edge of the whole part, and its label stands clear of every other view (DRAWING-RULES 21c; replaces the view of the face alone, which was an agent pick). Location values go on the side where their lines cross less of the part, 12 mm of room round the label: agent picks.
+  - Drawing look: every auxiliary view is the whole part, and no label stands close to another view. The owner, 2027-01-02: "Any aux projected view still has to show all visible edges. Also the label is too close to another view and is confusing"
+  - **Tests:** `tests/test_auxiliary_views.py`

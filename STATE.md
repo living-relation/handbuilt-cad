@@ -2,7 +2,7 @@
 Repo: handbuilt-cad
 Branch: main
 Last_Verified_SHA: 32eec90
-Updated: 2027-01-02 -- Claude (question V1 answered: the program's own notes stay on drawings; no question is open)
+Updated: 2027-01-02 -- Claude (auxiliary views show the whole part, their labels clear of other views; V1 answered; no question is open)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2027-01-02 -- Claude (question V1 answered: the program's own notes sta
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 The notes the program writes itself stay; 2027-01-02 This toolkit owns its drawing values and never copies from the vault; 2027-01-02 The word ASSEMBLY on a parts list row is no process (DECISIONS.md)
+- Latest_ADR: 2027-01-02 An auxiliary view shows every visible edge of the whole part; 2027-01-02 The notes the program writes itself stay; 2027-01-02 This toolkit owns its drawing values and never copies from the vault (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)
