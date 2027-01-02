@@ -189,10 +189,11 @@ def _leader(own, near, tag, h, at, lines, drawn, arrows, taken, leads):
     return best and best[1:]
 
 
-def settle(sh, v, rows, h):
-    """The place of every tag of one table. rows: [(tag, point, (dx, dy) asked for)]. Returns (letter height, [(x, y, leader path or
-    None)], [{tag, done}] for the tags that do not stand where they were asked for). A tag that reads right stays where it was asked for. One that does
-    not goes into its feature or right beside it, all tags of the table smaller (MIN_H at least) when that makes room; else it
+def settle(sh, v, rows, h, typed=None):
+    """The place of every tag of one table. rows: [(tag, point, (dx, dy) asked for)]; typed: per row, False when nobody asked for
+    that place (the engine's own), so a tag there with a line through its letters moves as well. Returns (letter height, [(x, y, leader path or
+    None)], [{tag, done}] for the tags that do not stand where they were asked for). A tag that reads right stays where it was asked for. Any other
+    goes into its feature or right beside it, all tags of the table smaller (MIN_H at least) when that makes room; else it
     gets a leader."""
     own, near = outlines(v, [p for _, p, _ in rows])
     asked = [tuple(v.P(np.asarray(p, float)) + np.asarray(o, float)) for _, p, o in rows]
@@ -207,7 +208,8 @@ def settle(sh, v, rows, h):
         taken = list(texts)
         for i, (tag, _, _) in enumerate(rows):
             s = _letters(_tag(*asked[i], tag, hh))
-            if not misread(s, own[i], near[i]) or led(sh, s, own[i]):
+            free = (typed is None or typed[i]) or not (drawn.intersects(s) or any(s.intersects(t) for t in taken))
+            if free and (not misread(s, own[i], near[i]) or led(sh, s, own[i])):
                 got[i] = (*asked[i], None)
                 taken.append(s)
         for i, (tag, _, _) in enumerate(rows):

@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: ec983b1
+Last_Verified_SHA: 16a9433
 Updated: 2027-01-02 -- Claude (the sheet template sets the paper size, SolidWorks sizes; 11 x 17 unless asked)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2027-01-02 -- Claude (the sheet template sets the paper size, SolidWork
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 Drawings and tolerance blocks follow ISO; 2027-01-02 The drawing sheet template sets the paper size; 2027-01-02 A hole table tag beside its own feature stays where it was put (DECISIONS.md)
+- Latest_ADR: 2027-01-02 A hole table tag nobody placed moves when a line runs through it; 2027-01-02 Drawings and tolerance blocks follow ISO; 2027-01-02 The drawing sheet template sets the paper size (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)
