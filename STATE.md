@@ -19,6 +19,6 @@ Updated: 2027-01-01 -- Claude (false drawing check flags from the ST185 project 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-01 The drawing check reads names as names, and checks every copy of a screw; 2026-12-29 The mm tolerance rows match what other shops publish; 2026-12-26 A through hole stepped on a face the sheet does not show is sized from the face shown (DECISIONS.md)
+- Latest_ADR: 2027-01-01 The drawing check reads names as names and checks every copy of a screw; 2026-12-29 The mm tolerance rows match what other shops publish; 2026-12-26 A through hole stepped on a face the sheet does not show is sized from the face shown (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
