@@ -436,17 +436,21 @@ def mm_rows(process=None,material=None,t_mm=None,axis='z'):
 
 ASM_UNKNOWN='press_brake'      # an assembly's made part with no process given counts as bent sheet metal, never as the tightest row
 
+_BOUGHT_ROW=re.compile(_BOUGHT.pattern+r'|(?<![A-Z0-9])OTS(?![A-Z0-9])|OFF.THE.SHELF',re.I)
+
 def asm_part(it):
     """how a BOM row's part is made, for its assembly's tolerance block: (process, material); process None when nobody said. None for
-    a row that sets no tolerance: a fastener, a bought part (its maker's own tolerance) and a harness (its own length block)."""
+    a row that sets no tolerance: a fastener, a bought part (its maker's own tolerance) and a harness (its own length block). The word
+    assembly says what it is, not how it is made."""
     import fasteners
     pr=it.get('process'); pr=', '.join(map(str,pr)) if isinstance(pr,(list,tuple)) else str(pr or '').strip()
     mat=str(it.get('mat') or '').strip()
     if not pr:
-        if fasteners.is_fastener(it) or str(it.get('mfr') or '').strip() or re.search(r'PURCHASED|BOUGHT|OTS|OFF.THE.SHELF',mat,re.I): return None
+        if fasteners.is_fastener(it) or str(it.get('mfr') or '').strip() or _BOUGHT_ROW.search(mat): return None
         if process_keys(mat): pr=mat      # the material says it: 'PA12, MJF'
     keys=process_keys(pr)
-    if keys and all(k in _DEC_SKIP for k in keys): return None
+    if keys and all(k in _DEC_SKIP for k in keys) or not keys and _BOUGHT_ROW.search(pr): return None
+    if keys==['generic'] and not re.search('GENERIC',pr,re.I): return None,mat or None      # 'ASSEMBLY': nobody said how its parts are made
     q=weld_kind_question(pr,it.get('pn'))
     if q: raise q
     return (pr if any(k in TOL_CLASS for k in keys) else None),mat or None
@@ -597,10 +601,14 @@ def build_direction(spec):
     if not m: raise ValueError(f"{(spec or {}).get('pn')}: spec 'build_direction' must be a model axis such as '+Z' or '-Y', got {v!r} (DRAWING-RULES 58c)")
     return np.array(BUILD_AXES[m.group(2).upper()],float)*(-1 if m.group(1)=='-' else 1)
 
+_OWN_PERCENT=re.compile(r'(?:±|\+/-)\s*(\d*\.?\d+)\s*%')
+
 def percent_line(parts):
     """the line under the rows for a print whose tolerance grows with its size, the loosest of the (process, material) pairs; [] when
-    none does (DRAWING-RULES 58c). An assembly passes all its parts."""
-    p=[PRINT_PERCENT[c] for pr,mat in parts for c in tol_classes(pr,mat,axis='xy') if c in PRINT_PERCENT]
+    none does (DRAWING-RULES 58c). An assembly passes all its parts; one with the engineer's own block passes that text, which says it
+    or doesn't (58e)."""
+    p=[float(m) for q in parts if isinstance(q,str) for m in _OWN_PERCENT.findall(q)]
+    p+=[PRINT_PERCENT[c] for q in parts if not isinstance(q,str) for c in tol_classes(*q,axis='xy') if c in PRINT_PERCENT]
     return [f"  OR ±{max(p):g}% OF SIZE IF LARGER"] if p else []
 
 def print_columns(process=None,build_dir=False):
@@ -623,7 +631,7 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
     if k is None:
         return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",ang,"INTERPRET PER ASME Y14.5-2018"])
     if process_kind(process)=='harness': return harness_tol_block(k)
-    pct=percent_line([p for p in map(asm_part,items) if p] if items is not None else [(process,material)])
+    pct=percent_line([p for p in (str(it['tol']) if it.get('tol') else asm_part(it) for it in items) if p] if items is not None else [(process,material)])
     if print_columns(process,build_dir):   # a 3D print with its build direction: width and length, and height
         if k=='mm':
             cells=[(n,_mm_tol(a,d),_mm_tol(b,d)) for n,d,a,b in zip(('X','X.X','X.XX'),(0,1,2),mm_rows(process,material,t_mm,'xy'),mm_rows(process,material,t_mm,'z'))]

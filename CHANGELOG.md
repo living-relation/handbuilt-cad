@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-02: A sub-assembly no longer counts as machined, and a groove's typed width counts as its size
+
+- A parts list row that only says ASSEMBLY counted as machined, so the assembly could ask for more than that sub-assembly holds. It now counts like any part nobody gave a process: bent sheet metal, and an open item before release. Give the row the tolerance block on its own drawing.
+- The line OR ±0.3% OF SIZE IF LARGER no longer comes from a printed part whose own tolerance block doesn't have it.
+- A bought part's row can say process PURCHASED; it then sets no tolerance.
+- A groove called out as `3.4 WIDE, 4.45 DEEP` is no longer listed as having no size, once a dimension places it.
+
 ## 2027-01-02: A round-bottom groove cut in a face is sized by itself
 
 - Both ends and the center are placed in the view that faces the groove. The radius goes in a section across it on an added sheet, enlarged when it is under 2 mm on paper.

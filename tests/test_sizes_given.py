@@ -56,6 +56,21 @@ def test_a_size_in_a_hole_table_counts(draw, size, left):
     assert missing(draw(HEXES, dims=table(size))) == left
 
 
+FLOORED = BLOCK - Pos(0, 7, 20) * Box(120, 3.4, 8.9)
+SIDES = [('Y', '35.3'), ('Y', '38.7')]
+
+
+@pytest.mark.parametrize('at, text, left', [
+    ((50, 7, 15.55), '3.4 WIDE, 4.45 DEEP', []), ((50, 5.3, 20), '3.4 WIDE, 4.45 DEEP', []),      # on the floor; on an edge
+    ((50, 7, 15.55), '3 WIDE, 4.45 DEEP', SIDES),
+])
+def test_a_callouts_width_and_depth_count(draw, at, text, left):
+    place = ('ord', 'right', 'u', 'below', (50, -30, 0), [((50, 7, 20), 'GROOVE')])
+    note = ('note', 'right', at, text, 20, 20)
+    assert missing(draw(FLOORED, dims=[place, note])) == left
+    assert missing(draw(FLOORED, dims=[note])) != []      # nothing places it
+
+
 def test_a_stand_in_for_the_table_keeps_its_sizes():
     rec = part._dim_records([('htable', 'top', (0, 0, 0), [('E1', (1, 2, 3))], {'size_of': {'E': 'HEX 13.8 A/F THRU'}})], 'htable')
     assert rec[0]['size'] == 'HEX 13.8 A/F THRU'
