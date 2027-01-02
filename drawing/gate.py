@@ -55,7 +55,6 @@ GATED = {
     'typed_sheet_numbers': ('13b', 'typed sheet number this drawing does not have', 'correct it or leave it out', REVIEW),
     'covered_lines_unchecked': ('16', 'lines not checked for being behind a nearer face', 'look at that view; accept it when it reads right', REVIEW),
     'thread_warnings': ('16b', 'modeled thread is drawn tooth by tooth', 'model it as one plain helical cut, or leave it out and give the thread in the callout', REVIEW),
-    'mesh_body_warnings': ('16c', 'body made from a mesh', "use the real solid model, or spec 'real_facets' when the flats are the design", REVIEW),
     'hole_flags': ('21a', 'thread or hole callout is not complete', "give what is missing in spec 'holes' or 'threads'", REVIEW),
     'not_ballooned': ('25', 'part has no balloon in any view', 'show it in an exploded or label view', REVIEW),
     'explode_problems': ('25a', 'exploded view does not follow the parts list', 'explode the rows of the BOM, not their pieces', REVIEW),
@@ -94,6 +93,8 @@ GATED = {
     'build_warnings': ('111', 'warning while drawing', None, REVIEW),
     'release_warnings': ('111', 'warning while drawing', None, RELEASE),
 }
+# what never counts on a bought part's drawing (40c; the owner, 2027-01-01: "There's no rules for dimension on them")
+DIMENSION_RULES = ('hole_flags', 'unclear_dims', 'typed_decimals_differ', 'engraved_text_problems', 'sizes_missing', 'htable_problems', 'radii_not_shown', 'dim_crossings')
 SHEET_METAL = {
     'k_not_looked_for': ('83b', 'K factor', "read K in the CAD program (Fusion: the part's sheet metal rule; SOLIDWORKS: its Sheet-Metal feature) and give it as sheet_metal 'model_k', None when the model has none", REVIEW),
     'model_problems': ('99', 'model fails a sheet metal check', 'change the model, or the owner accepts it by name (rule 99)', REVIEW),
@@ -102,6 +103,8 @@ SHEET_METAL = {
     'cutouts_not_sized': ('81a', 'cutout has no full size on the flat pattern', 'draw its curve as arcs, or accept that the 3D model gives it', REVIEW),
 }
 NOT_GATED = {
+    'mesh_body_warnings': 'a curve that was cut into flats draws as the curve; a note, never a hold (16c; the owner, 2027-01-02: "No warnings")',
+    'mesh_parts': "the owner, 2027-01-01: a mesh part in an assembly \"has to be there. Why would you hold it?\"; how each was drawn, or that it was left out (16g)",
     'head_first_screws': "rows whose 'head_first' says the screw is dropped in head first; each was checked to back out point first (25b)",
     'typed_scales': 'the scales a person typed; one that does not fit is in typed_scale_problems (44b)',
     'material_notes': 'the owner, 2026-12-26: "model by default. User may overwrite in drawing editor"; a person\'s typed material prints and is only noted (42)',
@@ -141,7 +144,7 @@ def found(ck):
     out = []
     for src, table in ((ck, GATED), (ck.get('sheet_metal') or {}, SHEET_METAL)):
         for key, row in table.items():
-            v = src.get(key)
+            v = None if key in DIMENSION_RULES and ck.get('process_kind') == 'purchased' else src.get(key)
             out += [_item(key, row, e) for e in (v if isinstance(v, (list, tuple)) else [v] if v else [])]
     add = lambda rule, key, text, fix, when=REVIEW: out.append(dict(rule=rule, key=key, text=text, fix=fix, when=when))
     uf = (ck.get('sheet_metal') or {}).get('unfold') or {}

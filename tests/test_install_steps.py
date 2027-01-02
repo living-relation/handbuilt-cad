@@ -35,7 +35,7 @@ GOOD = [dict(no=1, title='SET THE BOARD', base=[1], move=[(2, UP)]),
 def _make(tmp_path, stages, **kw):
     out = str(tmp_path / 'a.pdf')
     try:
-        return asm.make_assembly(dict(dict(title='BOX', pn='T-20', items=_items(), units='mm', stage_sheets=[stages]), **kw), out), None
+        return asm.make_assembly(dict(dict(title='BOX', pn='T-20', items=_items(), units='mm', asked_for=dict(build_steps='TP'), stage_sheets=[stages]), **kw), out), None
     except steps.StepOrderError as e:
         return json.loads((tmp_path / 'a.checks.json').read_text()), e
 
@@ -110,7 +110,7 @@ def test_one_row_of_screws_may_go_in_at_two_steps(tmp_path):
     assert steps.check([two], items) == ([dict(step=1, fitted=[1], new=[2], hidden=[]), dict(step=2, fitted=[1, 2], new=[2], hidden=[])], [])
     assert steps.check([two])[1] == []                                    # no BOM rows given: still not a problem
     import gate
-    rep = asm.make_assembly(dict(title='BOX', pn='T-22', items=items, units='mm', stage_sheets=[two]), str(tmp_path / 'a.pdf'))
+    rep = asm.make_assembly(dict(title='BOX', pn='T-22', items=items, units='mm', asked_for=dict(build_steps='TP'), stage_sheets=[two]), str(tmp_path / 'a.pdf'))
     assert rep['step_problems'] == [] and not [i for i in gate.found(rep) if i.get('key') == 'step_problems' or i.get('rule') == '31a']
 
 
@@ -148,10 +148,10 @@ def test_part_drawings_with_install_steps_get_the_same_check(tmp_path):
     f = str(tmp_path / 'p.step'); export_step(Box(80, 60, 4, align=MIN), f)
     spec = dict(file=f, pn='T-21', title='TRAY', material='6061-T6 ALUMINUM', process='mill', process_confirmed=True, units='mm',
                 revs=[('A', 'Initial', '2026-12-01', 'DG')], stage_items=_items())
-    part.make_part(dict(spec, stage_sheets=[GOOD]), str(tmp_path / 'p.pdf'))
+    part.make_part(dict(spec, asked_for=dict(build_steps='TP'), stage_sheets=[GOOD]), str(tmp_path / 'p.pdf'))
     assert json.loads((tmp_path / 'p.checks.json').read_text())['step_problems'] == []
     with pytest.raises(steps.StepOrderError, match='step 2'):
-        part.make_part(dict(spec, stage_sheets=[[GOOD[0], dict(GOOD[1], base=[1])]]), str(tmp_path / 'p.pdf'))
+        part.make_part(dict(spec, asked_for=dict(build_steps='TP'), stage_sheets=[[GOOD[0], dict(GOOD[1], base=[1])]]), str(tmp_path / 'p.pdf'))
 
 
 def test_assembly_reports_carry_the_entries_the_skill_reads(tmp_path):
@@ -163,3 +163,17 @@ def test_assembly_reports_carry_the_entries_the_skill_reads(tmp_path):
     sh = asm.Sheet(); sh.txt(100, 100, 'FIRST NOTE', h=3); sh.txt(101, 100.5, 'SECOND NOTE', h=3)
     assert [w['problem'] for w in asm._asm_draft(dict(pn='T'), [sh], [], 1)['drafting_warnings']] == ['text_overlap']
     assert asm._asm_draft(dict(pn='T'), [], [], None)['sizes_missing'][0]['size'] == 'X' and draftcheck.failed(ValueError('x'))['problem'] == 'check_failed'
+
+
+@pytest.mark.parametrize('who', [None, {}, dict(build_steps=''), dict(build_steps='CLAUDE')])
+def test_build_steps_are_drawn_only_when_somebody_asks(tmp_path, who):
+    """rule 40b (the owner, 2027-01-02: "You don't do this kind of thing unless asked. You show the models. You show exploded views")."""
+    import asked
+    with pytest.raises(asked.NotAskedFor, match='build step sheets'):
+        asm.make_assembly(dict(title='BOX', pn='T-24', items=_items(), units='mm', stage_sheets=[GOOD], asked_for=who), str(tmp_path / 'a.pdf'))
+    assert not (tmp_path / 'a.pdf').exists()
+
+
+def test_an_assembly_shows_the_model_and_exploded_views_by_default(tmp_path):
+    rep = asm.make_assembly(dict(title='BOX', pn='T-25', items=_items(), units='mm', exploded=dict(move=[(3, (0, 0, 40))])), str(tmp_path / 'a.pdf'))
+    assert rep['sheets'] == 1 and rep['asked_for'] == {} and [v['view'] for v in rep['balloon_views']][0] == 'EXPLODED VIEW'

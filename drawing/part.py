@@ -659,6 +659,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     views, hide_views, view_at, section, details, dims, scale, rotate ...), then any install-step sheets (DRAWING-RULES 31),
     in one PDF with one <pdf>.checks.json. Returns sheet 1's scale."""
     scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
+    import asked; asked_ck=asked.report(spec,build_steps=any(spec.get('stage_sheets') or []),bought_part=bought(spec.get('process')))      # only when a person asked (DRAWING-RULES 40b, 40c)
     import bomcheck; bomcheck.check_own(spec)      # a part number and a description of its own (DRAWING-RULES 102)
     refuse_mesh_file(spec['pn'],spec['file'])      # a scan or mesh file is never a drawing's model (DRAWING-RULES 16d)
     apply_units(spec,spec['file'])   # units follow the model's STEP file, never assumed (DRAWING-RULES 43); converted only when printed
@@ -715,7 +716,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         info['tol']=tol_block(info['units'],spec.get('process'),spec.get('material'),build_dir=bdir is not None)   # by process and material (DRAWING-RULES 58)
     # a part is dimensioned the same however it is made: every hole, slot and radius, with its place, and no parentheses the
     # engineer did not type (DRAWING-RULES 50e; the owner, 2026-12-26). Only a purchased part, which nobody makes, keeps its lighter sheet
-    proc='purchased' if pkind=='purchased' else 'machined'
+    proc='purchased' if bought(spec.get('process')) else 'machined'
     if sm:      # hole sizes and places go on the flat pattern, where the holes are made; the formed views don't repeat them (DRAWING-RULES 81)
         sm_calls=_SM.formed_callouts(spec,proc,sm,_SM.typed_sizes([spec]+extra)); sm['_told']=_SM.flat_tells(sm_calls,sm)
         _SM.cutouts_told([spec]+extra,sm)
@@ -907,7 +908,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     nw=naming_problems(sheets[:npart],naming_words(spec))   # DRAWING-RULES 105-106: a warning, never a fail
     check_typed(spec['pn'],sheets)      # a typed size that is not the model's: no drawing (DRAWING-RULES 50c)
     render(sheets,out_pdf,out_dxf,png_prefix)
-    extra_ck=dict(process_kind=pkind,die_notes_missing=die_notes_missing(spec.get('process'),spec.get('notes')),build_direction=dict(axis=str(spec.get('build_direction')).strip().upper(),view=getattr(sheets[0],'build_mark',None)) if spec.get('_build_dir') is not None else None,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,**tsc,
+    extra_ck=dict(process_kind='purchased' if bought(spec.get('process')) else pkind,die_notes_missing=die_notes_missing(spec.get('process'),spec.get('notes')),build_direction=dict(axis=str(spec.get('build_direction')).strip().upper(),view=getattr(sheets[0],'build_mark',None)) if spec.get('_build_dir') is not None else None,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,**tsc,
                   htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,drafting_warnings=dfw,**edge_ck,**rm,**nf)
     extra_ck.update(gate.from_spec(spec,'part',len(sheets))); extra_ck['model']=gate.model_print(_load_solid(dict(spec),as_filed=True),spec['file'])
     extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
@@ -916,7 +917,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     own=_load_solid(spec1:=dict(spec)); thread_bores(own,spec1)
     texts=[dict(t,sheet=i+1) for i,q in enumerate(sheets) for t in getattr(q,'texts',[])]; extra_ck.update(engraved_text=texts,engraved_text_problems=text_problems(spec,texts))
     import threads as _TH
-    extra_ck.update(threads=[t.row() for t in _TH.of(own)],thread_warnings=spec1['_threads_left']+(stg_left if groups else []),mesh_body_warnings=mesh_warnings(spec['pn'],[('this part',[own])]),
+    extra_ck.update(asked_ck); extra_ck.update(threads=[t.row() for t in _TH.of(own)],thread_warnings=spec1['_threads_left']+(stg_left if groups else []),mesh_body_warnings=mesh_warnings(spec['pn'],[('this part',[own])]),
                     view_follow_warnings=[w for i,o in enumerate([None]+extra) for w in view_follow_warnings(spec if o is None else _sheet_spec(spec,o,i+1),i+1) if o is None or 'view_modes' in o])
     if sm_ck is not None: extra_ck['sheet_metal']=sm_ck
     rep={k:v for k,v in shown.items() if len(v)>1}

@@ -32,7 +32,7 @@ def spec(lid=3, **more):
              dict(item=4, qty=4, pn='P-4', desc='STUD', mat='STEEL', shapes=[Pos(x, y, 5) * Rot(0, 0, 31) * stud for x in (-40, 40) for y in (-25, 25)])]
     return dict(title='BOX', pn='SPD-1', units='mm', items=items, revs=[('A', 'Initial', '', 'TP')], open_hide=[2], exploded=dict(move=[(2, (0, 0, 60))]),
                 label_views=[dict(view='top', hide=[2], labels=[dict(item=3, text='MAIN')])],
-                stage_sheets=[[dict(no=1, title='BOARDS', base=[1], move=[(3, (0, 0, 50)), (4, (0, 0, 80))]), dict(no=2, title='LID', base=[1, 3, 4], move=[(2, (0, 0, 50))])]], **more)
+                asked_for=dict(build_steps='TP'), stage_sheets=[[dict(no=1, title='BOARDS', base=[1], move=[(3, (0, 0, 50)), (4, (0, 0, 80))]), dict(no=2, title='LID', base=[1, 3, 4], move=[(2, (0, 0, 50))])]], **more)
 
 
 def drawn(monkeypatch, out, s):

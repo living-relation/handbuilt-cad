@@ -87,7 +87,7 @@ def test_short_bom_stays_on_sheet_1(tmp_path, captured):
 def test_bom_sheets_come_right_after_sheet_1(tmp_path, captured):
     items = _items(60)
     st = [dict(no=1, title="COVER ON", base=[1], move=[(2, (0, 0, 40))])]
-    rep = asm.make_assembly(dict(title="T", pn="T-3", items=items, stage_sheets=[st]), str(tmp_path / 't.pdf'))
+    rep = asm.make_assembly(dict(title="T", pn="T-3", items=items, asked_for=dict(build_steps='TP'), stage_sheets=[st]), str(tmp_path / 't.pdf'))
     assert rep['bom_sheets'] == [2] and rep['sheets'] == 3
     assert [s['kind'] for s in rep['sheet_order']] == ['main', 'bom', 'install']
     assert 'BOM CONTINUED ON SHEET 2' in _texts(captured['sheets'][0])
@@ -99,7 +99,7 @@ def test_long_step_subtitle_wraps_inside_its_cell(tmp_path, captured):
     long = "AFTER THE DECK SCREWS, BEFORE THE LID: " + "PADS SOLDERED, CONTACTS IN FROM INSIDE, PLUGS SEATED, " * 4
     st = [dict(no=1, title="COVER ON", subtitle=long, base=[1], move=[(2, (0, 0, 40))]),
           dict(no=2, title="AGAIN", subtitle=long, base=[1], move=[(2, (0, 0, 40))])]
-    rep = asm.make_assembly(dict(title="T", pn="T-6", items=items, stage_sheets=[st]), str(tmp_path / 't.pdf'))
+    rep = asm.make_assembly(dict(title="T", pn="T-6", items=items, asked_for=dict(build_steps='TP'), stage_sheets=[st]), str(tmp_path / 't.pdf'))
     assert rep['layout_overlaps'] == []
     subs = [t for t in _texts(captured['sheets'][1]) if str(t).startswith('AFTER THE DECK')]
     assert len(subs) == 2 and all('\n' in s for s in subs)

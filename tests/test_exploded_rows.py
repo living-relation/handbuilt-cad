@@ -42,7 +42,7 @@ def _make(tmp_path, items, **kw):
 
 def test_a_master_that_moves_whole_rows_passes(tmp_path):
     its = _master()
-    rep, err = _make(tmp_path, its, exploded=dict(move=[(2, UP), (3, UP)]), stage_sheets=[[dict(no=1, title='SET THE PUMP', base=[1], move=[(2, UP)])]])
+    rep, err = _make(tmp_path, its, exploded=dict(move=[(2, UP), (3, UP)]), asked_for=dict(build_steps='TP'), stage_sheets=[[dict(no=1, title='SET THE PUMP', base=[1], move=[(2, UP)])]])
     assert err is None and rep['ok'] and rep['explode_problems'] == []
 
 
@@ -50,7 +50,7 @@ def test_a_master_that_moves_whole_rows_passes(tmp_path):
 def test_a_master_that_takes_a_sub_assembly_apart_is_refused(tmp_path, where):
     its = _master(); br, *rest = its[1]['shapes']
     st = dict(no=1, title='BUILD THE PUMP', base=[1], custom=[(2, br, (0, 0, 20))] + [(2, s, UP) for s in rest])
-    rep, err = _make(tmp_path, its, **{where: st if where == 'exploded' else [[st]]})
+    rep, err = _make(tmp_path, its, asked_for=dict(build_steps='TP'), **{where: st if where == 'exploded' else [[st]]})
     assert err is not None and 'item 2' in str(err) and 'its own drawing' in str(err)
     assert not rep['ok'] and {(p['item'], p['problem']) for p in rep['explode_problems']} == {(2, 'split')}
     assert os.path.isfile(tmp_path / 'a.pdf')      # the sheets are still written, to look at what is wrong
@@ -106,7 +106,7 @@ def test_install_steps_on_a_part_drawing_follow_the_same_rule(tmp_path):
     st = [dict(no=1, title='FIT THE BRACKET', base=[1], custom=[(2, its[1]['shapes'][0], UP)])]
     with pytest.raises(explode.ExplodedRowError, match='item 2'):
         part.make_part(dict(file=f, pn='P-1', title='BASE', material='6061', process='mill', process_confirmed=True, model_units='mm',
-                            stage_items=its, stage_sheets=[st]), str(tmp_path / 'b.pdf'))
+                            stage_items=its, asked_for=dict(build_steps='TP'), stage_sheets=[st]), str(tmp_path / 'b.pdf'))
     assert not json.loads((tmp_path / 'b.checks.json').read_text())['ok']
 
 

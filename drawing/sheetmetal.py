@@ -2071,11 +2071,13 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     proc_ck = dwg.check_process(spec, 'weldment', rev)   # asked before the first drawing (DRAWING-RULES 58a)
     import threads
     dwg.REAL_FACETS[0] = bool(spec.get('real_facets')); threads.forget(); dwg.forget_solids()
-    items_, thr, thr_left = threads.swapped(dict(items=spec['items']))      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
+    import meshparts
+    its, mesh_parts = meshparts.ready(spec['pn'], spec['items'])      # never held (DRAWING-RULES 16g)
+    items_, thr, thr_left = threads.swapped(dict(items=its))      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
     shapes = [s for it in items_['items'] for s in (it.get('shapes') or [])]
     asm = Compound(children=shapes)
     bb = asm.bounding_box(); W, D, H = bb.size.X, bb.size.Y, bb.size.Z
-    items = sorted(spec['items'], key=lambda it: int(it['item']))
+    items = sorted(its, key=lambda it: int(it['item']))
     ntab = len(items) + 2
     cut_top = 62 + 3 + 5 + ntab * 4.6 + 4
     welds = list(spec.get('welds', []))
@@ -2156,7 +2158,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
                  cut_list=cut_rows(items, units), cut_list_reads=reads, cut_list_order_problems=bomcheck.cut_order_problems(sh, reads), balloons=nb, not_ballooned_items=[it['item'] for it in items if it.get('balloon') is None],
                  layout_overlaps=lay, **tsc, revlog_date_problems=spec.get('_revlog_date_problems', []), approval=spec.get('_approval'),
                  company_row=cr['report'], notes_refused=refused, notes_trimmed=trimmed, threads=[t.row() for t in thr], thread_warnings=thr_left,
-                 mesh_body_warnings=dwg.mesh_warnings(spec['pn'], [(f"item {it['item']}", it.get('shapes') or []) for it in items]), **gate.from_spec(spec, 'weldment'), drafting_warnings=_text_problems(spec, sh), **dwg.size_checks([sh], info['tol']), **proc_ck)
+                 mesh_parts=mesh_parts, **gate.from_spec(spec, 'weldment'), drafting_warnings=_text_problems(spec, sh), **dwg.size_checks([sh], info['tol']), **proc_ck)
     extra.update(revcompare.report(out_pdf, spec, rev, info['tol'], extra.get('added_tolerances'), notes, items, triangles=False))      # a weldment sheet has no triangles yet
     spec['_checks'] = write_checks(out_pdf, spec['pn'], None, notes, info['tol'], extra)
     if lay:

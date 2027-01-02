@@ -31,8 +31,19 @@ def test_any_made_part_reads_like_a_machined_one(draw, process, material):  # no
     assert len(places['top', 'x']) >= 5 and parens == []      # a place for each, and no size in parentheses
 
 
-def test_a_purchased_part_keeps_its_lighter_sheet(draw):  # noqa: F811
-    calls, places, parens, _ = sheet(draw, process='purchased')
+def test_a_bought_part_is_drawn_only_when_somebody_asks(draw):  # noqa: F811
+    """rule 40c (the owner, 2027-01-01): "there are no bought part drawings unless specifically asked for. There's no rules for dimension
+    on them." Asked for, it keeps its lighter sheet and no dimension check holds it."""
+    import asked
+    import gate
+    for who in ({}, dict(asked_for=dict(bought_part='CLAUDE')), dict(asked_for=dict(build_steps='DG'))):
+        with pytest.raises(asked.NotAskedFor, match='bought part'):
+            sheet(draw, process='Purchased from the maker', **who)
+    calls, places, parens, ck = sheet(draw, process='purchased', asked_for=dict(bought_part='DG'))
+    assert ck['asked_for'] == dict(bought_part='DG') and ck['process_kind'] == 'purchased'
+    full = dict(ck, **{k: [dict(problem='x')] for k in gate.DIMENSION_RULES})
+    assert not [o for o in gate.found(full) if o['key'] in gate.DIMENSION_RULES]
+    assert len([o for o in gate.found(dict(full, process_kind='machined')) if o['key'] in gate.DIMENSION_RULES]) == len(gate.DIMENSION_RULES)
     assert not any('SLOT' in c for c in calls) and '⌀2 THRU' not in calls and ('top', 'x') not in places and parens
 
 
