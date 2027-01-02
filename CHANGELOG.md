@@ -8,7 +8,14 @@
 - The border counts from the top left corner and has centering marks, and the title block has a DOCUMENT TYPE box.
 - The program picks only ISO scales (1:1, 1:2, 1:5, 1:10 ...), so some parts take a second sheet. A person can still type any scale.
 - Radii and chamfers only the view from below shows now get that view on a second sheet when sheet 1 has no room; before, they were listed as missing.
+- The check names a detail circle that holds nothing small to enlarge. A snap ring groove in a bore is no longer called out as a counterbore: its diameter stands in the section, and its width where you put it, in the detail or the section.
 - Kept, against ISO: the decimal point, the value in the middle of its dimension line, dashed bend lines. Also kept: 11 x 17 sheets, third angle, and assemblies that refer to their component drawings.
+
+## 2027-01-02: Every groove gets a section view, and one note can cover all engraved text
+
+- Every groove of a machined part is shown in a section across it: flat, round, V or dovetail, straight or all the way round, even when another view shows its end. The section also places its sides and its bottom when nothing else on the drawing does. One section serves all the grooves it cuts.
+- `engraved_note: True` prints one note, `ALL ENGRAVED TEXT: FONT ARIAL, SIZE 16, 0.5 DEEP.`, and each text it covers is called out by its letters only. A text that differs keeps its full callout. Without it nothing changes.
+- The label of a section view no longer touches long values under a small view.
 
 ## 2027-01-02: Drawings of bent parts show the flat pattern from your model
 

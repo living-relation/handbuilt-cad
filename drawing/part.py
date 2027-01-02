@@ -4,7 +4,7 @@ from build123d import *
 from shapely.geometry import LineString as SLine, Polygon as SPoly, Point as SPoint, box as sbox
 from dwg import *
 from dwg import _tw, _text_box
-import dwg, feat, auxview, lettering, posts, troughs
+import dwg, feat, auxview, lettering, posts, grooves, troughs
 
 VIEW_FOR_AXIS={'Z':'top','X':'right','Y':'front'}
 
@@ -165,7 +165,8 @@ def _hole_steps(h):
         if a>t0-0.05 and b<t1+0.05: probs.append((f"⌀{dlen(2*k)} bore",'it is inside the hole, not at either end')); continue
         dp=h['hi']-a if hi else b-h['lo']; what=f"⌀{dlen(2*k)} bore"
         if not h['through'] and hi!=h['open_hi']: probs.append((what,'it is at the closed end of a blind hole')); continue
-        if any(q[0]==hi and dp>q[2]-0.05 for q in bores): probs.append((what,'an undercut: the bore above it is narrower')); continue
+        # narrower above it: an undercut, a snap ring groove near the mouth too
+        if any(q[0]==hi and dp>q[2]-0.05 for q in bores) or any(q<k-0.05 and hi==h_ and (d>b+0.05 if hi else c<a-0.05) for q,h_,c,d in steps): probs.append((what,'an undercut: the bore above it is narrower')); continue
         bores.append((hi,2*k,dp))
     for c in h['sinks']:
         hi=c['up']; big,small=(c['r1'],c['r0']) if hi else (c['r0'],c['r1']); tb=c['t1'] if hi else c['t0']
@@ -674,6 +675,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     REAL_FACETS[0]=bool(spec.get('real_facets')); forget_solids()
     refuse_mesh(spec['pn'],_load_solid(dict(spec)))      # a part made of mesh triangles is not drawn or dimensioned (DRAWING-RULES 16d)
     feat.TEXT[:]=[]; lettering.rows(spec)
+    if t_:=lettering.one_note(spec,_load_solid(dict(spec))): spec['notes']=list(spec.get('notes') or [])+[t_]      # one note for the depth and font of all its text (DRAWING-RULES 50d)
     projection_key(spec.get('projection'))   # third angle by default, first on request (DRAWING-RULES 46): fail early on a bad value
     slot_style(spec)                          # how slots are sized: one way a drawing, the same however the part is made (DRAWING-RULES 53a)
     for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]: view_mode(k)   # DRAWING-RULES 14
@@ -868,6 +870,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     cut_={g['id'] for g in spec.get('_troughs') or [] if done_[g['id']]>=len(g['runs'])}
     for q_,ids_ in sheets[0].radii_hidden: q_['count']-=len(cut_&set(ids_))
     sheets[0].radii_not_shown=[q_ for q_ in sheets[0].radii_not_shown if q_['count']>0]
+    if proc=='machined' and not sm: groove_sections(spec,_load_solid(dict(spec)),sheets,extra,more,lambda:labels,ord_on)
     # two blind holes bottom to bottom: a section shows both and a detail the wall between them, only when the engineer asks for it (spec
     # 'wall_section'); nothing here judges how thin a wall is (DRAWING-RULES 21e; the owner, 2026-12-28: "It's up to the engineer")
     pairs=feat.facing(feat.analyze(_load_solid(dict(spec)))[0]) if spec.get('wall_section') and spec.get('hole_callouts',True) and not sm else []
@@ -956,7 +959,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     check_typed(spec['pn'],sheets)      # a typed size that is not the model's: no drawing (DRAWING-RULES 50c)
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra_ck=dict(process_kind='purchased' if bought(spec.get('process')) else pkind,die_notes_missing=die_notes_missing(spec.get('process'),spec.get('notes')),build_direction=dict(axis=str(spec.get('build_direction')).strip().upper(),view=getattr(sheets[0],'build_mark',None)) if spec.get('_build_dir') is not None else None,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,**tsc,
-                  htable_problems=htp,htable_tags_off=per('htable_tags_off'),htable_tags_moved=per('htable_tags_moved'),naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,drafting_warnings=dfw,**edge_ck,**rm,**nf)
+                  htable_problems=htp,htable_tags_off=per('htable_tags_off'),details_empty=per('details_empty'),htable_tags_moved=per('htable_tags_moved'),naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,drafting_warnings=dfw,**edge_ck,**rm,**nf)
     extra_ck.update(gate.from_spec(spec,'part',len(sheets))); extra_ck['model']=gate.model_print(_load_solid(dict(spec),as_filed=True),spec['file'])
     extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     material_from=spec.get('_material_src'),model_material=spec.get('_model_material') or None,material_notes=spec.get('_material_notes') or [],
@@ -1116,6 +1119,39 @@ def typed_radii(spec):
     nothing about one that does not."""
     said=_words([[q.get(k) for k in ('dims','notes','details')] for q in [spec]+list(spec.get('extra_sheets') or [])])
     return {float(m) for t in said for m in _re.findall(r'(?<![A-Z\d])R\s?(\d*\.?\d+)',t)}
+
+def groove_sections(spec,solid,sheets,extra,more,labels,ord_on):
+    """a section across every groove no section on the drawing cuts yet (DRAWING-RULES 54d; the owner, 2027-01-02: "all grooves get a section
+    view"), with the places of its sides and its bottom no dimension gives."""
+    import contextlib, io
+    todo=grooves.find(solid); skew=[g for g in todo if g['axis'] is None]; todo=[g for g in todo if g['axis']]
+    if skew: print(f"NOTE: {spec['pn']}: {len(skew)} groove(s) run at an angle to X, Y and Z: no section is cut square across them (DRAWING-RULES 54d)")
+    todo=grooves.left(todo,[spec.get('section')]+[o.get('section') for o in extra])
+    typed=[np.asarray(d[2],float) for o in [spec]+extra for d in o.get('dims') or [] if d and d[0]=='note' and np.shape(d[2])==(3,)]
+    chs=[c for c in feat.chamfers(solid,spec.get('chamfer_max',6.0)) if (q:=[t for t in sheets[0].chamfers if t['view']==VIEW_FOR_AXIS[c['axis']]]) and all(t.get('shown',True) and not t.get('not_shown') for t in q)]
+    for g in todo:      # the sides of a V called out by length and angle in the end view: only its place is left
+        if g['kind']=='V' and sum(c['axis']==g['axis'] and abs(np.linalg.norm((w:=np.array(tuple(c['face'].center()))-g['p'])-(w@g['d'])*g['d'])-math.hypot(g['width']/2,g['depth'])/2)<.02 for c in chs)==2: g['told']=True
+    def noted(g):
+        for p in typed:
+            w=p-g['p']; w=w-(w@g['d'])*g['d'] if not g['ring'] else w
+            if np.linalg.norm(w)<=math.hypot(g['width'],g['depth'])+.05: return True
+        return False
+    while todo:
+        slot,up,at,hit=grooves.plan(todo); todo=[g for g in todo if not any(g is q for q in hit)]
+        free=[c for c in auxview.LETTERS if c not in labels()]; ov=grooves.sheet(slot,up,at,free[0])
+        with contextlib.redirect_stdout(io.StringIO()): miss=[(q['axis'],q['position_mm']) for q in sizes_missing(spec,solid,sheets)] if ord_on else []
+        given={a:[q for s_ in sheets for q in s_.size_cover.get(a,[])] for a in 'XYZ'}
+        put=grooves.places(hit,slot,miss,given,noted) if ord_on else []
+        if put: ov.update(ordinates=True,ord_at=put)
+        said={} if spec.get('radii') is False or not spec.get('hole_callouts',True) else grooves.radii(hit,[*typed_radii(spec),*spec.get('skip_radii',[])])
+        try:
+            got=more(ov,'a section across a groove','54d',_trough_cut=said); v=got[0].anch['view'][slot]
+            big=grooves.details(hit,slot,v.scale,free[1:],v.bbox(),said); ov=dict(ov,details=big); little={round(q['radii'][0][0]['r'],3) for q in big if q.get('radii')}
+            if big:
+                try: got=more(ov,'a section across a groove','54d',_trough_cut={r:q for r,q in said.items() if r not in little})
+                except RuntimeError as e: warned('54d',f"no room to enlarge the groove: {e}",spec['pn'])
+        except RuntimeError as e: warned('54d',f"no section across the groove: {e}",spec['pn']); continue
+        got[1]()
 
 def open_grooves(spec,solid,proc):
     """the round-bottom grooves no view along them shows, which the engine sizes by itself (DRAWING-RULES 54c): not the ones the
@@ -1474,6 +1510,8 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         said_=[str(it[3]) for it in sh.items if it[0]=='tx']+[str(q[2]) for q in pending]+_words([spec.get('dims'),spec.get('extra_sheets'),spec.get('notes')])
         sh.posts=posts.draw(sh,V,solid,spec,said_,skip=('iso',secslot),probe=lambda k:_probe(spec,solid,k),covered=lambda p,c:_covered(spec,solid,p,c),section=secslot,origin=sec and sec['origin'],only=ponly,profile=prof,had=spec.get('_posts_had') or ()); sh.posts_far=sh.posts['far']
         sh.grooves=posts.draw_grooves(V,solid,spec.get('_bores_unread') or spec.get('_hole_unread'),secslot,sec and sec['origin'],spec.get('_grooves_had') or ()); pending+=sh.grooves['pending']
+        put_=[(0 if d[3]=='h' else 1,V[secslot].uv(np.asarray(q_,float))) for dt_ in spec.get('details') or [] if secslot in V and dt_['parent']==secslot for d in dt_.get('dims') or [] for q_ in d[1:3]]
+        sh.grooves['places']=[g_ for g_ in sh.grooves['places'] if not any(i_==g_[1] and abs(u_[i_]-g_[2][i_])<.03 for i_,u_ in put_)]      # its enlarged view sizes it there: each size once
         pending+=sh.posts['pending']; elsewhere=defaultdict(list,{k:list(q) for k,q in sh.size_cover.items()})
         if ord_on:
             along=lambda vn_,i_:'XYZ'[int(np.argmax(np.abs((V[vn_].r,V[vn_].u)[i_])))]
@@ -1757,6 +1795,14 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                                              "sized there: the auxiliary view, or a section through it, gives the size") for vn,t,was in ovals]
     return sh,V,s,info
 
+def nothing_small(lines,c,R):
+    """a detail circle with nothing in it to enlarge: bare, or only one straight edge that runs right across (DRAWING-RULES 68)."""
+    if not lines: return True
+    P=np.vstack(lines); c=np.asarray(c,float)[:2]; d=P-P[0]; far=d[np.argmax((d**2).sum(1))]; L=np.hypot(*far)
+    if L<1e-9: return True
+    t=d@far/L; a=P[0]+far/L*t.min(); b=P[0]+far/L*t.max()
+    return bool(np.abs(d[:,0]*far[1]-d[:,1]*far[0]).max()/L<.01*R and min(np.hypot(*(a-c)),np.hypot(*(b-c)))>.98*R)
+
 def _detail_body(sh,pv,dt,px,py):
     """the enlarged view of a detail at page (px, py): geometry clipped to its circle, its own named ordinates, feature
     tags, angle and linear dims in the detail's scale, then its caption above all of them (DRAWING-RULES 68, 71, 73)."""
@@ -1771,12 +1817,14 @@ def _detail_body(sh,pv,dt,px,py):
         for g in polys:
             if g.is_empty: continue
             sh.hatch([[T(q) for q in g.exterior.coords]]+[[T(q) for q in i.coords] for i in g.interiors])
+    seen=[]
     for p,sty in pv.lines(sc):       # a detail shows its parent view's display mode (DRAWING-RULES 14)
         if len(p)<2: continue
         ls=SLine(p).intersection(circ)
         geoms=[ls] if ls.geom_type=='LineString' else list(getattr(ls,'geoms',[]))
         for g in geoms:
-            if g.geom_type=='LineString' and len(g.coords)>1: sh.pl([T(q) for q in g.coords],sty)
+            if g.geom_type=='LineString' and len(g.coords)>1: sh.pl([T(q) for q in g.coords],sty); seen.append(np.asarray(g.coords,float)[:,:2])
+    if nothing_small(seen,cu,R) and not any(dt.get(k) for k in ('dims','ords','angs','radii','tags')): sh.details_empty=[w for w in getattr(sh,'details_empty',[]) if w['detail']!=lab]+[dict(detail=lab,view=dt['parent'])]
     sh.circle((px,py),R*sc,'thin'); bb_=(px-R*sc,py-R*sc,px+R*sc,py+R*sc)
     scales.view_box(sh,f'detail {lab}',bb_); scales.note(sh,f'DETAIL {lab}',sc,[bb_])
     UV=lambda q:pv.uv(np.asarray(q,float))

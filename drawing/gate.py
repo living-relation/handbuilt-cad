@@ -78,6 +78,7 @@ GATED = {
     'radii_not_shown': ('54', 'radius has no callout', "add it, or raise it with spec 'radii'", REVIEW),
     'dim_crossings': ('62', 'dimension line is crossed', 'put the dimension on another side', REVIEW),
     'detail_scale_changed': ('68', 'detail is printed at another scale than asked', "give a smaller 'min_pg_r' or 'radius', or ask for the printed scale", REVIEW),
+    'details_empty': ('68', 'detail circle holds nothing small to enlarge', 'move its center onto the feature it is for, or leave the detail out', REVIEW),
     'typed_scale_problems': ('44b', 'typed scale is too large for its place', 'type a smaller one, give the view a sheet of its own, or leave the scale out', REVIEW),
     'added_tolerances': ('58', "tolerance beside a size", 'only the engineer gives one: take it off, or accept it with the initials of the engineer who gave it', REVIEW),
     'leaders_not_bent': ('108a', 'leader does not leave its feature at an angle and end level', 'move its text or balloon higher or lower, and off to one side', REVIEW),
