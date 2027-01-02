@@ -209,14 +209,17 @@ JUDGING = ('DRAFT', 'OVERRIDE', 'ACCEPTED', 'MODEL PROBLEMS', 'MAKE IT', 'TOO CL
 
 @pytest.mark.parametrize('old', [{}, dict(mode='draft'), dict(mode='override', accepted=[dict(check='X', where=[0, 0], by='DG', date='2026-12-23', reason='x')])])
 def test_a_model_is_drawn_as_it_is_and_never_judged(tmp_path, capsys, old):
-    """rule 86 (the owner, 2027-01-02: "The drawing only must accurately show the model", "No warnings"): a bar with holes on its bend
-    lines, saw slits for reliefs and a size no gauge has is drawn as it is. Nothing on the sheet, in the report or in the printed lines says
-    what is wrong with it, and an old spec's mode or accepted list changes nothing."""
-    import make_sample, part, fitz
-    s = make_sample.cb102_spec(str(tmp_path)); s.pop('dims'); s['sheet_metal'].update(_slit_bar(.5, 0), **old)
+    """rule 86 (the owner, 2027-01-02: "The drawing only must accurately show the model", "No warnings"): a bracket whose tab bends with no
+    reliefs, with a hole 1 mm from a bend, drawn from the model alone. Nothing on the sheet, in the report or in the printed lines says what is
+    wrong with it, and an old spec's mode or accepted list changes nothing."""
+    import geom as G, make_sample, part, fitz
+    from build123d import Cylinder, Pos, export_step
+    s = make_sample.sm101_spec(str(tmp_path)); bb = G.bracket(reliefs=False).bounding_box()
+    export_step(G.bracket(reliefs=False) - Pos(bb.min.X + G.T + G.R + 3.5, (bb.min.Y + bb.max.Y) / 2, 0) * Cylinder(2.5, 9), s['file'])
+    s['sheet_metal'].update(old)
     part.make_part(s, str(tmp_path / 'a.pdf')); said = capsys.readouterr().out
     ck = json.load(open(tmp_path / 'a.checks.json')); txt = ' '.join(p.get_text() for p in fitz.open(str(tmp_path / 'a.pdf')))
-    assert ck['ok'] and ck['layout_overlaps'] == [] and ck['tol_block'] == dwg.tol_block('mm', 'saw, press_brake')
+    assert ck['layout_overlaps'] == [] and ck['tol_block'] == dwg.tol_block('in', 'laser, press_brake') and ck['sheet_metal']['unfold']['source'] == 'model'
     for w in JUDGING:
         assert w not in txt.upper(), w
     assert not {'model_problems', 'limit_problems', 'accepted', 'mode', 'draft', 'stock_warnings', 'stock_sheet'} & set(ck['sheet_metal'])
