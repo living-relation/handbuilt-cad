@@ -32,9 +32,10 @@ class Unfolded:
     """flat: the blank; bends: [{'id', 'p0', 'p1', 'dir', 'angle', 'r'}] (mm, blank XY); radius_mm: the inside radius
     most bends have; warnings: what the user should know about the blank; at(p, n): where a formed point lands on it;
     across(p, q): is the size between them worked out from a bend."""
-    def __init__(self, flat, bends, t_mm, radius_mm, warnings, places=(), moves=()):
+    def __init__(self, flat, bends, t_mm, radius_mm, warnings, places=(), moves=(), texts=None):
         self.flat = flat; self.bends = bends; self.t_mm = t_mm; self.radius_mm = radius_mm; self.warnings = warnings
         self._places = places; self._moves = moves
+        self.texts = texts or {}      # {which text box: dict(near: cut from the face the blank shows, polys: its letters on the blank, to: formed point -> blank XY)}
 
     def at(self, p, n):
         """the blank XY of a point p on a flat face of the side the blank shows, square to n; None when p is not on that side."""
@@ -131,10 +132,13 @@ def _thickness(faces, solid):
     for g in faces:
         if g.kind != 'PLANE':
             continue
-        p = _inside(g)
-        ray.PerformNearest(gp_Lin(gp_Pnt(*p), gp_Dir(*(-g.n))), 1e-4, 1e6)
-        if ray.IsDone() and ray.NbPnt():
-            g.t = ray.WParameter(1); area.append((g.t, g.f.area))
+        got = []
+        for p in _spots(g):                               # a pocket in the other skin may lie behind any one point
+            ray.PerformNearest(gp_Lin(gp_Pnt(*p), gp_Dir(*(-g.n))), 1e-4, 1e6)
+            if ray.IsDone() and ray.NbPnt():
+                got.append(ray.WParameter(1))
+        if got:                                           # the reading most points give, the middle one's where they tie
+            n = Counter(round(v, 3) for v in got); g.t = max(got, key=lambda v: (n[round(v, 3)], v is got[0])); area.append((g.t, g.f.area))
     if not area:
         raise UnfoldError('the model has no flat faces')
     best = max(area, key=lambda a: sum(s for t, s in area if abs(t - a[0]) < TOL))[0]
@@ -142,16 +146,31 @@ def _thickness(faces, solid):
     return sum(t * s for t, s in same) / sum(s for _, s in same)
 
 
+def thickness(solid):
+    """the sheet's thickness in mm of a model, also of one that can't be unfolded; None when it has no flat faces."""
+    try:
+        return _thickness([_Face(f) for f in solid.faces()], solid)
+    except UnfoldError:
+        return None
+
+
 def _inside(g):
     """a point well inside a flat face (never in one of its holes)."""
-    from shapely.geometry import Polygon
+    return _spots(g)[0]
+
+
+def _spots(g):
+    """points well inside a flat face (never in one of its holes): the first is its most central one, the rest are spread over it."""
+    from shapely.geometry import Point, Polygon
     x = np.cross(g.n, [1, 0, 0] if abs(g.n[0]) < .9 else [0, 1, 0]); x /= np.linalg.norm(x); y = np.cross(g.n, x)
     M = np.array([x, y]); ring = lambda w: [tuple(M @ (_v(p) - g.o)) for p in w.positions([i / 60 for i in range(60)])]
     try:
-        q = Polygon(ring(g.f.outer_wire()), [ring(w) for w in g.f.inner_wires()]).buffer(0).representative_point()
-        return g.o + q.x * x + q.y * y
+        poly = Polygon(ring(g.f.outer_wire()), [ring(w) for w in g.f.inner_wires()]).buffer(0); q = poly.representative_point()
+        x0, y0, x1, y1 = poly.bounds; core = poly.buffer(-min(x1 - x0, y1 - y0) / 20)
+        more = [(x0 + (x1 - x0) * a, y0 + (y1 - y0) * b) for a in (.13, .37, .61, .87) for b in (.17, .41, .67, .89)]
+        return [g.o + u * x + v * y for u, v in [(q.x, q.y)] + [m for m in more if core.contains(Point(m))][:8]]
     except Exception:                                    # a face too thin to sample: its middle will do
-        return _v(g.f.center())
+        return [_v(g.f.center())]
 
 
 # ---------------------------------------------------------------- the walk over one skin
@@ -295,9 +314,12 @@ def _wide(region, w=WIDE):
 
 
 # ---------------------------------------------------------------- unfold
-def unfold(solid, k):
+def unfold(solid, k, text=()):
     """Unfolded blank and bends of a formed sheet metal solid; k: the K factor of the bend table, or a function that
-    gives it for the model's thickness in mm (a K table row is picked by thickness). Raises UnfoldError."""
+    gives it for the model's thickness in mm (a K table row is picked by thickness). text: the boxes (low, high corner) round the
+    part's engraved texts, whose letters are cut into the blank with the islands inside them. Raises UnfoldError."""
+    from shapely.affinity import translate
+    from shapely.geometry import Polygon
     from shapely.ops import unary_union
     sols = solid.solids()
     if len(sols) != 1:
@@ -326,21 +348,26 @@ def unfold(solid, k):
         extra = sum(p.area for _, p in s.values()) - whole.area
         if extra > WIDE * whole.length / 2 + 1e-3 * whole.area:
             raise UnfoldError('the blank would overlap itself')
-    _volume(solid, sides, faces, t, skins)
+    pockets = _pockets(sides, laid, polys, faces, t, text); whole = lambda p: Polygon(p.exterior)      # an opening with the islands in it
+    _volume(solid, sides, faces, t, skins, sum(p.area * (t / 2 - d) + (whole(p).area - p.area) * t / 2 for _, d, _, p, *_ in pockets))
     lo = np.min([p.bounds[:2] for p in polys], axis=0)          # places are named from the blank's bottom-left corner
-    warn, differ = _compare(sides, laid, polys, t, lo)
+    warn, differ = _compare(sides, laid, polys, t, lo, [whole(p) for _, _, _, p, *_ in pockets])
     blank = _join(laid, polys, differ)
     bends = _bends(sides[0][0], faces, polys[0])
     c = blank.bounding_box().min; lo = np.array([c.X, c.Y])
     flat = _extrude(blank, -c.X, -c.Y, t)
+    letters = {}
+    for skin, d, f, p, box, pl in pockets:                               # cut from the face it is cut from: the blank's top is the top view's side
+        flat = flat.cut(_extrude(f, -c.X, -c.Y, d, t - d if skin == 0 else 0.)).solids()[0]
+        if box is not None:
+            letters.setdefault(box, dict(near=skin == 0, polys=[], to=lambda q, pl=pl: pl(np.asarray(q, float))[0] - lo))['polys'].append(translate(whole(p), *-lo))
     for b in bends:
         b['p0'], b['p1'] = (tuple(round(float(x), 6) for x in np.asarray(p) - lo) for p in (b['p0'], b['p1']))
     rs = Counter(round(b['r'], 3) for b in bends)
     main = rs.most_common(1)[0][0] if rs else None              # the radius most bends have, as the model has it
-    from shapely.geometry import Polygon
     places = [(faces[i], pl, Polygon(laid[0][i][1].exterior), lo) for i, pl in sides[0][0].items() if isinstance(pl, _Flat)]
     return Unfolded(flat, bends, t, next((b['r'] for b in bends if round(b['r'], 3) == main), None), warn, places,
-                    _moves(sides[0][0], laid[0], _walk(base, _Flat(o, o[:2], M), faces, near, t, k + .1)[0], faces, lo))
+                    _moves(sides[0][0], laid[0], _walk(base, _Flat(o, o[:2], M), faces, near, t, k + .1)[0], faces, lo), letters)
 
 
 def _moves(got, laid, other, faces, lo):
@@ -357,16 +384,18 @@ def _moves(got, laid, other, faces, lo):
 def _under(faces, base, t):
     """the face on the other side of the sheet from the base."""
     from build123d import Vector
-    b = faces[base]; p = _inside(b) - t * b.n
-    for i, g in enumerate(faces):
-        if g.kind == 'PLANE' and np.dot(g.n, b.n) < -SMOOTH and abs(np.dot(g.o - p, b.n)) < TOL and g.f.is_inside(Vector(*p), TOL):
-            return i
+    b = faces[base]
+    for p in (q - t * b.n for q in _spots(b)):           # a pocket in the other skin may lie under any one point
+        for i, g in enumerate(faces):
+            if g.kind == 'PLANE' and np.dot(g.n, b.n) < -SMOOTH and abs(np.dot(g.o - p, b.n)) < TOL and g.f.is_inside(Vector(*p), TOL):
+                return i
     raise UnfoldError('the main face has no matching face under it')
 
 
-def _volume(solid, sides, faces, t, skins):
-    """the metal the walk covers must be the whole part: a sharp corner, an emboss or a welded-on piece is left out of it."""
-    est = 0
+def _volume(solid, sides, faces, t, skins, pockets=0.):
+    """the metal the walk covers must be the whole part: a sharp corner, an emboss or a welded-on piece is left out of it.
+    pockets: what the metal under the pockets' floors adds to half a sheet over their openings."""
+    est = pockets
     for got, _ in sides:
         for i in got:
             g = faces[i]
@@ -380,8 +409,45 @@ def _volume(solid, sides, faces, t, skins):
                       'modeled as a sharp corner, a formed or added feature, or uneven thickness')
 
 
-def _compare(sides, laid, polys, t, lo):
-    """(warnings where the two skins differ on a flat face, do they differ at all); UnfoldError where they differ in a bend or on both faces' edges."""
+def _pockets(sides, laid, polys, faces, t, text=()):
+    """[(skin 0 or 1, depth, its floor laid on the blank as a build123d Face, as a shapely Polygon, the text box it is in or None, its
+    face's place)] of every pocket and blind
+    hole: an opening in one skin of a flat face, with square walls down to one flat floor inside the sheet. The blank carries
+    it, cut from the face it is cut from, and the flat pattern sheet sizes it (DRAWING-RULES 81b). One round an island or with
+    a hole at its edge is left to _compare, which lists it; only a letter (A, O, P) is cut with its islands."""
+    import feat
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    skin = set(sides[0][0]) | set(sides[1][0]); out = []
+    zones = unary_union([laid[s][i][1] for s in (0, 1) for i, pl in sides[s][0].items() if isinstance(pl, _Bend)])
+    diff = polys[0].symmetric_difference(polys[1])
+    for d in getattr(diff, 'geoms', [diff]):
+        if d.is_empty or not _wide(d) or _wide(d.intersection(zones.buffer(-WIDE))) or _step(d, polys):
+            continue
+        q = d.representative_point(); s = 1 if polys[0].contains(q) else 0      # the skin with the opening
+        for i, pl in sides[s][0].items():
+            f = faces[i]
+            if not isinstance(pl, _Flat) or not laid[s][i][1].convex_hull.contains(q):
+                continue
+            for j, g in enumerate(faces):
+                if j in skin or g.kind != 'PLANE' or np.dot(g.n, f.n) < SMOOTH or not TOL < (depth := float(np.dot(f.o - g.o, f.n))) < t - TOL:
+                    continue
+                try:
+                    face, floor = _lay(g, pl)
+                except UnfoldError:
+                    continue
+                box = next((n for n, b in enumerate(text) if feat.in_box(g.f, b)), None); whole = Polygon(floor.exterior) if box is not None else floor
+                if whole.buffer(.02).contains(d) and d.buffer(.02).contains(floor) and not whole.interiors and polys[1 - s].contains(d.buffer(.05)):      # full metal behind it and round it: no island, no hole at its edge
+                    out.append((s, depth, face, floor, box, pl)); break
+            else:
+                continue
+            break
+    return out
+
+
+def _compare(sides, laid, polys, t, lo, pockets=()):
+    """(warnings where the two skins differ on a flat face, do they differ at all); UnfoldError where they differ in a bend or on both faces' edges.
+    pockets: the openings the blank carries as pockets, which are no mismatch."""
     from shapely.ops import unary_union
     (_, sa), (_, sb) = sides
     for p, i in sa:
@@ -396,7 +462,7 @@ def _compare(sides, laid, polys, t, lo):
         if _wide(d.intersection(zones.buffer(-WIDE))):
             raise UnfoldError(f'a cut through the bend at {_at(np.array([c.x, c.y]) - lo)} on the flat is not square to the sheet: its two faces give '
                               'different outlines')
-        if _step(d, polys):
+        if _step(d, polys) or any(p.buffer(WIDE).contains(d) for p in pockets):
             continue
         warn.append('one face is cut back more than the other (a pocket or slanted edge) at '
                     f'{_at(np.array([c.x, c.y]) - lo)} on the flat; the blank keeps the full metal there')
@@ -426,9 +492,9 @@ def _join(laid, polys, both):
     return got[0]
 
 
-def _extrude(face, dx, dy, t):
+def _extrude(face, dx, dy, t, z=0.):
     import build123d as b3
-    s = b3.extrude(face.moved(b3.Location((dx, dy, 0))), t, dir=(0, 0, 1)).solids()
+    s = b3.extrude(face.moved(b3.Location((dx, dy, z))), t, dir=(0, 0, 1)).solids()
     return s[0]
 
 

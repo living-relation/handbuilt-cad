@@ -1,4 +1,4 @@
-"""Hole and thread callouts: actual depths, THRU, 1.5D/2D as flags only."""
+"""Hole and thread callouts: actual depths, THRU, and no design limit on any of them."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'drawing'))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
@@ -31,12 +31,8 @@ def _box_hole(*, size_z, hole_d, hole_len, through):
 def _texts(groups):
     return [txt for (ax, txt) in groups]
 
-def test_thread_major_mm():
-    assert P._thread_major_mm('M4x0.7', 3.3) == 4.0
-    assert P._thread_major_mm('M6x1.0', 5.0) == 6.0
-
-def test_blind_tap_shallower_than_1_5D_actual_depth_flagged():
-    # M4 major 4, 1.5xD=6; thread 4, hole 8 — call out both, flag in check only
+def test_a_shallow_blind_tap_is_called_out_as_it_is():
+    # thread 4, hole 8: both called out, and a drawing has no opinion on a short thread (the owner, 2027-01-01: "No warnings")
     solid = _box_hole(size_z=20, hole_d=3.3, hole_len=8, through=False)
     spec = dict(threads=M4, thread_depth={3.3: 4.0})
     groups, rgroups, flags = P.hole_callouts(solid, 'machined', spec)
@@ -46,11 +42,10 @@ def test_blind_tap_shallower_than_1_5D_actual_depth_flagged():
     assert 'M4x0.7 ↧4' in t
     assert '⌀3.3 ↧8' in t
     assert 'THRU' not in t
-    kinds = [f['kind'] for f in flags]
-    assert 'thread_under_1_5D' in kinds
+    assert flags == []
 
 def test_blind_hole_deeper_than_thread_calls_out_both():
-    # thread at the 1.5xD target (6), hole 8 — both depths, no engagement flag
+    # thread 6, hole 8 — both depths
     solid = _box_hole(size_z=20, hole_d=3.3, hole_len=8, through=False)
     spec = dict(threads=M4, thread_depth={3.3: 6.0})
     groups, rgroups, flags = P.hole_callouts(solid, 'machined', spec)
@@ -58,7 +53,7 @@ def test_blind_hole_deeper_than_thread_calls_out_both():
     assert 'M4x0.7 ↧6' in t
     assert '⌀3.3 ↧8' in t
     assert 'THRU' not in t
-    assert not any(f['kind'] == 'thread_under_1_5D' for f in flags)
+    assert flags == []
 
 def test_through_tapped_is_thru_no_depth():
     solid = _box_hole(size_z=10, hole_d=3.3, hole_len=10, through=True)
@@ -90,16 +85,14 @@ def test_missing_thread_depth_not_invented():
     assert any(f['kind'] == 'missing_thread_depth' for f in flags)
 
 def test_over_2D_still_called_out_not_flagged():
-    # 2xD=8; thread 10, hole 12 — actual depths on the drawing; never a flag
+    # thread 10, hole 12 — actual depths on the drawing; never a flag
     solid = _box_hole(size_z=20, hole_d=3.3, hole_len=12, through=False)
     spec = dict(threads=M4, thread_depth={3.3: 10.0})
     groups, rgroups, flags = P.hole_callouts(solid, 'machined', spec)
     t = _texts(groups)[0]
     assert 'M4x0.7 ↧10' in t
     assert '⌀3.3 ↧12' in t
-    kinds = [f['kind'] for f in flags]
-    assert 'thread_over_2D' not in kinds
-    assert 'thread_under_1_5D' not in kinds
+    assert flags == []
 
 
 def test_inch_drawing_converts_callout_values():

@@ -6,14 +6,13 @@ spec `engraved`: one row per line of text,
 
 text, box    the letters, and two opposite corners round them in model mm (the same coordinates as `dims`)
 font, size   from the CAD sketch or the engineer; a STEP file holds only the outlines of the letters. size: a number in mm, printed in
-             the drawing's units, or words such as '24 PT', printed as typed
-color        only when the letters are finished in another color than the part: its name and its number in a color system.
-             color_by: 'paint', 'ink', 'powder' or 'laser'. False: the color the CAD file gives the letters is not a finish
+             the drawing's units, or words such as '24 PT', printed as typed. One nobody gave yet is left out of the callout and listed
+             in the report; the drawing is made without it
+color        optional, when the engineer wants one on the callout, in their own words. color_by: 'paint', 'ink', 'powder' or 'laser'
 line         optional, ((x, y, z), (x, y, z)): the sketch line the text stands on. Without it the line is read from the letters
 up           optional, '+X', '-Y' ...: where the top of the letters points, when that is not up in the view that faces them
 """
 import re
-from collections import Counter
 
 import numpy as np
 
@@ -63,7 +62,7 @@ def size_words(size, units):
 
 
 def words(row, depth, raised, units):
-    """the callout: the letters and their depth, the font and its size, the color. What nobody gave is left out (`missing` lists it)."""
+    """the callout: the letters and their depth, the font and its size, the color. What nobody gave is left out (`unsaid` lists it)."""
     out = [f'TEXT "{row["text"]}" {depth} ' + ('HIGH' if raised else 'DEEP')]
     said = [f"FONT: {str(row['font']).strip().upper()}"] if row.get('font') else []
     if row.get('size'): said.append(('' if said else 'FONT ') + f"SIZE {size_words(row['size'], units)}")
@@ -112,9 +111,14 @@ def line(solid, row, view):
     return np.array([across * x + up * foot for x in (L[:, 0].min(), L[:, 2].max())])
 
 
+def unsaid(row):
+    """what the callout does not say yet. Never a reason to hold a drawing: the CAD sketch knows it, a STEP file holds only outlines."""
+    return [f"its {k} is not given: read it from the CAD sketch, a STEP file does not hold it" for k in ('font', 'size') if not row.get(k)]
+
+
 def missing(solid, row, view):
-    """what the callout still needs from the engineer, and what does not fit the letters of the model."""
-    out = [f"its {k} is not given: take it from the CAD sketch or the engineer, a STEP file does not hold it" for k in ('font', 'size') if not row.get(k)]
+    """what the engineer's words say that does not fit the letters of the model."""
+    out = []
     L, across, up = _letters(solid, row, view); high = float(L[:, 3].max() - L[:, 1].min()); mm = size_mm(row.get('size'))
     if row.get('size') and mm is None: out.append(f"size '{row['size']}' does not say its unit: a number in mm, or words such as '24 PT'")
     if mm and not (set(row['text']) <= ABOVE | set('.,_ ')) and not .35 <= high / mm <= 1.3:
@@ -124,47 +128,4 @@ def missing(solid, row, view):
     if row.get('line') is not None:
         gap = float(L[:, 1].min() - view.uv(row['line'][0]) @ up)
         if not -.6 * high <= gap <= .6 * high: out.append("its 'line' does not run along the foot of the letters")
-    if row.get('color'):
-        if not row.get('color_by'): out.append(f"how it gets its color is not given: 'color_by' {', '.join(COLOR_BY)}")
-        if row.get('color_by') != 'laser' and not re.search(r'\d', str(row['color'])):
-            out.append(f"color {row['color']} has no number: give the one of its color system or its maker (RAL, FED-STD-595, Pantone ...)")
-    return out
-
-
-def cad_colors(path, solid, boxes, index=0):
-    """for each box, True when the CAD file gives the letters another color than the rest of the part, False when not, None when it
-    does not say. solid: the part as filed, whose faces come in the order of the file's own."""
-    from OCP.Quantity import Quantity_Color
-    from OCP.STEPCAFControl import STEPCAFControl_Reader
-    from OCP.TCollection import TCollection_ExtendedString
-    from OCP.TDocStd import TDocStd_Document
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.XCAFDoc import XCAFDoc_ColorGen, XCAFDoc_ColorSurf, XCAFDoc_DocumentTool
-    from OCP.collections import Sequence_TDF_Label
-
-    def inside(shape, kind):
-        e = TopExp_Explorer(shape, kind)
-        while e.More():
-            yield e.Current(); e.Next()
-    doc = TDocStd_Document(TCollection_ExtendedString('lettering')); rd = STEPCAFControl_Reader(); rd.SetColorMode(True)
-    if int(rd.ReadFile(str(path))) != 1 or not rd.Transfer(doc): return [None] * len(boxes)
-    tool, col = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()), XCAFDoc_DocumentTool.ColorTool_s(doc.Main())
-    free = Sequence_TDF_Label(); tool.GetFreeShapes(free)
-    solids = [s for i in range(1, free.Length() + 1) for s in inside(tool.GetShape_s(free.Value(i)), TopAbs_SOLID)]
-    if index >= len(solids): return [None] * len(boxes)
-
-    def color(s):
-        for t in (XCAFDoc_ColorSurf, XCAFDoc_ColorGen):
-            c = Quantity_Color()
-            if col.GetColor(s, t, c): return tuple(round(x, 3) for x in (c.Red(), c.Green(), c.Blue()))
-    own = color(solids[index]); got = [color(f) or own for f in inside(solids[index], TopAbs_FACE)]; faces = solid.faces()
-    if len(got) != len(faces): return [None] * len(boxes)
-    where = [feat.in_box(f, b) for f in faces for b in boxes]; n = len(boxes)
-    plain = Counter(); out = []
-    for i, f in enumerate(faces):
-        if not any(where[i * n:i * n + n]): plain[got[i]] += f.area
-    for j in range(n):
-        mine = Counter(got[i] for i in range(len(faces)) if where[i * n + j])
-        out.append(None if not mine or not plain or None in mine else bool(mine.most_common(1)[0][0] != plain.most_common(1)[0][0]))
     return out

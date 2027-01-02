@@ -99,7 +99,7 @@ def assembly(out):
         f.write('| Rev | Description | By | Date |\n|---|---|---|---|\n| A | Initial | TP | 01/11/26 |\n| B | Hardware added | TP | 20/11/26 |\n')
     asm.make_assembly(dict(title='SAMPLE ASSEMBLY', pn='LOOK-3', units='mm', items=items, revlog=log, notes=['TORQUE ALL SCREWS TO 5 N·m.'],
                            rev_marks=[dict(rev='B', bom=3), dict(rev='B', bom=50)], exploded=dict(move=[(2, (0, 0, 45)), (3, (0, 0, 75))]),
-                           stage_sheets=[[dict(no=1, title='SET THE COVER', base=[1], move=[(2, (0, 0, 40))])]]), os.path.join(out, 'assembly.pdf'))
+                           asked_for=dict(build_steps='TP'), stage_sheets=[[dict(no=1, title='SET THE COVER', base=[1], move=[(2, (0, 0, 40))])]]), os.path.join(out, 'assembly.pdf'))
 
 
 def circuit_board(out):

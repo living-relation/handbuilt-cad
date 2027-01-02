@@ -13,8 +13,7 @@ Updated: 2027-01-02 -- Claude (round-bottom grooves sized, rule 54c; missing siz
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Merge the open drawing PRs in the order written in BACKLOG.md under "Merge order", each on the main chat's turn.
-- [NEXT] Build what the owner answered on 2027-01-01, listed in BACKLOG.md under his answers of 23:32 ET.
+- [NEXT] Build the owner's answer to V1 (notes nobody typed), BACKLOG.md under Open questions, once it is given.
 
 ## Pointers
 - Branch_States: none

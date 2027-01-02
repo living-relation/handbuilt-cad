@@ -258,7 +258,6 @@ def mouth(h,hi):
     return (np.vstack(rim) if rim else np.zeros((0,3))),sweep>2*math.pi-0.1
 
 EPS=1e-5       # mm: the kernel's own noise. Metal thicker than this is metal: THRU means all the way through (the owner, 2026-12-26)
-THIN=0.01      # mm: a floor or a wall thinner than this is told to the engineer as a likely slip in the model; it still is a floor
 
 class _Line:
     """where straight lines cross the faces of a solid: exact, so a floor is found however thin."""
@@ -329,16 +328,6 @@ def _lines(h,p):
     """three lines along the hole, a third of a turn apart, each as far from its axis as the point p."""
     d=h['d']; w=p-h['base']; w=w-(w@d)*d
     return [h['base']+w*math.cos(a)+np.cross(d,w)*math.sin(a) for a in (0,2*math.pi/3,4*math.pi/3)]
-
-def _floor(line,h,hi):
-    """how thick the metal that closes this end of a hole is (mm), when it is under THIN; else None."""
-    d=h['d'] if hi else -h['d']; r=min(h['segs']); end=h['hi'] if hi else -h['lo']; mid,p=h['air']; mid*=1 if hi else -1
-    t1=end+0.35*r+0.1+THIN; ts=[mid,*(t for t,_ in line.cuts(p,d,mid,t1)),t1]; thick=0.0
-    for a,b in zip(ts,ts[1:]):
-        if b-a<=EPS: continue
-        if line.inside(p+(a+b)/2*d): thick+=b-a
-        elif thick: return thick if thick<THIN else None
-    return None
 
 def facing(holes,wall=math.inf):
     """blind holes along X, Y or Z drilled toward each other on one line: [(hole, hole, the stock between their bottoms in mm,
@@ -435,7 +424,6 @@ def analyze(solid,broken=False):
         h['dia']=2*rmin; h['len']=t1-t0
         h['walls']=_walls(line,h)                                                             # more than one: it crosses open space
         h['past_lo']=h['open_lo'] and _past(line,h,False,box); h['past_hi']=h['open_hi'] and _past(line,h,True,box)      # a wall it stops short of
-        h['thin_lo']=None if h['open_lo'] else _floor(line,h,False); h['thin_hi']=None if h['open_hi'] else _floor(line,h,True)
     return holes,radii,bosses
 
 if __name__=='__main__':

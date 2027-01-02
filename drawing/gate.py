@@ -55,7 +55,6 @@ GATED = {
     'typed_sheet_numbers': ('13b', 'typed sheet number this drawing does not have', 'correct it or leave it out', REVIEW),
     'covered_lines_unchecked': ('16', 'lines not checked for being behind a nearer face', 'look at that view; accept it when it reads right', REVIEW),
     'thread_warnings': ('16b', 'modeled thread is drawn tooth by tooth', 'model it as one plain helical cut, or leave it out and give the thread in the callout', REVIEW),
-    'mesh_body_warnings': ('16c', 'body made from a mesh', "use the real solid model, or spec 'real_facets' when the flats are the design", REVIEW),
     'hole_flags': ('21a', 'thread or hole callout is not complete', "give what is missing in spec 'holes' or 'threads'", REVIEW),
     'not_ballooned': ('25', 'part has no balloon in any view', 'show it in an exploded or label view', REVIEW),
     'explode_problems': ('25a', 'exploded view does not follow the parts list', 'explode the rows of the BOM, not their pieces', REVIEW),
@@ -74,7 +73,7 @@ GATED = {
     'units_warnings': ('43', 'units', 'check the model units', REVIEW),
     'unclear_dims': ('49', 'dimension in a view that does not show its feature clearly', 'move it to the view that shows the feature, or give it a clear name', REVIEW),
     'typed_decimals_differ': ('50a', 'same size typed with different decimals', 'type it once', REVIEW),
-    'engraved_text_problems': ('50d', 'engraved text is not fully called out', "give what is missing in its 'engraved' row", REVIEW),
+    'engraved_text_problems': ('50d', 'engraved text is not called out right', "fix its 'engraved' row", REVIEW),
     'sizes_missing': ('50b', 'step or overall size has no dimension', 'dimension it', REVIEW),
     'htable_problems': ('52', 'hole table row has no size', "give the row its size ('size_of')", REVIEW),
     'radii_not_shown': ('54', 'radius has no callout', "add it, or raise it with spec 'radii'", REVIEW),
@@ -94,14 +93,20 @@ GATED = {
     'build_warnings': ('111', 'warning while drawing', None, REVIEW),
     'release_warnings': ('111', 'warning while drawing', None, RELEASE),
 }
+# what never counts on a bought part's drawing (40c; the owner, 2027-01-01: "There's no rules for dimension on them")
+DIMENSION_RULES = ('hole_flags', 'unclear_dims', 'typed_decimals_differ', 'engraved_text_problems', 'sizes_missing', 'htable_problems', 'radii_not_shown', 'dim_crossings')
 SHEET_METAL = {
-    'model_problems': ('99', 'model fails a sheet metal check', 'change the model, or the owner accepts it by name (rule 99)', REVIEW),
-    'stock_warnings': ('75', 'stock', 'use standard stock', REVIEW),
+    'k_not_looked_for': ('83b', 'K factor', "read K in the CAD program (Fusion: the part's sheet metal rule; SOLIDWORKS: its Sheet-Metal feature) and give it as sheet_metal 'model_k', None when the model has none", REVIEW),
+    'radius_not_read': ('78', 'bend radius', 'read it from the model', REVIEW),
     'holes_see_sheet': ('81', 'flat pattern cannot tell these holes apart', "say which is which in 'flat_notes_add'", REVIEW),
     'cutouts_not_sized': ('81a', 'cutout has no full size on the flat pattern', 'draw its curve as arcs, or accept that the 3D model gives it', REVIEW),
+    'pockets_not_sized': ('81b', 'blind hole or pocket has no depth on the flat pattern', "give it a flat floor in the model, or say its depth in 'flat_notes_add'", REVIEW),
 }
 NOT_GATED = {
     'not_printed': "sizes a note leaves to the 3D model (64), and the radii spec 'hole_callouts': False leaves off (54): the engineer's choice, recorded only",
+    'leaders_over_parts': 'the owner, 2027-01-01: a balloon leader keeps off other parts of an exploded view where a free place exists; where none does it is a note, never a stop (24a)',
+    'mesh_body_warnings': 'a curve that was cut into flats draws as the curve; a note, never a hold (16c; the owner, 2027-01-01: "No warnings")',
+    'mesh_parts': "the owner, 2027-01-01: a mesh part in an assembly \"has to be there. Why would you hold it?\"; how each was drawn, or that it was left out (16g)",
     'head_first_screws': "rows whose 'head_first' says the screw is dropped in head first; each was checked to back out point first (25b)",
     'typed_scales': 'the scales a person typed; one that does not fit is in typed_scale_problems (44b)',
     'material_notes': 'the owner, 2026-12-26: "model by default. User may overwrite in drawing editor"; a person\'s typed material prints and is only noted (42)',
@@ -111,7 +116,7 @@ NOT_GATED = {
     'die_notes_missing': 'what the notes of a press brake punch or die do not say; the engineer has the values, printed as a warning (58d)',
     'rev_changes': 'every change since the last issue; the ones that need a letter or a triangle are in rev_change_problems (5)',
     'rev_changes_accepted': "named in spec 'rev_same_ok' with the reason (5)",
-    'limit_problems': 'the ones nobody accepted are in model_problems (99)',
+    'stock_notes': 'what the MATERIAL line leaves out because nobody said it (75)',
     'no_tolerance_row': "the owner, 2026-12-25: a size with more decimals than the block has rows \"isn't your concern\"; the engineer adds a tolerance as needed (50a)",
     'decimals_not_given': 'a STEP does not say how many decimals to show; sizes print as modeled (50a)',
     'shown_decimals_fewer': 'the CAD program shows fewer decimals; they print as shown (50a)',
@@ -123,6 +128,8 @@ NOT_GATED = {
     'dims_made_ordinate': "counted below when a typed text was dropped",
     'typed_hidden_warnings': 'a typed size that runs to a point where its view draws no line: an engineer typed it, so it is printed as a warning and listed, never held (49)',
     'process_confirmed': 'a later drawing may go on with the last answer (58a)',
+    'other_face': "where the view of the blank's other face went and what it sizes; a pocket with no depth is in pockets_not_sized (81b)",
+    'pockets': 'how many blind holes and pockets the blank has in each face (81b)',
 }
 
 
@@ -141,14 +148,14 @@ def found(ck):
     out = []
     for src, table in ((ck, GATED), (ck.get('sheet_metal') or {}, SHEET_METAL)):
         for key, row in table.items():
-            v = src.get(key)
+            v = None if key in DIMENSION_RULES and ck.get('process_kind') == 'purchased' else src.get(key)
             out += [_item(key, row, e) for e in (v if isinstance(v, (list, tuple)) else [v] if v else [])]
     add = lambda rule, key, text, fix, when=REVIEW: out.append(dict(rule=rule, key=key, text=text, fix=fix, when=when))
     uf = (ck.get('sheet_metal') or {}).get('unfold') or {}
-    for w in list(uf.get('warnings') or []) + list(uf.get('differences') or []) + ([uf['reason']] if uf.get('reason') else []):
-        add('86a', 'unfold', f"flat pattern and model: {w}", 'make the blank and the model agree')
-    if (ck.get('sheet_metal') or {}).get('release_ok') is False:
-        add('99', 'release_ok', f"{(ck['sheet_metal'].get('mode') or 'draft')} drawing of a model that fails its checks", 'fix the model', RELEASE)
+    for w in uf.get('warnings') or []:
+        add('86a', 'unfold', f"flat pattern and model: {w}", 'look at that place on the flat pattern')
+    if uf.get('reason'):
+        add('86a', 'unfold', f"the drawing has no flat pattern: {uf['reason']}", 'the formed part is drawn; the flat pattern follows once this is cleared')
     for e in ck.get('dims_made_ordinate') or []:
         if e.get('not_printed'):
             add('50', 'dims_made_ordinate', f"typed text {e['not_printed']} is not printed ({e.get('view')}, {e.get('dim')})", "put it on the ordinate's name")

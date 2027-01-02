@@ -188,7 +188,7 @@ def test_a_tolerance_is_seen_however_it_is_typed(text):
 
 
 @pytest.mark.parametrize('text', ['⌀5.5 THRU', '4X ⌀5.5 X 90°', '⌀6 THRU\n⌴ ⌀12 ↧4 FAR SIDE', '⌀.201 THRU\n1/4-20 UNC-2B THRU', '⌀4.2 THRU\nM5X0.8-6H THRU', '⌀5 M6', '2X R5 ↧6', '.59 B3 LEFT',
-                                  '0,0 (OFF PART)', '2026-12-27', 'A1 - A24: ⌀3 THRU', '1.5/2.5', 'SCALE 1:2', 'ASTM B187/B187M-26a', '.02 MAX. TYP.', 'K = .44, ASSUMED', '3-2.5 HIGH',
+                                  '2026-12-27', 'A1 - A24: ⌀3 THRU', '1.5/2.5', 'SCALE 1:2', 'ASTM B187/B187M-26a', '.02 MAX. TYP.', 'K = .44, ASSUMED', '3-2.5 HIGH',
                                   'K-FAN 86 > Switched +12 V plug DT06-12SA (glove box) 4', '+12V', 'PIN 4 +12 VDC', '+3.3V', '+12/-12 V', '±15 V SUPPLY', 'FUSED +10 A', '+/-12 V',
                                   '-40 TO +85 °C', 'BATT + 10 AWG', 'B+ 12 V', '-1.5 V'])
 def test_what_is_no_tolerance_is_left_alone(text):
@@ -252,12 +252,12 @@ def _sheet_metal(tmp_path, units, **kw):
 
 
 @pytest.mark.parametrize('units, blank, holes, table', [
-    ('in', 'BLANK 6.78 x 3.89', ('4X ⌀.201 THRU', '4X ⌀.266 THRU', '⌀.375 THRU'), ('R.071', '.149', '.113')),
-    ('mm', 'BLANK 172.1 x 98.7', ('⌀9.525 THRU',), ('R1.80', '3.79', '2.86'))])
+    ('in', ('6.78', '3.89'), ('4X ⌀.201 THRU', '4X ⌀.266 THRU', '⌀.375 THRU'), ('R.071', '.149', '.113')),
+    ('mm', ('172.1', '98.7'), ('⌀9.525 THRU',), ('R1.80', '3.79', '2.86'))])
 def test_sheet_metal_prints_like_the_other_drawings(tmp_path, units, blank, holes, table):
     """a blank unfolded here prints the normal decimals across a bend; the bend allowance and deduction are worked out here: 3 places in inches, 2 in mm."""
     s1, s2 = _sheet_metal(tmp_path, units)
-    assert blank in s2 and all(h in s2 for h in holes) and '⌀' not in s1, s2        # the holes are sized on the flat pattern only (rule 81)
+    assert all(b in s2.split('\n') for b in blank) and 'BLANK' not in s2 and all(h in s2 for h in holes) and '⌀' not in s1, s2        # the holes are sized on the flat pattern only (rule 81)
     assert all(t in s2.split('\n') for t in table) and f'ALL BENDS 90°, {table[0]} INSIDE' in s1.replace('\n', ' ')
 
 
@@ -305,8 +305,8 @@ def _blank(units):
 
 
 @pytest.mark.parametrize('units, want, wrong', [
-    ('mm', ('BLANK 100.0 x 60.0', '⌀6.0 THRU', '20.0', '80 |', '40 |', 'R1.80'), ('100.1', '60.1', '20.1', '6.1')),
-    ('in', ('BLANK 3.23 x 2.23', '⌀.23 THRU', '.73', '2.5 |', '1.5 |', 'R.071'), ('3.24', '2.24', '.74', '.24'))])
+    ('mm', ('| 100.0 |', '| 60.0 |', '⌀6.0 THRU', '20.0', '80 |', '40 |', 'R1.80'), ('100.1', '60.1', '20.1', '6.1')),
+    ('in', ('| 3.23 |', '| 2.23 |', '⌀.23 THRU', '.73', '2.5 |', '1.5 |', 'R.071'), ('3.24', '2.24', '.74', '.24'))])
 def test_a_blank_just_under_a_half(units, want, wrong):
     t = _blank(units); s = ' | '.join(t)
     assert all(w in s for w in want), s
@@ -354,7 +354,7 @@ def test_a_supplied_blank_keeps_its_own_numbers(tmp_path):
     import unfold
     r = unfold.unfold(geom.bracket(), .4)
     t = _flat_words(tmp_path, 'in', flat=r.flat, bends=r.bends)
-    assert {'2.1375', '3.8875', '6.775'} <= set(t) and any('BLANK 6.775 x 3.8875' in w for w in t), t
+    assert {'2.1375', '3.8875', '6.775'} <= set(t) and not any('BLANK' in w for w in t), t
 
 
 def test_decimals_added_across_a_bend_are_the_blanks_own(tmp_path):

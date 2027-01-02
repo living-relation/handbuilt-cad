@@ -18,8 +18,9 @@ from scipy.optimize import linear_sum_assignment
 
 import dwg
 
-RINGS = (0, 6, 12, 18, 25, 33, 42)      # how much farther out than usual the square may stand (mm)
-RING_WORTH = 20.0     # mm of longer leaders one crossing less is worth (an agent pick)
+RINGS = (0, 6, 12, 18, 25, 33, 42)      # how much farther out than usual the square stands, tried in this order (mm); then RING_MORE farther each time
+RING_MORE = 10        # until nothing crosses or the paper ends: leader length has no limit (DRAWING-RULES 27a; the owner, 2027-01-01)
+RING_WORTH = 20.0     # mm of longer leaders one crossing less is worth, to choose between two squares (an agent pick)
 STEP = 2.5            # places on the square are this far apart (mm)
 CROSS = 100.0
 TOUCH = 1.5           # leaders closer than this read as one line (mm)
@@ -153,6 +154,13 @@ def tangles(out, r, room, lead, fixed=(), touch=False):
     return bad
 
 
+def rings(box, margin, bounds):
+    """how much farther out than usual the square stands, one after another, as far as the paper goes."""
+    end = max(box[0] - bounds[0], box[1] - bounds[1], bounds[2] - box[2], bounds[3] - box[3]) - margin
+    yield from RINGS
+    yield from range(RINGS[-1] + RING_MORE, int(max(end, 0)) + RING_MORE, RING_MORE)
+
+
 def _square(box, m, r, room):
     """free places on the square m outside the view's box, every STEP mm, and every place of a full row (one pitch apart)."""
     x0, y0, x1, y1 = box[0] - m, box[1] - m, box[2] + m, box[3] + m
@@ -187,7 +195,7 @@ def arrange(items, box, margin, r, gap, room, lead, runs_over, drop=(), fixed=()
         return len(gone) + sum(sum(v.values()) for v in bad.values()) / 2 + m / RING_WORTH, [o for o in out if o[0] not in gone], gone
     if usual is not None: best = score(usual, 0)
     seen = -1; last = None
-    for m in RINGS:
+    for m in rings(box, margin, room.bounds):
         if best is not None and best[0] <= m / RING_WORTH: break
         q = _square(box, margin + m, r, room); slots = _slots(q, 2 * r + gap, 2 * r + dwg.LEAD_LEVEL + 1.5)
         if len(slots) < len(items):      # one square is too short: a second one outside it

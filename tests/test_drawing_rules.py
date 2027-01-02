@@ -195,7 +195,7 @@ def test_part_drawing_with_step_sheet(tmp_path):
     items = [dict(item=1, desc='STRAP', shapes=[plate.moved(Location((0, 0, 1.5)))]), dict(item=2, desc='PEM NUT', shapes=[nut])]
     spec = dict(file=step, pn='T-117', title='T', material='C110', process='machined', process_confirmed=True, notes=['ONE NOTE.'],
                 stage_items=items, stage_notes={2: 'PRESS FROM THIS SIDE'},
-                stage_sheets=[[dict(no=1, title='PRESS THE NUT IN', base=[1], move=[(2, (0, 0, 25))])]])
+                asked_for=dict(build_steps='TP'), stage_sheets=[[dict(no=1, title='PRESS THE NUT IN', base=[1], move=[(2, (0, 0, 25))])]])
     out = str(tmp_path / 't.pdf')
     part.make_part(spec, out, None, str(tmp_path / 'pv'))
     assert os.path.exists(str(tmp_path / 'pv_sh2.png'))

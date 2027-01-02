@@ -58,7 +58,7 @@ def test_a_real_scale_prints(good):
 
 
 def test_step_sheets_use_one_standard_scale_and_say_it(tmp_path, monkeypatch):
-    rep, sheets = _sheets(tmp_path, monkeypatch, stage_sheets=[STEPS])
+    rep, sheets = _sheets(tmp_path, monkeypatch, asked_for=dict(build_steps='TP'), stage_sheets=[STEPS])
     step = sheets[-1]; box = _scale_box(step); tx = _texts(step)
     assert RATIO.match(box) and box in [dwg.scale_str(s) for s in dwg.STD_SCALES]
     assert not any('NOT TO SCALE' in t or 'AS SHOWN' in t for sh in sheets for t in _texts(sh))
@@ -66,10 +66,26 @@ def test_step_sheets_use_one_standard_scale_and_say_it(tmp_path, monkeypatch):
     assert all(RATIO.match(_scale_box(sh)) for sh in sheets) and rep['ok']
 
 
-def test_a_step_at_its_own_scale_prints_it_under_its_title(tmp_path, monkeypatch):
-    rep, sheets = _sheets(tmp_path, monkeypatch, stage_sheets=[[STEPS[0], dict(STEPS[1], scale=0.25), STEPS[2]]])
+def test_a_step_at_its_own_scale_prints_it_under_its_view(tmp_path, monkeypatch):
+    rep, sheets = _sheets(tmp_path, monkeypatch, asked_for=dict(build_steps='TP'), stage_sheets=[[STEPS[0], dict(STEPS[1], scale=0.25), STEPS[2]]])
     tx = _texts(sheets[-1]); box = _scale_box(sheets[-1])
-    assert box != '1:4' and [t for t in tx if 'SCALE ' in t] == ['EXPLODED TRIMETRIC SCALE 1:4']
+    assert box != '1:4' and [t for t in tx if 'SCALE ' in t] == ['SCALE 1:4']
+
+
+def test_a_scale_label_stands_right_under_its_view(tmp_path, monkeypatch):
+    """rule 44a (the owner picked it 2027-01-01): centered, a few mm under the lowest line, with no balloon between or on it."""
+    drawn = []; real = dwg.View.draw
+    monkeypatch.setattr(dwg.View, 'draw', lambda v, sh, *a, **k: (drawn.append((sh, v)), real(v, sh, *a, **k))[1])
+    rep, sheets = _sheets(tmp_path, monkeypatch, scale='1:2', iso_scale='1:5', exploded=dict(move=[(4, UP)], scale='1:4', label='TAKEN APART'), asked_for=dict(build_steps='TP'), stage_sheets=[[STEPS[0], dict(STEPS[1], scale=0.25), STEPS[2]]])
+    seen = 0
+    for sh in sheets:
+        boxes = [v.bbox() for s, v in drawn if s is sh]; balls = [b for at in sh.anch['balloon'].values() for b in at]
+        for it, label in [(it, str(it[3])) for it in sh.items if it[0] == 'tx' and (str(it[3]).startswith('SCALE ') or it[3] == 'TAKEN APART')]:
+            x, y, h = it[1], it[2], it[4]; seen += 1
+            over = min(b[1] - y for b in boxes if abs((b[0] + b[2]) / 2 - x) < .01 and b[1] > y)
+            assert asm.UNDER - .01 <= over <= asm.UNDER + 3.2 * 1.6 + .01, (label, over)
+            assert not any(c[1] + r > y - h * 1.6 and c[1] - r < y and abs(c[0] - x) < 12 + r for c, r in balls), label
+    assert seen == 4
 
 
 def test_trimetric_only_sheet_1_prints_its_real_scale(tmp_path, monkeypatch):
