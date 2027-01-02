@@ -4,6 +4,12 @@
 
 - A tag that nobody placed by hand moves just clear of its hole when a line would run through its letters. Places typed by an engineer stay.
 
+## 2027-01-02: Pick how the balloons stand on a drawing
+
+- You can ask for a balloon layout: frame, circle, above, below, left, right, above and below, or left and right. Each comes tight, normal or loose. One choice can cover the whole drawing, or each view can have its own.
+- Say nothing and drawings look as they did (best fit).
+- When the paper has no room for your choice, the balloons move closer together first. If that isn't enough, best fit is used and you are told.
+
 ## 2027-01-02: Hole table tags that already stand beside their hole stay put
 
 - A tag right beside its own hole was moved when another slot happened to be a little nearer off its corner. It now stays where it was put.
