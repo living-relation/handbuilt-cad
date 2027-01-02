@@ -124,8 +124,8 @@ def test_hidden_part_not_ballooned_and_reported(tmp_path):
     rep = asm.make_assembly(spec, out)
     assert os.path.exists(str(tmp_path / "t.checks.json"))
     d = json.load(open(tmp_path / "t.checks.json"))
-    # assemblies mix part types: always the generic block, a spec 'tol' is not used (DRAWING-RULES 58)
-    assert d["notes"] == ["ONE NOTE"] and d["tol_block"] == dwg.tol_block("mm", "assembly")
+    # the loosest of its parts (nobody said how these are made: bent sheet metal), a spec 'tol' is not used (DRAWING-RULES 58e)
+    assert d["notes"] == ["ONE NOTE"] and d["tol_block"] == dwg.tol_block("mm", "press_brake") and len(d["asm_process_missing"]) == 3
     assert d["asm_tol_ignored"] is True
     assert d["not_ballooned"] == ["3"]        # inside the cover: never ballooned in the assembled view
     assert d["ok"] is False and rep["ok"] is False
