@@ -342,3 +342,18 @@ One dated line per decision, newest last. CAD rules live in `CAD-RULES.md` and p
   - U22, the parts list keeps its little space on every sheet (as built): "I like a little space between the title block and the bottom of the bom" and "snapped to the same position generally always unless there's no room" (2026-12-26 22:35), said to correct his answer about sheet 2.
   - P1, an engineer's typed tolerance prints on a flat pattern's location line too: "The engineer adds a separate tolerance on the dimension as needed" (2026-12-25 18:53). Names there stay out (2026-12-30).
   - **No test:** it records answers and changes no code; U1, U12, U17 and P1 get their tests when they are built (BACKLOG.md).
+- 2027-01-01: The owner's answers to open drawing questions, 23:32 to 23:35 ET, main chat (D-2027-01-01-answers-of-2332). Nothing is built here; the rules change when each one is built (BACKLOG.md).
+  - H22, finish note: "optional, chosen from the finish list, requested by the engineer, never auto applied."
+  - U6, a hole's leader stays 1.5 mm clear of other holes: "U6a."
+  - U8, leader length: "however best fits. Sometimes you have to compromise." So 20 mm and 42 mm are no fixed limits.
+  - U11, scale label right under its view: "U11a."
+  - U13, cut list and weld table in the parts list's place: "U13a or where it fits."
+  - U14: "there are no bought part drawings unless specifically asked for. There's no rules for dimension on them."
+  - U16, a balloon's leader keeps off other parts when a free spot exists, never a stop: "U16a."
+  - U18, hole wording: "U18b no warning ever. Wording applies to all parts not just bent bracket." Read as: the words `THRU NEAR SIDE ONLY` and `THRU ALL` stay, because he gave no others.
+  - U19, engraved text: "what do you mean no note on flat? Anything with engraved text gets it. No color required. How could font be missing?"
+  - U20, a mesh part inside an assembly: "why would there be sizes? It's a part in an assembly it has to be there. Why would you hold it? Draw it as best as possible or simplify. Otherwise the mesh body will have to be converted into a parametric solid model before it's inserted into the assembly model. That's not your problem, that's the engineers problem."
+  - I8, MJF prints take one number in every direction: "3d mjf tolerances get b" (23:33 ET; b was "One number every way"). SLA, SLS and FDM are still open.
+  - D5, the picture of pockets on a flat pattern: "Either is fine. Be flexible when things on all sides get dimensioned" (23:35 ET, with a screenshot; the main chat reads it as a yes). So position sizes on one side are a preference, not a rule to force.
+  - How he wants questions: "Show me. Always." and, 23:33 ET, "Show me every q, one at a time with examples".
+  - **No test:** it records answers and changes no code; each gets its test when it is built.
