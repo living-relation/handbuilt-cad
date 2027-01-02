@@ -5,6 +5,12 @@
 - The view that looks straight into a groove now gives its full path: where it starts and stops, and where it runs. Before, the length of a flat or V groove that stopped inside the part was on no view. The section gives the depth.
 - Every drawing with engraved text prints one note, `ALL ENGRAVED TEXT: FONT ARIAL, SIZE 16, 0.5 DEEP.`, and each text is called out by its letters. A text that differs says its own. `engraved_note: False` turns it off.
 
+## 2027-01-02: Pick how the balloons stand on a drawing
+
+- You can ask for a balloon layout: frame, circle, above, below, left, right, above and below, or left and right. Each comes tight, normal or loose. One choice can cover the whole drawing, or each view can have its own.
+- Say nothing and drawings look as they did (best fit).
+- When the paper has no room for your choice, the balloons move closer together first. If that isn't enough, best fit is used and you are told.
+
 ## 2027-01-02: Hole table tags that already stand beside their hole stay put
 
 - A tag right beside its own hole was moved when another slot happened to be a little nearer off its corner. It now stays where it was put.
