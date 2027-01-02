@@ -27,8 +27,8 @@ def _frame(**kw):
 def test_inch_block():
     t = dwg.tol_block('in')
     assert dwg.DEFAULT_TOL == dwg.tol_block('in')
-    assert t.startswith('DIMENSIONS ARE IN INCHES\nSIZES AND DISTANCES, ISO 2768-m:')
-    for row in ('0.02 TO 0.24 ±0.004', 'TO 4.72 ±0.012', 'ANGLES ±1°', 'TOLERANCING ISO 8015'):
+    assert t.startswith('DIMENSIONS ARE IN INCHES\nSIZES AND DISTANCES, CONVERTED FROM ISO 2768-m:')
+    for row in ('0.020 TO 0.236 ±0.003', 'TO 4.724 ±0.011', 'ANGLES ±1°', 'TOLERANCING ISO 8015'):
         assert row in t
     assert 'SURFACE' not in t and '±0.5' not in t
 

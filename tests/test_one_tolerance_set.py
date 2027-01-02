@@ -26,7 +26,7 @@ def test_a_part_made_two_ways_has_one_class_the_looser_of_the_two(note, looser):
     first = ', '.join(k for k in dwg.process_keys(note) if k not in ('mill', 'turn'))
     for u in ('in', 'mm'):
         t = dwg.tol_block(u, note)
-        assert t.split('\n')[1] == f'SIZES AND DISTANCES, {looser}:' and t.count('ISO 2768') + t.count('ISO 13920') == 1
+        assert t.split('\n')[1] == f'SIZES AND DISTANCES, {"CONVERTED FROM " if u == "in" else ""}{looser}:' and t.count('ISO 2768') + t.count('ISO 13920') == 1
         assert t == dwg.tol_block(u, first)      # the first steps are the looser ones: machining changes nothing
 
 

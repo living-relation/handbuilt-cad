@@ -412,13 +412,18 @@ def tol_class(process=None,material=None,t_mm=None,axis='z'):
 PRINT_MAX=1000      # mm: the largest size whose number a 3D print's block spells out, so both its classes fit the box
 
 def class_rows(cls,k,most=None):
-    """a class's lines in the block, three sizes to a line: '0.5 TO 6 ±0.1   TO 30 ±0.2   TO 120 ±0.3'; inches: the same sizes
-    and tolerances converted, sizes to 2 decimals and tolerances to 3."""
-    lo,bands=TOL_STD[cls]; bands=[b for b in bands if most is None or b[0]<=most]; f=lambda v:f"{v:g}"; t=f
+    """a class's lines in the block, three sizes to a line: '0.5 TO 6 ±0.1   TO 30 ±0.2   TO 120 ±0.3'. Inches: the same limits
+    converted, 3 decimals, never looser than the standard's millimeters: a tolerance is rounded down (0.2 mm = 0.0079 in prints
+    ±0.007), and so is the end of a range, which puts every 3-decimal size in the row its millimeters belong in."""
+    lo,bands=TOL_STD[cls]; bands=[b for b in bands if most is None or b[0]<=most]; f=up_=lambda v:f"{v:g}"
     if k=='in':
-        f,t=(lambda v,d=d:f"{math.floor(v/MM_PER_IN*10**d+.5)/10**d:.{d}f}" for d in (2,3))
-    cells=[(f"{f(lo)} " if i==0 else '')+f"TO {f(up)} ±{t(tol)}" for i,(up,tol) in enumerate(bands)]
+        f=lambda v:f"{math.floor(v/MM_PER_IN*1000+1e-6)/1000:.3f}"; up_=lambda v:f"{math.ceil(v/MM_PER_IN*1000-1e-6)/1000:.3f}"
+    cells=[(f"{up_(lo)} " if i==0 else '')+f"TO {f(up)} ±{f(tol)}" for i,(up,tol) in enumerate(bands)]
     return ['  '+'   '.join(cells[i:i+3]) for i in range(0,len(cells),3)]
+
+def class_head(what,cls,k):
+    """the line over a class's rows. ISO gives its limits in millimeters only, so an inch block says its numbers are converted."""
+    return f"{what}, {'CONVERTED FROM ' if k=='in' else ''}{cls}:"
 
 def class_covers(tol,size,k):
     """True when a printed size (a number in unit k) lies in the sizes of every ISO class the block text names."""
@@ -546,9 +551,9 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
     if k is None: return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",ang,ISO_LINE])
     if process_kind(process)=='harness': return harness_tol_block(k)
     if print_columns(process,build_dir):
-        axes=[(f"{w}, {c}:",c) for w,c in (('WIDTH AND LENGTH (XY)',tol_class(process,material,t_mm,'xy')),('HEIGHT (Z)',tol_class(process,material,t_mm,'z')))]
+        axes=[(class_head(w,c,k),c) for w,c in (('WIDTH AND LENGTH (XY)',tol_class(process,material,t_mm,'xy')),('HEIGHT (Z)',tol_class(process,material,t_mm,'z')))]
     else:
-        c=tol_class(process,material,t_mm); axes=[(f"SIZES AND DISTANCES, {c}:",c)]
+        c=tol_class(process,material,t_mm); axes=[(class_head('SIZES AND DISTANCES',c,k),c)]
     rows=[l for head,c in axes for l in [head]+class_rows(c,k,PRINT_MAX if print_keys(process) else None)]
     end=[ang,ISO_LINE] if len(axes)==1 else [f"{ang}   {ISO_LINE}"]      # two classes: one line less, so the text stays readable
     return with_engrave(with_ground('\n'.join([_UNIT_HEAD[k]]+rows+end),process,k),process,k)
@@ -1021,11 +1026,11 @@ def _tw(t,h,bold=False):
     ('AS SHOWN' left the SCALE box of the sheet 2+ strip)."""
     return max(sum(_adv(c,bold) for c in l) for l in shown(t).split('\n'))*h/0.72
 
-_TIMES=re.compile(r'(?<![\w.,-])(\d+)X(?=\s)|(?<=[\d°)])( X )(?=[⌀R(]?[.\d])')
+_TIMES=re.compile(r'(?<![\w.,-])(\d+)X(?=\s)|(?:(?<=[\d°)])( )|(?<![^\n]))X(?= [⌀R(]?[.\d])')      # the second X also starts a wrapped line
 def shown(t):
     """text as the sheet prints it: the multiplication sign for a count and between two sizes (`2× ⌀18`, `1 × 45°`), ISO 129-1
     4.1.2. Inside, and in the check report, both stay the letter X."""
-    return _TIMES.sub(lambda m:m[1]+'×' if m[1] else ' × ',str(t))
+    return _TIMES.sub(lambda m:(m[1] or m[2] or '')+'×',str(t))
 
 def _cell_fit(v,w,h,bold=False):
     """height h, shrunk only when text v would not fit a box w mm wide less CELL_PAD (the font's own widths)."""
@@ -2072,7 +2077,7 @@ def slot_dims(sh,a,b,r,width,length,avoid=(),h=TH,inside=None):
         out_=inside is not None and not B(*inside).contains(t)
         return 20*sum(t.intersects(q) for q in texts)+8*hit(t)+3*sum(l.intersects(q) for q in texts)+hit(l)+4*out_
     plans=[(length,[((a,b),n*sg*(r+k),4.0) for k in (7,11,15) for sg in (1,-1)],r+EXT_GAP),               # beside it, either side
-           (width,[(p,w*(r+k),t) for t in (4.0,10.0) for e,w in ((b,d),(a,-d)) for k in (6,10) for p in ((e-n*r,e+n*r),(e+n*r,e-n*r))],EXT_GAP)]      # across it, past either end
+           (width,[(p,w*(r+k),t) for t in (4.0,10.0) for e,w in ((b,d),(a,-d)) for k in (6,10,14,18,26,34) for p in ((e-n*r,e+n*r),(e+n*r,e-n*r))],EXT_GAP)]      # across it, past either end
     for text,tries,start in plans:
         p,w,t=min(tries,key=lambda t:cost(dim_aligned(sh,*t[0],t[1],text,start=start,h=h,draw=False,tail=t[2])))
         out+=dim_aligned(sh,*p,w,text,start=start,h=h,tail=t); lines+=[LS([(q[0],q[1]),(q[2],q[3])]) for q in out[-1:]]
