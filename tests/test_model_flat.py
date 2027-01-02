@@ -9,7 +9,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", d) for d in ("drawing", "tools", os.path.join("tools", "checks"), os.path.join("examples", "sheetmetal"))]
 sys.path.insert(0, HERE)
-from build123d import Cylinder, Location, Pos, export_step, import_step  # noqa: E402
+from build123d import Box, Cylinder, Location, Pos, export_step, import_step  # noqa: E402
 import gate  # noqa: E402
 import geom as G  # noqa: E402
 import modelflat as MF  # noqa: E402
@@ -100,6 +100,17 @@ def test_a_model_without_a_flat_pattern_is_drawn_as_it_is(tmp_path, capsys):
                _spec(tmp_path, tray(), model_flat=None, flat=G.flat()[0], bends=G.flat()[2])):                                                          # and a typed one stands in for nothing
         for _ in range(2):                                 # drawn twice, the same
             SM.part_setup(sp); sm = sp['sheet_metal']; assert sm['flat'] is None and sm['_no_blank'] == 'the model has no flat pattern' and _open(sm) == []
+
+
+def test_cut_outs_and_notches_are_sized_on_the_formed_part(tmp_path, monkeypatch):
+    """with no flat pattern sheet nothing else gives their places; they were left off and the drawing read ready."""
+    import fitz
+    import part
+    sp = lambda: _spec(tmp_path, tray() - Pos(95, 60, 0) * Box(20, 14, 30), model_flat=None); pdf = str(tmp_path / 'c.pdf')
+    missing = lambda: [q for q in json.load(open(tmp_path / 'c.checks.json'))['sizes_missing'] if 'cut edge' in q['text']]
+    part.make_part(sp(), pdf); txt = fitz.open(pdf)[0].get_text().split()
+    assert {'3.48', '4.27', '2.22', '2.78', '2.26', '2.74', '.22'} <= set(txt) and missing() == []      # the cut-out's four sides, the notch
+    monkeypatch.setattr(SM, 'cut_ordinates', lambda *a: []); part.make_part(sp(), pdf); assert len(missing()) >= 6      # one left off holds the drawing
 
 
 def test_nobody_looked_for_the_models_flat_stays_open(tmp_path, capsys):

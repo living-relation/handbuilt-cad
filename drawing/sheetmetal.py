@@ -486,6 +486,40 @@ def bent_sizes(solid):
     return out, angled.Angled(faces, near, t)
 
 
+def cut_sides(solid):
+    """the straight cut edges of the sheet that are square to X, Y or Z, as [(axis, position, a point on the edge, the sheet's normal there)]: its
+    outline, notches and cut-outs. The flat pattern gives their places; where a drawing has none, the formed part's views must (rule 86a)."""
+    import feat
+    import unfold as U
+    faces = [U._Face(f) for f in solid.faces()]
+    try:
+        t = U._thickness(faces, solid)
+    except U.UnfoldError:
+        return []
+    skin = lambda g: g.kind == 'PLANE' and g.t is not None and abs(g.t - t) <= U.TOL
+    on = {e: g for g in faces if skin(g) for e in g.edges}; out = []
+    for g in faces:
+        k = next((k for k, w in feat.AX.items() if g.kind == 'PLANE' and not skin(g) and abs(abs(g.n @ w) - 1) < 1e-6), None)
+        for e in g.edges if k else ():
+            if e in on and e.geom_type.name == 'LINE' and abs(on[e].n @ g.n) < 1e-6:
+                p = U._v(e.position_at(.5)); out.append((k, float(p @ feat.AX[k]), p, on[e].n))
+    return out
+
+
+def cut_ordinates(sides, given, V):
+    """[(view, 0 across or 1 up, (u, v))]: an ordinate for each cut edge no dimension places yet, in a view that looks square at it."""
+    import feat
+    out = []; put = []
+    for k, x, p, n in sides:
+        if given(k, x) or any(a == k and abs(b - x) <= .03 for a, b in put):
+            continue
+        for vn in _along(V, n):
+            v = V[vn]; i = next((i for i, w in enumerate((v.r, v.u)) if abs(abs(w @ feat.AX[k]) - 1) < 1e-6), None)
+            if i is not None and abs(np.cross(v.r, v.u) @ n) > .999 and (s := _drawn_at(v, i, np.asarray(v.uv(p), float))) is not None:
+                out.append((vn, i, s)); put.append((k, x)); break
+    return out
+
+
 def bent_ordinates(sizes, given, V):
     """([(view, 0 across or 1 up, (u, v))], corners): an ordinate for each bent size the sheet does not give yet, in a view where
     it is drawn, first the one that looks along the bend. given(axis, position): does a dimension give it? corners: [(view, end of
@@ -557,6 +591,9 @@ def bent_missing(spec, solid, sheets, tol=.03):
         d = dlen(q.x - lo[q.k]); what = {'end': 'the end of an angled flange', 'top': 'the outside of the bend of an angled flat'}.get(q.kind, 'the bend of an angled flat (its outside faces taken to a sharp corner)')
         out.append(dict(axis=q.k, position_mm=round(q.x, 3), from_low_side=d,
                         text=f"{what} at {q.k} = {d} from the low side has no dimension on the formed part, so its angle and the other sizes do not fix its length"))
+    for k, x, *_ in cut_sides(solid) if (spec.get('sheet_metal') or {}).get('_no_blank') else ():      # no flat pattern gives them
+        if not given(k, x) and not any(q['axis'] == k and abs(q['position_mm'] - x) <= tol for q in out):
+            d = dlen(x - lo[k]); out.append(dict(axis=k, position_mm=round(x, 3), from_low_side=d, text=f"the cut edge at {k} = {d} from the low side has no dimension"))
     out = [q for i, q in enumerate(out) if q['text'] not in [o['text'] for o in out[:i]]]
     for q in out:
         print(f"WARNING: {spec.get('pn')}: {q['text']} (DRAWING-RULES 80)")

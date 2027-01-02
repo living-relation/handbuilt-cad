@@ -1485,6 +1485,9 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                 k=int(np.argmax(np.abs(w))); own['XYZ'[k]]+=[float(q[i]*w[k]) for q in ord_uv.get(vn,[])+[q for j,q in ord_one.get(vn,[]) if j==i]+[(V[vn].umin,V[vn].vmin)]]
         bent,corners=_SM.bent_ordinates(_SM.bent_sizes(solid),lambda k,x:any(abs(x-q)<=.03 for q in got[k]+own[k]),std)
         for vn,i,q in bent: ord_one[vn].append((i,q))
+        if spec['sheet_metal'].get('_no_blank'):      # no flat pattern gives the places of cut-outs and notches: these views do (DRAWING-RULES 86a)
+            for vn,i,q in bent: k=int(np.argmax(np.abs(w:=(V[vn].r,V[vn].u)[i]))); own['XYZ'[k]].append(float(q[i]*w[k]))
+            for vn,i,q in _SM.cut_ordinates(_SM.cut_sides(solid),lambda k,x:any(abs(x-c)<=.03 for c in got[k]+own[k]),std): ord_one[vn].append((i,q))
         for vn,a,b,q in corners:      # the two faces of the bend run on, thin, to the sharp corner the size goes to
             a,b,q=(np.asarray(V[vn].uv2pg(p_),float) for p_ in (a,b,q))
             for e in (a,b): sh.line(e,q+(q-e)/(np.linalg.norm(q-e)+1e-9)*1.0)

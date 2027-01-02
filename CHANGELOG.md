@@ -2,7 +2,7 @@
 
 ## 2027-01-02: A model with no flat pattern is drawn as it is
 
-- When the CAD model of a bent part has no flat pattern, the drawing shows the bent part alone, with its holes called out there. It no longer asks for a flat pattern and no longer waits for one.
+- When the CAD model of a bent part has no flat pattern, the drawing shows the bent part alone, with its holes, cutouts and notches sized there. It no longer asks for a flat pattern and no longer waits for one.
 - When nobody has looked in the model yet, whoever makes the drawing is told to export its flat pattern first.
 
 ## 2027-01-02: Pick how the balloons stand on a drawing
