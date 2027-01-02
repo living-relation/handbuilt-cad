@@ -1,11 +1,11 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: dan/project-thread-i5nbpd
-Last_Verified_SHA: none
-Updated: 2027-01-02 -- state_manager
+Last_Verified_SHA: f4a76c7
+Updated: 2027-01-02 -- Claude (flat pattern from the model)
 
 ## Current Goal
-- Objective: none yet
+- Objective: A bent part's drawing shows the flat pattern its model holds (DRAWING-RULES 86a; serves F3).
 - Spec_Ref: none
 
 ## Active Blocker
@@ -13,9 +13,9 @@ Updated: 2027-01-02 -- state_manager
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Set the goal and first step in this file
+- [NEXT] Try sr_cadlib.export_flat on a bent part in Fusion Desktop on the work PC (app lock), then archive this file and merge.
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: none
+- Latest_ADR: 2027-01-02 A bent part's drawing shows the flat pattern its model holds (DECISIONS.md)
