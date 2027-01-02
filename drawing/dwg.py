@@ -26,13 +26,14 @@ plt.rcParams['pdf.fonttype']=42
 PW,PH=431.8,279.4
 MM2PT=72/25.4
 STY={'vis':(0.50,None),'hid':(0.25,(3.0,1.5)),'ctr':(0.18,(8,1.5,1.5,1.5)),'thin':(0.18,None),
-     'dim':(0.18,None),'border':(0.7,None),'tb':(0.35,None),'phantom':(0.25,(8,1.5,1.5,1.5,1.5,1.5)),
-     'expl':(0.30,(0.4,1.4)),'cut':(0.6,(10,2,2,2)),'detail':(0.5,(7,1.8)),'tan':(0.18,(1.2,0.9))}
+     'dim':(0.18,None),'border':(0.7,None),'tb':(0.35,None),
+     'expl':(0.30,(0.4,1.4)),'cut':(0.6,(10,2,2,2)),'detail':(0.5,(7,1.8)),'tan':(0.18,(1.2,0.9)),'bend':(0.25,(4.0,2.0))}
+# 'bend' = a flat pattern's bend lines: thin dashed (DRAWING-RULES 82)
 # 'expl' = dotted assembly lines in exploded views; 'tan' = tangent edges, in every view and every line mode: thinner and
 # with shorter dashes than hidden lines ('hid') so the two read apart (DRAWING-RULES 14)
 DXF_LAYER={'vis':('VISIBLE','CONTINUOUS',7),'hid':('HIDDEN','HIDDEN',8),'ctr':('CENTER','CENTER',1),'thin':('THIN','CONTINUOUS',7),
-     'dim':('DIM','CONTINUOUS',3),'border':('BORDER','CONTINUOUS',7),'tb':('TITLE','CONTINUOUS',7),'phantom':('PHANTOM','PHANTOM',6),
-     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'detail':('DETAIL','DASHED',5),'tan':('TANGENT','DOT',7)}
+     'dim':('DIM','CONTINUOUS',3),'border':('BORDER','CONTINUOUS',7),'tb':('TITLE','CONTINUOUS',7),
+     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'detail':('DETAIL','DASHED',5),'tan':('TANGENT','DOT',7),'bend':('BEND','DASHED',6)}
 TH=3.0  # standard text height mm
 # ---------------- units and the "unless otherwise specified" block ----------------
 # Units follow the model (DRAWING-RULES 43; the owner 2026-12-21): the STEP file's length unit (or the Fusion design
@@ -2182,20 +2183,20 @@ def counted(n,text):
     """a size or a place that n equal features share: the count goes first ('2X 60', '4X ⌀5 THRU'), as SolidWorks prints it."""
     return f"{n}X {text}" if n>1 else text
 
-def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8,lines=(),centers=()):
+def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8,lines=(),centers=(),pitch=1.25):
     """ordinate dims: pts page points, axis 'x' (vertical ext lines to y=at) or 'y'; a value may be given already
     printed (a string). Each line runs from its point, on the feature, out to its value (DRAWING-RULES 62a): from the centre
     mark itself for a point listed in centers (its index), EXT_GAP off an edge. Its point is the first feature at that place,
     the one nearest the value: the line never runs on to the next one or across the view, and the value carries the count of
     the features that share the place (`counted`, DRAWING-RULES 62b). lines: the view's drawn lines, so an extension line
-    breaks where an edge runs along it."""
+    breaks where an edge runs along it. pitch: values that would stand closer than pitch x h are moved apart, each on a jogged line."""
     # base_pg: page coordinate of datum, vals: values
     k=0 if axis=='x' else 1; j=1-k
     order=np.argsort([p[k] for p in pts])
     last=-1e9
     for i in order:
         p=pts[i]; v=vals[i]; c=p[k]
-        pos=max(c,last+h*1.25); last=pos
+        pos=max(c,last+h*pitch); last=pos
         sgn=1 if at>p[j] else -1
         runs=ext_runs(lines,k,c,p[j]+(0 if i in centers else sgn*EXT_GAP),at-sgn*3)
         for n,(a,e) in enumerate(runs):

@@ -437,6 +437,37 @@ def _flat_holes(face):
     return holes
 
 
+def pockets(flat):
+    """[{'near', 'depth', 'poly', 'wire', 'round', 'c', 'd'}] of every blind hole and pocket in a blank (rule 81b): an opening in one
+    face with full metal behind it. near: it is cut from the top face, the one the flat pattern shows. depth: down to its flat
+    floor (None: it has none, so no depth can be printed). round: one full circle, of diameter d at c. A hole that goes through,
+    stepped or not, is no pocket."""
+    from shapely.geometry import Polygon as SPoly
+    level = [f for f in flat.faces() if f.geom_type.name == 'PLANE' and abs(abs(f.normal_at(None).Z) - 1) < 1e-6]
+    if len(level) < 2:
+        return []
+    ring = lambda w: SPoly([(v.X, v.Y) for v in w.positions([i / 120 for i in range(121)])]).buffer(0)
+    top, low = max(level, key=lambda f: f.center().Z), min(level, key=lambda f: f.center().Z); zt, zb = top.center().Z, low.center().Z
+    floors = [(f.center().Z, ring(f.outer_wire())) for f in level if zb + .005 < f.center().Z < zt - .005]
+    out = []
+    for near, f, g in ((True, top, low), (False, low, top)):
+        behind = [ring(w) for w in g.inner_wires()]; z = zt if near else zb
+        for w in f.inner_wires():
+            p = ring(w)
+            if any(p.intersects(q) for q in behind):
+                continue
+            deep = [abs(z - zf) for zf, q in floors if p.buffer(.02).contains(q)]; e = w.edges()
+            rnd = len(e) == 1 and e[0].geom_type.name == 'CIRCLE'
+            c = (e[0].arc_center.X, e[0].arc_center.Y) if rnd else p.centroid.coords[0]
+            out.append(dict(near=near, depth=max(deep) if deep else None, poly=p, wire=w, round=rnd, c=tuple(map(float, c)), d=2 * e[0].radius if rnd else None))
+    return out
+
+
+def _pocket_at(pk, xy, near=None, reach=.05):
+    """the round pocket whose centre is at this place of the blank (its own XY), on that face."""
+    return next((q for q in pk if q['round'] and (near is None or q['near'] == near) and math.dist(q['c'], xy) < reach), None)
+
+
 # ---------------------------------------------------------------- hole callouts on the blank (rule 81)
 def typed_sizes(specs):
     """the notes and hole table rows the user put on the formed views, on every sheet: [{'at': model point, 'text'}]."""
@@ -484,7 +515,10 @@ def without_holes(solid, ids):
         faces = body.faces()                              # turned parts keep their faces' order
         for h in hs:
             if h['id'] in ids:
-                for q in h['all_faces']:
+                rim = [e for q in h['all_faces'] for e in q.edges()]      # a blind hole: its floor goes too
+                floor = [] if h['through'] else [f for f in faces if f.geom_type.name == 'PLANE' and not any(f.is_same(q) for q in h['all_faces'])
+                                                 and all(any(e.is_same(k) for k in rim) for e in f.edges())]
+                for q in list(h['all_faces']) + floor:
                     out.Append(mine[next(k for k, f in enumerate(faces) if f.is_same(q))].wrapped)
     op = BRepAlgoAPI_Defeaturing(); op.SetShape(solid.wrapped); op.AddFacesToRemove(out); op.Build()
     from build123d import Shape
@@ -629,9 +663,13 @@ def flat_tells(callouts, sm):
     them: a hole that is not round in the blank (across a bend), one a supplied blank lacks or can't tell from another."""
     flat = load_flat(sm); bb = flat.bounding_box(); own = flat is sm.get('_unfolded')
     marks = [h for h in _flat_holes(max(flat.faces(), key=lambda f: f.center().Z)) if h['round']]; out, miss = set(), set()
+    pk = [q for q in pockets(flat) if q['round'] and q['depth'] is not None]; marks = [m for m in marks if not _pocket_at(pk, m['c'], True)]
     for c in callouts:
-        alike = [q for q in callouts if abs(q['d'] - c['d']) < .02]
-        if own:
+        alike = [q for q in callouts if abs(q['d'] - c['d']) < .02 and q.get('blind') == c.get('blind')]
+        if c.get('blind'):                                 # a blind hole: the pocket in the blank, on either face (rule 81b)
+            ok = (c['xy'] and _pocket_at(pk, (bb.min.X + c['xy'][0], bb.min.Y + c['xy'][1]), not c['far'])) if own else (
+                len({q['text'] for q in alike}) == 1 and sum(abs(q['d'] - c['d']) < .02 for q in pk) >= len(alike))
+        elif own:
             ok = c['xy'] and any(math.dist(m['c'], (bb.min.X + c['xy'][0], bb.min.Y + c['xy'][1])) < .05 for m in marks)
         else:
             ok = (len({q['text'] for q in alike}) == 1 and not (c['steps'] and (not sm.get('_flat_side') or not c['xy']))
@@ -692,6 +730,14 @@ def formed_callouts(spec, proc, sm, typed):
                     walls = at[h['id']]                   # which wall of two a counterbore is in can't be said on the blank
                     out += [dict(xy=xy, d=2 * min(h['segs']), text=t, own=i['own'], thread=i['thread'], steps=i['steps'],
                                  see=len(walls) > 1 and i['steps'], hole=h, back=world) for xy in walls]
+                elif not h['through'] and h['id'] not in late and r:      # a blind hole: a pocket in the blank, in the face it is cut from (rule 81b)
+                    e = h['hi'] if h['open_hi'] else h['lo']; p = h['base'] + e * h['d']; d = world(h['d'])
+                    xy = r.at(world(p), d); far = xy is None
+                    if far:                                # cut from the face the blank does not show: its place, through the sheet
+                        xy = r.at(world(p + (-1 if h['open_hi'] else 1) * r.t_mm * h['d']), d)
+                    if xy:
+                        out.append(dict(xy=xy, d=2 * min(h['segs']), text=t, own=i['own'], thread=i['thread'], steps=i['steps'], see=False,
+                                        hole=h, back=world, blind=True, far=far != back))
     for rec in typed:
         t = rec['text']
         if not re.search(r'⌀\s*[\d.]|\bM\d|\d-\d+\s*UN', t):
@@ -768,9 +814,12 @@ def _xy(p):
 
 
 # ---------------------------------------------------------------- flat-pattern sheet
+VALUE_PITCH = 1.6          # place values of a flat pattern stand at least this many text heights apart: all on two sides, they bunch (rule 62a)
+
+
 def bend_style(units=None):
-    """bend lines: thin phantom on inch (ASME) sheets, thin continuous on metric (ISO 128) sheets (owner S2 a)."""
-    return 'thin' if units_key(units or dwg.UNITS) == 'mm' else 'phantom'
+    """bend lines: thin dashed, on inch and metric sheets alike (the owner, 2027-01-01: "Bend lines must be dashed"; rule 82)."""
+    return 'bend'
 
 
 def table(sh, x0, ytop, cols, header, rows, title=None, h=2.2, rh=4.6, reads='down', row_at=None):
@@ -898,14 +947,13 @@ def flat_ordinates(face, bb, bends, V, s, across=None):
     """the ordinates of a blank (rules 62a, 81, 81a): ([across], [up]), each a list of {'v': the place from 0,0; 'text'; 'q': where on
     the other axis its line starts, from 0,0; 'centre': it starts on a centre mark; 'far': its value goes above (across) or
     right (up) instead of below or left; 'n': how many features share the place (the outline is one, a slot or cut-out is one)}. A line
-    stops at the first feature it places, the one nearest its value; the value prints the count for the rest (rule 62b). A place goes below or left, beside the 0,0 corner, unless its line would run farther over the blank or over
-    more openings than on the other side. V: the blank's view at scale s. across: Unfolded.across for a blank unfolded here: a place
+    stops at the first feature it places, the one nearest its value; the value prints the count for the rest (rule 62b). Every place goes below or left, beside the 0,0 corner,
+    bend lines too (the owner, 2027-01-01: "All position dims should be on the same side of the view where possible"); only a place whose line would there run through another
+    feature's opening, and through fewer on the other side, goes above or right. V: the blank's view at scale s. across: Unfolded.across for a blank unfolded here: a place
     that depends on a bend is worked out, so it prints the normal decimals (rule 50a)."""
     from shapely.geometry import LineString as SLine
     import cutouts
     low = np.array([bb.min.X, bb.min.Y]); size = np.array([bb.size.X, bb.size.Y]); cuts = cutouts.of(face); holes = _flat_holes(face)
-    V.place(0, 0); shift = V.P((bb.min.X, bb.min.Y, bb.max.Z)); edges = [p - shift for p in V.drawn_lines()]      # page mm from 0,0
-    metal = _poly_from(_outline(face.outer_wire()), low)
     open_ = [(id(c), _poly_from(c.poly.exterior.coords, low)) for c in cuts] + [(i, _poly_from(h['poly'].exterior.coords, low)) for i, h in enumerate(holes) if h['round']]
     out = []
     for k in (0, 1):
@@ -922,21 +970,19 @@ def flat_ordinates(face, bb, bends, V, s, across=None):
             else:
                 rows.append([sp[0], t, [sp]])
 
-        def cost(v, own, q, far):
-            """how much a line at v from q to that side runs over: page mm of blank and beside other edges, more for each opening."""
+        def crossed(v, own, q, far):
+            """how many openings of other features a line at v from q to that side runs through."""
             end = size[1 - k] + 1 if far else -1.0; g = SLine([(v, q), (v, end)] if k == 0 else [(q, v), (end, v)])
-            hit = sum(5 if i in own else 15 for i, o in open_ if o.buffer(.3 / s).intersection(g).length * s > .5)
-            a, b = sorted((q * s, end * s)); by = sum(max(0, min(hi, b) - max(lo, a)) for lo, hi in dwg.beside(edges, k, v * s, 2.2))
-            return g.intersection(metal).length * s + hit + by
+            return sum(1 for i, o in open_ if i not in own and o.buffer(.3 / s).intersection(g).length * s > .5)
         got = []
         for v, t, sp in rows:
             qs = sorted((q, m) for _, q, m, _ in sp); own = {i for *_, i in sp}; edge = v <= .05 or v >= size[k] - .05
             (qa, ma), (qb, mb) = (qs[0], qs[0]) if edge else (qs[0], qs[-1])      # where its line stops, at the first feature: for below / left, for above / right
-            far = not edge and cost(v, own, qb, True) + 8 < cost(v, own, qa, False)
+            far = not edge and crossed(v, own, qb, True) < crossed(v, own, qa, False)
             got.append(dict(v=v, text=t, bent=any(abs(v - q) <= .05 for q in bent), q=qb if far else qa, centre=mb if far else ma, far=int(far), n=1 if edge else len(own)))
-        for v, n in bend_ordinates(bends, *low)[k]:            # bend lines: always above and right
-            q = max(float(p[1 - k] - low[1 - k]) for b in bends for p in (b['p0'], b['p1']) if abs(p[k] - low[k] - v) <= .06)
-            got.append(dict(v=v, text=f"{dwg.size_at('flat pattern', 'XY'[k], v, n, exact=not across)}", q=q, centre=False, far=1, n=1))
+        for v, n in bend_ordinates(bends, *low)[k]:            # bend lines: below and left, with every other place
+            q = min(float(p[1 - k] - low[1 - k]) for b in bends for p in (b['p0'], b['p1']) if abs(p[k] - low[k] - v) <= .06)
+            got.append(dict(v=v, text=f"{dwg.size_at('flat pattern', 'XY'[k], v, n, exact=not across)}", q=q, centre=False, far=0, n=1))
         out.append(got)
     return out
 
@@ -1023,10 +1069,33 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     for pc, rp, kind in marks:
         centermark(sh, pc, rp, arc=(kind != 'hole'))
     groups = {}; own_blank = flat is sm.get('_unfolded'); see = set()
+    pk = pockets(flat); unsized = [q for q in pk if q['depth'] is None]      # blind holes and pockets, of either face (rule 81b)
+    words_of = lambda q, d=None: _pocket_words(q, d or q['d'], callouts, own_blank, low)
+    behind = [q for q in pk if not q['near']]; other = None; of_at = None; of_box = None
+    if behind:                                                # cut from the face this view does not show: a projected view of that face (rule 81b)
+        draw = lambda sheet, at, **kw: other_face(sheet, flat, bends, s, at, behind, words_of, units, across, zero, **kw)
+        want = sm.get('other_face_sheet'); of_at = sm.get('other_face_at'); here = want in (None, sheet_no)
+        if isinstance(want, int) and not here and not of_at:
+            dwg.warned('81b', f"sheet_metal 'other_face_sheet': {want} needs 'other_face_at', the place of the view on that sheet, so the view goes on a sheet of its own"); want = 'own'
+        if here:
+            bx = _drawn_box(draw)                          # the room it takes, from its middle
+            if not of_at and x1 + 12 + right_w + 2 - bx[0] + bx[2] <= PW - dwg.FRAME_M - 1 and (y0 + y1) / 2 + bx[1] >= 68 and (y0 + y1) / 2 + bx[3] <= PH - dwg.FRAME_M - 1:
+                of_at = (float(x1 + 12 + right_w + 2 - bx[0]), float((y0 + y1) / 2))      # in line with the flat pattern, right of it
+            if of_at:
+                of_box = _sbox(of_at[0] + bx[0], of_at[1] + bx[1], of_at[0] + bx[2], of_at[1] + bx[3])
+    deep = {}                                               # the pockets among the cut-outs: their depth, where a through one says THRU
+    for c in cuts:
+        if q := next((q for q in pk if q['near'] and q['poly'].centroid.distance(c.poly.centroid) < .05 and abs(q['poly'].area - c.poly.area) < .05 * c.poly.area), None):
+            deep[id(c)] = end = _deep(q)
+            c.text = c.text.replace('CUTOUT THRU', f'POCKET {end}'.strip()).replace('THRU', end).strip()
+            if c.dims:
+                c.dims = (c.dims[0].replace('THRU', end).strip(), c.dims[1])
 
     def say(pc, d):
         """the callout of one hole: its size, and all the formed part's sheets say about it (rule 81)."""
-        alike = [c for c in callouts if abs(c['d'] - d) < .02]
+        if q := next((q for q in pk if q['near'] and math.dist(P(*q['c']), pc) < .05), None):
+            return words_of(q, d)                          # a blind hole: its size and depth, never THRU
+        alike = [c for c in callouts if abs(c['d'] - d) < .02 and not c.get('blind')]
         c = next((c for c in alike if own_blank and c['xy'] and math.dist(P(bb.min.X + c['xy'][0], bb.min.Y + c['xy'][1]), pc) < .05), None)
         if c is None and alike:                           # a supplied blank, or a hole in a bend: told by size alone
             c = alike[0]
@@ -1053,6 +1122,18 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     runs = [(tuple(r['pt']), (r['pt'][0], y1 if r['far'] else y0) if k == 0 else (x1 if r['far'] else x0, r['pt'][1])) for k in (0, 1) for r in rows[k]]      # the ordinates' lines over the blank
     openings = [_page_poly(c.poly, on) for c in cuts]
     tx, ty = sm.get('bend_table_at', (max(262, x1 + 12 + right_w + 5), 228))
+    if of_box is not None and bends and 'bend_table_at' not in sm:      # the bend table stands where that view goes: under the view, else the view takes a sheet of its own
+        tb = _drawn_box(lambda sheet, at: bend_table(sheet, at[0], at[1], bends, g, r_mm, sm.get('order'), bool(seen), top_sheet), 0.)
+        if of_box.intersects(_sbox(tx + tb[0] - 2, ty + tb[1] - 2, tx + tb[2] + 2, ty + tb[3] + 2)):
+            b_ = of_box.bounds; tx2, ty2 = min(max(262., b_[0] + 6), PW - dwg.FRAME_M - 3 - tb[2]), b_[1] - 1 - tb[3]
+            if ty2 + tb[1] >= dwg.FRAME_M + dwg.CONT_H + dwg.KEEP_GAP + 1 and tx2 >= 150:
+                tx, ty = tx2, ty2
+            elif not sm.get('other_face_at'):
+                of_at = of_box = None
+    if behind and here and not of_at and want == sheet_no:
+        dwg.warned('81b', f"the view of the blank's other face has no room on sheet {sheet_no}, so it goes on a sheet of its own: say where with sheet_metal 'other_face_at'")
+    if of_box is not None:
+        taken.append(of_box)
     yb = bend_table(sh, tx, ty, bends, g, r_mm, sm.get('order'), bool(seen), top_sheet)
     half = max(_tw(sub, 2.4), 40) / 2 + 2; taken.append(_sbox((x0 + x1) / 2 - half, title_y - 2, (x0 + x1) / 2 + half, title_y + 10))      # the title
     if bends:
@@ -1065,12 +1146,12 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             if ends := [at[far] + sg * (wide(r_) + 3) for r_ in rows[k] if r_['far'] == far]:      # the strip its values stand in: a callout rather stands clear of it
                 strip = (min(edge, *ends), max(edge, *ends)); bands.append(_sbox(x0, strip[0], x1, strip[1]) if k == 0 else _sbox(strip[0], y0, strip[1], y1))
             for r_ in sorted((r_ for r_ in rows[k] if r_['far'] == far), key=lambda r_: r_['pt'][k]):
-                c = r_['pt'][k]; pos = max(c, last + 2.4 * 1.25); last = pos; e = at[far] + sg * (wide(r_) + 1)
+                c = r_['pt'][k]; pos = max(c, last + 2.4 * VALUE_PITCH); last = pos; e = at[far] + sg * (wide(r_) + 1)
                 room_ = [_sbox(pos - 3, min(at[far], e), pos + 3, max(at[far], e + sg)), _sline((c, edge), (c, at[far] - sg * 3)).buffer(1.5), _sline((c, at[far] - sg * 3), (pos, at[far])).buffer(1.5)]
                 keep += room_ if k == 0 else [_flip(q) for q in room_]
     for b in bends:
         p, q = sorted((P(*b['p0']), P(*b['p1'])), key=lambda z: (round(z[0], 3), round(z[1], 3))); w = _tw(b['id'], 2.6, True)
-        keep.append(_sbox(p[0] - 7 - w, p[1] - 5, p[0] - 4, p[1] + 5) if abs(q[0] - p[0]) > abs(q[1] - p[1]) else _sbox(p[0] - w / 2 - 4, p[1] - 10, p[0] + w / 2 + 4, p[1] - 4))
+        keep.append(_sbox(q[0] + 4, q[1] - 5, q[0] + 7 + w, q[1] + 5) if abs(q[0] - p[0]) > abs(q[1] - p[1]) else _sbox(q[0] - w / 2 - 4, q[1] + 4, q[0] + w / 2 + 4, q[1] + 10))
     if sm.get('grain'):
         keep.append(_sbox(x0 + 8, y0 - 40, x0 + 90, y0 - 32) if sm['grain'] == 'x' else _sbox(x0 + 8, y0 - 38, x0 + 60, y0 - 4))
 
@@ -1107,10 +1188,14 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         q = next((k for k in cuts if own_blank and k.poly.centroid.distance(_spt(low + np.array(c.poly.centroid.coords[0]))) < .05), None)
         words.update({id(k): t for k in ([q] if q else [k for k in cuts if k.name == c.name and not own_blank])})
     for c in cuts:
-        kinds.setdefault(words.get(id(c), c.text), []).append(c)
+        t = words.get(id(c), c.text); end = deep.get(id(c), '')
+        if end and not t and not c.radii:                  # a pocket with sharp corners: its depth alone
+            t = end
+        kinds.setdefault(t, []).append(c)
         for r, q in [] if c.kind == 'slot' and id(c) in words else c.radii:      # the engineer's own words size this slot: no radius callout beside them
             with dwg.placed(view='flat pattern', name='cutout'):
-                arcs.setdefault(dlen(r, kind='radius'), []).append(on(q)); arc_c.setdefault(tuple(np.round(on(q), 4)), (c.arc_center.get(tuple(q)), r * s))
+                arcs.setdefault(dlen(r, kind='radius') + (f' {end}' if end and not t else ''), []).append(on(q))      # a pocket's depth goes with its radius, as a blind slot's does (rule 53)
+                arc_c.setdefault(tuple(np.round(on(q), 4)), (c.arc_center.get(tuple(q)), r * s))
     for t, cc in ((t, cc) for t, cc in kinds.items() if t):
         n = len(cc); cut_said.append(dict(text=t, qty=n))
         put_callout([on(q) for c in sorted(cc, key=lambda c: c.poly.centroid.coords[0][::-1]) for q in c.tips()], 0, (f"{n}X " if n > 1 else '') + t, sm.get('callout_off', {}).get(t), (14, 12))
@@ -1120,20 +1205,20 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             dwg.radius_mark(sh, on(ctr), rp)
         put_callout(pts, 0, (f"{len(pts)}X " if len(pts) > 1 else '') + f"R{t}", sm.get('callout_off', {}).get(f"R{t}"), (8, 8)); cut_said.append(dict(text=f"R{t}", qty=len(pts)))
     # ordinates from the bottom-left corner (flat_ordinates)
-    near_ = [[r for r in rows[k] if not r['far']] for k in (0, 1)]
-    for b in bends:                          # its tag at the line's left end (level) or bottom end, off the ordinate lines there
+    far_ = [[r for r in rows[k] if r['far']] for k in (0, 1)]
+    for b in bends:                          # its tag at the line's right end (level) or top end: its place reads at the other end, left or below, with every other place
         p, q = P(*b['p0']), P(*b['p1']); d = (q - p) / max(np.linalg.norm(q - p), 1e-9); horiz = abs(d[0]) > abs(d[1])
-        if d[0 if horiz else 1] < 0:         # a supplied bend line can run either way
+        if d[0 if horiz else 1] > 0:         # a supplied bend line can run either way
             p, d = q, -d
         lab = p - d * (6 if horiz else 7); i, room = (1, 2.2) if horiz else (0, .5 + _tw(b['id'], 2.6) / 2)
-        lab[i] = _clear_place(lab[i], [r['pt'][i] for r in near_[1 if horiz else 0]], room)
-        sh.txt(lab[0], lab[1], b['id'], h=2.6, bold=True, ha='right' if horiz else 'center')
+        lab[i] = _clear_place(lab[i], [r['pt'][i] for r in far_[1 if horiz else 0]], room)
+        sh.txt(lab[0], lab[1], b['id'], h=2.6, bold=True, ha='left' if horiz else 'center')
     edges = V.drawn_lines()
     for k, axis, at in ((0, 'x', (y0 - 12, y1 + 10)), (1, 'y', (x0 - 12, x1 + 12))):
         for far in (0, 1):
             rr = [r for r in rows[k] if r['far'] == far]
             if rr:
-                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [dwg.counted(r['n'], r['text']) for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']})
+                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [dwg.counted(r['n'], r['text']) for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']}, pitch=VALUE_PITCH)
     dwg.break_at_text(sh)
     sh.txt(x0 - 3, y0 - 3, zero, h=2.2, ha='right', va='top')
     if sm.get('grain'):                                    # only a direction the engineer set (rule 85)
@@ -1141,9 +1226,14 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     for dt in sm.get('details', []):
         with dwg.placed(across=across):
             _P.draw_detail(sh, V, _P.snapped_detail(flat, dt))
+    if behind:
+        if here and of_at:
+            other = dict(draw(sh, of_at), sheet=sheet_no)
+        else:
+            other = dict(sheet='own' if want in (None, 'own', sheet_no) else want, at=None if here else of_at, draw=draw, features=len(behind))
     notes = sm.get('flat_notes') or [
         f"FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON {sheets_text(formed)} GOVERN." + (f" {_openings(any(k == 'hole' for *_, k in marks), cuts, 'S')} ARE SIZED AND PLACED HERE, BEFORE BENDING." if cuts or marks else ''),
-        f"BEND LINES ARE BEND CENTER LINES ({'THIN PHANTOM' if sty == 'phantom' else 'THIN CONTINUOUS, ISO 128'})."]
+        "BEND LINES ARE BEND CENTER LINES (THIN DASHED)."]
     if any(c.mark is not None for c in cuts) and not sm.get('flat_notes'):
         notes[0] += ' SLOTS ARE LOCATED BY THEIR CENTERS.'
     if any(c.sharp and c.kind == 'shape' for c in cuts) and not sm.get('flat_notes'):
@@ -1152,6 +1242,9 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         n = len(sm['_after']); notes.append(f"{n} HOLE{'S' if n > 1 else ''} MADE AFTER BENDING {'ARE' if n > 1 else 'IS'} NOT IN THIS BLANK; SEE SHEET {callout_sheet}.")
     if not seen and not sm.get('flat_notes'):
         notes.append(f"THE SIDE OF THE PART SHOWN HERE IS NOT CONFIRMED; THE FORMED VIEWS ON SHEET {top_sheet} GOVERN.")
+    if other and other['sheet'] != sheet_no and not sm.get('flat_notes'):
+        n = len(behind); k = sheet_no + 1 if other['sheet'] == 'own' else other['sheet']
+        notes.append(f"{n} FEATURE{'S' if n > 1 else ''} CUT FROM THE OTHER FACE {'ARE' if n > 1 else 'IS'} SIZED ON SHEET {k}.")
     if off0 and not sm.get('flat_notes'):
         c = off0['corner']
         notes.append('0,0 IS OFF THE PART, WHERE ITS LEFTMOST AND BOTTOM EDGES WOULD MEET.'
@@ -1175,8 +1268,152 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             at = (150, max(64, 24 + tall))
         put(sh, *sm.get('problems_at', at))
     return dict(blank=[round(W / IN, 3), round(H / IN, 3)], flat_scale=scale_str(s), bends=[b['id'] for b in bends],
-                bend_line_style=sty, side=seen or 'unknown', origin_on_part=off0 is None, formed_sheets=list(formed), view=V, hole_callouts=said, holes_see_sheet=sorted(see),
+                bend_line_style='dashed', side=seen or 'unknown', origin_on_part=off0 is None, formed_sheets=list(formed), view=V, hole_callouts=said, holes_see_sheet=sorted(see),
+                other_face=other, pockets=dict(near=sum(q['near'] for q in pk), far=len(behind)), pockets_not_sized=[f"at X {dlen(q['c'][0] - low[0])}, Y {dlen(q['c'][1] - low[1])}" for q in unsized],
                 cutout_callouts=cut_said, cutouts_not_sized=[f"at X {dlen(q[0])}, Y {dlen(q[1])}" for c in cuts if c.odd for q in [np.array(c.poly.centroid.coords[0]) - low]])
+
+
+def _deep(q):
+    """a pocket's depth as its callout ends: the depth symbol and the size ('' when it has no flat floor)."""
+    with dwg.placed(view='flat pattern', name='cutout'):
+        return '' if q['depth'] is None else f"↧{dlen(q['depth'], kind='depth')}"
+
+
+def _pocket_words(q, d, callouts, own, low):
+    """the callout of a round pocket of the blank (rule 81b): the words the formed part's blind hole has (a thread, typed words),
+    else its diameter and depth."""
+    alike = [c for c in callouts if c.get('blind') and abs(c['d'] - d) < .02]
+    c = next((c for c in alike if own and c['xy'] and c['far'] != q['near'] and math.dist((low[0] + c['xy'][0], low[1] + c['xy'][1]), q['c']) < .05), None)
+    if c is None and not own and alike and len({k['text'] for k in alike}) == 1:
+        c = alike[0]
+    if c:
+        return c['text']
+    with dwg.placed(view='flat pattern', at=lambda p: False):
+        return f"⌀{dlen(d, kind='diameter')} {_deep(q)}".strip()
+
+
+def _item_boxes(items):
+    """the page boxes of drawn lines, text and arrowheads."""
+    out = []
+    for it in items:
+        if it[0] in ('pl', 'tri') and len(it[1]):
+            a = np.asarray(it[1], float); out.append((a[:, 0].min(), a[:, 1].min(), a[:, 0].max(), a[:, 1].max()))
+        elif it[0] == 'tx' and str(it[3]).strip():
+            out.append(tuple(dwg._text_box(it)))
+    return out
+
+
+def _drawn_box(draw, gap=6.0):
+    """(left, bottom, right, top) of what draw(sheet, at) draws, from `at`, with `gap` of clear room round it. Tried in the middle
+    of a page, where a callout finds the same place as on the sheet (off the page its finder has other room)."""
+    trial = Sheet(); at = (PW / 2, 150.); draw(trial, at); a = np.array(_item_boxes(trial.items))
+    return (a[:, 0].min() - gap - at[0], a[:, 1].min() - gap - at[1], a[:, 2].max() + gap - at[0], a[:, 3].max() + gap - at[1])
+
+
+def other_face(sh, flat, bends, s, at, far, words_of, units=None, across=None, zero='0,0', scale_label=False):
+    """the view of the blank's other face (rule 81b, the owner 2026-12-29): the blank turned over left to right, so it stands in
+    line with the flat pattern as a projected view does. It sizes and places only what is cut from this face (far, from pockets()):
+    a round one by its callout (words_of) and its centre, another by its sides, radii and depth, all from the flat pattern's own
+    0,0 corner, which is bottom right here. at: the page place of its middle (None: the middle of an own sheet). scale_label: it
+    stands on a sheet of another scale, so its label gives its own.
+    Returns {'callouts': [{'text', 'qty'}], 'not_sized': [...], 'at'}."""
+    import cutouts
+    at = at if at is not None else (PW / 2 - 10, 150.)
+    bb = flat.bounding_box(); low = np.array([bb.min.X, bb.min.Y]); V = View(flat, 'bottom', s)
+    V.r, V.u = -V.r, -V.u                                  # the bottom view turned half round: over left to right, up stays up
+    V.vis, V.hid, V.tan = ([-q for q in ls] for ls in (V.vis, V.hid, V.tan))
+    V.umin, V.umax, V.vmin, V.vmax = -V.umax, -V.umin, -V.vmax, -V.vmin
+    V.place(*at); V.draw(sh); x0, y0, x1, y1 = V.bbox()
+    P = lambda X, Y: V.P((X, Y, bb.min.Z)); on = lambda q: P(*q); org = P(*low)
+    sh.txt((x0 + x1) / 2, y1 + 23, 'FLAT PATTERN, OTHER FACE', h=3.8, bold=True)
+    sh.txt((x0 + x1) / 2, y1 + 18, '(BLANK TURNED OVER, LEFT TO RIGHT)' + (f'  SCALE {scale_str(s)}' if scale_label else ''), h=2.4)      # on a sheet of another scale the view's label gives its own (rule 44a)
+    taken = [_sbox((x0 + x1) / 2 - 45, y1 + 16, (x0 + x1) / 2 + 45, y1 + 28)]; leads = []
+    sty = bend_style(units); lines_ = [(P(*b['p0']), P(*b['p1'])) for b in bends]
+    for p, q in lines_:
+        d = (q - p) / max(np.linalg.norm(q - p), 1e-9); sh.line(p - d * 4, q + d * 4, sty)
+    with dwg.placed(view='flat pattern', name='cutout'):
+        shapes = [(q, cutouts.Cut(q['wire'])) for q in far if not q['round']]
+    rounds = [(q, np.array(q['c']), q['d']) for q in far if q['round']] + [(q, c.mark, c.d) for q, c in shapes if c.kind == 'round']
+    shapes = [(q, c) for q, c in shapes if c.kind != 'round']
+    for q, c, d in rounds:
+        centermark(sh, on(c), d * s / 2)
+    for q, c in shapes:
+        if c.ends:
+            dwg.slot_marks(sh, *map(on, c.ends), c.segs[[k.kind for k in c.segs].index('arc')].r * s); continue
+        for k, r in [(c.mark, min(c.poly.exterior.distance(_spt(c.mark)), 99))] if c.mark is not None else c.centers:
+            centermark(sh, on(k), r * s, arc=True)
+        for a, b in c.meet:
+            sh.line(on(a), on(b), 'dim')
+    # its places, from the same 0,0: across below the view, up on its right, beside that corner
+    rows = []; edges = V.drawn_lines()
+    for k in (0, 1):
+        spots = [(float(c[k] - low[k]), float(c[1 - k] - low[1 - k]), True, id(q)) for q, c, _ in rounds]
+        spots += [(float(a - low[k]), float(b - low[1 - k]), m, id(q)) for q, c in shapes for a, b, m in c.anchors(k)]
+        got = [dict(v=0., text=dwg.size_at('flat pattern', 'XY'[k], 0.), q=0., centre=False, n=1)]
+        for sp in sorted(spots):
+            bent = bool(across and across((sp[0], sp[1]) if k == 0 else (sp[1], sp[0]))[k])
+            t = dwg.size_at('flat pattern', 'XY'[k], sp[0], exact=not bent)
+            if got[-1]['v'] > 0 and (sp[0] - got[-1]['v'] <= .05 or float(t) == float(got[-1]['text'])):
+                r_ = got[-1]; r_['own'].add(sp[3]); r_['n'] = len(r_['own']); r_['qs'].append((sp[1], sp[2]))
+            elif sp[0] > .05:
+                got.append(dict(v=sp[0], text=t, n=1, own={sp[3]}, qs=[(sp[1], sp[2])]))
+        for r_ in got:                                     # its line stops at the first feature, the one nearest its value (62b)
+            r_['q'], r_['centre'] = min(r_.get('qs') or [(0., False)])      # every place reads beside the 0,0 corner: below, and on the right (the owner, 2027-01-01)
+            r_['pt'] = on(low + (np.array([r_['v'], r_['q']]) if k == 0 else np.array([r_['q'], r_['v']])))
+        rows.append(got)
+    wide = lambda r_: _tw(dwg.counted(r_['n'], r_['text']), 2.4)
+    ords = [((r_['pt'][0], y0), (r_['pt'][0], y0 - 12 - wide(r_))) for r_ in rows[0]] + [((x1, r_['pt'][1]), (x1 + 14 + wide(r_), r_['pt'][1])) for r_ in rows[1]]
+    runs = [(tuple(r_['pt']), (r_['pt'][0], y0) if k == 0 else (x1, r_['pt'][1])) for k in (0, 1) for r_ in rows[k]]
+    taken += [_sbox(x1 + 2, y0 - 8, x1 + 4 + _tw(zero, 2.2), y0 - 2)]
+    for b, (p, q) in zip(bends, lines_):                   # the bend's tag, away from the places: at its left end (level) or its top end
+        d = (q - p) / max(np.linalg.norm(q - p), 1e-9); horiz = abs(d[0]) > abs(d[1])
+        if (d[0] < 0) if horiz else (d[1] > 0):
+            p, d = q, -d
+        lab = p - d * (6 if horiz else 7)
+        sh.txt(lab[0], lab[1], b['id'], h=2.6, bold=True, ha='right' if horiz else 'center')
+        w = _tw(b['id'], 2.6, True); taken.append(_sbox(lab[0] - 7 - w, lab[1] - 5, lab[0] + 1, lab[1] + 5) if horiz else _sbox(lab[0] - w / 2 - 4, lab[1] - 4, lab[0] + w / 2 + 4, lab[1] + 4))
+    # callouts: one for each size of round pocket, then the other shapes' words, radii and depths
+    ring = [tuple(P(v.X, v.Y)) for v in _blank_ring(flat)]; cut = list(zip(ring, ring[1:] + ring[:1]))
+    dots = [(on(c), d * s / 2) for _, c, d in rounds] + [(on(k), 2.5) for _, c in shapes for k in [k for k, _ in c.centers] + list(c.ends or [])]
+    openings = [_page_poly(c.poly, on) for _, c in shapes]; said = []; not_sized = []
+
+    def put(pts, r, txt, usual):
+        find = lambda **kw: _callout_spot(pts, r, txt, usual, (x0, y0, x1, y1), lines_, dots, ords=ords, taken=taken, leads=leads, outline=cut, openings=openings, **kw)
+        tip, off = find(outside=True, soft=runs, floor=68.) or find(clear_only=True, soft=runs) or find()
+        leader(sh, tip, tip + np.asarray(off[:2], float), txt, h=2.5, side=_side(off), r=r)
+        taken.append(_callout_box(tip, off, txt, 2.5)); leads.append(list(_callout_lead(tip, off, r).coords))
+    groups = {}
+    for q, c, d in rounds:
+        t = words_of(q, d); groups.setdefault(next((k for k in groups if k[1] == t and abs(k[0] - d) < 1e-3), (d, t)), []).append(on(c))
+        if q['depth'] is None:
+            not_sized.append(t)
+    for i, ((d, t), pts) in enumerate(sorted(groups.items())):
+        pts = sorted(pts, key=lambda p: (p[1], p[0])); said.append(dict(text=t, qty=len(pts)))
+        put(pts, d * s / 2, dwg.counted(len(pts), t), (12 + 6 * i, 10 + 5 * i))
+    kinds = {}; arcs = {}
+    for q, c in shapes:
+        end = _deep(q); t = c.text.replace('CUTOUT THRU', f'POCKET {end}'.strip()).replace('THRU', end).strip()
+        if c.dims:                                         # two dimensions are for the flat pattern's own view: here the callout
+            t = cutouts.slot_text(c.sizes[0] / 2, on(c.ends[1]) - on(c.ends[0]), end)
+        if not t and not c.radii:
+            t = end
+        if not end:
+            not_sized.append(t or c.name)
+        kinds.setdefault(t, []).append(c)
+        for r, k in c.radii:
+            with dwg.placed(view='flat pattern', name='cutout'):
+                arcs.setdefault(f"R{dlen(r, kind='radius')}" + (f' {end}' if end and not t else ''), []).append(on(k))
+    for t, cc in ((t, cc) for t, cc in kinds.items() if t):
+        said.append(dict(text=t, qty=len(cc)))
+        put([on(k) for c in sorted(cc, key=lambda c: c.poly.centroid.coords[0][::-1]) for k in c.tips()], 0, dwg.counted(len(cc), t), (14, 12))
+    for t, pts in arcs.items():
+        said.append(dict(text=t, qty=len(pts))); put(pts, 0, dwg.counted(len(pts), t), (8, 8))
+    for k, axis, where in ((0, 'x', y0 - 12), (1, 'y', x1 + 12)):
+        if rr := rows[k]:
+            ordinate(sh, [r_['pt'] for r_ in rr], axis, org, where, [dwg.counted(r_['n'], r_['text']) for r_ in rr], h=2.4, lines=edges, centers={i for i, r_ in enumerate(rr) if r_['centre']}, pitch=VALUE_PITCH)
+    dwg.break_at_text(sh)
+    sh.txt(x1 + 3, y0 - 3, zero, h=2.2, ha='left', va='top')
+    return dict(callouts=said, not_sized=not_sized, at=tuple(map(float, at)), features=len(far))
 
 
 def _clear_place(at, lines, room):
