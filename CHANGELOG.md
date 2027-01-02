@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01: One parts list row can hold bolts that go in both ways
+
+- The note that a bolt is dropped in head first can name single bolts of a row by their place; the others are still checked to back out head side first.
+- A place where the row has no bolt is held as an open item. No drawing looks different.
+
 ## 2027-01-01: The drawing check also looks at screws drawn in their place in an install step
 
 - A screw that no view pulls out is checked for a clear way in. When a part behind its head closes that side, the drawing is held until its parts list row says it is dropped in head first, and why.
