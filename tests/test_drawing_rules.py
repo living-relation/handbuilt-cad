@@ -32,14 +32,14 @@ def test_tangent_edges_in_every_view():
     assert top.tan == []                 # seen down the blend axis they are points, nothing to draw
 
 
-def test_tangent_lines_dashed_thin_and_shorter_than_hidden():
+def test_tangent_lines_are_thin_and_solid():
     sh = dwg.Sheet()
     v = dwg.View(rounded_block(), "iso", 1.0).place(100, 100)
     v.draw(sh)
     stys = {it[2] for it in sh.items if it[0] == "pl"}
     assert {"vis", "tan"} <= stys
     lw_t, da_t = dwg.STY["tan"]; lw_h, da_h = dwg.STY["hid"]
-    assert lw_t < dwg.STY["vis"][0] and lw_t < lw_h and da_t is not None and da_t[0] < da_h[0]
+    assert lw_t == dwg.STY["vis"][0] / 2 and da_t is None and da_h      # ISO 128-24, 01.1; hidden edges stay dashed
 
 
 def _holed_block():

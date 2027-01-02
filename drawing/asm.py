@@ -830,7 +830,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     sheets=[]; log=BalloonLog()
     lviews=spec.get('label_views',[])
     cr=company_row(spec)   # whose design: locked to this PC's company and logo unless the spec names a customer (DRAWING-RULES 43)
-    info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units'),source=src,company=cr['company'],
+    info=dict(doc_type='HARNESS DRAWING' if cable else 'ASSEMBLY DRAWING',title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units'),source=src,company=cr['company'],
               logo=cr['logo'],projection=spec.get('projection'),drawn=spec.get('drawn'),approved=spec.get('approved'))
     info['tol']=(spec.get('tol') or tol_block(info['units'],'harness')) if cable else tol_block(info['units'],'assembly')   # DRAWING-RULES 58e
     # ---- sheet 1

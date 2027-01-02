@@ -1,5 +1,15 @@
 # Changelog
 
+## 2027-01-02: Drawings and tolerance blocks follow ISO standards
+
+- The tolerance block prints the ISO 2768 table for the part's process (ISO 13920 for welded parts) and says TOLERANCING ISO 8015. The size of a dimension picks its tolerance; its number of decimals no longer does. The ASME line is gone.
+- Dimension values stand above an unbroken line. Inch sizes under 1 get a zero in front (0.375). A count prints with × (4× ⌀5).
+- A section, detail or view is named above it: `A-A`, `B (2:1)`. Tangent edges are thin solid lines. Dates print as 2027-01-02.
+- The border counts from the top left corner and has centering marks, and the title block has a DOCUMENT TYPE box.
+- The program picks only ISO scales (1:1, 1:2, 1:5, 1:10 ...), so some parts take a second sheet. A person can still type any scale.
+- Radii and chamfers only the view from below shows now get that view on a second sheet when sheet 1 has no room; before, they were listed as missing.
+- Kept: the decimal point, dashed bend lines, 11 x 17 sheets, third angle, and assemblies that refer to their component drawings.
+
 ## 2027-01-02: Assemblies get no tolerances, and drawings get fewer notes and checks
 
 - The tolerance block of every assembly and sub-assembly, and of an assembled circuit board, says REFER TO COMPONENT DRAWINGS. Cables and harnesses keep their own block. Nobody is asked any more how an assembly's parts are made.

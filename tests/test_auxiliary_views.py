@@ -91,7 +91,7 @@ CSK = '2X ⌀5.5 THRU\n⌵ ⌀11 X 90°'
 def test_the_reported_strut_gets_a_view_straight_into_each_end(tmp_path):
     ck, words = draw(tmp_path, strut())
     assert views(ck) == [('A', [CSK], 1), ('B', [CSK], 1)] and problems(ck) == [] and ck['layout_overlaps'] == []
-    assert 'VIEW A' in words and 'VIEW B' in words
+    assert 'VIEW A-A (1:2)' in words and 'VIEW B-B (1:2)' in words and 'SEE SHEET' not in words
     c = ck['aux_views'][0]['direction']
     assert c == pytest.approx([-math.sin(math.radians(A)), 0, math.cos(math.radians(A))], abs=1e-3)
 
@@ -126,20 +126,58 @@ def test_a_mouth_not_square_to_the_hole_gives_no_depth_or_width(tmp_path):
     assert views(ck)[0][1] == ['⌀8 THRU'] and problems(ck) == []
 
 
-def test_no_room_adds_a_sheet_for_the_view(tmp_path, monkeypatch):
-    """sheet 1 is full: the view goes on a sheet of its own with the view it is projected from, never on the oval."""
+def full(monkeypatch):
+    """sheet 1 has no room for an auxiliary view."""
     real = auxview._place
     monkeypatch.setattr(auxview, '_place', lambda sh, V, std, aux, spec, *a: spec.get('_aux_only') is not None and real(sh, V, std, aux, spec, *a))
+
+
+def test_no_room_puts_the_view_on_its_own_sheet_and_both_ends_say_where_the_other_is(tmp_path, monkeypatch):
+    """sheet 1 is full: the view goes alone on sheet 2, its viewing line stays on sheet 1, and each names the other's sheet and zone."""
+    import dwg
+    full(monkeypatch); at = {}; real = auxview._arrow
+    monkeypatch.setattr(auxview, '_arrow', lambda sh, std, *a, **k: (at.update({a[3]: (next(iter(std.values())), a[5])}), real(sh, std, *a, **k))[1])
     ck, words = draw(tmp_path, strut(), notes=[])
     assert views(ck) == [('A', [CSK], 2), ('B', [CSK], 2)] and problems(ck) == [] and ck['layout_overlaps'] == []
-    assert words.count('1 OF 2') == 1 and words.count('2 OF 2') == 1 and words.count('⌀5.5 THRU') == 2
+    assert all(v['seen_from'] == 1 for v in ck['aux_views']) and words.count('2 OF 2') == 1 and words.count('⌀5.5 THRU') == 2
+    import fitz
+    with fitz.open(tmp_path / 'p.pdf') as d:
+        one, two = (p.get_text() for p in d)
+    v = at['A'][0]; here = f'SEE SHEET 1, ZONE {dwg.zone(v.cx, v.cy)}'
+    assert two.count(here) == 2 and 'VIEW A-A' in two and 'SEE SHEET 2' not in two and 'VIEW A-A' not in one
+    assert [at[k][1] in one for k in 'AB'] == [True, True] and one.split('\n').count('A') >= 2 + 2 and '30°' in one and '30°' not in two      # A: two arrows, two border edges
+
+
+def test_a_zone_is_named_as_the_border_prints_it(tmp_path):
+    import dwg
+    draw(tmp_path, strut(csk=False))
+    k = 72 / 25.4
+    import fitz
+    with fitz.open(tmp_path / 'p.pdf') as d:
+        words = [(q[4], (q[0] + q[2]) / 2 / k, dwg.PH - (q[1] + q[3]) / 2 / k) for q in d[0].get_text('words')]
+    cols = [(t, x) for t, x, y in words if t in '12345678' and y > dwg.PH - 9]; rows = [(t, y) for t, x, y in words if t in 'ABCD' and x < 9]
+    assert len(cols) == 8 and len(rows) == 4 and all(dwg.zone(x, y) == r + c for c, x in cols for r, y in rows)
+
+
+def test_a_view_asked_for_on_its_own_sheet_keeps_its_viewing_line_on_sheet_1(tmp_path):
+    ck, words = draw(tmp_path, strut(), aux_views=False, extra_sheets=[dict(aux_views=True, hide_views=['front', 'top', 'right'])])
+    assert [(v['view'], v['sheet'], v['seen_from']) for v in ck['aux_views']] == [('A', 2, 1), ('B', 2, 1)] and problems(ck) == []
+    assert words.count('SEE SHEET 2, ZONE ') == 2 and words.count('SEE SHEET 1, ZONE ') == 2
+
+
+def test_no_clear_place_on_sheet_1_repeats_the_parent_view(tmp_path, monkeypatch):
+    """the viewing line finds no clear place on sheet 1: nothing of it stays there, and the added sheet shows the parent view too."""
+    full(monkeypatch); real = auxview._arrow
+    monkeypatch.setattr(auxview, '_arrow', lambda *a, **k: real(*a, **k) and not a[7])
+    ck, words = draw(tmp_path, strut(), notes=[])
+    assert views(ck) == [('A', [CSK], 2), ('B', [CSK], 2)] and problems(ck) == [] and 'SEE SHEET' not in words and words.count('2 OF 2') == 1
 
 
 def test_a_hole_no_view_can_show_gets_a_section(tmp_path):
     """a lug stands over the hole's face: the section runs along the hole and sizes it there."""
     lug = [on_face(Pos(0, 0, 14) * Box(40, 40, 6)), on_face(Pos(-20, 0, 8) * Box(6, 40, 18))]
     ck, words = draw(tmp_path, wedge().cut(on_face(Cylinder(3, 40))).fuse(*lug).solids()[0])
-    assert ck['aux_views'] == [] and problems(ck) == [] and 'SECTION A-A' in words and words.count('⌀6 ↧20') == 1 and '2 OF 2' in words
+    assert ck['aux_views'] == [] and problems(ck) == [] and 'A-A' in words and words.count('⌀6 ↧20') == 1 and '2 OF 2' in words
 
 
 def test_an_angled_face_is_drawn_square_with_its_holes_placed_and_its_angle_given(tmp_path):
@@ -151,8 +189,8 @@ def test_an_angled_face_is_drawn_square_with_its_holes_placed_and_its_angle_give
         ck, words = draw(tmp_path, wedge().cut(*[on_face(Pos(x, y, 0) * Cylinder(3, 60)) for x in (-12, 12) for y in (-12, 12)]).solids()[0], notes=[], scale=.5)
     v, = ck['aux_views']
     assert (v['of'], v['in_line'], v['scale'], v['callouts']) == ('face', True, '1:2', ['4X ⌀6 ↧30'])
-    assert v['direction'] == pytest.approx([.7071, 0, .7071], abs=1e-4) and problems(ck) == [] and ck['layout_overlaps'] == []
-    assert '45°' in words and 'SCALE' not in words.split('VIEW A')[1].split('\n')[1]
+    assert v['direction'] == pytest.approx([.7071, 0, 0.7071], abs=1e-4) and problems(ck) == [] and ck['layout_overlaps'] == []
+    assert '45°' in words and '\nVIEW A-A\n' in words
     items = keep['tmp'].items
     got = sorted(it[3] for it in items if it[0] == 'tx' and re.fullmatch(r'(2X )?[\d.]+', it[3]))
     assert got == ['0', '0', '2X 12.7', '2X 13', '2X 36.7', '2X 37']           # 49.5 x 50 face, holes 24 apart: each place is shared by two holes (rule 62b)
@@ -175,7 +213,7 @@ def test_first_angle_puts_the_view_on_the_other_side(tmp_path):
 
 def test_a_view_at_its_own_scale_says_so(tmp_path):
     ck, words = draw(tmp_path, wedge().cut(on_face(Cylinder(3, 40))).solids()[0], aux_scale=1.0, scale=.5)
-    assert ck['aux_views'][0]['scale'] == '1:1' and 'VIEW A\nSCALE 1:1' in words
+    assert ck['aux_views'][0]['scale'] == '1:1' and '\nVIEW A-A (1:1)\n' in words
 
 
 def test_no_size_goes_on_a_view_that_does_not_look_straight_at_it(tmp_path):
@@ -204,7 +242,7 @@ def test_a_hole_no_sheet_calls_out_is_listed(tmp_path):
 
 
 def test_an_angled_cone_with_no_bore_is_listed(tmp_path):
-    ck, _ = draw(tmp_path, block(Pos(0, 0, 13) * Rot(0, 25, 0) * Cone(.5, 8, 14)))
+    ck, _ = draw(tmp_path, block(Pos(0, 0, 13) * Rot(0, 25, 0) * Cone(0.5, 8, 14)))
     assert [p for p, _ in problems(ck)] == ['angled_hole_not_called_out'] and 'cone in an angled face' in problems(ck)[0][1]
 
 
@@ -265,34 +303,40 @@ def test_the_label_of_a_view_is_nearer_its_own_view_than_any_other(tmp_path, mon
 
 
 def arrow(tmp_path, monkeypatch, solid, **kw):
-    """[(what _arrow said, how far the tip is from the nearest mouth, is there a centre line, lines or words under the letter)]"""
+    """[(what _arrow said, the nearest tip to a mouth, is there a centre line, lines or words under the letters, the new items, the parent views)]"""
     import dwg
     from shapely.geometry import box
     out = []; real = auxview._arrow
 
-    def spy(sh, std, keep, mouths, d, label):
+    def spy(sh, std, keep, mouths, d, label, *a):
         before = dwg.Sheet(); before.items = list(sh.items); n = len(sh.items)
-        ok = real(sh, std, keep, mouths, d, label); new = sh.items[n:]
-        tip = next(it for it in new if it[0] == 'tri')[1]; letter = box(*dwg._text_box(next(it for it in new if it[0] == 'tx')))
-        gap = min(np.linalg.norm(v.P(p) - q) for v in std.values() for p, _ in mouths for q in tip)
-        out.append((ok, gap, any(it[0] == 'pl' and it[2] == 'ctr' for it in new), sum(g.intersects(letter) for g in part._obstacles(before))))
+        ok = real(sh, std, keep, mouths, d, label, *a); new = sh.items[n:]
+        tips = [it[1] for it in new if it[0] == 'tri']; letters = [box(*dwg._text_box(it)) for it in new if it[0] == 'tx']
+        gap = min(np.linalg.norm(v.P(p) - q) for v in std.values() for p, _ in mouths for t in tips for q in t)
+        out.append((ok, gap, any(it[0] == 'pl' and it[2] == 'ctr' for it in new), sum(g.intersects(q) for g in part._obstacles(before) for q in letters), new, std))
         return ok
     monkeypatch.setattr(auxview, '_arrow', spy)
     ck, _ = draw(tmp_path, solid, **kw)
     return out, ck
 
 
-def test_the_arrow_uses_whichever_part_of_the_face_has_room(tmp_path, monkeypatch):
-    """the arrow points at the face edge the front view shows, wherever along it there is room."""
-    got, ck = arrow(tmp_path, monkeypatch, strut())
-    assert got == [(True, pytest.approx(1.5, abs=.01), False, 0)] * 2 and problems(ck) == []
+def test_the_viewing_line_has_two_arrows_that_point_the_way_the_view_looks(tmp_path, monkeypatch):
+    """as SOLIDWORKS draws it (the owner, 2027-01-02): a line along the face, past both its ends, an arrow at each end, the letter beside each."""
+    got, ck = arrow(tmp_path, monkeypatch, strut()); assert len(got) == 2 and problems(ck) == []
+    for (ok, gap, centre, under, new, std), v, lab in zip(got, ck['aux_views'], 'AB'):
+        assert ok and under == 0 and not centre and [it[3] for it in new if it[0] == 'tx'] == [lab, lab] and all(it[7] == 0 for it in new if it[0] == 'tx')
+        (a, b), = [np.array(it[1]) for it in new if it[0] == 'pl' and it[2] == 'view']; legs = [np.array(it[1]) for it in new if it[0] == 'pl' and it[2] == 'thin']
+        look = -np.array(v['direction'])[[0, 2]]; look /= np.linalg.norm(look)              # the front view shows X and Z
+        assert abs((b - a) @ look) < 1e-6 and np.linalg.norm(b - a) > 40                    # the face is 40 long, at 1:1
+        assert sum(it[0] == 'tri' for it in new) == 2 and len(legs) == 2 and all((q[1] - q[0]) @ look / np.linalg.norm(q[1] - q[0]) == pytest.approx(1, abs=1e-6) for q in legs)
+        assert all(min(np.linalg.norm(q[0] - p) for p in (a, b)) < 1e-6 for q in legs)
 
 
 def test_an_arrow_that_cannot_come_near_is_listed(tmp_path, monkeypatch):
     """holes in the floor of a deep pocket: the letter stays off the part, so the arrow can't be near them. No line ties them: no CAD guide draws one."""
     p = Box(110, 60, 70).cut(Pos(0, 0, 15) * Box(80, 40, 40), *[Pos(x, 0, -5) * Rot(0, 25, 0) * Cylinder(3, 120) for x in (-15, 10)]).solids()[0]
     got, ck = arrow(tmp_path, monkeypatch, p)
-    (ok, gap, centre, under), = got
+    (ok, gap, centre, under, *_), = got
     assert not ok and gap > auxview.FAR_TIP and not centre and under == 0 and problems(ck) == [('aux_arrow_not_clear', 'VIEW A')]
 
 
@@ -315,8 +359,8 @@ def test_the_arrow_of_a_shared_view_points_at_a_hole_seen_on_the_near_side(tmp_p
     p = Cylinder(40, 40).cut(*[Rot(0, 0, k * 60 + 15) * Pos(40, 0, 0) * Rot(0, 60, 0) * Cylinder(3, 40) for k in range(6)]).solids()[0]
     real = auxview._arrow; seen = []
 
-    def spy(sh, std, keep, mouths, d, label):
-        seen.append(any(auxview._whole(v, rim) for v in auxview._lean(std, d) for _, rim in mouths)); return real(sh, std, keep, mouths, d, label)
+    def spy(sh, std, keep, mouths, d, label, *a):
+        seen.append(any(auxview._whole(v, rim) for v in auxview._lean(std, d) for _, rim in mouths)); return real(sh, std, keep, mouths, d, label, *a)
     monkeypatch.setattr(auxview, '_arrow', spy)
     ck, _ = draw(tmp_path, p, auto_align=False)
     assert [c for _, c, _ in views(ck)] == [['6X ⌀6']] and seen == [True]
@@ -327,8 +371,8 @@ def test_the_arrow_goes_to_the_opening_of_a_blind_hole_in_a_round_side(tmp_path,
     p = Cylinder(40, 30).cut(*[Rot(0, 0, k * 360 / 7 + 15) * Rot(0, 90, 0) * Pos(0, 0, 39) * Cylinder(4, 22) for k in range(7)]).solids()[0]
     real = auxview._arrow; ends = []
 
-    def spy(sh, std, keep, mouths, d, label):
-        ends.extend(np.linalg.norm(m[:2]) for m, _ in mouths); return real(sh, std, keep, mouths, d, label)
+    def spy(sh, std, keep, mouths, d, label, *a):
+        ends.extend(np.linalg.norm(m[:2]) for m, _ in mouths); return real(sh, std, keep, mouths, d, label, *a)
     monkeypatch.setattr(auxview, '_arrow', spy)
     ck, _ = draw(tmp_path, p, auto_align=False)
     assert ends and all(r > 39 for r in ends) and [c for _, c, _ in views(ck)] == [['7X ⌀8']]          # the floor is at 28

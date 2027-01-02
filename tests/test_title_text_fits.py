@@ -75,7 +75,7 @@ def test_a_value_never_prints_over_its_own_label(mat):
 
 # ---- the owner, 2026-12-23: text wraps or shrinks if and only if it is too long for its box; a box never changes
 # with its text; the same boxes, size and font on every drawing template ----
-STD = {'DESCRIPTION': dwg.TITLE_H, 'SOURCE': dwg.SOURCE_H}
+STD = {'DESCRIPTION': dwg.TITLE_H, 'SOURCE': dwg.SOURCE_H, 'DOCUMENT TYPE': dwg.SOURCE_H}
 INFOS = [USUAL, LONG, dict(USUAL, units='mm', process='large_weldment', scale='1:2'), dict(USUAL, draft=True),
          dict(USUAL, title='', material='16 GA (.060 ±.005) STEEL\nHR, ASTM A1011 CS TYPE B'),
          dict(LONG, company='A', pn='X', approved='', projection='first')]

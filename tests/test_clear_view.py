@@ -113,4 +113,4 @@ def test_edges_covered_by_solid_do_not_count(tmp_path):
     dims = [('ord', 'front', 'v', 'left', (-153.5, -107, 0), [((-50, -110, 40), 'LEDGE TOP')], {'origin_name': 'BOTTOM'})]
     assert _draw(tmp_path, step, dims)['unclear_dims'] == []
     d = _draw(tmp_path, step, dims, view_mode='hidden lines visible')['unclear_dims']
-    assert 'behind' in [x['problem'] for x in d]
+    assert {'behind', 'along_dashed'} & {x['problem'] for x in d}      # which one depends on the sheet's scale

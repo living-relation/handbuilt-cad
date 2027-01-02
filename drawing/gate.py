@@ -113,7 +113,7 @@ NOT_GATED = {
     'rev_changes': 'every change since the last issue; the ones that need a letter or a triangle are in rev_change_problems (5)',
     'rev_changes_accepted': "named in spec 'rev_same_ok' with the reason (5)",
     'stock_notes': 'what the MATERIAL line leaves out because nobody said it (75)',
-    'no_tolerance_row': "the owner, 2026-12-25: a size with more decimals than the block has rows \"isn't your concern\"; the engineer adds a tolerance as needed (50a)",
+    'no_tolerance_row': "the owner, 2026-12-25: a size the block gives no tolerance \"isn't your concern\"; the engineer adds a tolerance as needed (50a)",
     'decimals_not_given': 'a STEP does not say how many decimals to show; sizes print as modeled (50a)',
     'shown_decimals_fewer': 'the CAD program shows fewer decimals; they print as shown (50a)',
     'repeated_views': 'allowed for a section, a detail or room (45)',

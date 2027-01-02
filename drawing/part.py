@@ -1646,7 +1646,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         if (ax,rr,io) in (spec.get('_radii_skip') or ()): continue
         if rr in spec.get('skip_radii',[]): continue
         main=VIEW_FOR_AXIS[ax]; key=(ax,rr,io); ronly=spec.get('_radii_only')
-        if main not in V or (ronly is not None and key not in ronly): continue
+        if (main not in V and ronly is None) or (ronly is not None and key not in ronly): continue      # an added sheet may leave the standard view off
         def tip_in(v,i):
             """leader tip on the middle part of the arc where the arc itself is drawn in this view, or None. Points come
             from the arc's own faces, never its two ends: an end is tangent to a straight edge, so a covered corner (a
@@ -1702,10 +1702,10 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             cg[(c['axis'],t)].append(c)
         for (ax,t),inst in sorted(cg.items()):
             vn=VIEW_FOR_AXIS[ax]; sh.chamfers.append(dict(view=vn,text=t,count=len(inst)))
-            if spec.get('break_edges') or vn not in V: continue
+            conly=spec.get('_chamfers_only')
+            if spec.get('break_edges') or (vn not in V and conly is None): continue      # an added sheet may leave the standard view off
             if any(float(x)==0 for x in t.split(' X ') if '°' not in x):      # rounds to nothing at the sheet's decimals
                 sh.chamfers[-1].update(shown=False,why='too small to print'); continue
-            conly=spec.get('_chamfers_only')
             if conly is not None and (ax,t) not in conly: continue
             def seen(k,c):
                 v=V[k] if k in V else _probe(spec,solid,k); q=v.P(c['c'])
@@ -1727,13 +1727,6 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         pending.append((V[secslot],at_,t,at_[0]>V[secslot].cx,None)); radius_mark(sh,mid_,r_)
     pending+=texts
     place_leaders(sh,occ,pending,ymin=view_floor(sheet_no))
-    # section caption: under every dimension below the view, named ordinates included (DRAWING-RULES 67)
-    if sec and secslot in V:
-        v=V[secslot]
-        y=side_pos(v,'below',tiers[(id(v),'below')]+1)+2
-        fl=partdims.floor_below(sh,v.bbox())
-        if fl is not None: y=min(y,fl-2.0)
-        sh.txt(v.cx,y,f"SECTION {sec['label']}",h=3.5,bold=True,va='top')
     if sheet_no==1 and spec.get('_build_dir') is not None:
         sh.build_mark=build_mark(sh,V,spec['_build_dir'],_obstacles(sh),keepouts(sheet_no,revrows),73 if spec.get('notes') else view_floor(1),spec.get('pn'))
     info=dict(info0,scale=scale_str(s))
@@ -1745,6 +1738,10 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     if notes: notes_block(sh,14,72,notes,h=2.3,width=128)   # a sheet with no notes has no NOTES block (DRAWING-RULES 56)
     for dt in spec.get('details',[]):
         draw_detail(sh,V[dt['parent']],snapped_detail(solid,dt))
+    # section caption: its letters right above the view, over what stands there, a detail's letter too (ISO 128-3, 6.2.3; DRAWING-RULES 67)
+    if sec and secslot in V:
+        v=V[secslot]
+        dwg.caption_above(sh,v.cx,v.bbox()[3],sec['label'],_obstacles(sh))
     sv=spec.get('aux_views')
     if spec.get('hole_callouts',True) if sv is None else sv:     # auxiliary views: holes no standard view looks straight at (DRAWING-RULES 21c)
         given=defaultdict(list)      # angles the spec dimensions itself
@@ -1769,7 +1766,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
 
 def _detail_body(sh,pv,dt,px,py):
     """the enlarged view of a detail at page (px, py): geometry clipped to its circle, its own named ordinates, feature
-    tags, angle and linear dims in the detail's scale, then its caption under all of them (DRAWING-RULES 68, 71, 73)."""
+    tags, angle and linear dims in the detail's scale, then its caption above all of them (DRAWING-RULES 68, 71, 73)."""
     import partdims
     c=np.asarray(dt['center'],float); R=dt['radius']; sc=dt['scale']; lab=dt['label']
     cu=pv.uv(c); circ=SPoint(cu).buffer(R,64)
@@ -1803,7 +1800,6 @@ def _detail_body(sh,pv,dt,px,py):
     for a in dt.get('angs') or []:      # (vertex, p1, p2, {'r', 'text'})
         vx,p1,p2=a[:3]; q=P(vx)
         with placed(view=lab): partdims.ang(sh,q,[P(p1)-q,P(p2)-q],dict(a[3]) if len(a)>3 else {})
-    low=py-Rd
     for d in dt.get('dims',[]):
         _,p1,p2,orient,off=d[:5]; text=d[5] if len(d)>5 else ''
         L=abs((pv.uv(p2)-pv.uv(p1))[0 if orient=='h' else 1]); own=size_at(lab,'X' if orient=='h' else 'Y',L,exact=not across(p1,p2)[0 if orient=='h' else 1])
@@ -1813,11 +1809,7 @@ def _detail_body(sh,pv,dt,px,py):
         # off < 0 puts the dim below ('h') or left ('v') of the two points; > 0 above or right
         at=(min(a[1],b[1])-abs(off) if off<0 else max(a[1],b[1])+off) if orient=='h' else (min(a[0],b[0])-abs(off) if off<0 else max(a[0],b[0])+off)
         dim_lin(sh,a,b,orient,at,text)
-        if orient=='h': low=min(low,at-TH*1.6)
-    cy=min(py-Rd-3,low-2)
-    fl=partdims.floor_below(sh,box)
-    if fl is not None: cy=min(cy,fl-2.0)
-    sh.txt(px,cy,f"{dt.get('caption') or 'DETAIL '+lab}\nSCALE {scale_str(sc)}",h=3.5,bold=True,va='top')
+    dwg.caption_above(sh,px,py+Rd,f"{dt.get('caption') or lab} ({scale_str(sc)})",_obstacles(sh,hatch=False))      # ISO 128-3, 4.12
 
 BUILD_MARK=(34.0,13.0)      # room the build direction mark takes, along and across its arrow (mm)
 

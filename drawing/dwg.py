@@ -21,27 +21,30 @@ for f in _FONTS:
 _have={f.name for f in font_manager.fontManager.ttflist}
 plt.rcParams['font.family']=[n for n in ('DejaVu Sans','DejaVu Sans Mono','OpenSymbol') if n in _have] or ['DejaVu Sans']
 plt.rcParams['lines.scale_dashes']=False
-plt.rcParams['hatch.linewidth']=0.35
+plt.rcParams['hatch.linewidth']=0.7
 plt.rcParams['pdf.fonttype']=42
 PW,PH=431.8,279.4
 MM2PT=72/25.4
-STY={'vis':(0.50,None),'hid':(0.25,(3.0,1.5)),'ctr':(0.18,(8,1.5,1.5,1.5)),'thin':(0.18,None),
-     'dim':(0.18,None),'border':(0.7,None),'tb':(0.35,None),
-     'expl':(0.30,(0.4,1.4)),'cut':(0.6,(10,2,2,2)),'view':(0.35,(8,1.5,1.5,1.5)),'detail':(0.5,(7,1.8)),'tan':(0.18,(1.2,0.9)),'bend':(0.25,(4.0,2.0))}
-# 'bend' = a flat pattern's bend lines: thin dashed (DRAWING-RULES 82)
-# 'expl' = dotted assembly lines in exploded views; 'tan' = tangent edges, in every view and every line mode: thinner and
-# with shorter dashes than hidden lines ('hid') so the two read apart (DRAWING-RULES 14)
+# two line widths, 1:2, line group 0.5 (ISO 128-24 table 2): wide 0.5 mm, narrow 0.25 mm; the frame 0.7 mm (ISO 5457)
+WIDE,NARROW=0.50,0.25
+STY={'vis':(WIDE,None),'hid':(NARROW,(3.0,0.75)),'ctr':(NARROW,(6,0.75,0.2,0.75)),'thin':(NARROW,None),
+     'dim':(NARROW,None),'border':(0.7,None),'tb':(WIDE,None),
+     'expl':(NARROW,(0.4,1.4)),'cut':(WIDE,(12,1.5,0.5,1.5)),'view':(NARROW,(12,1.5,0.5,1.5)),'detail':(NARROW,None),'tan':(NARROW,None),'bend':(NARROW,(3.0,0.75))}
+# continuous narrow lines (ISO 128-24, 01.1): 'detail' = the circle
+# round a detail (.12), 'tan' = tangent edges (.1, DRAWING-RULES 14); 'cut' = the cutting plane, long-dashed dotted wide (04.2); 'view' = the viewing line of an auxiliary view
+# 'expl' = dotted assembly lines in exploded views; 'bend' = a flat pattern's bend lines: dashed, the owner's own rule (82), where
+# ISO 128-24 has a continuous narrow line (01.1.11), which looks the same as the lines that place the holes
 DXF_LAYER={'vis':('VISIBLE','CONTINUOUS',7),'hid':('HIDDEN','HIDDEN',8),'ctr':('CENTER','CENTER',1),'thin':('THIN','CONTINUOUS',7),
      'dim':('DIM','CONTINUOUS',3),'border':('BORDER','CONTINUOUS',7),'tb':('TITLE','CONTINUOUS',7),
-     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'view':('VIEWPLANE','DASHDOT',1),'detail':('DETAIL','DASHED',5),'tan':('TANGENT','DOT',7),'bend':('BEND','DASHED',6)}
+     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'view':('VIEWPLANE','DASHDOT',1),'detail':('DETAIL','CONTINUOUS',5),'tan':('TANGENT','CONTINUOUS',7),'bend':('BEND','DASHED',6)}
 TH=3.0  # standard text height mm
 # ---------------- units and the "unless otherwise specified" block ----------------
 # Units follow the model (DRAWING-RULES 43; the owner 2026-12-21): the STEP file's length unit (or the Fusion design
 # unit the agent read, spec 'model_units'), never assumed. A model whose unit cannot be read leaves the UNITS box blank,
 # the tolerance block without its unit line and linear rows, and a warning; only the math falls back to mm.
 # The engine works in mm inside: only printed length values are converted (dlen).
-# The tolerance block is the owner's one simple block for every process (DRAWING-RULES 58, tol_block): .X / .XX /
-# .XXX (mm: X.X / X.XX), ANGLES ±1°, ASME Y14.5. A spec's 'tol' replaces the generated block, but never in other units
+# The tolerance block is one ISO class with its numbers by size (DRAWING-RULES 58, tol_block), ANGLES ±1°,
+# TOLERANCING ISO 8015. A spec's 'tol' replaces the generated block, but never in other units
 # than the sheet's (check_tol raises TolUnitsMismatch).
 # Edge-break notes do not belong here (docs/CNC-MACHINING-RULES.md CNC-EDGE-BREAK, DRAWING-RULES 19):
 # never auto-applied, and only a leader note after the user approves one.
@@ -143,7 +146,7 @@ def apply_material(spec):
 
 def _tol_num(v,inch):
     s=f"{v:.6f}".rstrip('0').rstrip('.')
-    return s[1:] if inch and s.startswith('0.') else s
+    return s
 
 # DRAWING-RULES 58: the processes a part can name in its process note (spec `process`, several allowed, e.g.
 # 'laser, press_brake' or 'PROCESS: MJF, PA12'). key -> (choice label, kind, whole-word pattern). The kind picks the
@@ -338,59 +341,41 @@ def check_process(spec,template,rev=None):
         raise ProcessQuestion(f"{pn}: cut only, but the process note {p!r} names no cut method.",CUT_METHODS)
     return dict(process_route=route,process_confirmed=True)
 
-# One simple tolerance block for every process (DRAWING-RULES 58): .X / .XX / .XXX rows (mm: X / X.X / X.XX),
-# ANGLES ±1°, ASME Y14.5; angles in whole degrees only.
-# The owner, 2026-12-26: defaults by decimal places, whatever the part size, in the numbers people normally use, looser
-# only where a process cannot hold them. Each row has a named shop or engineering source (the table in DRAWING-DETAILS
-# 58); this replaces the 2026-12-22 rule that every row is a value from an ISO general-tolerance class.
-# How a row was filled from its source: from a range, .XX takes the looser end and .XXX the tighter; from one number,
-# .XXX takes it and .XX is the next looser two-decimal step; .X is the smallest one-decimal value still looser than .XX.
-# The owner, 2026-12-28 and 2026-12-29: ±2 on a whole mm is far too loose; the rows match what other shops publish. So a
-# whole mm takes ±1 where the shops' numbers are under 1 mm, and ±0.5 on the CAD and nylon XY rows (his numbers, which shops
-# hold). Each value is kept here in mm; the inch block prints it converted and rounded to the row's decimals, never under
-# ±.1 on .X, because the next one-decimal step down is ±0.
-TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
-    'CAD':(0.5,0.25,0.13),           # .1 / .01 / .005   machined metal, unnamed; router, thin laser, thin punch
-    'CUT .010':(1.0,0.5,0.25),       # .1 / .02 / .010   laser 1/4 in and up, waterjet, saw, machined plastic or wood
-    'PUNCH .015':(1.0,0.5,0.38),     # .1 / .02 / .015   punch over .13 in
-    'BENT':(1.0,0.5,0.25),           # .1 / .02 / .010   sheet metal and bar bent on a press brake with a die
-    'ROUGH':(2.0,1.5,0.76),          # .1 / .06 / .030   welded sheet metal, plasma
-    'LARGE WELDMENT':(5.0,3.2,1.6),  # .2 / .13 / .063   large weldments
-    # 3D prints, one block per print method (the owner, 2026-12-26): width and length (XY, within a layer) and height
-    # (Z, across the layers, the build direction) hold differently. PRINT_Z gives each method's height row.
-    'NYLON Z':(1.0,0.6,0.42),        # .1 / .02 / .017   nylon by SLS, or with no method named: height
-    'PRINT XY':(0.5,0.4,0.3),        # .1 / .02 / .012   SLS, SLA, and nylon with no method named: width and length
-    'FDM XY':(1.0,0.8,0.5),          # .1 / .03 / .020   FDM and a print whose method is not named: width and length
-    'SLA Z':(2.0,0.8,0.64),          # .1 / .03 / .025   SLA: height
-    'MJF':(0.5,0.4,0.3),             # .1 / .02 / .012   MJF in any material, the same in every direction, or a percent of the size (the owner, 2027-01-01)
-    'LAYER Z':(2.0,1.0,0.89),        # .1 / .04 / .035   SLS, FDM and unnamed: height (FDM's is an estimate, no source)
+# The tolerance block names an ISO tolerance class and prints that class's own numbers (DRAWING-RULES 58; the owner, 2027-01-02:
+# "All tolerance blocks and drawing dimensions must conform to ISO standards"). In ISO the size itself picks its tolerance, not
+# how many decimals it is printed with. Angles stay whole degrees, ANGLES ±1°, and carry no standard's name.
+# Each class: (smallest size it covers, ((up to and including, ±), ...)), mm. ISO 2768 m, c, v: ISO 2768-1:1989 table 1, kept
+# unchanged by ISO 2768:2026. ISO 13920 A, B: ISO 13920:2023 table 1. Links: DRAWING-DETAILS 58.
+TOL_STD={
+    'ISO 2768-m':(0.5,((6,0.1),(30,0.2),(120,0.3),(400,0.5),(1000,0.8),(2000,1.2),(4000,2.0))),
+    'ISO 2768-c':(0.5,((3,0.2),(6,0.3),(30,0.5),(120,0.8),(400,1.2),(1000,2.0),(2000,3.0),(4000,4.0))),
+    'ISO 2768-v':(3.0,((6,0.5),(30,1.0),(120,1.5),(400,2.5),(1000,4.0),(2000,6.0),(4000,8.0))),
+    'ISO 13920-A':(2.0,((400,1.0),(1000,2.0),(2000,3.0),(4000,4.0),(8000,5.0))),
+    'ISO 13920-B':(2.0,((30,1.0),(400,2.0),(1000,3.0),(2000,4.0),(4000,6.0),(8000,8.0))),
 }
-# Which row each process takes. Another tolerance is the engineer's to put beside its own dimension, never the program's.
+# Which class each process takes. Another tolerance is the engineer's to put beside its own dimension, never the program's.
 TOL_CLASS={
-    'generic':'CAD',              # anything that names no process
-    'mill':'CAD','turn':'CAD',    # machined metal
-    'router':'CAD','laser':'CAD','co2_laser':'CAD','punch':'CAD',   # laser and punch: thin stock, see THICK_CUT
-    'pcb':'CAD',                  # as an assembly of parts that name no process: board drawings show assembled boards, not bare ones (the owner, 2026-12-30)
-    'brake_die':'CAD',            # machined metal; its ground surfaces: GROUND_TOL
-    'waterjet':'CUT .010',
-    'press_brake':'BENT',
-    'welded_sheet':'ROUGH','plasma':'ROUGH',
-    'saw':'CUT .010',             # the same numbers as bent: a sawn and bent bar is bent metal like any other (the owner, 2027-01-01)
-    'large_weldment':'LARGE WELDMENT',
-    'mjf':'MJF','sls':'PRINT XY','sla':'PRINT XY','fdm':'FDM XY','printed':'FDM XY',   # width and length; height: PRINT_Z
+    'generic':'ISO 2768-m',                          # anything that names no process
+    'mill':'ISO 2768-m','turn':'ISO 2768-m',         # metal and plastic
+    'router':'ISO 2768-m','laser':'ISO 2768-m','co2_laser':'ISO 2768-m','punch':'ISO 2768-m',   # laser and punch: thin stock, see THICK_CUT
+    'pcb':'ISO 2768-m',                              # never printed: an assembled board refers to its parts (58e)
+    'brake_die':'ISO 2768-m',                        # machined metal; its ground surfaces: GROUND_TOL
+    'waterjet':'ISO 2768-c','saw':'ISO 2768-c','press_brake':'ISO 2768-c',
+    'plasma':'ISO 2768-v',
+    'welded_sheet':'ISO 13920-A','large_weldment':'ISO 13920-B',
+    'mjf':'ISO 2768-c','sls':'ISO 2768-c','sla':'ISO 2768-c','fdm':'ISO 2768-c','printed':'ISO 2768-c',   # width and length; height: PRINT_Z
 }
-PRINT_Z={'mjf':'MJF','sls':'LAYER Z','sla':'SLA Z','fdm':'LAYER Z','printed':'LAYER Z'}
-SOFT_CLASS='CUT .010'         # machined plastics and wood
-NYLON_KEYS=('sls','printed')   # prints that take NYLON Z (and PRINT XY) when the material or the note says nylon
-PRINT_PERCENT={'MJF':0.3,'PRINT XY':0.3,'FDM XY':0.5}   # a print's tolerance grows with its size: this percent of it, when that is more than the row
-_NYLON=re.compile(r'(?<![A-Za-z0-9])(?:NYLON|POLYAMIDE|PA[\s-]?\d{1,2})(?![0-9])',re.I)
-# thicker stock: key -> (thickness in inches, True when that thickness itself is already the thicker row, the row).
+# a 3D print's height (Z, along the build direction), looser than its width and length; MJF holds the same every way (the owner, 2027-01-01)
+PRINT_Z={'mjf':'ISO 2768-c','sls':'ISO 2768-v','sla':'ISO 2768-v','fdm':'ISO 2768-v','printed':'ISO 2768-v'}
+WOOD_CLASS='ISO 2768-c'       # machined wood
+# thicker stock: key -> (thickness in inches, True when that thickness itself is already the thicker class, the class).
 # Laser and CO2 laser change at 1/4 in (1/4 itself is thicker); punch changes over .13 in. Waterjet, plasma and a
-# router keep their row at any thickness.
-THICK_CUT={'laser':(0.25,True,'CUT .010'),'co2_laser':(0.25,True,'CUT .010'),'punch':(0.13,False,'PUNCH .015')}
+# router keep their class at any thickness.
+THICK_CUT={'laser':(0.25,True,'ISO 2768-c'),'co2_laser':(0.25,True,'ISO 2768-c'),'punch':(0.13,False,'ISO 2768-c')}
 ANGLE_TOL_LONG=2.0            # sheet metal bends longer than 24 in (spec long_bends)
 _DEC_SKIP=('laser_engrave','harness')   # marks only / harness block of its own
 WELD_KINDS=('welded_sheet','large_weldment')
+ISO_LINE='TOLERANCING ISO 8015'         # the drawing follows the ISO rules for reading tolerances (ISO 8015:2011, 5.1)
 
 def weld_kind_question(process=None,pn=None):
     """a ProcessQuestion when the process note says welded but not which kind (DRAWING-RULES 58a): welded sheet metal and
@@ -406,47 +391,40 @@ def print_keys(process=None):
     ks=[k for k in process_keys(process) if k in PRINT_Z]
     return [k for k in ks if k!='printed'] or ks
 
-def tol_classes(process=None,material=None,t_mm=None,axis='z'):
-    """the TOL_STD rows a process note's block is made from (DRAWING-RULES 58), in TOL_STD order: one per named process
-    (none named: the generic one), one more for machined plastic or wood and for a laser or punch cut in thicker stock.
-    A 3D print gives its height row (axis 'z', the looser one, so right for any size when the build direction is not
-    known) or its width and length row (axis 'xy'). A note that says welded without the kind raises ProcessQuestion."""
+def tol_class(process=None,material=None,t_mm=None,axis='z'):
+    """the one TOL_STD class a process note's block names (DRAWING-RULES 58, 58b): the loosest of its processes (none named: the
+    generic one), machined wood and a laser or punch cut in thicker stock included. A welded part takes its ISO 13920 class, the
+    standard for the finished weldment, whatever else is done to it. A 3D print gives its height class (axis 'z', the looser one,
+    so right for any size when the build direction is not known) or its width and length class (axis 'xy'). A note that says
+    welded without the kind raises ProcessQuestion."""
     q=weld_kind_question(process)
     if q: raise q
     pk=print_keys(process)
     keys=[k for k in process_keys(process) if k in TOL_CLASS and (k not in PRINT_Z or k in pk)]
-    nylon=bool(_NYLON.search(f'{material or ""} {process or ""}'))
-    def row(k):
-        if k in NYLON_KEYS and nylon: return 'NYLON Z' if axis=='z' else 'PRINT XY'
-        return PRINT_Z[k] if k in PRINT_Z and axis=='z' else TOL_CLASS[k]
-    cls={row(k) for k in keys} or {TOL_CLASS['generic']}
-    if material_kind(material) in ('plastic','wood') and process_kind(process) in ('machined','generic',''):
-        cls.add(SOFT_CLASS)
+    cls={PRINT_Z[k] if k in PRINT_Z and axis=='z' else TOL_CLASS[k] for k in keys} or {TOL_CLASS['generic']}
+    if material_kind(material)=='wood' and process_kind(process) in ('machined','generic',''): cls.add(WOOD_CLASS)
     for k in keys:
         if t_mm is not None and k in THICK_CUT:
-            lim,incl,row=THICK_CUT[k]; lim*=MM_PER_IN
-            if t_mm>lim+1e-9 or (incl and t_mm>=lim-1e-6): cls.add(row)
-    return tuple(c for c in TOL_STD if c in cls)
+            lim,incl,c=THICK_CUT[k]; lim*=MM_PER_IN
+            if t_mm>lim+1e-9 or (incl and t_mm>=lim-1e-6): cls.add(c)
+    return [c for c in TOL_STD if c in cls][-1]      # TOL_STD runs from tight to loose, the welded classes last
 
-def mm_rows(process=None,material=None,t_mm=None,axis='z'):
-    """the mm block's (X, X.X, X.XX) values, from TOL_STD; several processes: the loosest of each row, so no
-    step is held tighter than it can make. axis: a 3D print's height ('z') or width and length ('xy') rows."""
-    rows=[TOL_STD[c] for c in tol_classes(process,material,t_mm,axis)]
-    return tuple(max(r[i] for r in rows) for i in range(3))
+PRINT_MAX=1000      # mm: the largest size whose number a 3D print's block spells out, so both its classes fit the box
 
-def _in_rows(mm):
-    """mm rows as the inch block prints them: converted and rounded (half up) to 1, 2 and 3 decimals, .X never under .1."""
-    x,xx,xxx=(math.floor(v/MM_PER_IN*10**d+0.5+1e-9)/10**d for v,d in zip(mm,(1,2,3)))
-    return max(x,.1),xx,xxx
+def class_rows(cls,k,most=None):
+    """a class's lines in the block, three sizes to a line: '0.5 TO 6 ±0.1   TO 30 ±0.2   TO 120 ±0.3'; inches: the same sizes
+    and tolerances converted, sizes to 2 decimals and tolerances to 3."""
+    lo,bands=TOL_STD[cls]; bands=[b for b in bands if most is None or b[0]<=most]; f=lambda v:f"{v:g}"; t=f
+    if k=='in':
+        f,t=(lambda v,d=d:f"{math.floor(v/MM_PER_IN*10**d+.5)/10**d:.{d}f}" for d in (2,3))
+    cells=[(f"{f(lo)} " if i==0 else '')+f"TO {f(up)} ±{t(tol)}" for i,(up,tol) in enumerate(bands)]
+    return ['  '+'   '.join(cells[i:i+3]) for i in range(0,len(cells),3)]
 
-def dec_rows(process=None,material=None,t_mm=None,axis='z'):
-    """the inch block's (.X, .XX, .XXX) values: the mm rows converted and rounded (half up) to 1, 2 and 3 decimals,
-    so both blocks allow the same amount per row; .X is never under .1 (a whole mm holds ±0.5, one decimal of an inch cannot)."""
-    return _in_rows(mm_rows(process,material,t_mm,axis))
-
-def _mm_tol(v,d):
-    """a mm tolerance with its row's decimals, or more when the value needs them (±0.5 on the X row, ±0.25 on X.X)."""
-    return f"±{v:.{max(d,len(f'{v:g}'.partition('.')[2]))}f}"
+def class_covers(tol,size,k):
+    """True when a printed size (a number in unit k) lies in the sizes of every ISO class the block text names."""
+    named=[c for c in TOL_STD if re.search(re.escape(c)+r'(?!\w)',str(tol or ''))]
+    mm=size*(MM_PER_IN if k=='in' else 1)
+    return all(TOL_STD[c][0]-.005<=mm<=TOL_STD[c][1][-1][0]+.005 for c in named)
 
 # harness wire / cable length: plus only (never short); bands: up to (in, mm), plus (in, mm); last band is a percent
 HARNESS_LEN=(((12,300),(1.0,25)),((60,1500),(2.0,50)),((120,3000),(4.0,100)),((300,7500),(6.0,150)),(None,(5,5)))
@@ -456,12 +434,12 @@ GROUND_TOL=(.0008,0.02)   # a press brake punch or die: its ground surfaces (DRA
 ENGRAVE_POS=(.020,0.5)    # laser engraved / marked text and logos: position of the mark
 
 def _shop_num(v,k,dec=3):
-    """a shop-block value: inches with dec decimals and no leading zero (.020, .50), mm as typed (0.08, 1.0)."""
-    if k=='in': return f"{v:.{dec}f}".lstrip('0') if v<1 else f"{v:.{dec}f}"
+    """a shop-block value: inches with dec decimals (0.020, 0.50), mm as typed (0.08, 1.0)."""
+    if k=='in': return f"{v:.{dec}f}"
     s=_tol_num(v,False); return s if '.' in s else s+'.0'
 
 def _rows(title,rows,head):
-    return '\n'.join([head,title]+rows+["INTERPRET PER ASME Y14.5-2018"])
+    return '\n'.join([head,title]+rows+[ISO_LINE])
 
 def harness_tol_block(k):
     """harness block (DRAWING-RULES 58): wire / cable length plus only (never short) by length band, positions along
@@ -478,10 +456,10 @@ def engrave_line(k):
 _UNIT_HEAD={'in':"DIMENSIONS ARE IN INCHES",'mm':"DIMENSIONS ARE IN MILLIMETERS"}
 
 def with_engrave(block,process=None,u=None):
-    """add the engraved-marks line (before the ASME line) when the process note names laser engraving / marking."""
+    """add the engraved-marks line (before the ISO line) when the process note names laser engraving / marking."""
     k=units_key(u) or UNITS
     if k is None or 'laser_engrave' not in process_keys(process) or 'ENGRAVED MARKS' in block: return block
-    lines=block.split('\n'); at=len(lines)-1 if lines[-1].startswith('INTERPRET') else len(lines)
+    lines=block.split('\n'); at=len(lines)-1 if lines[-1].endswith(ISO_LINE) else len(lines)
     return '\n'.join(lines[:at]+[engrave_line(k)]+lines[at:])
 
 def is_brake_die(process=None):
@@ -496,7 +474,7 @@ def with_ground(block,process=None,u=None):
     k=units_key(u) or UNITS
     if k is None or not is_brake_die(process): return block
     lines=block.split('\n'); at=next(i for i,l in enumerate(lines) if l.strip().startswith('ANGLES'))
-    return '\n'.join(lines[:at]+['  '+ground_line(k)]+lines[at:])
+    return '\n'.join(lines[:at]+[ground_line(k)]+lines[at:])
 
 def die_notes_missing(process,notes):
     """what a press brake punch or die's notes do not say, in plain words (DRAWING-RULES 58d): the hardness, which surfaces are
@@ -534,11 +512,6 @@ def finish_note(spec):
         raise ValueError(f"{spec.get('pn')}: the finish is {fin!r} but a note says FINISH: {typed!r}: one of them is wrong (DRAWING-RULES 43)")
     return notes+[f"FINISH: {fin}."] if fin and not typed else notes
 
-def _pad(t,x):
-    """t with spaces added until it is x mm wide at 1 mm text height, so columns line up in the sheet's font."""
-    while _tw(t+' ',1.0)<=x: t+=' '
-    return t
-
 BUILD_AXES={'X':(1,0,0),'Y':(0,1,0),'Z':(0,0,1)}
 
 def build_direction(spec):
@@ -550,12 +523,6 @@ def build_direction(spec):
     if not m: raise ValueError(f"{(spec or {}).get('pn')}: spec 'build_direction' must be a model axis such as '+Z' or '-Y', got {v!r} (DRAWING-RULES 58c)")
     return np.array(BUILD_AXES[m.group(2).upper()],float)*(-1 if m.group(1)=='-' else 1)
 
-def percent_line(parts):
-    """the line under the rows for a print whose tolerance grows with its size, the loosest of the (process, material) pairs; [] when
-    none does (DRAWING-RULES 58c)."""
-    p=[PRINT_PERCENT[c] for q in parts for c in tol_classes(*q,axis='xy') if c in PRINT_PERCENT]
-    return [f"  OR ±{max(p):g}% OF SIZE IF LARGER"] if p else []
-
 def print_columns(process=None,build_dir=False):
     """True when the block shows a 3D print's two columns, XY and Z: the note names a print that holds
     its height differently (not MJF) and the build direction is given."""
@@ -564,56 +531,41 @@ def print_columns(process=None,build_dir=False):
 ASM_TOL='REFER TO COMPONENT DRAWINGS'      # an assembly's whole tolerance: its parts' own stack up (the owner, 2027-01-02)
 
 def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=False):
-    """the tolerance block for units u ('in' or 'mm'), the process note, the material and the thickness of a cut
-    part (DRAWING-RULES 58): one simple block, .X / .XX / .XXX (mm: X / X.X / X.XX) with the values of each process
-    (mm_rows, dec_rows), ANGLES ±1°, INTERPRET PER ASME Y14.5-2018. Harness: its own length block. Laser engraving adds a
-    mark-position line. A press brake punch or die adds a ground-surfaces line (58d). Units not known: no unit line and no linear rows, only angles and the ASME line.
-    A part made by more than one process gets one set, each row the loosest of its processes (DRAWING-RULES 58b).
-    A 3D print whose build direction is given (build_dir) gets two columns, XY (width and length) and Z (height, along the
-    build direction); with no build direction it gets one column, the height values (DRAWING-RULES 58c).
+    """the tolerance block for units u ('in' or 'mm'), the process note, the material and the thickness of a cut part
+    (DRAWING-RULES 58): the ISO class of the process (tol_class) with its own numbers by size (class_rows), ANGLES ±1°,
+    TOLERANCING ISO 8015. Harness: its own length block. Laser engraving adds a mark-position line. A press brake punch or die
+    adds a ground-surfaces line (58d). Units not known: no unit line and no lengths, only angles and the ISO line.
+    A part made by more than one process gets one class, the loosest of its processes (DRAWING-RULES 58b).
+    A 3D print whose build direction is given (build_dir) gets two classes, XY (width and length) and Z (height, along the build
+    direction); with no build direction it gets one, the height class (DRAWING-RULES 58c).
     An assembly, a sub-assembly and an assembled circuit board get no tolerances: REFER TO COMPONENT DRAWINGS (DRAWING-RULES 58e)."""
     k=units_key(u) or UNITS
     if str(process or '').strip().lower()=='assembly' or process_kind(process)=='pcb':
-        return '\n'.join([_UNIT_HEAD.get(k,"UNITS NOT SET: SEE MODEL"),"TOLERANCES:","  "+ASM_TOL,"INTERPRET PER ASME Y14.5-2018"])
-    ang=f"  ANGLES ±{_tol_num(angle or ANGLE_TOL,False)}°"
-    if k is None:
-        return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",ang,"INTERPRET PER ASME Y14.5-2018"])
+        return '\n'.join([_UNIT_HEAD.get(k,"UNITS NOT SET: SEE MODEL"),"TOLERANCES:","  "+ASM_TOL,ISO_LINE])
+    ang=f"ANGLES ±{_tol_num(angle or ANGLE_TOL,False)}°"
+    if k is None: return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",ang,ISO_LINE])
     if process_kind(process)=='harness': return harness_tol_block(k)
-    pct=percent_line([(process,material)])
-    if print_columns(process,build_dir):   # a 3D print with its build direction: width and length, and height
-        if k=='mm':
-            cells=[(n,_mm_tol(a,d),_mm_tol(b,d)) for n,d,a,b in zip(('X','X.X','X.XX'),(0,1,2),mm_rows(process,material,t_mm,'xy'),mm_rows(process,material,t_mm,'z'))]
-        else:
-            f=lambda v,d:f"±{v:.{d}f}".replace('±0.','±.')
-            cells=[(n,f(a,d),f(b,d)) for n,d,a,b in zip(('.X','.XX','.XXX'),(1,2,3),dec_rows(process,material,t_mm,'xy'),dec_rows(process,material,t_mm,'z'))]
-        c1=_tw("TOLERANCES:",1.0)+1.6; c2=c1+max(_tw(a,1.0) for _,a,_b in cells)+2.4
-        rows=[_pad(_pad('  '+n,c1)+a,c2)+b for n,a,b in cells]
-        return with_engrave('\n'.join([_UNIT_HEAD[k],_pad(_pad("TOLERANCES:",c1)+'XY',c2)+'Z']+rows+pct+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
-    mm=mm_rows(process,material,t_mm)
-    x,xx,xxx=_in_rows(mm)
-    if k=='mm':
-        a,b,c=mm
-        rows=[f"  X     {_mm_tol(a,0)}",f"  X.X   {_mm_tol(b,1)}",f"  X.XX  {_mm_tol(c,2)}"]
-        head="DIMENSIONS ARE IN MILLIMETERS"
+    if print_columns(process,build_dir):
+        axes=[(f"{w}, {c}:",c) for w,c in (('WIDTH AND LENGTH (XY)',tol_class(process,material,t_mm,'xy')),('HEIGHT (Z)',tol_class(process,material,t_mm,'z')))]
     else:
-        rows=[f"  {p:<6}±{v:.{len(p)-1}f}".replace('±0.','±.') for p,v in (('.X',x),('.XX',xx),('.XXX',xxx))]
-        head="DIMENSIONS ARE IN INCHES"
-    return with_engrave(with_ground('\n'.join([head,"TOLERANCES:"]+rows+pct+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k),process,k)
+        c=tol_class(process,material,t_mm); axes=[(f"SIZES AND DISTANCES, {c}:",c)]
+    rows=[l for head,c in axes for l in [head]+class_rows(c,k,PRINT_MAX if print_keys(process) else None)]
+    end=[ang,ISO_LINE] if len(axes)==1 else [f"{ang}   {ISO_LINE}"]      # two classes: one line less, so the text stays readable
+    return with_engrave(with_ground('\n'.join([_UNIT_HEAD[k]]+rows+end),process,k),process,k)
 
 DEFAULT_TOL=tol_block('in')   # the default block (inches); a metric drawing uses tol_block('mm', process)
 
 class TolUnitsMismatch(ValueError):
     """a spec 'tol' block names other units than the sheet's."""
 
-_TOL_MM=re.compile(r'MILLIMET|\bMM\b|ISO\s*2768',re.I)
+_TOL_MM=re.compile(r'MILLIMET|\bMM\b',re.I)
 _TOL_IN=re.compile(r'\bINCH(ES)?\b|\d\s*"',re.I)
 
 def tol_units(text):
-    """the units a tolerance block names: {'mm'}, {'in'}, both, or none (ISO 2768 counts as mm, unless the block
-    says its rows are in inches)."""
-    t=str(text or '')
-    if re.search(r'ISO\s*2768-\w\s*\(IN INCHES\)',t,re.I) and not re.search(r'MILLIMET|\bMM\b',t,re.I): return {'in'}
-    return ({'mm'} if _TOL_MM.search(t) else set())|({'in'} if _TOL_IN.search(t) else set())
+    """the units a tolerance block names: {'mm'}, {'in'}, both, or none. An ISO 2768 or ISO 13920 class counts as mm, unless the
+    block says inches (its numbers are then the class's own, converted)."""
+    t=str(text or ''); inch=bool(_TOL_IN.search(t))
+    return ({'mm'} if _TOL_MM.search(t) or (not inch and re.search(r'ISO\s*(?:2768|13920)',t,re.I)) else set())|({'in'} if inch else set())
 
 
 def check_tol(tol,u=None):
@@ -640,7 +592,7 @@ def source_name(src):
 # ---- printed sizes (DRAWING-RULES 50a): the drawing never picks a precision. A size prints the model's own number.
 NORMAL_PLACES={'in':2,'mm':1}    # what a size with no exact number is rounded to; never a fill: 10 prints 10 (the owner, 2026-12-25)
 EXACT_PLACES={'in':4,'mm':3}     # the most decimals a model size is read as an exact number with
-ROW_PLACES={'in':3,'mm':2}       # the finest row of the simple tolerance block (DRAWING-RULES 58)
+ROW_PLACES={'in':3,'mm':2}       # the most decimals of a size made in the other unit (DRAWING-RULES 50a)
 TYPED=[]        # the sizes typed by the engineer, for the drawing being made (typed.py); [] when nothing says
 SHOWN={}        # how the CAD program shows sizes in this model (typed.shown): {} when nothing says
 PRINTED={}      # every size printed, {text: decimals}: size_checks lists the ones the tolerance block has no row for
@@ -722,7 +674,7 @@ def _as_shown(v,rule,clean=5):
 def said_places(x_mm,k,kind=None):
     """decimals the source gives this size, in unit k, or None when it says nothing (DRAWING-RULES 50a), first that applies: as the
     program shows that dimension, as the engineer typed it (both a row in TYPED), the program's display setting (SHOWN). A size
-    given in the other unit keeps its tolerance row (X.XX mm is .XXX in; finer: the finest row)."""
+    given in the other unit prints one place more in inches, one less in mm (X.XX mm is 0.XXX in), at most ROW_PLACES."""
     v,clean=(round(float(x_mm),5)/MM_PER_IN,7) if k=='in' else (float(x_mm),5); own=exact_places(x_mm,k); shift=1 if k=='in' else -1; t=None
     row=lambda n,u:n if u==k else max(min(n+shift,ROW_PLACES[k]),NORMAL_PLACES[k] if own is None else own)
     if TYPED:
@@ -750,7 +702,7 @@ def size_places(x_mm,u=None,kind=None):
 
 def dlen(x_mm,u=None,kind=None,least=0,worked_out=False,exact=True):
     """a printed length from a value in mm, in the drawing's units, with the decimals of size_places: 2.15 -> 2.15, 50 -> 50;
-    inches without a leading zero (ASME Y14.5), .1875, .5. Give it the model's own value, never one already rounded.
+    a size under 1 keeps its zero, 0.1875, 0.5 (DRAWING-RULES 50). Give it the model's own value, never one already rounded.
     least: the fewest places for a size with no exact number (a bend radius, a weld leg). worked_out: a number the drawing works
     out itself (a bend allowance), never read as exact. exact False: a place on a blank that depends on one: the normal places
     too, but it is a dimension, so the engineer can add decimals to it (DRAWING-RULES 50c)."""
@@ -760,9 +712,6 @@ def dlen(x_mm,u=None,kind=None,least=0,worked_out=False,exact=True):
     own=n
     if not worked_out: n=added_places(round(float(x_mm),5)/MM_PER_IN if k=='in' else x_mm,n,kind,7 if k=='in' else 5)
     s=places_text(round(float(x_mm),5)/MM_PER_IN,n,7) if k=='in' else places_text(x_mm,n)
-    if k=='in':
-        if s.startswith('0.'): s=s[1:]
-        elif s.startswith('-0.'): s='-'+s[2:]
     s=s[1:] if s.startswith('-') and not s.strip('-.0') else s
     if not worked_out and s.strip('.0'):       # the 0 a dimension starts from has no tolerance
         PRINTED[s]=n
@@ -890,7 +839,8 @@ def size_checks(sheets,tol=None):
     rows={len(m[1].partition('.')[2]) for m in re.finditer(r'(?<![\w.])(X?\.X+|X)(?![\w.°])',str(tol or ''))}
     on=lambda s:sorted({i for i,t in texts+names if re.search(r'(?<![\d.(:/#A-QS-Z-])'+re.escape(s)+r'(?![\d)°:/X]|\.\d)',t)})       # not a count (2X), a scale or a tag
     listed=lambda sizes:[dict(sheet=i,size=s) for i,s in sorted((i,s) for s in sizes for i in on(s))]
-    no_row=listed(s for s,n in PRINTED.items() if rows and n not in rows)
+    k=(list(tol_units(tol)) or [UNITS])[0]
+    no_row=listed(s for s,n in PRINTED.items() if (rows and n not in rows) or not class_covers(tol,float(s),k))
     added=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if added_tolerance(t) and 'MATERIAL:' not in t and not _STOCK_TOL.search(t)]
     return dict(leaders_not_bent=leaders_not_bent(sheets),leader_crossings=leader_crossings(sheets),callouts_on_part=[dict(sheet=i,text=str(t).replace('\n',' ')) for i,sh in enumerate(sheets,1) for t in getattr(sh,'on_part',[])],no_tolerance_row=no_row,decimals_not_given=listed(PLAIN),
                 shown_decimals_fewer=[dict(q,model=SHOWN_LESS[q['size']]) for q in listed(SHOWN_LESS)],typed_decimals_differ=sorted(TYPED_CLASH),added_tolerances=added)
@@ -1000,6 +950,7 @@ class Sheet:
         t=np.linspace(0,2*np.pi,n+1); s.pl(np.c_[c[0]+r*np.cos(t),c[1]+r*np.sin(t)],sty)
     def txt(s,x,y,t,h=TH,ha='center',va='center',rot=0,bold=False,bg=False,layer='TEXT'):
         s.items.append(('tx',x,y,str(t),h,ha,va,rot,bold,bg,layer))
+        if rot not in (0,90): s.rects.append(_text_box(s.items[-1])); return
         t=str(t); w=_tw(t,h,bold); n=t.count('\n')+1; H=n*h*1.6
         if rot==90: w,H=H,w
         x0={'left':x,'right':x-w,'center':x-w/2}[ha] if rot!=90 else ({'bottom':x-w,'top':x,'center':x-w/2}[va] if False else x-w/2)
@@ -1068,7 +1019,13 @@ def _tw(t,h,bold=False):
     """width (mm) of text t at height h as the sheet draws it: the font's own advance widths (text is drawn at
     h / 0.72 mm per em, render()). Was a flat 0.82 x h per character, which ran up to 20% short on capitals
     ('AS SHOWN' left the SCALE box of the sheet 2+ strip)."""
-    return max(sum(_adv(c,bold) for c in l) for l in str(t).split('\n'))*h/0.72
+    return max(sum(_adv(c,bold) for c in l) for l in shown(t).split('\n'))*h/0.72
+
+_TIMES=re.compile(r'(?<![\w.,-])(\d+)X(?=\s)|(?<=[\d°)])( X )(?=[⌀R(]?[.\d])')
+def shown(t):
+    """text as the sheet prints it: the multiplication sign for a count and between two sizes (`2× ⌀18`, `1 × 45°`), ISO 129-1
+    4.1.2. Inside, and in the check report, both stay the letter X."""
+    return _TIMES.sub(lambda m:m[1]+'×' if m[1] else ' × ',str(t))
 
 def _cell_fit(v,w,h,bold=False):
     """height h, shrunk only when text v would not fit a box w mm wide less CELL_PAD (the font's own widths)."""
@@ -1149,7 +1106,7 @@ def render(sheets,pdf_path,dxf_path=None,png_prefix=None):
                     ax.add_patch(PathPatch(Path(verts,codes),facecolor='none',edgecolor='k',lw=0,hatch='////',zorder=1))
                 elif k=='tx':
                     _,x,y,t,h,ha,va,rot,b,bg,_l=it
-                    t=t.replace('⌴','⊔').replace('⌵','∨')
+                    t=shown(t).replace('⌴','⊔').replace('⌵','∨')
                     kw=dict(bbox=dict(fc='w',ec='none',pad=0.6)) if bg else {}
                     ax.text(x,y,t,fontsize=h*MM2PT/0.72,ha=ha,va=va,rotation=rot,fontweight='bold' if b else 'normal',zorder=5,linespacing=1.25,**kw)
             for sty,ps in batch.items():
@@ -1178,7 +1135,7 @@ def render(sheets,pdf_path,dxf_path=None,png_prefix=None):
                     for l in it[1]: h.paths.add_polyline_path([(x+ox,y) for x,y in l],is_closed=True)
                 elif k=='tx':
                     _,x,y,t,hh,ha,va,rot,b,bg,_l=it
-                    t=t.replace('⌀','%%c').replace('°','%%d').replace('±','%%p').replace('↧',' DP ').replace('⌴','CBORE ').replace('⌵','CSK ')
+                    t=shown(t).replace('⌀','%%c').replace('°','%%d').replace('±','%%p').replace('↧',' DP ').replace('⌴','CBORE ').replace('⌵','CSK ')
                     al={('left','center'):'MIDDLE_LEFT',('center','center'):'MIDDLE_CENTER',('right','center'):'MIDDLE_RIGHT',
                         ('left','bottom'):'BOTTOM_LEFT',('center','bottom'):'BOTTOM_CENTER',('right','bottom'):'BOTTOM_RIGHT',
                         ('left','top'):'TOP_LEFT',('center','top'):'TOP_CENTER',('right','top'):'TOP_RIGHT'}.get((ha,va),'MIDDLE_LEFT')
@@ -1355,7 +1312,7 @@ def lines_in_box(lines,shape,r,u,pad=1.0):
     return kept,len(lines)-len(kept)
 
 # View display modes, set per view as in SOLIDWORKS (DRAWING-RULES 14; the owner 2026-12-21). Every line mode draws
-# tangent edges dashed ('tan', thinner and shorter dashes than hidden lines); seams of closed surfaces and mesh facet
+# tangent edges thin solid ('tan'); seams of closed surfaces and mesh facet
 # lines are never drawn in any mode. Hidden lines come only from a view's mode, never on their own.
 #   hlr           hidden lines removed (default): visible solid, hidden not shown
 #   hlv           hidden lines visible:           visible solid, hidden dashed
@@ -1652,7 +1609,7 @@ def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,return_tang
     hidden lines: only 'hlv' and 'wire' return them; the `hidden` argument is ignored (hidden lines never come on
     their own). Seam and facet edges (see soft_edges) are filtered out unless they are silhouettes, in every mode.
     Tangent edges (where a blend meets its neighbours) are kept apart in every view, orthographic and pictorial,
-    and drawn dashed (DRAWING-RULES 14); there is no switch to drop them (only the Shaded mode hides every line,
+    and drawn as thin solid lines (DRAWING-RULES 14); there is no switch to drop them (only the Shaded mode hides every line,
     when the view is drawn). Hidden tangent edges join the
     tangent lines when the mode shows hidden lines.
     return_tangent=True returns (vis, hid, basis, tangent_lines); otherwise tangent lines are appended to vis."""
@@ -1849,7 +1806,7 @@ class View:
         return np.array([ex,Q[pick,j]] if k==0 else [Q[pick,j],ex])
     def draw(s,sh,label=None,label_scale=True):
         # the view's display mode decides what is drawn (DRAWING-RULES 14): hidden lines only in hlv (dashed) and wire
-        # (solid), tangent edges dashed in every line mode, shaded modes fill the faces, plain shaded has no lines at all
+        # (solid), tangent edges thin solid in every line mode, shaded modes fill the faces, plain shaded has no lines at all
         if s.shade is not None:   # shaded faces as a picture under the lines, about 12 px per page mm
             pad=0.5/max(s.scale,1e-9); uv0=(s.umin-pad,s.vmin-pad); uv1=(s.umax+pad,s.vmax+pad)
             img=shade_raster(s.shade,uv0,uv1,12*s.scale)
@@ -1905,6 +1862,20 @@ def section_view(solid,view,origin,scale,name,mode=None):
     return v
 
 # ---------------- dimensions ----------------
+CAPTION_H=3.6      # the letters over a section, a detail or an auxiliary view
+ORIGIN_R=1.5       # the small circle on the corner that places are measured from (ISO 129-1, symbol 7)
+
+def caption_above(sh,x,y,text,taken,gap=3.0):
+    """the letters that name a section, a detail or an auxiliary view, right above it (ISO 128-3), and above whatever of `taken`
+    (shapes on the page) stands there. Returns where they stand."""
+    from shapely.geometry import box as sbox
+    w,h=_tw(text,CAPTION_H,True)/2+1,CAPTION_H*1.6; y+=gap
+    for _ in range(80):
+        b=sbox(x-w,y-.5,x+w,y+h)
+        if not any(b.intersects(g) for g in taken): break
+        y+=1.0
+    sh.txt(x,y,text,h=CAPTION_H,va='bottom',bold=True); return y
+
 def near_same(vals,tol=0.005):
     """the values in order, those within tol of the one before it left out; each kept as the model has it, not rounded."""
     out=[]
@@ -1919,7 +1890,8 @@ def fmt(x,dec=1):
 
 EXT_GAP=1.0    # extension line: starts this far from the drawn edge it measures (DRAWING-RULES 62; the owner 2026-12-22)
 EXT_OVER=1.0   # ... and ends this far past the arrow tip
-TEXT_GAP=1.0   # the dimension line stops this far before and after its value (DRAWING-RULES 62)
+TEXT_GAP=1.0   # clear space at each end of a value between the arrows (DRAWING-RULES 62)
+TEXT_UP=0.2    # the value's box stands this far above the unbroken dimension line: about 1 mm of paper under the figures (ISO 129-1, 4.1.1)
 
 def dim_text_box(text,h=TH):
     """(width, height) of a dimension's value block on the page: a tolerance under the value counts as part of it."""
@@ -1927,10 +1899,10 @@ def dim_text_box(text,h=TH):
 
 def dim_lin(sh,p1,p2,orient,at,text,ext_gap=EXT_GAP,ext_over=EXT_OVER,h=TH):
     """p1,p2 page pts; orient 'h' measures x-dist with dim line at y=at; 'v' measures y-dist with dim line at x=at.
-    The value sits in the middle of the dimension line, centred on it both ways, and the line stops TEXT_GAP before
-    and after it (the owner 2026-12-22, DRAWING-RULES 62). When the value does not fit between the arrows, the arrows
-    go outside and the value sits just past the far end of the line. Extension lines start ext_gap from the point and
-    end ext_over past the dimension line."""
+    The value stands above the unbroken dimension line, in its middle; along an upright line it reads from the right
+    (ISO 129-1:2018, 4.1.1; DRAWING-RULES 62). When it does not fit between the arrows, the arrows go outside and the line
+    runs on past its far end under the value. Extension lines start ext_gap from the point and end ext_over past the
+    dimension line."""
     p1=np.asarray(p1,float); p2=np.asarray(p2,float)
     if orient=='h':
         a=np.array([p1[0],at]); b=np.array([p2[0],at])
@@ -1944,19 +1916,15 @@ def dim_lin(sh,p1,p2,orient,at,text,ext_gap=EXT_GAP,ext_over=EXT_OVER,h=TH):
             sh.ext((p[0]+sgn*ext_gap,p[1]),(at+sgn*ext_over,p[1]))
     if (b-a)[0 if orient=='h' else 1]<0: a,b=b,a
     L=np.linalg.norm(b-a); m=(a+b)/2; d=(b-a)/max(L,1e-9)
-    tw,th=dim_text_box(text,h); along=tw if orient=='h' else th   # the value's size along the dimension line
+    along,th=dim_text_box(text,h)   # the value runs along the dimension line
     sh.rects.append((min(a[0],b[0])-1,min(a[1],b[1])-1,max(a[0],b[0])+1,max(a[1],b[1])+1))
-    if L>=along+2*TEXT_GAP+2*ARROW_L+1.0:   # value between the arrows, the line broken round it
-        g=along/2+TEXT_GAP
-        sh.line(a,m-d*g,'dim'); sh.line(m+d*g,b,'dim'); sh.arrow(a,b); sh.arrow(b,a)
-        sh.txt(m[0],m[1],text,h=h)
-    else:                                   # too short: arrows outside pointing in, value just past the far end
-        sh.line(a-d*7,a,'dim'); sh.line(b,b+d*(4+TEXT_GAP),'dim')
-        if L>2*ARROW_L: sh.line(a,b,'dim')
-        sh.arrow(a,a-d*3); sh.arrow(b,b+d*3)
-        e=b+d*(4+2*TEXT_GAP)
-        if orient=='h': sh.txt(e[0],e[1],text,h=h,ha='left')
-        else: sh.txt(e[0],e[1],text,h=h,va='bottom')
+    if L>=along+2*TEXT_GAP+2*ARROW_L:       # value between the arrows
+        sh.line(a,b,'dim'); sh.arrow(a,b); sh.arrow(b,a)
+    else:                                   # too short: arrows outside pointing in, value past the far end
+        sh.line(a-d*7,a,'dim'); sh.line(a if L>2*ARROW_L else b,b+d*(3*TEXT_GAP+along),'dim')
+        sh.arrow(a,a-d*3); sh.arrow(b,b+d*3); m=b+d*(2*TEXT_GAP+along/2)
+    if orient=='h': sh.txt(m[0],m[1]+TEXT_UP+th/2,text,h=h)
+    else: sh.txt(m[0]-TEXT_UP-th/2,m[1]-along/2,text,h=h,va='bottom',rot=90)
 
 def ext_lines_score(sh,view,p1,p2,orient,at,gap=EXT_GAP,over=EXT_OVER):
     """(crossings, ext, run) for one placement of a dimension (DRAWING-RULES 62): crossings = drawn lines on the sheet its two
@@ -2064,22 +2032,24 @@ def slot_marks(sh,a,b,r):
 def dim_aligned(sh,p1,p2,shift,text,start=EXT_GAP,ext_over=EXT_OVER,h=TH,draw=True,tail=4.0):
     """a size dimension between two page points, measured along the line from p1 to p2 at any lean (a slot's width, the distance
     between its radius centres): the dimension line is that line moved by `shift`, square to it. Extension lines start `start`
-    from each point and end ext_over past the arrows. The value reads level, in the middle of the line where it fits between
-    the arrows, else `tail` past the line's far end with the arrows outside (DRAWING-RULES 62). Returns the page boxes it fills:
+    from each point and end ext_over past the arrows. The value stands above the unbroken line and runs along it, in its middle
+    where it fits between the arrows, else `tail` past the line's far end with the arrows outside (DRAWING-RULES 62). Returns the page boxes it fills:
     [the value, the dimension line]; draw=False only measures."""
     p1,p2=np.asarray(p1,float),np.asarray(p2,float); L=np.linalg.norm(p2-p1); d=(p2-p1)/max(L,1e-9); n=np.array([-d[1],d[0]])
     off=float(np.asarray(shift,float)@n); sg=1 if off>=0 else -1; a,b=p1+n*off,p2+n*off; m=(a+b)/2
-    tw,th=dim_text_box(text,h); along=abs(tw*d[0])+abs(th*d[1]); fits=L>=along+2*TEXT_GAP+2*ARROW_L+1.0
-    c=m if fits else b+d*(tail+2*TEXT_GAP+along/2); lo,hi=np.minimum(a,b),np.maximum(a,b)
-    boxes=[(c[0]-tw/2,c[1]-th/2,c[0]+tw/2,c[1]+th/2),(lo[0]-1,lo[1]-1,hi[0]+1,hi[1]+1)]
+    along,th=dim_text_box(text,h); fits=L>=along+2*TEXT_GAP+2*ARROW_L
+    rot=round(math.degrees(math.atan2(d[1],d[0])),6)%180; rot=rot-180 if rot>90 else rot      # read from the bottom or from the right
+    w=math.radians(rot); up=np.array([-math.sin(w),math.cos(w)])*(TEXT_UP+th/2)
+    c=(m if fits else b+d*(tail+along/2))+up; lo,hi=np.minimum(a,b),np.maximum(a,b)
+    words=('tx',c[0],c[1]-(along/2 if rot==90 else 0),str(text),h,'center','bottom' if rot==90 else 'center',rot,False,False,'TEXT')
+    boxes=[_text_box(words),(lo[0]-1,lo[1]-1,hi[0]+1,hi[1]+1)]
     if not draw: return boxes
     for p in (p1,p2): sh.ext(p+n*sg*start,p+n*(off+sg*ext_over))
     if fits:
-        g=along/2+TEXT_GAP; sh.line(a,m-d*g,'dim'); sh.line(m+d*g,b,'dim'); sh.arrow(a,b); sh.arrow(b,a)
+        sh.line(a,b,'dim'); sh.arrow(a,b); sh.arrow(b,a)
     else:
-        sh.line(a-d*7,a,'dim'); sh.line(b,b+d*(tail+TEXT_GAP),'dim'); sh.arrow(a,a-d*3); sh.arrow(b,b+d*3)
-        if L>2*ARROW_L: sh.line(a,b,'dim')
-    sh.txt(c[0],c[1],text,h=h); sh.rects.append(boxes[1])
+        sh.line(a-d*7,a,'dim'); sh.line(a if L>2*ARROW_L else b,b+d*(tail+along+TEXT_GAP),'dim'); sh.arrow(a,a-d*3); sh.arrow(b,b+d*3)
+    sh.items.append(words); sh.rects+=boxes
     return boxes
 
 def slot_dims(sh,a,b,r,width,length,avoid=(),h=TH,inside=None):
@@ -2210,11 +2180,12 @@ TOL_W,TOL_H=92.0,40.0      # "unless otherwise specified" block, left of the tit
 VALUE_H,TITLE_H,SOURCE_H=3.2,4.6,2.2   # title-block value text: one standard size, the title larger, the source file smaller
 HOLE_GAP=1.5               # clear space a hole's leader keeps from every other hole (DRAWING-RULES 27b; the owner, 2027-01-01)
 KEEP_GAP=3.0               # clear space a table or note keeps from the title block, tolerance block, rev log and border
-CONT_H=10.0                # sheets 2+: one continuation strip this tall replaces both blocks (ASME Y14.1 para 6.3; DRAWING-RULES 98)
+CONT_H=10.0                # sheets 2+: one continuation strip this tall replaces both blocks (DRAWING-RULES 98)
 
 def title_block_rect():
     x1=PW-FRAME_M; return (x1-TB_W,FRAME_M,x1,FRAME_M+TB_H)
 
+DOC_W=46.0                 # the DOCUMENT TYPE box, left of SOURCE: as wide as SCALE and UNITS above it
 PROJ_H=8.0                 # the projection box: across the bottom of the tolerance block, level with SOURCE (rule 46)
 TOL_TEXT_TOP=34.3          # tolerance rows start this far above the block's bottom, just under the heading ...
 TOL_TEXT_MIN=1.8           # ... and never print smaller than this (the owner 2026-12-22)
@@ -2256,7 +2227,7 @@ def BOTTOM_ROW(info,sheet_no,n_sheets):
 def projection_box(sh,a,b,c,d,pk):
     """the projection box (the owner 2026-12-22): a full-width box at the bottom of the tolerance block holding the
     projection symbol and 3RD ANGLE / 1ST ANGLE at the value size. Third angle (default) has the cone's side view left
-    of its end view; first angle the end view left of the side view (ISO 128 / ASME Y14.3; DRAWING-RULES 46)."""
+    of its end view; first angle the end view left of the side view (ISO 128-3; DRAWING-RULES 46)."""
     sh.pl([(a,b),(c,b),(c,d),(a,d)],'thin',closed=True)
     t=PROJECTIONS[pk]; tw=_tw(t,VALUE_H,True); gw=19.0; x=(a+c)/2-(gw+3+tw)/2; cy=(b+d)/2
     cone_x,circ_x=(x+1,x+12) if pk=='third' else (x+8.5,x+2.2)
@@ -2273,9 +2244,9 @@ def cont_block_rect():
     x1=PW-FRAME_M; return (x1-TB_W-TOL_W,FRAME_M,x1,FRAME_M+CONT_H)
 
 def zone(x,y):
-    """the zone of the border a page point is in, as its edges print it: 'C4' (columns 8 to 1, rows A to D from the bottom)."""
+    """the zone of the border a page point is in, as its edges print it: 'C4' (numbers from the left, letters from the top)."""
     i=min(7,max(0,int((x-FRAME_M)/(PW-2*FRAME_M)*8))); j=min(3,max(0,int((y-FRAME_M)/(PH-2*FRAME_M)*4)))
-    return f"{'ABCD'[j]}{8-i}"
+    return f"{'DCBA'[j]}{i+1}"
 
 def view_floor(sheet_no=1):
     """lowest y a view cell may use: 4 mm above the blocks (sheet 1: title block, sheets 2+: the strip)."""
@@ -2301,7 +2272,7 @@ class BadProjection(ValueError):
     """a spec 'projection' that is not 'third' or 'first'."""
 
 def projection_key(p):
-    """'third' (the default, ASME) or 'first' (ISO first-angle), from a spec 'projection' (DRAWING-RULES 46)."""
+    """'third' (the default) or 'first': ISO 128-3 allows both alike, from a spec 'projection' (DRAWING-RULES 46)."""
     if p is None or p=='': return 'third'
     k={'third':'third','3rd':'third','third angle':'third','3':'third','first':'first','1st':'first','first angle':'first','1':'first'}.get(str(p).strip().lower())
     if not k: raise BadProjection(f"projection {p!r}: use 'third' (default) or 'first' (DRAWING-RULES 46)")
@@ -2380,15 +2351,16 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     m=FRAME_M
     sh.pl([(m,m),(PW-m,m),(PW-m,PH-m),(m,PH-m)],'border',closed=True)
     sh.pl([(5,5),(PW-5,5),(PW-5,PH-5),(5,PH-5)],'thin',closed=True)
-    # zones 8 x 4
+    # zones 8 x 4: numbers from the left, letters from the top (ISO 5457, 4.4)
     for i in range(1,8):
         x=m+i*(PW-2*m)/8; sh.line((x,5),(x,m),'thin'); sh.line((x,PH-5),(x,PH-m),'thin')
     for i in range(8):
-        x=m+(i+.5)*(PW-2*m)/8; sh.txt(x,7.5,str(8-i),h=2.5); sh.txt(x,PH-7.5,str(8-i),h=2.5)
+        x=m+(i+.5)*(PW-2*m)/8; sh.txt(x,7.5,str(i+1),h=2.5); sh.txt(x,PH-7.5,str(i+1),h=2.5)
     for j in range(1,4):
         y=m+j*(PH-2*m)/4; sh.line((5,y),(m,y),'thin'); sh.line((PW-5,y),(PW-m,y),'thin')
     for j in range(4):
-        y=m+(j+.5)*(PH-2*m)/4; L='ABCD'[j]; sh.txt(7.5,y,L,h=2.5); sh.txt(PW-7.5,y,L,h=2.5)
+        y=m+(j+.5)*(PH-2*m)/4; L='DCBA'[j]; sh.txt(7.5,y,L,h=2.5); sh.txt(PW-7.5,y,L,h=2.5)
+    for a,b in (((PW/2,5),(PW/2,m)),((PW/2,PH-5),(PW/2,PH-m)),((5,PH/2),(m,PH/2)),((PW-5,PH/2),(PW-m,PH/2))): sh.line(a,b,'border')      # centring marks (ISO 5457, 4.3)
     sh.cells=[]   # every labelled box of the title block or strip: (label, (a,b,c,d), value, value height, bold), for cell_problems
     def box(a,b,c,d,label,val,vh=VALUE_H,bold=False,dy=-1.2):
         # vh = the box's standard text height: the same on every template. The text changes (wrap or shrink) only
@@ -2426,7 +2398,8 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
         box(xs,y0+8,xs+w,y1-34,lab,val,VALUE_H,bold)   # APPROVED BY: blank unless named (rules 43, 57)
         xs+=w
     src=source_name(info.get('source',''))
-    box(x0,y0,x1,y0+8,'SOURCE',src,SOURCE_H)   # the full width of the title block
+    box(x0,y0,x0+DOC_W,y0+8,'DOCUMENT TYPE',info.get('doc_type') or 'PART DRAWING',SOURCE_H)      # ISO 7200 asks for it (DRAWING-RULES 43)
+    box(x0+DOC_W,y0,x1,y0+8,'SOURCE',src,SOURCE_H)
     # tolerance block left of title block; the projection box across its bottom (DRAWING-RULES 46)
     tx0,_,tx1,ty1=tol_block_rect()
     sh.pl([(tx0,y0),(tx1,y0),(tx1,ty1),(tx0,ty1)],'tb',closed=True)
@@ -2445,8 +2418,8 @@ CONT_COLS=(('UNLESS OTHERWISE SPECIFIED',TOL_W-6),('COMPANY',46),('PART / DWG NO
 # SCALE holds a scale such as '1:12.5' and UNITS 'inches' at the standard size, 1 mm clear. The widths are fixed: no text changes them
 
 def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
-    """sheets 2+ (DRAWING-RULES 98; the owner 2026-12-21, option B): one CONT_H strip with the ASME Y14.1 para 6.3
-    minimum (drawing number, scale, company, size, sheet) plus REV and UNITS. Title, material, source, projection,
+    """sheets 2+ (DRAWING-RULES 98; the owner 2026-12-21, option B): one CONT_H strip with the drawing
+    number, scale, company, size, sheet, REV and UNITS. Title, material, source, projection,
     date, drawn / approved by and the tolerances stay on sheet 1; the strip points there."""
     x0,y0,x1,y1=cont_block_rect()
     sh.pl([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],'tb',closed=True)
@@ -2468,7 +2441,7 @@ REVLOG_PAD=1.0               # clear space each side of the longest text in the 
                              # 2026-12-26: "The Rev log columns use too much margin on either side of the cell text. That takes up too much space")
 REVLOG_ECR='ECR-999999'      # the longest change request number the first column holds on one line: "ECR-" and six digits
 REVLOG_COLS=(17,8,58,9,16)   # ECR | Rev | Description | By | Date  (108 mm wide). Each of the four short columns is its longest
-                             # text plus REVLOG_PAD each side (ECR-999999, REV, three initials, MM/DD/YYYY); DESCRIPTION takes the rest
+                             # text plus REVLOG_PAD each side (ECR-999999, REV, three initials, YYYY-MM-DD); DESCRIPTION takes the rest
 REVLOG_DESC=2                # index of the DESCRIPTION column (left-aligned, its own text height); BY is the next one
 REVLOG_RH=4.2                # minimum row height; a row grows when its text wraps
 REVLOG_H=(1.8,1.7)           # text height: description, other columns
@@ -2496,7 +2469,7 @@ def revlog_layout(rows,max_h=REVLOG_MAX_H):
     while True:
         cells=[];hts=[]
         for e in (rows or [None]):
-            c=('','-','(NO REV LOG)','','') if e is None else (getattr(e,'ecr',''),e.rev,e.desc,e.by,_revs_mod().to_mmddyyyy(e.date))
+            c=('','-','(NO REV LOG)','','') if e is None else (getattr(e,'ecr',''),e.rev,e.desc,e.by,_revs_mod().to_iso(e.date))
             ls=[_wrap(x,REVLOG_COLS[k],hd if k==REVLOG_DESC else ho) if k in (REVLOG_DESC,REVLOG_DESC+1) else [str(x)] for k,x in enumerate(c)]
             ls[0]=[t for t in re.split(r'[,;\s]+',str(c[0]).strip()) if t] or ['']      # several ECR numbers on a row: one a line, the row grows
             n=max(len(l) for l in ls)
@@ -2855,11 +2828,11 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
         print(f"WARNING: {pn}: {len(d['naming_warnings'])} label(s) or note(s) name what passes through a feature or a "
               f"mating part, not the feature's shape (DRAWING-RULES 105-106): {d['naming_warnings'][:5]}")
     if d.get('no_tolerance_row'):     # a warning only: the engineer adds a tolerance or changes the model (DRAWING-RULES 50a)
-        print(f"WARNING: {pn}: size(s) whose number of decimals has no row in the tolerance block, so they have no tolerance: "
+        print(f"WARNING: {pn}: size(s) the tolerance block does not cover, so they have no tolerance: "
               f"{[x['size'] for x in d['no_tolerance_row'][:8]]} (DRAWING-RULES 50a)")
     if d.get('decimals_not_given'):   # a note only: nothing guesses them (DRAWING-RULES 50a)
         print(f"NOTE: {pn}: the model file does not say how many decimals its sizes show, so they print with no zero "
-              f"added: {list(dict.fromkeys(x['size'] for x in d['decimals_not_given']))[:12]}. The engineer adds zeros where a size needs a tighter row "
+              f"added: {list(dict.fromkeys(x['size'] for x in d['decimals_not_given']))[:12]}. The engineer can add zeros "
               "(spec 'add_zeros'), or the model's own setting is given (spec 'shown_decimals') (DRAWING-RULES 50a, 50c)")
     if d.get('shown_decimals_fewer'):
         print(f"WARNING: {pn}: the CAD program shows size(s) with fewer decimals than they were made with; they print as shown: "
