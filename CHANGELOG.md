@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-02: A shape with many straight sides is drawn as it was modeled
+
+- A post, hole or outline drawn with straight sides shows the edges between its sides in every view, however many sides it has. Before, 12 or more sides were drawn as if the shape were round. Nothing has to be switched on for it any more.
+- A circle is drawn as a circle when it was modeled as one, as before. A body made from a scan or mesh still shows only its outline.
+- A pyramid with many sides is no longer mistaken for a scan and refused.
+
 ## 2027-01-02: Hole table tags that already stand beside their hole stay put
 
 - A tag right beside its own hole was moved when another slot happened to be a little nearer off its corner. It now stays where it was put.

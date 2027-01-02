@@ -226,18 +226,19 @@ def test_a_mesh_draws_its_outline_only():
     assert [w['kind'] for w in dwg.mesh_warnings('X', [('item 1', [ball])])] == ['mesh']
 
 
-def test_a_curve_cut_into_flats_draws_clean():
-    disc = extrude(RegularPolygon(20, 20), 6).solids()[0]
-    assert dwg.mesh_made(disc) == 'facets'
-    v = dwg.View(disc, 'front', 1.0)
-    assert not [q for q in v.vis if np.ptp(np.asarray(q)[:, 0]) < 1e-6 and abs(q[0][0]) < 19]
-    dwg.REAL_FACETS[0] = True
-    assert dwg.mesh_made(disc) is None and [q for q in dwg.View(disc, 'front', 1.0).vis if np.ptp(np.asarray(q)[:, 0]) < 1e-6 and abs(q[0][0]) < 19]
-
-
-@pytest.mark.parametrize('n', [6, 8, 10])
-def test_a_real_polygon_keeps_its_edges(n):
-    assert dwg.mesh_made(extrude(RegularPolygon(20, n), 6).solids()[0]) is None
+@pytest.mark.parametrize('n', [6, 12, 20, 60])
+def test_a_many_sided_solid_draws_every_edge(n):
+    """a shape drawn with straight sides is that shape, however many it has (the owner, 2027-01-02: "it's whatever shape was drawn by
+    the user"; DRAWING-RULES 16); a real cylinder still has no line on its side."""
+    sides = lambda s, mode=None: {round(float(q[0][0]), 2) for q in dwg.View(s, 'front', 1.0, mode=mode).vis
+                                  if np.ptp(np.asarray(q)[:, 0]) < 1e-6 and np.ptp(np.asarray(q)[:, 1]) > 5}
+    post = extrude(RegularPolygon(20, n), 6).solids()[0]
+    seen = {round(v.X, 2) for v in post.vertices() if v.Y < 1e-6}
+    assert sides(post) == seen and len(seen) >= n // 2
+    assert dwg.mesh_made(post) is None and dwg.mesh_warnings('X', [('item 1', [post])]) == []
+    two = Compound([post, Pos(60, 0, 0) * _tri_ball()])      # a mesh beside it changes nothing for the post
+    assert {x for x in sides(two) if x < 21} == seen
+    assert sides(Cylinder(20, 6)) == {-20.0, 20.0}
 
 
 def test_a_very_small_part_is_an_outline():

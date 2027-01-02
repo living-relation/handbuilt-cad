@@ -1222,7 +1222,8 @@ def edge_pts(e,defl=0.02):
     except Exception: pass
     return np.array([[v.X,v.Y] for v in (e.position_at(t) for t in np.linspace(0,1,12))])
 
-SOFT_EDGE_DEG=8.0   # edges whose two faces meet within this angle are tangent/facet edges, not drawn (unless silhouette)
+SOFT_EDGE_DEG=8.0   # edges where a curved face meets its neighbour within this angle are tangent edges (unless silhouette)
+FLAT_DEG=0.1        # two flat faces within this angle are one flat: the line between them is no edge; any more and it is a modeled edge (DRAWING-RULES 16)
 LAST_PROJECT_STATS={}
 
 def _ocp(mod,*names):
@@ -1296,23 +1297,34 @@ def _edge_face_map(shape):
             if lst.Size()>=2: fl.append(F(lst.Last()))
         yield E(m.FindKey(i)),fl
 
+def _mesh_faces(shape):
+    """the faces of a view's mesh bodies, and loose faces that belong to no solid: the lines between their flats are never edges."""
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopAbs import TopAbs_FACE,TopAbs_SOLID
+    from OCP.TopoDS import TopoDS
+    out=_ByShape()
+    if REAL_FACETS[0]: return out
+    for s in shape.solids():
+        if _mesh_made(s):
+            for f in s.faces(): out.put(f.wrapped,True)
+    ex=TopExp_Explorer(shape.wrapped,TopAbs_FACE,TopAbs_SOLID)
+    while ex.More(): out.put(_ocp(TopoDS,'Face_s','Face')(ex.Current()),True); ex.Next()
+    return out
+
 def soft_edges(shape,cam,deg=SOFT_EDGE_DEG,kinds=False):
     """3D edges that must not appear as lines in a view looking along -cam:
-    seam edges and edges where the two faces meet within `deg` (tangent blends and the facets of a
-    polygonised/faceted model), except silhouettes (one face toward the viewer, one away).
+    seam edges, blends that meet their neighbour within `deg`, and the lines between the flat triangles of a mesh body,
+    except silhouettes (one face toward the viewer, one away). Two flat faces of a real solid keep the edge between them at
+    any angle: a shape drawn with straight sides is that shape, however many sides it has (DRAWING-RULES 16).
     Returns (list of edges, n_planar_facets); with kinds=True the list holds (edge, kind) pairs,
     kind 'seam' | 'facet' (two planes) | 'tangent' (a blend: at least one curved face)."""
     from OCP.BRep import BRep_Tool
     from OCP.GeomAbs import GeomAbs_Plane
     surf=_Surfaces()
     isclosed=_ocp(BRep_Tool,'IsClosed_s','IsClosed')
-    c=np.asarray(cam,float); c=c/np.linalg.norm(c); cosd=math.cos(math.radians(deg))
+    c=np.asarray(cam,float); c=c/np.linalg.norm(c); cosd,cosf=(math.cos(math.radians(a)) for a in (deg,FLAT_DEG))
     out=[]; nfacet=0; pairs=list(_edge_face_map(shape))
-    if len(pairs)>=18: rows=facet_curves(pairs,surf)      # a curve cut into flats: its lines are facet lines at any angle (DRAWING-RULES 16c)
-    else: rows=[]
-    in_row=_ByShape()
-    for q in rows: in_row.put(q,True)
-    row=lambda e: in_row.get(e) is not None
+    mesh=_mesh_faces(shape)
     for e,fl in pairs:
         seam=(len(fl)==1 and isclosed(e,fl[0])) or (len(fl)==2 and fl[0].IsSame(fl[1]))
         if seam:   # seam line of a closed surface: never drawn, unless it lies on the silhouette (HLR's outline sits on it)
@@ -1321,10 +1333,12 @@ def soft_edges(shape,cam,deg=SOFT_EDGE_DEG,kinds=False):
             continue
         if len(fl)!=2: continue
         n1=_face_normal_on_edge(e,fl[0],surf); n2=_face_normal_on_edge(e,fl[1],surf)
-        if n1 is None or n2 is None or (n1@n2<cosd and not (rows and row(e))): continue
+        if n1 is None or n2 is None: continue
+        flats=surf(fl[0]).GetType()==GeomAbs_Plane and surf(fl[1]).GetType()==GeomAbs_Plane
+        if not (flats and mesh.get(fl[0])) and n1@n2<(cosf if flats else cosd): continue
         d1,d2=n1@c,n2@c
         if d1*d2<0 or abs(d1)<1e-6 or abs(d2)<1e-6: continue   # silhouette / edge-on: keep
-        if surf(fl[0]).GetType()==GeomAbs_Plane and surf(fl[1]).GetType()==GeomAbs_Plane:
+        if flats:
             nfacet+=1; out.append((e,'facet'))
         else: out.append((e,'tangent'))
     return (out if kinds else [e for e,_ in out]),nfacet
@@ -1503,42 +1517,14 @@ def outline_solids(shape):
     sols=shape.solids(); out={}
     big=max(shape.bounding_box().size)*SMALL_PART if len(sols)>1 else 0
     for i,s in enumerate(sols):
-        if not REAL_FACETS[0] and _mesh_made(s)=='mesh': out[i]='mesh'
+        if not REAL_FACETS[0] and _mesh_made(s): out[i]='mesh'
         elif big and _longest_side(s)<big: out[i]='small'
     return out
 
 def mesh_made(solid):
-    """'mesh' when a solid is a scan or a shape cut into flat triangles (scan_like), 'facets' when only its curves are rows of equal narrow
-    flats (12 or more sides to a circle), else None: a real solid, drawn with all its lines (DRAWING-RULES 16c)."""
-    fs=solid.faces()
-    if len(fs)<12 or REAL_FACETS[0]: return None
-    flat=[f for f in fs if f.geom_type==GeomType.PLANE]
-    if scan_like(solid): return 'mesh'
-    return 'facets' if len(flat)>=6 and facet_curves(_edge_face_map(solid)) else None
-
-def facet_curves(pairs,surf=None):
-    """the edges between the flats of a curve that was cut into flats: rows of 6 or more flat faces that turn by the same angle, up to
-    31 degrees each and 80 degrees or more together, and face 6 or more ways (14 equal slopes cut from one top face are no curve). [edge]"""
-    if REAL_FACETS[0]: return []
-    from OCP.GeomAbs import GeomAbs_Plane
-    surf=surf or _Surfaces(); turn=[]
-    for e,fl in pairs:
-        if len(fl)!=2 or fl[0].IsSame(fl[1]) or any(surf(f).GetType()!=GeomAbs_Plane for f in fl): continue
-        n1,n2=(_face_normal_on_edge(e,f,surf) for f in fl); a=math.degrees(math.acos(max(-1.0,min(1.0,float(n1@n2)))))
-        if .5<a<31: ax=np.cross(n1,n2); turn.append((e,hash(fl[0]),hash(fl[1]),a,ax/np.linalg.norm(ax),n1,n2))
-    left=list(turn); out=[]
-    while left:
-        row=[left.pop(0)]; ends={row[0][1],row[0][2]}; grow=True
-        while grow:
-            grow=False
-            for t in left[:]:
-                if (t[1] in ends or t[2] in ends) and abs(t[3]-row[0][3])<.15*row[0][3] and abs(abs(t[4]@row[0][4])-1)<1e-3:
-                    row.append(t); ends|={t[1],t[2]}; left.remove(t); grow=True
-        ways=[]      # the directions the row's flats face: a curve keeps turning, many equal slopes off one flat face only two or three ways
-        for n in (n for t in row for n in t[5:7]):
-            if all(float(n@w)<math.cos(math.radians(row[0][3]/2)) for w in ways): ways.append(n)
-        if len(row)>=5 and len(ways)>=6 and sum(t[3] for t in row)>=(80 if row[0][3]<=16 else 170): out+=[t[0] for t in row]
-    return out
+    """'mesh' when a solid is a scan or a shape cut into flat triangles (scan_like), else None: a real solid, drawn with all its
+    lines, however many flat sides it has (DRAWING-RULES 16, 16c)."""
+    return 'mesh' if scan_like(solid) else None
 
 def mesh_warnings(pn,named):
     """[dict(part, kind, faces)] for the bodies that come from a mesh: and how they are drawn; a note, never a hold."""
@@ -1548,8 +1534,7 @@ def mesh_warnings(pn,named):
             k=mesh_made(s)
             if k and not any(w['part']==name and w['kind']==k and w['faces']==len(s.faces()) for w in out): out.append(dict(part=name,kind=k,faces=len(s.faces())))
     for w in out:
-        print(f"NOTE: {pn}: {w['part']}: "+(f"a mesh of {w['faces']} flat triangles, so only its outline is drawn" if w['kind']=='mesh' else
-              "curves cut into flats, so it draws as the curve, without lines between the flats (spec 'real_facets': True draws them)")+" (DRAWING-RULES 16c)")
+        print(f"NOTE: {pn}: {w['part']}: a mesh of {w['faces']} flat triangles, so only its outline is drawn (DRAWING-RULES 16c)")
     return out
 
 class MeshBody(ValueError):
@@ -1562,17 +1547,21 @@ _REBUILD=("A scan or a mesh only brings a shape into CAD and is never the finish
 def scan_like(solid):
     """True when a body of flat triangles (12 or more faces, most of them triangles) is a scan or a shape cut into triangles, and not a
     design of flat faces: at least half of its edges join two flats that turn less than 31 degrees (a curve or a flat cut into
-    triangles). A die, a pyramid or a cut gem has a sharp edge almost everywhere and is not. Large bodies are sampled."""
+    triangles). A die, a pyramid or a cut gem has a sharp edge almost everywhere and is not; nor is a
+    pyramid of many sides, whose sides all meet at its one tip. Large bodies are sampled."""
     fs=solid.faces()
     if REAL_FACETS[0] or len(fs)<12 or any(f.geom_type!=GeomType.PLANE for f in fs) or sum(len(f.edges())==3 for f in fs)<.6*len(fs): return False
     pairs=[(e,fl) for e,fl in _edge_face_map(solid) if len(fl)==2 and not fl[0].IsSame(fl[1])]
     pairs=pairs[::max(1,len(pairs)//4000)]
     if not pairs: return True      # loose triangles that share no edge: a scan that was never stitched
-    soft=0
+    soft=[]
     for e,fl in pairs:
         n1,n2=(_face_normal_on_edge(e,f) for f in fl)
-        soft+=math.degrees(math.acos(max(-1.0,min(1.0,float(n1@n2)))))<31
-    return soft>=.5*len(pairs)
+        if math.degrees(math.acos(max(-1.0,min(1.0,float(n1@n2)))))<31: soft.append(e)
+    if len(soft)<.5*len(pairs): return False
+    from build123d import Edge as _E
+    ends=[{tuple(round(c,4) for c in v) for v in _E(e).vertices()} for e in soft]
+    return not set.intersection(*ends)
 
 def refuse_mesh_file(pn,path):
     """stop before a scan or mesh file is read as a drawing's model (DRAWING-RULES 16d)."""
