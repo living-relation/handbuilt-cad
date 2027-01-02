@@ -103,6 +103,7 @@ SHEET_METAL = {
     'pockets_not_sized': ('81b', 'blind hole or pocket has no depth on the flat pattern', "give it a flat floor in the model, or say its depth in 'flat_notes_add'", REVIEW),
 }
 NOT_GATED = {
+    'not_printed': "sizes a note leaves to the 3D model (64), and the radii spec 'hole_callouts': False leaves off (54): the engineer's choice, recorded only",
     'leaders_over_parts': 'the owner, 2027-01-01: a balloon leader keeps off other parts of an exploded view where a free place exists; where none does it is a note, never a stop (24a)',
     'mesh_body_warnings': 'a curve that was cut into flats draws as the curve; a note, never a hold (16c; the owner, 2027-01-01: "No warnings")',
     'mesh_parts': "the owner, 2027-01-01: a mesh part in an assembly \"has to be there. Why would you hold it?\"; how each was drawn, or that it was left out (16g)",

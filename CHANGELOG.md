@@ -1,5 +1,18 @@
 # Changelog
 
+## 2027-01-02: A round-bottom groove cut in a face is sized by itself
+
+- Both ends and the center are placed in the view that faces the groove. The radius goes in a section across it on an added sheet, enlarged when it is under 2 mm on paper.
+- Before, nothing about such a groove printed and the drawing was held.
+- A radius the engineer types, or turning the radii or hole callouts off, leaves the section out.
+
+## 2027-01-01: Sizes in a hole table count, and open grooves are no longer called holes
+
+- The missing size check now counts what a hole table gives: the flats of a hex, the width of a cutout and a depth.
+- A note that the 3D model gives the rest clears the missing sizes and radii. Before, each one still held the drawing.
+- Two round-bottom grooves in line, or one cut in two by a slot, printed as a through hole on an added sheet. They no longer do.
+- A radius typed on the drawing counts as given. When hole callouts are turned off, the report says which radii went with them; nothing is held for it.
+
 ## 2027-01-02: Engraved text in an angled face is called out, with its right depth
 
 - Engraved or raised text on an angled flange or a ramp gets a view square to that face, with the callout, the line under the letters and its place. Holes in the same face share the view. Before: no callout on the formed part, and a wrong depth on the flat pattern (32.3 for letters 0.5 deep).
