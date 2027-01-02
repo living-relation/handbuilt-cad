@@ -48,7 +48,7 @@ def test_a_count_covers_only_the_holes_its_view_shows(tmp_path, monkeypatch):
     p = B.cut(*[Pos(x, 0, 10) * Cylinder(4, 10) for x in (-20, 20)], Pos(-20, 10, -10) * Cylinder(4, 10), Pos(20, -10, -10) * Cylinder(4, 10), along_x(40, 8, 20))
     got, bad, words = run(tmp_path, monkeypatch, p)
     assert sorted(got) == [(1, 'right', '⌀8 ↧10', 1), (1, 'top', '⌀8 ↧10', 2), (2, 'bottom', '⌀8 ↧10', 2)] and bad == []
-    assert sorted(w for w in words.split('\n') if '⌀' in w) == ['2X ⌀8 ↧10', '2X ⌀8 ↧10', '⌀8 ↧10']
+    assert sorted(w for w in words.split('\n') if '⌀' in w) == ['2× ⌀8 ↧10', '2× ⌀8 ↧10', '⌀8 ↧10']
 
 
 def test_a_through_hole_stepped_on_the_far_face_only_is_sized_from_the_face_shown_with_far_side(tmp_path, monkeypatch):
@@ -105,14 +105,14 @@ def test_the_extra_view_lines_up_on_its_own_side(tmp_path, monkeypatch, projecti
 def test_holes_from_below_get_a_sheet_when_sheet_1_would_shrink_too_much(tmp_path, monkeypatch):
     p = B.cut(Cylinder(5, 60), *[Pos(x, y, -15) * Cylinder(2.5, 24) for x in (-30, 30) for y in (-12, 12)])
     got, bad, words = run(tmp_path, monkeypatch, p)
-    assert got == [(1, 'top', '⌀10 THRU', 1), (2, 'bottom', '⌀5 ↧12', 4)] and bad == [] and '4X ⌀5 ↧12' in words
+    assert got == [(1, 'top', '⌀10 THRU', 1), (2, 'bottom', '⌀5 ↧12', 4)] and bad == [] and '4× ⌀5 ↧12' in words
     assert all(w in words for w in ('8', '32', '70'))                      # placed there too
 
 
 def test_a_hole_inside_a_box_is_called_out_in_a_section(tmp_path, monkeypatch):
     p = Box(80, 60, 40).cut(Pos(0, 0, 5) * Box(60, 40, 40), Pos(-30, 0, 5) * Rot(0, 90, 0) * Cylinder(3, 12))
     got, bad, words = run(tmp_path, monkeypatch, p)
-    assert got == [] and bad == [] and 'SECTION A-A' in words and words.count('⌀6 ↧6') == 1
+    assert got == [] and bad == [] and 'A-A' in words and words.count('⌀6 ↧6') == 1
 
 
 def test_a_section_counts_only_the_holes_it_cuts_through(tmp_path, monkeypatch):
@@ -121,8 +121,8 @@ def test_a_section_counts_only_the_holes_it_cuts_through(tmp_path, monkeypatch):
     hole = lambda y, z: Pos(-30, y, z) * Rot(0, 90, 0) * Cylinder(3, 12)
     p = Box(80, 60, 40).cut(Pos(0, 0, 5) * Box(60, 40, 40), hole(0, 5), hole(0, -5), hole(12, 5))
     got, bad, words = run(tmp_path, monkeypatch, p)
-    assert got == [] and bad == [] and 'SECTION A-A' in words and 'SECTION B-B' in words
-    assert words.count('2X ⌀6 ↧6') == 1 and words.count('⌀6 ↧6') == 2 and '3X' not in words
+    assert got == [] and bad == [] and 'A-A' in words and 'B-B' in words
+    assert words.count('2× ⌀6 ↧6') == 1 and words.count('⌀6 ↧6') == 2 and '3×' not in words
     lines = words.split('\n')                                               # each section places its holes: their heights, and where it cuts
     assert all(v in lines for v in ('15', '25', '30', '42'))
 
@@ -197,7 +197,7 @@ def test_the_wall_between_two_facing_holes_gets_a_section_and_a_detail_when_the_
     callout in its own view; the section and its detail carry no sizes."""
     got, bad, words = run(tmp_path, monkeypatch, facing_holes(.5), wall_section=True)
     assert sorted(got) == [(1, 'top', '⌀6 ↧9.75', 1), (2, 'bottom', '⌀6 ↧9.75', 1)] and bad == []
-    assert 'SECTION A-A' in words and 'DETAIL B' in words and 'SCALE 5:1' in words
+    assert 'A-A' in words and 'B (5:1)' in words
 
 
 @pytest.mark.parametrize('wall, process', [(.05, 'CNC machined'), (.5, 'CNC machined'), (.5, '3D printed, MJF PA12'), (6.0, 'CNC machined')])
@@ -207,7 +207,7 @@ def test_no_wall_is_thin_enough_to_get_a_section_unasked(tmp_path, wall, process
     ck, words = draw(tmp_path, facing_holes(wall).solids()[0], process=process)
     assert 'wall_sections' not in ck and 'thin_walls' not in ck and 'DETAIL' not in words and 'SECTION' not in words
     ck, words = draw(tmp_path, facing_holes(wall).solids()[0], process=process, wall_section=True)
-    assert ck['wall_sections'] == [dict(axis='Z', wall_mm=wall, section='A-A', detail='B', sheet=3)] and 'DETAIL B' in words
+    assert ck['wall_sections'] == [dict(axis='Z', wall_mm=wall, section='A-A', detail='B', sheet=3)] and '\nB (' in words
 
 
 def test_a_wall_section_asked_for_on_a_part_with_no_facing_holes_is_said(tmp_path, capsys):

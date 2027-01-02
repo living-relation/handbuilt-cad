@@ -7,11 +7,11 @@ Spec dims (in a sheet's 'dims' list, beside 'lin', 'note' and 'text'):
         above it), 'v' up the view (lines run to a column left or right of it); origin is the model point printed as 0
         (the view's bottom-left datum faces, so no value is negative); each line starts at its point and carries the
         value alone. The name is never printed (DRAWING-RULES 51): it tells the line apart in the check report. Only a
-        tolerance written in it prints, after the value ('±.001'). Values closer than one text height are jogged apart.
+        tolerance written in it prints, after the value ('±.001'). Close values are jogged well apart (DRAWING-RULES 62a).
     ('htable', view, origin, [('A1', point[, (dx, dy) or None[, 'SIZE CALLOUT']]), ...],
         {'at': (x, y) top-left of the table, 'size_of': {'A': '⌀4.0 THRU', 'B3': 'SLOT 2.6 X 11.4 CENTER TO CENTER THRU'},
          'sizes': ['A1 - A24: SLOT 2.6 X 11.4 CENTER TO CENTER THRU'], 'datums': ['...'], 'blocks': 2, 'tag_off': (dx, dy), 'title': 'HOLE TABLE'})
-        A hole table (ASME Y14.5-2018 4.6.3 tabulated dimensioning): each feature is tagged on the view, the X / Y origin
+        A hole table (ISO 129:1985, 5.3, dimensioning by coordinates): each feature is tagged on the view, a small circle and the X / Y origin
         arrows sit at the view's 0,0 and the table lists TAG | X LOC | Y LOC | SIZE (the owner, 2026-12-19: "they need more
         than just location"). SIZE is the row's full callout (diameter, or a slot's width X the distance between its radius centres, THRU or depth, thread): the row's 4th
         item, else 'size_of' by tag, then by tag letter, else a 'sizes' line 'A1 - A24: <callout>' for that letter (such a
@@ -23,9 +23,8 @@ Spec dims (in a sheet's 'dims' list, beside 'lin', 'note' and 'text'):
 
 A detail (spec 'details') may carry 'ords', 'tags' and 'angs' in its own scale (part._detail_body).
 
-The 'u' ordinates below a view record how far their text reaches (Sheet.ord_floors), so a section or detail caption goes
-under them (DRAWING-RULES 67, 71), and their lines are listed in Sheet.ord_lines, which the detail placer may cross (ASME
-allows a leader across an extension line) while it still avoids their text. From st185-link-ecu-config
+The 'u' ordinates below a view record how far their text reaches (Sheet.ord_floors), so a label under the view goes
+under them, and their lines are listed in Sheet.ord_lines, which the detail placer may cross while it still avoids their text. From st185-link-ecu-config
 cad/drawings/part_sheets.py (2026-12-17), moved into the engine 2026-12-18.
 """
 import math
@@ -37,7 +36,6 @@ import dwg
 import tabletags
 
 ORD_H = 2.5          # ordinate text height
-ORD_STEP = 3.6       # least spacing between two ordinate lines' text
 
 
 def _floors(sh):
@@ -83,19 +81,18 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
         fl = _floors(sh)
         fl[tuple(box)] = min(fl.get(tuple(box), 1e9), at - 0.5 - longest)
     n0 = len(sh.items)
-    last = -1e9
-    for pg, val, name, p3, is_origin in rows:
+    put = dwg.spread([r[0][k] for r in rows], h * dwg.VALUE_JOG[0], h * dwg.VALUE_JOG[1])      # close values stand apart (DRAWING-RULES 62a)
+    for (pg, val, name, p3, is_origin), pos in zip(rows, put):
         n1 = len(sh.items)
         c = pg[k]
-        pos = max(c, last + ORD_STEP)
-        last = pos
+        bend = min(dwg.jog_end(c, pos), off - 0.5) if abs(pos - c) > 1e-6 else 3.0      # where its slope starts, before the value
         if axis == 'u':
             sgn = 1 if at > pg[1] else -1
-            sh.pl([(c, pg[1] + sgn * dwg.EXT_GAP), (c, at - sgn * 3.0), (pos, at - sgn * 0.5)], 'dim')
+            sh.pl([(c, pg[1] + sgn * dwg.EXT_GAP), (c, at - sgn * bend), (pos, at - sgn * min(2.0, bend / 2)), (pos, at - sgn * 0.5)], 'dim')
             sh.txt(pos, at, say(val, name), h=h, rot=90, ha='center', va='bottom' if sgn > 0 else 'top')
         else:
             sgn = 1 if at > pg[0] else -1
-            sh.pl([(pg[0] + sgn * dwg.EXT_GAP, c), (at - sgn * 3.0, c), (at - sgn * 0.5, pos)], 'dim')
+            sh.pl([(pg[0] + sgn * dwg.EXT_GAP, c), (at - sgn * bend, c), (at - sgn * min(2.0, bend / 2), pos), (at - sgn * 0.5, pos)], 'dim')
             sh.txt(at, pos, say(val, name), h=h, ha='left' if sgn > 0 else 'right', va='center')
         if rec is not None:
             rec.append(dict(kind='ord', name=name, value=val, points=[p3], items=sh.items[n1:], axis=axis,
@@ -224,7 +221,7 @@ def htable(sh, views, dims, rec=None):
             sh.arrow(tip, og, L=2.5, W=0.9)
             sh.txt(tip[0] + (2.0 if vec[0] else 0.0), tip[1] + (2.0 if vec[1] else 0.0), lab, h=2.5,
                    ha='left' if vec[0] else 'center', va='center' if vec[0] else 'bottom')
-        sh.txt(og[0] - 1.5, og[1] - 1.5, '0,0', h=2.2, ha='right', va='top')
+        sh.circle(og, dwg.ORIGIN_R, 'dim')                              # the origin (ISO 129-1, symbol 7)
         tdx, tdy = o.get('tag_off', (0.0, 2.6))
         sz, under = size_map(o)
         cells = []

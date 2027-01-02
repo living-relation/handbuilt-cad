@@ -124,6 +124,16 @@ def test_close_places_of_a_flat_pattern_are_jogged_well_apart():
     assert dwg.spread([0, 1, 2, 30], 3.84, 6) == pytest.approx([0, 6, 12, 30])              # the 0 at the datum never goes below its place
 
 
+def test_close_places_stand_apart_on_every_view():
+    """the owner, 2027-01-02, an arrow from the spread values of a flat pattern to a crowded "3 / 2.94 / 2.8392"."""
+    want = dwg.spread([50, 51.5, 54, 90], 2.5 * 1.6, 2.5 * 2.5); assert want[3] == 90 and min(np.diff(want[:3])) == pytest.approx(6.25)
+    sh = Sheet(); put = ordinate(sh, [(20, y) for y in (50, 51.5, 54, 90)], 'y', None, 10, ['a', 'b', 'c', 'd'], h=2.5); assert put == pytest.approx(want)
+    import partdims
+    sh = Sheet(); partdims.ord_group(sh, lambda p: np.array(p[:2], float), lambda p: np.array(p[:2], float), (20, 0, 60, 100), 'v', 'left', (20, 0, 0), [((20, y, 0), '') for y in (50, 51.5, 54, 90)], {})
+    assert [it[2] for it in sh.items if it[0] == 'tx'] == pytest.approx(dwg.spread([0, 50, 51.5, 54, 90], 2.5 * 1.6, 2.5 * 2.5))
+    assert all(it[1][:, 0].max() <= 19.5 and it[1][1][0] <= 20 for it in sh.items if it[0] == 'pl')      # no slope reaches into the view
+
+
 def test_a_notch_is_reached_not_the_edge_under_it():
     out = make_face(Polyline((0, 0), (200, 0), (200, 100), (120, 100), (120, 80), (100, 80), (100, 100), (0, 100), close=True))
     (X, Y), _ = plan(blank(outline=out)); assert X['100']['q'] == pytest.approx(80) and X['100']['far'] == 0 and Y['80']['q'] >= 100      # from below, like every place
@@ -169,7 +179,7 @@ def test_a_machined_plate_shows_both_holes_on_a_line(tmp_path, monkeypatch):
         for y in (-20, 20):
             b -= Pos(x, y, 0) * Cylinder(4, 40)
     export_step(b.solids()[0], str(tmp_path / 'p.step')); got = []
-    monkeypatch.setattr(part, 'ordinate', lambda sh, pts, axis, base, at, vals, **kw: (got.append((axis, np.array(pts), vals, kw)), ordinate(sh, pts, axis, base, at, vals, **kw)))
+    monkeypatch.setattr(part, 'ordinate', lambda sh, pts, axis, base, at, vals, **kw: (got.append((axis, np.array(pts), vals, kw)), ordinate(sh, pts, axis, base, at, vals, **kw))[1])
     part.make_part(dict(file=str(tmp_path / 'p.step'), pn='P-1', title='BLOCK', process='cnc_mill', process_confirmed=True, model_units='mm', material='6061-T6', drawn='DG'), str(tmp_path / 'p.pdf'))
     across = next(g for g in got if g[0] == 'x' and '2X 15' in g[2]); i, j = across[2].index('2X 15'), across[2].index('0')
     s = (across[1][i][0] - across[1][j][0]) / 15; assert (across[1][i][1] - across[1][j][1]) / s == pytest.approx(15) and i in across[3]['centers'] and j not in across[3]['centers']      # it stops at the first hole
@@ -179,7 +189,7 @@ def test_a_machined_plate_shows_both_holes_on_a_line(tmp_path, monkeypatch):
 def test_a_slot_on_a_machined_plate_is_one_feature(tmp_path, monkeypatch):
     b = Box(120, 70, 20) - Pos(0, 10, 0) * extrude(SlotOverall(36, 10), 20, both=True) - Pos(-45, 10, 0) * Cylinder(4, 40)
     export_step(b.solids()[0], str(tmp_path / 'p.step')); got = []
-    monkeypatch.setattr(part, 'ordinate', lambda sh, pts, axis, base, at, vals, **kw: (got.append((axis, vals)), ordinate(sh, pts, axis, base, at, vals, **kw)))
+    monkeypatch.setattr(part, 'ordinate', lambda sh, pts, axis, base, at, vals, **kw: (got.append((axis, vals)), ordinate(sh, pts, axis, base, at, vals, **kw))[1])
     part.make_part(dict(file=str(tmp_path / 'p.step'), pn='P-1', title='BLOCK', process='cnc_mill', process_confirmed=True, model_units='mm', material='6061-T6', drawn='DG'), str(tmp_path / 'p.pdf'))
     up = next(v for a, v in got if a == 'y' and any('45' in t for t in v)); assert '2X 45' in up      # the hole and the slot; never 3X for the slot's two radius centres
     assert not any(t.startswith(('2X', '3X')) for a, v in got if a == 'x' for t in v)

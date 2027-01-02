@@ -74,7 +74,7 @@ def test_without_words_every_equal_size_of_that_kind_gets_them(tmp_path, monkeyp
 
 
 @pytest.mark.parametrize('row, text', [
-    ('⌀.2010', '⌀.2010 THRU'), ('R.0710', 'R.0710'), ({'size': '3.888', 'name': 'blank'}, ' 3.888 '),
+    ('⌀0.2010', '⌀0.2010 THRU'), ('R0.0710', 'R0.0710'), ({'size': '3.888', 'name': 'blank'}, ' 3.888 '),
     ({'size': '3.000', 'axis': 'Y', 'view': 'flat pattern'}, ' 3.000 '), ({'size': '90.0°', 'view': 'bend table'}, 'ALL BENDS 90.0°')])
 def test_a_flat_pattern(tmp_path, row, text):
     t = ' '.join(M._sheet_metal(tmp_path, 'in', add_zeros=[row])).replace('\n', ' ')
@@ -101,10 +101,10 @@ def test_an_assembly(tmp_path):
     assert '(40.00)' in [str(it[3]) for sh in got for it in sh.items if it[0] == 'tx']
 
 
-# ---------------------------------------------------------------- the tolerance row follows the decimals
-def test_the_tolerance_row_is_the_printed_decimals(tmp_path, monkeypatch):
+# ---------------------------------------------------------------- the size picks the tolerance, not the decimals (ISO 2768)
+def test_added_zeros_change_no_tolerance(tmp_path, monkeypatch):
     block(tmp_path, monkeypatch, ['⌀6.00']); assert M._checks(tmp_path)['no_tolerance_row'] == []
-    block(tmp_path, monkeypatch, ['⌀6.000']); assert M._checks(tmp_path)['no_tolerance_row'] == [dict(sheet=1, size='6.000')]
+    block(tmp_path, monkeypatch, ['⌀6.000']); assert M._checks(tmp_path)['no_tolerance_row'] == []
 
 
 # ---------------------------------------------------------------- nothing but zeros

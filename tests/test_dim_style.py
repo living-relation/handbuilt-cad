@@ -42,9 +42,18 @@ def test_upright_dimension_breaks_round_a_tolerance_block():
 
 def test_short_dimension_puts_the_value_outside():
     sh = dwg.Sheet()
-    dwg.dim_lin(sh, (100, 100), (106, 100), 'h', 90, '.236')
+    dwg.dim_lin(sh, (100, 100), (106, 100), 'h', 90, '0.236')
     t = [it for it in sh.items if it[0] == 'tx'][0]
     assert t[1] > 106 and t[5] == 'left'
+
+
+def test_value_stays_between_the_extension_lines_when_only_the_arrows_do_not_fit():
+    """the owner, 2027-01-02: "Dim centered between extension lines."""
+    for draw in (lambda sh: dwg.dim_lin(sh, (100, 100), (114, 100), 'h', 90, '(70)'), lambda sh: dwg.dim_aligned(sh, (100, 100), (114, 100), (0, -10), '(70)')):
+        sh = dwg.Sheet(); draw(sh); t = [it for it in sh.items if it[0] == 'tx'][0]
+        assert (t[1], t[2], t[5]) == (107, 90, 'center')
+        on = [p for p in _dim_lines(sh) if np.allclose(p[:, 1], 90)]
+        assert len(on) == 2 and all(p[:, 0].max() <= 100 or p[:, 0].min() >= 114 for p in on)      # no line through the value
 
 
 def test_extension_lines_one_mm_from_the_edge_and_past_the_arrow():

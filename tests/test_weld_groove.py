@@ -105,6 +105,7 @@ def test_weld_table_has_no_angle_or_gap_column(tmp_path):
     assert not any('60' in c or '.063' in c for r in rows for c in r)
     s = make_sample.wm201_spec(str(tmp_path))
     s['welds'][1] = dict(s['welds'][1], kind='V', angle=60, gap=1.6)
+    s['welds'][1]['ref'] = (40, 34)                                            # clear of the symbol below it
     SM.make_weldment(dict(s), str(tmp_path / 'plain.pdf'))                     # no weld table needed for them any more
     s['weld_table'] = True
     SM.make_weldment(s, str(tmp_path / 'w.pdf'))

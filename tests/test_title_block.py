@@ -1,6 +1,5 @@
 """Title block and tolerance block (DRAWING-RULES 43): units follow the model (blank and a warning when unreadable, never
-assumed), inch tolerance rows match their decimals, angles ±1°; metric sheets get X.X / X.XX rows (DRAWING-RULES 58)
-; no surface-finish line; a spec 'tol' in other units than the sheet's is an error; SOURCE is the model file
+assumed), the block names an ISO class with its numbers by size, angles ±1° (DRAWING-RULES 58); no surface-finish line; a spec 'tol' in other units than the sheet's is an error; SOURCE is the model file
 name only; the top row is the company (logo picture or name), no project; DESCRIPTION without the part number; DRAWN BY,
 no PROJECTION word, third angle by default and first on request, part number bold, one value size."""
 import os
@@ -28,20 +27,35 @@ def _frame(**kw):
 def test_inch_block():
     t = dwg.tol_block('in')
     assert dwg.DEFAULT_TOL == dwg.tol_block('in')
-    assert t.startswith('DIMENSIONS ARE IN INCHES\nTOLERANCES:')
-    for row in ('.X    ±.1', '.XX   ±.01', '.XXX  ±.005', 'ANGLES ±1°', 'INTERPRET PER ASME Y14.5-2018'):
+    assert t.startswith('DIMENSIONS ARE IN INCHES\nSIZES AND DISTANCES, CONVERTED FROM ISO 2768-m:')
+    for row in ('0.020 TO 0.236 ±0.003', 'TO 4.724 ±0.011', 'ANGLES ±1°', 'TOLERANCING ISO 8015'):
         assert row in t
     assert 'SURFACE' not in t and '±0.5' not in t
 
 
-def test_metric_block_is_the_simple_block():
-    """DRAWING-RULES 43, 58 (the owner, 2026-12-22): metric sheets get the same simple block, X.X / X.XX rows."""
+def test_metric_block_is_the_iso_block():
+    """DRAWING-RULES 43, 58 (the owner, 2027-01-02)."""
     m = dwg.tol_block('mm')
-    assert m.split('\n') == ['DIMENSIONS ARE IN MILLIMETERS', 'TOLERANCES:', '  X     ±0.5', '  X.X   ±0.25', '  X.XX  ±0.13',
-                              '  ANGLES ±1°', 'INTERPRET PER ASME Y14.5-2018']
+    assert m.split('\n') == ['DIMENSIONS ARE IN MILLIMETERS', 'SIZES AND DISTANCES, ISO 2768-m:', '  0.5 TO 6 ±0.1   TO 30 ±0.2   TO 120 ±0.3',
+                              '  TO 400 ±0.5   TO 1000 ±0.8   TO 2000 ±1.2', '  TO 4000 ±2', 'ANGLES ±1°', 'TOLERANCING ISO 8015']
     assert dwg.tol_block('mm', 'machined') == m
-    assert 'ISO' not in dwg.tol_block('mm', 'printed')
     assert dwg.tol_block('in', 'machined') == dwg.tol_block('in')
+
+
+def test_the_document_type_stands_left_of_the_source():
+    """ISO 7200 asks for it (DRAWING-RULES 43); a drawing says part unless its template says otherwise."""
+    vals, order = _row()
+    assert vals['DOCUMENT TYPE'] == 'PART DRAWING' and order[order.index('DOCUMENT TYPE') + 1] == 'SOURCE'
+    assert _row(doc_type='ASSEMBLY DRAWING')[0]['DOCUMENT TYPE'] == 'ASSEMBLY DRAWING'
+
+
+def test_zones_run_from_the_top_left_and_each_side_has_its_centring_mark():
+    """ISO 5457 (DRAWING-RULES 43)."""
+    sh = _frame(); at = lambda w: [(it[1], it[2]) for it in _texts(sh) if it[3] == w and it[4] == 2.5]
+    assert min(y for _, y in at('A')) > max(y for _, y in at('D')) and max(x for x, _ in at('1')) < min(x for x, _ in at('8'))
+    marks = [it[1] for it in sh.items if it[0] == 'pl' and it[2] == 'border' and len(it[1]) == 2]
+    for x, y in ((dwg.PW / 2, 5), (dwg.PW / 2, dwg.PH - 5), (5, dwg.PH / 2), (dwg.PW - 5, dwg.PH / 2)):
+        assert any(abs(p - (x, y)).sum() < 1e-6 for m in marks for p in m), (x, y)
 
 
 def test_metric_block_fits_its_box():
@@ -141,7 +155,7 @@ def test_metric_title_block_says_mm():
 
 def test_dlen_converts_mm_values():
     assert dwg.dlen(25.4, u='in') == '1'
-    assert dwg.dlen(6.35, u='in') == '.25'
+    assert dwg.dlen(6.35, u='in') == '0.25' and dwg.dlen(4.7625, u='in') == '0.1875'      # a zero before the point (rule 50a)
     assert dwg.dlen(50, u='mm') == '50'                      # as modeled, no zero added
     assert dwg.dlen(12.5, u='mm') == '12.5'
     assert dwg.dlen(3.3, u='mm') == '3.3'
@@ -292,7 +306,7 @@ def test_projection_symbol_third_default_first_on_request():
 
 def test_inch_printed_block_fits_and_names_inches():
     t = dwg.tol_block('in', 'printed')
-    assert t.startswith('DIMENSIONS ARE IN INCHES') and 'ISO' not in t and t != dwg.tol_block('in', 'machined')
+    assert t.startswith('DIMENSIONS ARE IN INCHES') and 'ISO 2768-v' in t and t != dwg.tol_block('in', 'machined')
     assert dwg.check_tol(t, 'in') == t
     with pytest.raises(dwg.TolUnitsMismatch):
         dwg.check_tol(t, 'mm')
@@ -343,7 +357,7 @@ def test_long_material_wraps_before_it_shrinks():
 
 def test_projection_box_is_across_the_bottom_of_the_tolerance_block():
     """DRAWING-RULES 43, 46 (the owner, 2026-12-22): an 8 mm box across the full tolerance block width, level with the
-    SOURCE row, holds the symbol and 3RD ANGLE at the value size; SOURCE runs the full title block width."""
+    SOURCE row, holds the symbol and 3RD ANGLE at the value size; DOCUMENT TYPE and SOURCE fill the row together."""
     sh = _frame()
     tx0, ty0, tx1, _ = dwg.tol_block_rect()
     boxes = [it[1] for it in sh.items if it[0] == 'pl' and it[3] and len(it[1]) == 4]
@@ -352,8 +366,8 @@ def test_projection_box_is_across_the_bottom_of_the_tolerance_block():
     ang = [it for it in _texts(sh) if it[3] == '3RD ANGLE'][0]
     assert tx0 < ang[1] < tx1 and ty0 < ang[2] < ty0 + dwg.PROJ_H and ang[4] == dwg.VALUE_H
     x0, y0, x1, _ = dwg.title_block_rect()
-    assert any(abs(b[:, 0].min() - x0) < 1e-6 and abs(b[:, 0].max() - x1) < 1e-6 and abs(b[:, 1].max() - y0 - 8) < 1e-6
-               for b in boxes)   # SOURCE: the full title block width
+    assert any(abs(b[:, 0].min() - x0 - dwg.DOC_W) < 1e-6 and abs(b[:, 0].max() - x1) < 1e-6 and abs(b[:, 1].max() - y0 - 8) < 1e-6
+               for b in boxes)   # SOURCE: from the DOCUMENT TYPE box to the title block's right side
 
 
 def test_bottom_row_order_and_widths_match_sr_drawing():
