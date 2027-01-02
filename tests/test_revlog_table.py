@@ -28,16 +28,16 @@ def test_short_rows_keep_old_height():
     assert D.revlog_rect(rows)[1] == D.PH - 10 - 3 * D.REVLOG_RH
 
 
-def test_table_dates_print_month_day_year_on_one_line():
-    """the owner, 2026-12-26: "revision table month day year. Two digits two digits four digits always. So it must include zeros
-    for single digit days and months. So the column for date on the Rev table has to be an appropriate length so that nothing
+def test_table_dates_print_year_month_day_on_one_line():
+    """year, month, day like the title block (ISO 8601; the owner, 2027-01-02, "Adapt all drawing rules ... to conform with ISO
+    standards"; before: month, day, year). 2026-12-26: "So the column for date on the Rev table has to be an appropriate length so that nothing
     runs over or wraps" (DRAWING-RULES 8)."""
     import revs
-    assert revs.to_mmddyyyy('03/04/26') == '04/03/2026'            # the log file's dd/mm/yy is read as before: 3 April
-    assert revs.to_mmddyyyy('2026-04-03') == '04/03/2026' and revs.to_mmddyyyy('') == '' and revs.to_mmddyyyy('TBD') == 'TBD'
+    assert revs.to_iso('03/04/26') == '2026-04-03'            # the log file's dd/mm/yy is read as before: 3 April
+    assert revs.to_iso('2026-04-03') == '2026-04-03' and revs.to_iso('') == '' and revs.to_iso('TBD') == 'TBD'
     rows = revs.table_rows(revs.from_spec_revs([('A', 'Initial', '2026-01-05', 'DG'), ('B', 'Longer slot', '2026-12-26', 'DG')]))
     cells = D.revlog_layout(rows)[0]
-    assert [c[4] for c in cells] == [['01/05/2026'], ['12/26/2026']]                       # one line each, zeros kept
+    assert [c[4] for c in cells] == [['2026-01-05'], ['2026-12-26']]                       # one line each, zeros kept
     assert sum(D.REVLOG_COLS) == 108
 
 
@@ -45,11 +45,11 @@ def test_a_four_digit_slash_date_that_reads_two_ways_stops():
     """old rows keep their reading (two-digit year = day/month); a four-digit slash date is read the one way it can be,
     and stops with a plain message when it can be read both ways."""
     import pytest
-    assert R.to_ddmmyy('03/04/26') == '03/04/26' and R.to_mmddyyyy('03/04/26') == '04/03/2026'
-    assert R.to_mmddyyyy('2026-04-03') == '04/03/2026'
+    assert R.to_ddmmyy('03/04/26') == '03/04/26' and R.to_iso('03/04/26') == '2026-04-03'
+    assert R.to_iso('2026-04-03') == '2026-04-03'
     assert R.to_ddmmyy('25/03/2026') == '25/03/26' and R.to_ddmmyy('03/25/2026') == '25/03/26'
     assert R.to_ddmmyy('05/05/2026') == '05/05/26'
-    for f in (R.to_ddmmyy, R.to_mmddyyyy):
+    for f in (R.to_ddmmyy, R.to_iso):
         with pytest.raises(R.AmbiguousDate, match='write the date as year-month-day'):
             f('03/04/2026')
     assert not issubclass(R.AmbiguousDate, ValueError)

@@ -48,7 +48,7 @@ def test_a_part_the_program_cannot_unfold_shows_the_models_flat(tmp_path):
     import part
     sp, _ = _with_flat(tmp_path, tray(), shown=tray() + STUD); pdf = str(tmp_path / 's.pdf'); part.make_part(sp, pdf)
     ck = json.load(open(tmp_path / 's.checks.json')); txt = fitz.open(pdf)[1].get_text()
-    assert ck['sheets'] == 2 and ck['layout_overlaps'] == [] and 'FLAT PATTERN' in txt and 'BEND TABLE' in txt and '3X ⌀.24 THRU' in txt
+    assert ck['sheets'] == 2 and ck['layout_overlaps'] == [] and 'FLAT PATTERN' in txt and 'BEND TABLE' in txt and '3× ⌀0.24 THRU' in txt
     assert ck['sheet_metal']['unfold']['source'] == 'model_flat' and ck['sheet_metal']['unfold']['reason'] is None
     plain = _spec(tmp_path, tray(), k=K); SM.part_setup(plain); own = plain['sheet_metal']['_model']; sm = sp['sheet_metal']
     for p in ((30, 30), (0, 60), (100, 90), (60, 2), (150, 100)):      # which places hang on a bend, as the program's own unfolding says

@@ -55,7 +55,7 @@ def test_a_blind_hole_in_the_shown_face_is_sized_on_the_flat_pattern_with_its_de
 
 
 def test_one_in_the_other_face_gets_a_view_of_that_face_on_a_sheet_of_its_own_when_the_flat_pattern_sheet_has_no_room(tmp_path):
-    got, ck, _ = T.draw(tmp_path, T.angle(CUT['outer'], *H)); formed, flat, other = texts(tmp_path); of = ck['other_face']
+    got, ck, _ = T.draw(tmp_path, T.angle(CUT['outer'], *H), dict(flat_scale=1.5)); formed, flat, other = texts(tmp_path); of = ck['other_face']
     assert got == {'⌀5.0 THRU': 4} and of['sheet'] == 3 and of['own'] and of['callouts'] == [dict(text=POCKET, qty=1)] and of['not_sized'] == []
     assert '↧' not in formed and '↧' not in flat and '1 FEATURE CUT FROM THE OTHER FACE IS SIZED ON SHEET 3.' in flat
     assert all(w in other for w in ('FLAT PATTERN, OTHER FACE', '(BLANK TURNED OVER, LEFT TO RIGHT)', POCKET, '105.5', '35.0', 'ALL OTHER SIZES: SHEET 2.', '3 OF 3'))
@@ -65,7 +65,7 @@ def test_one_in_the_other_face_gets_a_view_of_that_face_on_a_sheet_of_its_own_wh
 def test_it_stands_in_line_beside_the_flat_pattern_when_both_fit_and_the_bend_table_makes_room(tmp_path):
     import pymupdf
     got, ck, _ = T.draw(tmp_path, T.angle(CUT['outer'], *H), dict(flat_scale=1.0)); formed, flat = texts(tmp_path); of = ck['other_face']
-    assert of['sheet'] == 2 and 'own' not in of and all(w in flat for w in ('FLAT PATTERN, OTHER FACE', POCKET, '105.5', '4X ⌀5.0 THRU', 'BEND TABLE')) and 'CUT FROM THE OTHER FACE' not in flat
+    assert of['sheet'] == 2 and 'own' not in of and all(w in flat for w in ('FLAT PATTERN, OTHER FACE', POCKET, '105.5', '4× ⌀5.0 THRU', 'BEND TABLE')) and 'CUT FROM THE OTHER FACE' not in flat
     assert ck['layout_overlaps'] == [] if 'layout_overlaps' in ck else True
     with pymupdf.open(str(tmp_path / 'p.pdf')) as d:
         at = {w: d[1].search_for(w)[0] for w in ('FLAT PATTERN', 'BLANK TURNED OVER', 'BEND TABLE')}
@@ -84,7 +84,7 @@ def test_the_engineer_decides_where_the_view_goes(tmp_path):
     _, ck, _ = T.draw(tmp_path, solid, dict(flat_scale=1.0, other_face_at=(300, 150)))
     assert ck['other_face']['sheet'] == 2 and ck['other_face']['at'] == [300.0, 150.0] and len(texts(tmp_path)) == 2
     _, ck, _ = T.draw(tmp_path, solid, dict(flat_scale=.5, other_face_sheet=1, other_face_at=(215, 105))); s = texts(tmp_path)
-    assert ck['other_face']['sheet'] == 1 and len(s) == 2 and 'FLAT PATTERN, OTHER FACE' in s[0] and 'LEFT TO RIGHT) SCALE 1:2' in s[0] and 'FLAT PATTERN, OTHER FACE' not in s[1] and 'CUT FROM THE OTHER FACE IS SIZED ON SHEET 1.' in s[1]
+    assert ck['other_face']['sheet'] == 1 and len(s) == 2 and 'FLAT PATTERN, OTHER FACE' in s[0] and 'LEFT TO RIGHT) (1:2)' in s[0] and 'FLAT PATTERN, OTHER FACE' not in s[1] and 'CUT FROM THE OTHER FACE IS SIZED ON SHEET 1.' in s[1]
 
 
 def test_a_sheet_named_with_no_place_gets_a_warning_and_the_view_its_own_sheet(tmp_path, capsys):
@@ -96,7 +96,7 @@ def test_round_and_square_pockets_of_the_other_face_share_one_view_and_one_origi
     solid = T.angle(CUT['outer'], CUT['under'], Pos(60, 35, .4) * Box(12, 10, .8), *H)
     _, ck, _ = T.draw(tmp_path, solid, dict(flat_scale=1.0)); flat = texts(tmp_path)[1]
     assert ck['other_face']['callouts'] == [dict(text=POCKET, qty=2), dict(text='↧0.8', qty=1)] and ck['pockets'] == {'near': 0, 'far': 3}
-    assert all(w in flat for w in ('2X ' + POCKET, '2X 35.0', '105.5', '40.0', '54.0', '66.0', '30.0'))
+    assert all(w in flat for w in ('2× ' + POCKET, '2× 35.0', '105.5', '40.0', '54.0', '66.0', '30.0'))
 
 
 def test_a_square_pocket_in_the_shown_face_is_placed_by_its_sides_and_gives_its_depth(tmp_path):
@@ -107,7 +107,7 @@ def test_a_square_pocket_in_the_shown_face_is_placed_by_its_sides_and_gives_its_
 def test_a_rounded_pockets_depth_goes_with_its_radius(tmp_path):
     box = Pos(40, 35, 1.6) * Box(20, 10, .8); box = fillet(box.edges().filter_by(Axis.Z), 2)
     got, ck, flat = T.draw(tmp_path, T.angle(box, *H))
-    assert ck['cutout_callouts'] == [dict(text='R2.0 ↧0.8', qty=4)] and '4X R2.0 ↧0.8' in flat
+    assert ck['cutout_callouts'] == [dict(text='R2.0 ↧0.8', qty=4)] and '4× R2.0 ↧0.8' in flat
 
 
 def test_the_words_typed_for_a_blind_hole_go_with_it_to_the_view_of_its_face(tmp_path):

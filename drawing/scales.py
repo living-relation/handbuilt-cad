@@ -2,7 +2,7 @@
 
 Nothing typed: the engine takes the largest standard scale that fits. The list follows ISO 5455:1979 (free to read as a sample,
 https://cdn.standards.iteh.ai/samples/11500/dc0452907ab547f5aee36c22006aa275/ISO-5455-1979.pdf): 1:2, 1:5, 1:10 ... 1:10000, and on
-in the same steps times ten, so it never ends. 1:1.5, 1:2.5, 1:3 and 1:4 are this engine's own steps in between.
+in the same steps times ten, so it never ends. It keeps scales in between for exceptional cases, so those are only ever typed.
 
 Typed (the owner, 2026-12-26: "the ability to allow users to enter manual scales as needed"): a ratio in quotes, '1:12' or '1/12', at
 any size. It is drawn and printed exactly as typed, never swapped for another. When it needs more room than there is, the drawing is
@@ -21,7 +21,7 @@ A number (0.5) is the engine user's own pick, handled as before: a detail given 
 import math
 import re
 
-STD_SCALES = [10, 8, 5, 4, 3, 2, 1.5, 1, 2/3, 0.5, 0.4, 1/3, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005,
+STD_SCALES = [10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005,
               1/500, 1/1000, 1/2000, 1/5000, 1/10000]
 RATIO = re.compile(r'^\d+(\.\d+)?:\d+(\.\d+)?$')
 KEYS = ('scale', 'iso_scale', 'aux_scale', 'step_scale', 'flat_scale')

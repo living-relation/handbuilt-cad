@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- 912404e28661 2027-01-02: Drawings follow a modified ISO: the tolerance block is the ISO 2768 or 13920 table by size, converted and never looser on an inch sheet (58), a zero before an inch decimal point, × for counts, captions above the view, ISO scales only, year-month-day dates, border letters from the top left, a DOCUMENT TYPE box; the decimal point, the value in the middle of its line, dashed bend lines and dashed tangent edges stay; close location values are spread on every view; a detail circles a feature, never a plain edge (DRAWING-RULES 8, 14, 43, 44, 49, 50a, 51, 54, 58, 62, 62a, 65, 67, 68, 82, 110)
 - d7e970f53553 2027-01-02: A person can pick the balloon layout (frame, circle, rows or columns on one or two sides; tight, normal, loose) for a drawing, a view or a step; with no choice nothing changes (DRAWING-RULES 27c)
 - 8ad60239be97 2027-01-02: A hole table tag straight beside its own feature stays where it was put; a moved one keeps clear of leaders, arrowheads and the full width of every line, or the drawing is held (DRAWING-RULES 52)
 - 17136324726f 2027-01-02: Every groove gets a section view; one note may give the depth and font of all engraved text (DRAWING-RULES 50d, 54d)
