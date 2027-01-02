@@ -18,6 +18,6 @@ Updated: 2027-01-02 -- Claude (a many-sided shape is drawn with every edge; ques
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 Every shape is drawn as it is modeled (D-2027-01-02-shapes-as-modeled); 2027-01-02 A hole table tag beside its own feature stays where it was put; 2027-01-02 Every groove gets a section view (DECISIONS.md)
+- Latest_ADR: 2027-01-02 Every shape is drawn as it is modeled (D-2027-01-02-shapes-as-modeled); 2027-01-02 A person can pick the balloon layout of a drawing, a view or a step; 2027-01-02 A hole table tag beside its own feature stays where it was put (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)

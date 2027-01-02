@@ -2906,6 +2906,8 @@ def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
               f"{d['layout_overlaps'][:5]}")
     for k,when in (('build_warnings','review'),('release_warnings','release')): d[k]=[dict(rule=w['rule'],text=w['text']) for w in WARNED if w['when']==when]
     gate.add_verdict(d)
+    for v in d.get('balloon_views') or []:
+        if v.get('layout_missed'): print(f"NOTE: {pn}: {v['view']}: no room for the balloon layout '{v['layout_missed']}': best fit is used (DRAWING-RULES 27c)")
     p=os.path.splitext(out_pdf)[0]+'.checks.json'
     json.dump(d,open(p,'w'),indent=1)
     bad=[] if d['ok'] else [v for v in d.get('balloon_views',[]) if v['overlaps'] or v['crowded'] or (v['view'].startswith('LABELS') and v['hidden'])]
