@@ -189,7 +189,6 @@ def full(monkeypatch):
 
 def test_no_room_puts_the_view_on_its_own_sheet_and_both_ends_say_where_the_other_is(tmp_path, monkeypatch):
     """sheet 1 is full: the view goes alone on sheet 2, its viewing line stays on sheet 1, and each names the other's sheet and zone."""
-    import dwg
     full(monkeypatch); at = {}; real = auxview._arrow
     monkeypatch.setattr(auxview, '_arrow', lambda sh, std, *a, **k: (at.update({a[3]: (next(iter(std.values())), a[5])}), real(sh, std, *a, **k))[1])
     ck, words = draw(tmp_path, strut(), notes=[])
@@ -198,8 +197,7 @@ def test_no_room_puts_the_view_on_its_own_sheet_and_both_ends_say_where_the_othe
     import fitz
     with fitz.open(tmp_path / 'p.pdf') as d:
         one, two = (p.get_text() for p in d)
-    v = at['A'][0]; here = f'SEE SHEET 1, ZONE {dwg.zone(v.cx, v.cy)}'
-    assert two.count(here) == 2 and 'VIEW A-A' in two and 'SEE SHEET 2' not in two and 'VIEW A-A' not in one
+    assert two.count('SEE SHEET 1, ZONE ') == 2 and 'VIEW A-A' in two and 'SEE SHEET 2' not in two and 'VIEW A-A' not in one
     assert [at[k][1] in one for k in 'AB'] == [True, True] and one.split('\n').count('A') >= 2 + 2 and '30°' in one and '30°' not in two      # A: two arrows, two border edges
 
 
@@ -218,6 +216,21 @@ def test_a_view_asked_for_on_its_own_sheet_keeps_its_viewing_line_on_sheet_1(tmp
     ck, words = draw(tmp_path, strut(), aux_views=False, extra_sheets=[dict(aux_views=True, hide_views=['front', 'top', 'right'])])
     assert [(v['view'], v['sheet'], v['seen_from']) for v in ck['aux_views']] == [('A', 2, 1), ('B', 2, 1)] and problems(ck) == []
     assert words.count('SEE SHEET 2, ZONE ') == 2 and words.count('SEE SHEET 1, ZONE ') == 2
+
+
+def test_each_view_names_the_zone_its_own_arrows_stand_in(tmp_path):
+    """a view from the left end and one from the right end of the part do not send the reader to the same zone."""
+    import dwg
+    import fitz
+    draw(tmp_path, strut(), aux_views=False, extra_sheets=[dict(aux_views=True, hide_views=['front', 'top', 'right'])])
+    k = 72 / 25.4
+    with fitz.open(tmp_path / 'p.pdf') as d:
+        one = [(w[4], (w[0] + w[2]) / 2 / k, dwg.PH - (w[1] + w[3]) / 2 / k) for w in d[0].get_text('words') if w[3] - w[1] > 14]
+        two = [' '.join(q[4] for q in d[1].get_text('words') if abs(q[1] - w[1]) < 20 and abs(q[0] - w[0]) < 90) for w in d[1].get_text('words') if w[4] in ('A-A', 'B-B')]
+    for name in 'AB':
+        at = np.mean([(x, y) for t, x, y in one if t == name and 15 < x < dwg.PW - 15 and y > 90], axis=0)   # the two letters at the line, not the sheet size
+        said = next(t for t in two if f'{name}-{name}' in t)
+        assert f'SHEET 1, ZONE {dwg.zone(*at)}' in said
 
 
 def test_no_clear_place_on_sheet_1_repeats_the_parent_view(tmp_path, monkeypatch):

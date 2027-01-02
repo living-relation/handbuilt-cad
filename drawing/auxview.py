@@ -478,7 +478,7 @@ def _arrow(sh, std, keep, mouths, d, label, ends=None, see=None, views=()):
                             best = (cost, g, a, b, tips, at_, on)
     if best is None:
         return False
-    _, g, a, b, tips, at_, on = best
+    _, g, a, b, tips, at_, on = best; sh.view_line_at = (a + b) / 2
     sh.line(a, b, 'view')
     for q, tip, c in zip((a, b), tips, at_):
         sh.line(q, tip, 'thin'); sh.arrow(tip, q, L=3.5, W=1.4); sh.txt(c[0], c[1], label, h=4.5, bold=True)
@@ -713,7 +713,7 @@ def _place(sh, V, std, aux, spec, proc, letters, keep, angs, home=None):
             break
     else:
         return False
-    letters.pop(0); _paste(sh, tmp, at); sh.aux_bodies = getattr(sh, 'aux_bodies', []) + [tmp.part(at)]
+    letters.pop(0); before = len(sh.items); _paste(sh, tmp, at); mine_ = next((it for it in sh.items[before:] if see and it[0] == 'tx' and it[3] == see), None); sh.aux_bodies = getattr(sh, 'aux_bodies', []) + [tmp.part(at)]
     x0, y0, x1, y1 = _extent(tmp); at_ = (x0 + at[0], y0 + at[1], x1 + at[0], y1 + at[1])
     dwg.scales.view_box(sh, f'VIEW {label}', at_); dwg.scales.note(sh, f'VIEW {label}', asked, [at_])
     ids = {i['hole']['id'] for i in aux.seen}
@@ -744,6 +744,9 @@ def _place(sh, V, std, aux, spec, proc, letters, keep, angs, home=None):
         else:
             mouths = [_rim(i) for i in aux.seen]
         ok = _arrow(on_, {'p': aux.parent} if aux.edge_on else std, keep_, mouths, aux.f.c, label, ends, see_, std.values())
+        if home and hasattr(on_, 'view_line_at'):        # the view names the zone its own viewing line stands in, known only now
+            now = f"SEE SHEET {home['no']}, ZONE {dwg.zone(*on_.view_line_at)}"
+            sh.items = [(*it[:3], now, *it[4:]) if it is mine_ else it for it in sh.items]
         if not ok:
             on_.aux_warnings.append(_entry('21c', 'aux_arrow_not_clear', None, f'VIEW {label}',
                                            fix="its viewing line has no clear place: a larger sheet scale or fewer dimensions near the face, or move the view ('view_at')"))
