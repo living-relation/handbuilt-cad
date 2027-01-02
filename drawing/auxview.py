@@ -1,7 +1,8 @@
 """Auxiliary views: holes that go into an angled face, so no front, top or right view looks straight at them (DRAWING-RULES 21c, 49).
 
 A size goes only in a view where the feature is parallel to the screen (the owner, 2026-12-24), so each angled face with holes in
-it gets its own view, square to the face: VIEW A, with a viewing arrow A at the face. It works the way Fusion, SolidWorks,
+it gets its own view, square to the face: VIEW A-A, with a viewing line and two arrows A along the face in the parent view
+(SOLIDWORKS' style; the owner, 2027-01-02). When the two are on different sheets, each names the other's sheet and zone. It works the way Fusion, SolidWorks,
 Inventor and Onshape make one: projected square off the edge the face shows as in a standard view (the parent), lined up with it, turned
 with it, at the parent's scale. Like every projected view it shows all the visible edges of the whole part, not the face alone. It holds the hole callouts (the same as a straight hole's,
 part.hole_callouts) and the hole places, ordinates from the face's bottom-left corner; the parent gets the angle of the face.
@@ -31,8 +32,8 @@ from dwg import PH, PW, STD_SCALES, TH, View, basis, centermark, leader, on_visi
 LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ'      # no I, O, Q: they read as digits
 MIN_HOLE = 2.5                            # page mm: a hole drawn smaller than this can't be read, so the view goes up in scale
 ALIKE = 3                                 # more directions than this with the very same callouts share one view, and its callout counts them all
-ARROW_ROOM = 20.0                         # page mm between the face and its view, for the viewing arrow and its letter
-FAR_TIP = 8.0                             # page mm: an arrow tip farther than this from its face is listed
+ARROW_ROOM = 11.0                         # page mm between the face and its view, for the viewing line and its arrows
+FAR_TIP = 15.0                            # page mm: arrows farther than this from the face or hole are listed (agent pick)
 ORD_AT = 9.0                              # page mm from the part's outline to the ordinate values
 VIEW_GAP = 6.0                            # page mm kept clear round the view and its callouts
 LOC_H = 2.5                               # text height of SEE SHEET 2, ZONE C4

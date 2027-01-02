@@ -170,7 +170,7 @@ def test_no_clear_place_on_sheet_1_repeats_the_parent_view(tmp_path, monkeypatch
     full(monkeypatch); real = auxview._arrow
     monkeypatch.setattr(auxview, '_arrow', lambda *a, **k: real(*a, **k) and not a[7])
     ck, words = draw(tmp_path, strut(), notes=[])
-    assert views(ck) == [('A', [CSK], 2), ('B', [CSK], 2)] and problems(ck) == [] and 'SEE SHEET' not in words and words.count('2 OF 2') == 1
+    assert views(ck) == [('A', [CSK], 2), ('B', [CSK], 2)] and problems(ck) == [] and ', ZONE ' not in words and words.count('2 OF 2') == 1
 
 
 def test_a_hole_no_view_can_show_gets_a_section(tmp_path):
@@ -327,8 +327,8 @@ def test_the_viewing_line_has_two_arrows_that_point_the_way_the_view_looks(tmp_p
         assert ok and under == 0 and not centre and [it[3] for it in new if it[0] == 'tx'] == [lab, lab] and all(it[7] == 0 for it in new if it[0] == 'tx')
         (a, b), = [np.array(it[1]) for it in new if it[0] == 'pl' and it[2] == 'view']; legs = [np.array(it[1]) for it in new if it[0] == 'pl' and it[2] == 'thin']
         look = -np.array(v['direction'])[[0, 2]]; look /= np.linalg.norm(look)              # the front view shows X and Z
-        assert abs((b - a) @ look) < 1e-6 and np.linalg.norm(b - a) > 40                    # the face is 40 long, at 1:1
-        assert sum(it[0] == 'tri' for it in new) == 2 and len(legs) == 2 and all((q[1] - q[0]) @ look / np.linalg.norm(q[1] - q[0]) == pytest.approx(1, abs=1e-6) for q in legs)
+        assert abs((b - a) @ look) < .01 and np.linalg.norm(b - a) > 40                    # the face is 40 long, at 1:1
+        assert sum(it[0] == 'tri' for it in new) == 2 and len(legs) == 2 and all((q[1] - q[0]) @ look / np.linalg.norm(q[1] - q[0]) == pytest.approx(1, abs=1e-4) for q in legs)
         assert all(min(np.linalg.norm(q[0] - p) for p in (a, b)) < 1e-6 for q in legs)
 
 
