@@ -257,6 +257,13 @@ def made_with_failures(summary: str, warns: list[str]) -> list[str]:
     return []
 
 
+def flat_of(p: Path) -> Path | None:
+    """The formed part a flat pattern STEP belongs to (DRAWING-RULES 86a): `X-flat.step` with its `X-flat.json`, beside `X.step`."""
+    if not p.stem.lower().endswith("-flat") or not p.with_suffix(".json").is_file():
+        return None
+    return next((q for q in p.parent.iterdir() if q.suffix.lower() in STEP_SUFFIXES and q.stem == p.stem[:-5]), None)
+
+
 def check_version(ver: Path, warnings: list[str] | None = None, newest: bool = True) -> list[str]:
     """Failure messages for one version folder. Warnings (multi-solid made parts, an older version's drawings) go to `warnings`."""
     fails = []
@@ -293,7 +300,7 @@ def check_version(ver: Path, warnings: list[str] | None = None, newest: bool = T
         n, valid, err = solid_info(p)
         inside = {nm for nm in PRODUCT_RE.findall(data) if is_fastener(nm)}
         made = n - len(inside)
-        if made >= 1 and not is_fastener(p.stem):
+        if made >= 1 and not is_fastener(p.stem) and not flat_of(p):
             made_parts.append(p)
         if err:
             fails.append(f"{p.name}: {err}")
@@ -307,7 +314,7 @@ def check_version(ver: Path, warnings: list[str] | None = None, newest: bool = T
             warns.append(f"{p.name}: made part has {made} solids besides fasteners; a part is one solid. "
                          "Several pieces are an assembly with each part an external STEP in Parts/")
     for p in parts:
-        if p.resolve() not in referenced:
+        if p.resolve() not in referenced and not flat_of(p):        # a bent part's flat pattern goes with the part, not in the assembly
             fails.append(f"Parts/{p.name}: no assembly references it; link it from the assembly or remove it")
     dfails = made_with_failures(summary, warns) + drawing_failures(ver, warns, made_parts)
     if newest:

@@ -877,7 +877,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     W, H = bb.size.X, bb.size.Y
     room = min(200 / max(W, 1), 120 / max(H, 1)); s = sm.get('flat_scale') or pick_scale(room)
     frame(sh, dict(info, scale=scale_str(s)), sheet_no, n_sheets)      # its SCALE box is for this sheet's own view (rule 98)
-    V = View(flat, 'top', s); across = sm['_model'].across if flat is sm.get('_unfolded') and sm.get('_model') else None
+    V = View(flat, 'top', s); across = sm['_model'].across if flat is sm.get('_unfolded') and sm.get('_model') else sm.get('_across')
     import cutouts
     import part as _P
     face = cutouts.top(flat); texts = flat_texts(sm, flat); sm['_flat_texts'] = [t['text'] for t in texts]
@@ -1504,6 +1504,7 @@ def part_setup(spec):
     else:
         g = gauge(sm['material'], sm.get('gauge'))
     k, src, at = part_k(spec, sm, mk, g['t_mm'])
+    sm['_flat_problem'] = flat_not_the_models(sm)
     sm['_k_problem'] = [] if sm.get('_no_blank') else k_not_looked_for(sm, src if k is not None else 'none')
     g.update(k=k, k_given=src in ('engineer', 'model'), k_from=src, k_table=at)
     sm['_g'] = g
@@ -1568,20 +1569,35 @@ def unfold_model(spec, sm, mk):
     """the flat pattern, bend list and inside radius from the formed model (spec 'file'), rule 86a. A supplied flat is drawn only when it
     is shown to be the model's (unfold_report). No blank at all, and sm['_no_blank'] says why, when the model can't be unfolded, also with a
     flat supplied, or when no K is known: the formed part is drawn without a flat pattern, and the blank is never guessed."""
+    import modelflat as MF
     import part as _P
     import unfold as U
+    if sm.pop('_from_model', None):                        # the last run took them from the model's flat pattern file: read it again
+        for key in ('flat', 'bends', '_flat', '_supplied') + sm.pop('_mf_gave', ()):
+            sm.pop(key, None)
     if sm.get('_supplied'):                                # the last run put it aside: look again
         sm['flat'], sm['bends'] = sm.pop('_supplied'); sm.pop('_flat', None)
     own = sm.get('flat') is not None and sm['flat'] is sm.get('_unfolded')      # this spec's last run made it: make it again
     supplied = sm.get('flat') is not None and not own
-    for k in ('_model', '_after', '_unfolded', '_no_blank', '_flat_k', '_unfold_at', '_loose'):
+    for k in ('_model', '_after', '_unfolded', '_no_blank', '_flat_k', '_unfold_at', '_loose', '_across', '_flat_not_used', '_flat_file', '_flat_differs'):
         sm[k] = None
     if not spec.get('file'):
         return
     if not supplied and not own and sm.get('bends'):
         raise GaugeError("sheet_metal['bends'] is set without its flat pattern: leave both out to unfold the model, or give both (rule 86a)")
     import lettering
-    body = _P._load_solid(dict(spec)); sm['_after'] = after_bend(body, sm.get('after_bend')); named = []
+    body = _P._load_solid(dict(spec)); mf = None
+    if not supplied and (path := MF.find(spec)):
+        rec = MF.load(path)
+        if not rec.get('flat'):
+            sm['_flat_not_used'] = rec.get('why') or 'the model has no flat pattern'
+        elif not MF.of_part(rec, body):
+            sm['_flat_not_used'] = f'{os.path.basename(path)} was exported from another version of the part'
+        else:
+            mf = rec; supplied = True; own = False
+            gave = [key for key, v in (('model_k', rec.get('k')), ('radius', rec.get('radius_mm') if has_radius(body, rec.get('radius_mm')) else None)) if sm.get(key) is None and v is not None and not sm.update({key: v})]
+            sm.update(flat=rec['flat'], bends=rec['bends'], _from_model=True, _mf_gave=tuple(gave), _flat_file=os.path.basename(path)); sm.pop('_flat', None)
+    sm['_after'] = after_bend(body, sm.get('after_bend')); named = []
     def k(t_mm):                                          # the same K part_setup prints, picked once the thickness is read
         v = part_k(spec, sm, mk, t_mm)[0]; named.append(v)
         return TRY_K if v is None else v
@@ -1589,17 +1605,31 @@ def unfold_model(spec, sm, mk):
     try:
         r = at(k)
     except U.UnfoldError as e:
+        if mf:                                             # the designer's program unfolded it: that is the flat pattern
+            sm['_across'] = MF.across(load_flat(sm), sm['bends'])
+            return
         no_blank(sm, f"the model could not be unfolded: {e}" + (", so the supplied flat pattern can't be checked against it" if supplied else '')
                  + ". Draw the bends in the model as the sheet has them, or unfold it in the CAD program and fix what it reports", U.thickness(body), supplied)
         return
     sm['_model'] = r; sm['_texts'] = (body, lettering.rows(spec))
     if named[0] is None:
         one = flat_k(sm, load_flat(sm), r) if supplied else None
+        if one is None and mf:
+            sm['_model'] = None; sm['_across'] = MF.across(load_flat(sm), sm['bends'])
+            return
         if one is None:
             no_blank(sm, f"{MATERIALS[mk]['name']} has no usual K and none was given: set sheet_metal['model_k'] to the model's own, or add a row for it to the K factor table (rules 83, 83a)",
                      r.t_mm, supplied, r)
             return
         sm['_flat_k'], sm['_model'] = one; r = sm['_model']
+    if mf:
+        diff, _ = flat_differences(sm, load_flat(sm), r); sm['_flat_differs'] = diff
+        size = lambda s: sorted((s.bounding_box().size.X, s.bounding_box().size.Y))
+        if diff or max(abs(a - b) for a, b in zip(size(load_flat(sm)), size(r.flat))) > .01:
+            sm['_model'] = None; sm['_across'] = MF.across(load_flat(sm), sm['bends'])      # the model's own is drawn, as the designer's program made it
+        else:
+            use_own_blank(sm, r)                           # one and the same blank, and this one knows which hole is which
+        return
     if supplied:
         one = {round(b['r'], 3) for b in r.bends}
         if sm.get('radius') is None and len(one) == 1:     # the model's own radius, for a flat that came without one
@@ -1715,6 +1745,11 @@ def unfold_report(sm, k_from=None):
     out = dict(source='supplied' if supplied else 'model' if r else None, checked_against_model=bool(r), reason=sm.get('_no_blank'),
                warnings=list(r.warnings) if r else [])
     sm['_flat_side'] = 'same'
+    if sm.get('_from_model'):
+        out.update(source='model_flat', file=sm['_flat_file'], checked_against_model=sm.get('_flat_differs') == [], reason=None)
+        if sm.get('_flat_differs'):
+            out['differs'] = sm['_flat_differs']
+        return out
     if not (supplied and r):
         return out
     diff, side = flat_differences(sm, load_flat(sm), r)
@@ -1725,6 +1760,23 @@ def unfold_report(sm, k_from=None):
     else:
         sm['_flat_side'] = side
     return out
+
+
+def flat_not_the_models(sm):
+    """[what is open] when the sheet does not show the flat pattern the model holds (rule 86a; the owner, 2027-01-02: "Every bent part gets a
+    flat pattern in the model which must be shown in the drawing"). The drawing is made all the same."""
+    uf = sm.get('_unfold') or {}
+    if sm.get('_from_model') or uf.get('source') == 'supplied' or (not sm.get('_no_blank') and sm.get('bends') is not None and not len(sm['bends'])):
+        return []
+    shown = 'there is no flat pattern on the drawing' if sm.get('_no_blank') else 'the one drawn was worked out from the formed part'
+    why = sm.get('_flat_not_used') or ('the model has no flat pattern' if 'model_flat' in sm else "the model's own flat pattern was not exported with it")
+    return [f"{why}; {shown}"]
+
+
+def has_radius(body, r):
+    """does the formed part have a bend of this inside radius?"""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    return r is not None and any(f.geom_type.name == 'CYLINDER' and abs(BRepAdaptor_Surface(f.wrapped).Cylinder().Radius() - r) < .01 for f in body.faces())
 
 
 def use_own_blank(sm, r):
