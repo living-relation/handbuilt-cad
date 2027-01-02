@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- a3948239f76e 2027-01-02: A person can pick the balloon layout (frame, circle, rows or columns on one or two sides; tight, normal, loose) for a drawing, a view or a step; with no choice nothing changes (DRAWING-RULES 27c)
 - d6c249dc6ee7 2027-01-02: A bent part's flat pattern sheet shows the flat pattern the designer's model holds, with its bend lines and K; without one the drawing is made and the designer is asked for it (DRAWING-RULES 86a)
 - a39d0c2c617a 2027-01-02: A hole table tag stands in or right beside its own feature, or a leader runs from it there; the engine moves one that does not, and the check holds the drawing when one still reads as another feature's (DRAWING-RULES 52)
 - 0510e583f428 2027-01-02: An assembly's tolerance block says REFER TO COMPONENT DRAWINGS; notes on how parts go together only when a person asks; no checks of what the model owns; the letters of a two-letter revision shrink inside their triangle (DRAWING-RULES 16b, 25b, 33, 40d, 58e, 104, 111a)

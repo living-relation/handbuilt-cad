@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-02: Pick how the balloons stand on a drawing
+
+- You can ask for a balloon layout: frame, circle, above, below, left, right, above and below, or left and right. Each comes tight, normal or loose. One choice can cover the whole drawing, or each view can have its own.
+- Say nothing and drawings look as they did (best fit).
+- When the paper has no room for your choice, the balloons move closer together first. If that isn't enough, best fit is used and you are told.
+
 ## 2027-01-02: Drawings of bent parts show the flat pattern from your model
 
 - The flat pattern on the sheet is the one in the CAD model, with the model's own bend lines and K factor. Before, the program worked one out from the bent shape.
