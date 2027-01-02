@@ -24,7 +24,7 @@ step, a missing tool, setup or doctor trouble) does this:
   Versions: plugin <install commit or claude.ai version>, PC setup <cad-doctor stamp>, <Claude Code or Cursor version>
   ```
   `cad-doctor` (`scripts/doctor.py`) shows the plugin and setup stamps. Leave out secrets, passwords and personal paths.
-- A scratch-clone patch (`toolkit-patch-handoff`) is optional; if you made one, give its folder in the block. Nobody
+- A patch from a separate clone (`toolkit-patch-handoff`) is optional; if you made one, give its folder in the block. Nobody
   outside the "HB and WS Plugins" project applies it.
 - **Exception:** a session whose task is changing this plugin in its own repo, for the "HB and WS Plugins" project,
   follows `CONTRIBUTING.md` instead.

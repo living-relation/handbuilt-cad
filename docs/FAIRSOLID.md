@@ -11,4 +11,4 @@
 - Sharing a job: `tools/job_pack.py` builds one zip with the model, test data and rebuild scripts for any part (`--with-fairsolid` adds this pipeline's source). It replaced the Grok-only zip builder on 2026-12-09.
 
 ## Where it came from
-On 2026-10-17 the old Fairsolid checkouts were archived (WSL: `~/archive/2026-10-17-fairsolid/fairsolid/`, plus a Windows archive folder) with their run folders, `handoff/`, `out/` and `work/`; older jobs' run folders stay there as history. Only the final files were ported; the old `surface-fit` and `main` commit history lives only in that archived clone. The full move notes are in this file's git history before 2026-12-09.
+On 2026-10-17 the old Fairsolid checkouts were archived (WSL: `~/archive/2026-10-17-fairsolid/fairsolid/`, plus a Windows archive folder) with their run folders, `handoff/`, `out/` and `work/`; older jobs' run folders are in `!3D Scans/fairsolid-runs` in the owner's models folder since 2027-01-02. Only the final files were ported. The archived program and its commit history were deleted on 2027-01-02 on the owner's word. The full move notes are in this file's git history before 2026-12-09.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-02: No more hidden project folders
+
+- The Cursor copy updates from a plain download. Before, every update made a hidden git clone on the PC.
+- Work on a toolkit patch happens in a throwaway clone in the projects folder's `_scratch`, never in a temp or hidden folder.
+- The Cursor text for cloud machines no longer makes a clone on your own PC. Paste it again from INSTALL.md to get that.
+
 ## 2027-01-02: Drawings and tolerance blocks follow ISO standards, with four changes of our own
 
 - The tolerance block prints the ISO 2768 table for the part's process (ISO 13920 for welded parts) and says TOLERANCING ISO 8015. The size of a dimension picks its tolerance; its number of decimals no longer does. The ASME line is gone. ISO has millimeter limits only: an inch block says CONVERTED FROM ISO 2768-m, and no converted number is looser than the ISO one (0.2 mm prints 0.007).
