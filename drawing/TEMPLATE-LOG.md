@@ -23,7 +23,8 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- ce3e6451c4cb 2027-01-02: A revision of two letters shrinks its letters to fit inside the triangle, which keeps its size (DRAWING-RULES 33)
+- 0510e583f428 2027-01-02: An assembly's tolerance block says REFER TO COMPONENT DRAWINGS; notes on how parts go together only when a person asks; no checks of what the model owns; the letters of a two-letter revision shrink inside their triangle (DRAWING-RULES 16b, 25b, 33, 40d, 58e, 104, 111a)
+- 9e991159ac81 2027-01-02: An auxiliary view shows every visible edge of the whole part, its label clear of every other view (DRAWING-RULES 21c)
 - d2956cdf2cb8 2027-01-02: An assembly's row that only says ASSEMBLY counts as no process (bent rows, open item); a part's own block brings a percent line only when it has one; PURCHASED on a row means bought; a typed callout's width and depth count as its groove's size (DRAWING-RULES 50b, 58e)
 - ca2277222b6d 2027-01-02: A hole table's sizes and the note that the 3D model gives the rest clear the missing size check; a round-bottom groove no view shows from its end is placed in the view that faces it, its radius in a section across it, enlarged when small (DRAWING-RULES 50b, 54c, 64)
 - 5a39711acca9 2027-01-02: Engraved text in an angled face is called out and placed on a view square to it, on bent parts too; its depth is measured square to the face (DRAWING-RULES 50d)

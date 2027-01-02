@@ -143,14 +143,14 @@ def test_a_hole_no_view_can_show_gets_a_section(tmp_path):
 
 
 def test_an_angled_face_is_drawn_square_with_its_holes_placed_and_its_angle_given(tmp_path):
-    """the block with a 45 deg face: the view is lined up square off the face, at the sheet's scale, turned with it, and shows only it."""
+    """the block with a 45 deg face: the view is lined up square off the face, at the sheet's scale, turned with it, and shows the whole part."""
     import dwg
     keep = {}; real = auxview._paste
     with pytest.MonkeyPatch.context() as m:
         m.setattr(auxview, '_paste', lambda sh, tmp, at: (keep.update(tmp=tmp, at=np.array(at), n=len(sh.items), sh=sh), real(sh, tmp, at)))
-        ck, words = draw(tmp_path, wedge().cut(*[on_face(Pos(x, y, 0) * Cylinder(3, 60)) for x in (-12, 12) for y in (-12, 12)]).solids()[0], notes=[])
+        ck, words = draw(tmp_path, wedge().cut(*[on_face(Pos(x, y, 0) * Cylinder(3, 60)) for x in (-12, 12) for y in (-12, 12)]).solids()[0], notes=[], scale=.5)
     v, = ck['aux_views']
-    assert (v['of'], v['in_line'], v['scale'], v['callouts']) == ('face', True, '1:1', ['4X ⌀6 ↧30'])
+    assert (v['of'], v['in_line'], v['scale'], v['callouts']) == ('face', True, '1:2', ['4X ⌀6 ↧30'])
     assert v['direction'] == pytest.approx([.7071, 0, .7071], abs=1e-4) and problems(ck) == [] and ck['layout_overlaps'] == []
     assert '45°' in words and 'SCALE' not in words.split('VIEW A')[1].split('\n')[1]
     items = keep['tmp'].items
@@ -159,7 +159,7 @@ def test_an_angled_face_is_drawn_square_with_its_holes_placed_and_its_angle_give
     assert {round(it[7]) for it in items if it[0] == 'tx' and it[3] in got} == {45, -45} and all(it[7] == 0 for it in items if it[0] == 'tx' and it[3] not in got)
     edges = np.vstack([it[1] for it in items if it[0] == 'pl' and it[2] == 'vis'])
     w = edges @ np.array([[1, 1], [1, -1]]) / math.sqrt(2)
-    assert sorted(np.ptp(w, axis=0)) == pytest.approx([49.5, 50], abs=.05)                     # the face, no more, and no circle round it
+    assert sorted(np.ptp(w, axis=0)) == pytest.approx([25, .5 * (110 + 60) / math.sqrt(2)], abs=.05)      # every visible edge of the block, not the face alone, and no circle round it
     assert not any(it[0] == 'pl' and it[2] == 'ctr' and np.ptp(np.array(it[1]), axis=0).max() > 12 for it in items)
 
 
@@ -174,8 +174,8 @@ def test_first_angle_puts_the_view_on_the_other_side(tmp_path):
 
 
 def test_a_view_at_its_own_scale_says_so(tmp_path):
-    ck, words = draw(tmp_path, wedge().cut(on_face(Cylinder(3, 40))).solids()[0], aux_scale=2.0, scale=.5)
-    assert ck['aux_views'][0]['scale'] == '2:1' and 'VIEW A\nSCALE 2:1' in words
+    ck, words = draw(tmp_path, wedge().cut(on_face(Cylinder(3, 40))).solids()[0], aux_scale=1.0, scale=.5)
+    assert ck['aux_views'][0]['scale'] == '1:1' and 'VIEW A\nSCALE 1:1' in words
 
 
 def test_no_size_goes_on_a_view_that_does_not_look_straight_at_it(tmp_path):
@@ -233,11 +233,35 @@ def test_sheet_metal_holes_square_through_an_angled_flange_stay_on_the_flat_patt
     assert ck['aux_views'] == [] and problems(ck) == []
 
 
-def test_the_view_block_keeps_the_mouth_and_the_area():
-    p = ring(6); f, hs = auxview.holes(p)[0]; i = [dict(c=h['base']) for h in hs]
-    lo, hi = (np.array([q['c'][:2] + s * 6 for q in i]) for s in (-1, 1))
-    near = auxview._near(f.solid, lo.min(0), hi.max(0)).bounding_box()
-    assert near.size.X < 60 and near.max.Z == pytest.approx(f.solid.bounding_box().max.Z, abs=.05)
+def test_the_view_shows_every_visible_edge_of_the_whole_part():
+    """the same lines a projected view of the whole part has: the far end of the strut with its holes too (the owner, 2027-01-02)."""
+    import dwg
+    p = strut(); f, hs = auxview.holes(p)[0]; std = {'front': dwg.View(p, 'front', 1.0)}
+    groups, *_ = auxview._callouts(f, hs, 'machined', {}); insts = [dict(i) for _, ii in groups for i in ii]
+    for i in insts: i['frame'] = f
+    aux = auxview._Aux(f, [(t, insts) for t, _ in groups], insts, std); tmp = aux.draw(1.0, 'A', 1.0, 1, True)
+    length = lambda ls: sum(np.linalg.norm(np.diff(np.asarray(q)[:, :2], axis=0), axis=1).sum() for q in ls)
+    whole = dwg.View(f.solid, 'top', 1.0, threads=[])
+    assert length(it[1] for it in tmp.items if it[0] == 'pl' and it[2] == 'vis') == pytest.approx(length(whole.vis), rel=1e-3)
+    # the words stand off the whole part, and the location lines leave on the side with no other holes in the way
+    from shapely.affinity import affine_transform
+    (a, b), (c, d) = aux.M; part_ = affine_transform(aux.body, [a, b, c, d, *(-aux.M @ aux.mid)])
+    assert part_.area > 2 * aux.area.area and not any(dwg.text_shape(it).intersects(part_) for it in tmp.items if it[0] == 'tx')
+    assert all(np.ptp(np.asarray(it[1]), axis=0).max() < 45 for it in tmp.items if it[0] == 'pl' and it[2] == 'dim')      # the bar is over 150 long
+
+
+def test_the_label_of_a_view_is_nearer_its_own_view_than_any_other(tmp_path, monkeypatch):
+    import dwg
+    from shapely.geometry import LineString, box
+    from shapely.ops import unary_union
+    seen = []; real = auxview._place
+
+    def spy(sh, V, *a):
+        n = len(sh.items); ok = real(sh, V, *a); new = sh.items[n:]; label = next(dwg.text_shape(it) for it in new if it[0] == 'tx' and str(it[3]).startswith('VIEW '))
+        own = unary_union([dwg.text_shape(it) for it in new if it[0] == 'tx' and not str(it[3]).startswith('VIEW ')] + [LineString(it[1]) for it in new if it[0] == 'pl'])
+        seen.append((label.distance(own), min(label.distance(box(*v.bbox())) for v in V.values()))); return ok
+    monkeypatch.setattr(auxview, '_place', spy); draw(tmp_path, strut())
+    assert len(seen) == 2 and all(near < 9 and far >= auxview.LABEL_ROOM - .1 for near, far in seen)
 
 
 def arrow(tmp_path, monkeypatch, solid, **kw):
