@@ -18,9 +18,8 @@ standard's own table text on 2026-12-21 by a research pass; the editions seen ar
   copper C110 (UNS C11000): ASTM B187/B187M-26a clauses 1.1.1 and 1.2 (bar) and ASTM B152/B152M-19 scope (sheet) both
       list it (ASTM's own pages, 2026-12-22); their size tolerance tables were not read, so none is printed
   weld symbols ISO 2553:2019 system B; process numbers ISO 4063. The process and the weld quality are the engineer's (rules 89, 91)
-  NOT standards (printed with no standard named): the sheet metal tolerance block rows (shop values: Protolabs,
-      SendCutSend, Protocase, Xometry; plasma +/-.030 sits inside ISO 9013:2002 class 2 for 1-3 mm sheet but is not
-      cited); the usual K factors (SendCutSend measured .32-.48)
+  the tolerance block: ISO 2768 and, on weldments, ISO 13920 (dwg.TOL_STD, DRAWING-RULES 58)
+  NOT standards (printed with no standard named): the usual K factors (SendCutSend measured .32-.48)
   BA = pi/180 A (R + K t), BD = 2 tan(A/2)(R + t) - BA
 """
 import math, os, re, numpy as np
@@ -95,8 +94,8 @@ SHORT = {'HR': 'HOT ROLLED STEEL', 'HRS': 'HOT ROLLED STEEL', 'HR STEEL': 'HOT R
          'AL': 'ALUMINUM', '5052': 'AL 5052', '5052-H32': 'AL 5052-H32', '6061': 'AL 6061', '6061-T6': 'AL 6061-T6', 'CU': 'COPPER',
          'C110': 'COPPER C110', 'C11000': 'COPPER C11000', 'A1011': 'HOT ROLLED STEEL A1011', 'A1008': 'COLD ROLLED STEEL A1008',
          'A653': 'GALVANIZED STEEL A653'}                  # a bare abbreviation, spelled out; nothing else is ever added
-# how the blank is cut (rule 77): sheet cutting, 'saw' (sawn to length and drilled) or 'machined' (milled, the
-# machined rows). The rows themselves are dwg.TOL_CLASS.
+# how the blank is cut (rule 77): sheet cutting, 'saw' (sawn to length and drilled) or 'machined' (milled).
+# The tolerance class of each is dwg.TOL_CLASS.
 CUT_PROCESSES = ('laser', 'punch', 'waterjet', 'plasma', 'co2_laser', 'router', 'saw', 'machined')
 STOCK_KINDS = ('sheet', 'bar')            # what the blank is cut from (rule 75); a sawn blank is bar unless the spec says sheet
 CUT_NAMES = {'co2_laser': 'CO2 LASER'}   # how the cut row names a process (else its key in capitals)
@@ -230,8 +229,7 @@ def _tol_txt(v, units):
     if units_key(units) == 'mm':
         return f"{v * IN:.2f}"
     s = f"{v:.4f}".rstrip('0')
-    s = s if len(s.split('.')[1]) >= 3 else f"{v:.3f}"
-    return s[1:] if s.startswith('0.') else s
+    return s if len(s.split('.')[1]) >= 3 else f"{v:.3f}"
 
 
 def _size_text(r, units, tol=True):
@@ -298,9 +296,9 @@ def bar_size(g, units=None):
 
 # ---------------------------------------------------------------- tolerance blocks
 def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=True, process=None):
-    """sheet-metal tolerance block (rules 58, 77): the one simple block (dwg.tol_block) with the cutting process and,
-    when the part is bent, the press brake combined (each row the looser value); a laser cut in 1/4 in and thicker and a
-    punch cut over .13 in take their thicker rows (dwg.THICK_CUT); bends longer than 24 in: angles ±2°. process: the part's own
+    """sheet-metal tolerance block (rules 58, 77): the ISO block (dwg.tol_block) with the cutting process and,
+    when the part is bent, the press brake combined (the looser class); a laser cut in 1/4 in and thicker and a
+    punch cut over 0.13 in take the thicker class (dwg.THICK_CUT); bends longer than 24 in: angles ±2°. process: the part's own
     process note, combined too."""
     if cut not in CUT_PROCESSES:
         raise SheetMetalQuestion('The model does not say how the blank is cut.', 'cut', list(CUT_PROCESSES))
@@ -309,8 +307,8 @@ def sheet_tol_block(units='in', t_mm=None, long_bends=False, cut='laser', bends=
 
 
 def weldment_tol_block(units='in', process=None):
-    """weldment tolerance block (rule 92): the one simple block with the values of the kind the process note names
-    ('welded_sheet' or 'large_weldment'), combined with any other process in the note. A note that names neither kind stops
+    """weldment tolerance block (rule 92): the ISO 13920 class of the kind the process note names
+    ('welded_sheet' or 'large_weldment'), whatever other process is in the note. A note that names neither kind stops
     with a question (dwg.ProcessQuestion): the program never guesses which of the two a weldment is."""
     welded = any(dwg.PROCESSES[k][1] == 'welded' for k in dwg.process_keys(process))
     return dwg.tol_block(units, ', '.join(([] if welded else ['weldment']) + ([str(process)] if process else [])))
@@ -728,7 +726,7 @@ def _outline(wire):
 
 
 # ---------------------------------------------------------------- flat-pattern sheet
-VALUE_JOG = (1.6, 2.5)     # place values of a flat pattern closer than 1.6 text heights are jogged, and stand 2.5 apart: all on two sides, they bunch (rule 62a)
+VALUE_JOG = dwg.VALUE_JOG
 
 
 def bend_style(units=None):
@@ -942,8 +940,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     plan = flat_ordinates(face, bb, bends, V, s, across, [(q, 'text ' + t['text']) for t in texts if t['near'] for q in t['ends']])
     top_h, right_w = (max([_tw(r['text'], 2.4) for r in plan[k] if r['far']] or [0]) for k in (0, 1))      # how far the text above and right reaches
     head = max(28, 10 + top_h + 4)                        # the title goes over the ordinates above the blank, and stays inside the frame
-    off0 = origin_on_part(face, bb); zero = '' if off0 else '0,0'      # off the metal nothing is written at the corner: the two 0 places show it (the owner, 2027-01-01: "Remove the text notes")
-    left_w = max(_tw(zero, 2.2) - 12, *(_tw(r['text'], 2.4) for r in plan[1] if not r['far']))      # the text on the left stays inside the frame
+    off0 = origin_on_part(face, bb); zero = not off0      # the origin circle stands on the corner; off the metal nothing is drawn there: the two 0 places show it (the owner, 2027-01-01: "Remove the text notes")
+    left_w = max(0, *(_tw(r['text'], 2.4) for r in plan[1] if not r['far']))      # the text on the left stays inside the frame
     cx, cy = sm.get('flat_at', (max(30 + 100, dwg.FRAME_M + left_w + 16 + W * s / 2), min(160, PH - dwg.FRAME_M - 8 - head - H * s / 2)))
     V.place(cx, cy); V.draw(sh); dwg.scales.note(sh, 'FLAT PATTERN', s, [V.bbox()], room)
     x0, y0, x1, y1 = V.bbox()
@@ -1043,7 +1041,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     if bends:
         taken.append(_sbox(tx - 1, yb, dwg.PW, ty + 3))
 
-    bands = []; keep = [_sbox(x0 - 4 - _tw(zero, 2.2), y0 - 7, x0 - 2, y0 - 2)]      # what is drawn after the callouts and stands off the blank: the 0,0 text, the ordinates' values and lines, the bend tags, the grain arrow
+    bands = []; keep = [_sbox(x0 - 3, y0 - 3, x0 + 2, y0 + 2)]      # what is drawn after the callouts and stands off the blank: the origin circle, the ordinates' values and lines, the bend tags, the grain arrow
     for k, at in ((0, (y0 - 12, y1 + 10)), (1, (x0 - 12, x1 + 12))):
         for far in (0, 1):
             last = -1e9; sg = 1 if far else -1; edge = ((y0, y1), (x0, x1))[k][far]
@@ -1126,10 +1124,10 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         for far in (0, 1):
             rr = [r for r in rows[k] if r['far'] == far]
             if rr:
-                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [dwg.counted(r['n'], r['text']) for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']}, jog=VALUE_JOG)
+                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [dwg.counted(r['n'], r['text']) for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']})
     dwg.break_at_text(sh)
     if zero:
-        sh.txt(x0 - 3, y0 - 3, zero, h=2.2, ha='right', va='top')
+        sh.circle((x0, y0), dwg.ORIGIN_R, 'dim')
     if sm.get('grain'):                                    # only a direction the engineer set (rule 85)
         grain_arrow(sh, x0 + 10, y0 - 36, sm['grain'])
     for dt in sm.get('details', []):
@@ -1226,7 +1224,7 @@ def _drawn_box(draw, gap=6.0):
     return (a[:, 0].min() - gap - at[0], a[:, 1].min() - gap - at[1], a[:, 2].max() + gap - at[0], a[:, 3].max() + gap - at[1])
 
 
-def other_face(sh, flat, bends, s, at, far, words_of, units=None, across=None, zero='0,0', scale_label=False, texts=()):
+def other_face(sh, flat, bends, s, at, far, words_of, units=None, across=None, zero=True, scale_label=False, texts=()):
     """the view of the blank's other face (rule 81b, the owner 2026-12-29): the blank turned over left to right, so it stands in
     line with the flat pattern as a projected view does. It sizes and places only what is cut from this face (far, from pockets()):
     a round one by its callout (words_of) and its centre, another by its sides, radii and depth, all from the flat pattern's own
@@ -1242,7 +1240,7 @@ def other_face(sh, flat, bends, s, at, far, words_of, units=None, across=None, z
     V.place(*at); V.draw(sh); x0, y0, x1, y1 = V.bbox()
     P = lambda X, Y: V.P((X, Y, bb.min.Z)); on = lambda q: P(*q); org = P(*low)
     sh.txt((x0 + x1) / 2, y1 + 23, 'FLAT PATTERN, OTHER FACE', h=3.8, bold=True)
-    sh.txt((x0 + x1) / 2, y1 + 18, '(BLANK TURNED OVER, LEFT TO RIGHT)' + (f'  SCALE {scale_str(s)}' if scale_label else ''), h=2.4)      # on a sheet of another scale the view's label gives its own (rule 44a)
+    sh.txt((x0 + x1) / 2, y1 + 18, '(BLANK TURNED OVER, LEFT TO RIGHT)' + (f'  ({scale_str(s)})' if scale_label else ''), h=2.4)      # on a sheet of another scale the view's label gives its own (rule 44a)
     taken = [_sbox((x0 + x1) / 2 - 45, y1 + 16, (x0 + x1) / 2 + 45, y1 + 28)]; leads = []
     sty = bend_style(units); lines_ = [(P(*b['p0']), P(*b['p1'])) for b in bends]
     for p, q in lines_:
@@ -1281,7 +1279,7 @@ def other_face(sh, flat, bends, s, at, far, words_of, units=None, across=None, z
     wide = lambda r_: _tw(dwg.counted(r_['n'], r_['text']), 2.4)
     ords = [((r_['pt'][0], y0), (r_['pt'][0], y0 - 12 - wide(r_))) for r_ in rows[0]] + [((x1, r_['pt'][1]), (x1 + 14 + wide(r_), r_['pt'][1])) for r_ in rows[1]]
     runs = [(tuple(r_['pt']), (r_['pt'][0], y0) if k == 0 else (x1, r_['pt'][1])) for k in (0, 1) for r_ in rows[k]]
-    taken += [_sbox(x1 + 2, y0 - 8, x1 + 4 + _tw(zero, 2.2), y0 - 2)]
+    taken += [_sbox(x1 - 2, y0 - 3, x1 + 3, y0 + 2)]
     for b, (p, q) in zip(bends, lines_):                   # the bend's tag, away from the places: at its left end (level) or its top end
         d = (q - p) / max(np.linalg.norm(q - p), 1e-9); horiz = abs(d[0]) > abs(d[1])
         if (d[0] < 0) if horiz else (d[1] > 0):
@@ -1329,10 +1327,10 @@ def other_face(sh, flat, bends, s, at, far, words_of, units=None, across=None, z
         text_line(sh, t, on); said.append(dict(text=t['callout'], qty=1)); put([on(q) for q in t['tips']], 0, t['callout'], (14, 12))
     for k, axis, where in ((0, 'x', y0 - 12), (1, 'y', x1 + 12)):
         if rr := rows[k]:
-            ordinate(sh, [r_['pt'] for r_ in rr], axis, org, where, [dwg.counted(r_['n'], r_['text']) for r_ in rr], h=2.4, lines=edges, centers={i for i, r_ in enumerate(rr) if r_['centre']}, jog=VALUE_JOG)
+            ordinate(sh, [r_['pt'] for r_ in rr], axis, org, where, [dwg.counted(r_['n'], r_['text']) for r_ in rr], h=2.4, lines=edges, centers={i for i, r_ in enumerate(rr) if r_['centre']})
     dwg.break_at_text(sh)
     if zero:
-        sh.txt(x1 + 3, y0 - 3, zero, h=2.2, ha='left', va='top')
+        sh.circle((x1, y0), dwg.ORIGIN_R, 'dim')
     return dict(callouts=said, not_sized=not_sized, at=tuple(map(float, at)), features=len(far) + len(texts))
 
 
@@ -2229,7 +2227,7 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     place = weldment_tables(len(items), len(wrows) if wt else None); top = place['top']
     room = min(170 / max(W + D, 1), (262 - 122 - 38) / max(H + D, 1)); s = spec.get('scale') or pick_scale(room)
     cr = dwg.company_row(spec)   # whose design (DRAWING-RULES 43)
-    info = dict(title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=dwg.rev_box(spec, rev),
+    info = dict(doc_type='WELDMENT DRAWING', title=spec['title'], pn=spec['pn'], material='SEE CUT LIST', units=units, source=src, rev=dwg.rev_box(spec, rev),
                 revlog=revrows, company=cr['company'], logo=cr['logo'], drawn=spec['_drawn'], approved=spec.get('approved'), date=spec['_approval']['date'],
                 scale=scale_str(s), tol=spec.get('tol') or weldment_tol_block(units, spec.get('process')), projection=proj)
     sh = Sheet(); frame(sh, info, 1, 1)

@@ -15,7 +15,7 @@ IN = 25.4
 
 
 def plate(out):
-    """a milled metric plate: screw threads, a counterbore, a slot, an open bore, notes, a section, a detail, ordinates, a hole table and engraved text."""
+    """a milled metric plate: screw threads, a counterbore, a slot, an open bore, notes, a section, ordinates, a hole table and engraved text."""
     from build123d import Align, Box, Cylinder, Pos, SlotOverall, Text, export_step, extrude
     import part
     up = (Align.CENTER, Align.CENTER, Align.MIN)
@@ -30,9 +30,22 @@ def plate(out):
                         revs=[('A', 'Initial', '', 'TP')], notes=['BREAK SHARP EDGES.', 'BEAD BLAST ALL OVER.'],
                         engraved=[dict(text='LOOK', box=((-36, 11, 15), (-4, 22, 17)), font='ARIAL', size=8, color='WHITE, RAL 9003', color_by='paint')],
                         section=dict(slot='right', origin=(0, -18, 8), label='A-A'),
-                        details=[dict(parent='front', center=(0, 0, 16), radius=8, scale=2, label='B')],
                         dims=[('htable', 'top', (-60, -35, 16), [('A1', (-40, -25, 16), None, '⌀5 THRU'), ('A2', (48, -25, 16), None, '⌀5 THRU')],
                                {'at': (40, 262)})]), os.path.join(out, 'plate.pdf'))
+
+
+def bearing_housing(out):
+    """a bearing housing: the section shows the bore, and a detail enlarges what is too small to read there, the snap ring groove."""
+    from build123d import Align, Box, Cylinder, Pos, export_step
+    import part
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    h = Box(80, 64, 30, align=up) - Cylinder(13, 30, align=up) - Pos(0, 0, 10) * Cylinder(21, 20, align=up) - Pos(0, 0, 25) * Cylinder(22.25, 1.85, align=up)
+    for x in (-32, 32):
+        for y in (-24, 24): h -= Pos(x, y, 0) * Cylinder(3.3, 30, align=up)
+    step = os.path.join(out, 'bearing_housing.step'); export_step(h.solids()[0], step)
+    part.make_part(dict(file=step, pn='LOOK-5', title='SAMPLE BEARING HOUSING', material='6061-T6', process='milled', process_confirmed=True, units='mm', model_units='mm', section=dict(slot='right', origin=(0, 0, 15), label='A-A'),
+                        details=[dict(parent='right', center=(0, 21.6, 26.9), radius=4.5, scale=5, label='B', min_pg_r=4, dims=[
+                            ('width', (0, 22.25, 25), (0, 22.25, 26.85), 'v', 26), ('from the face', (0, 22.25, 26.85), (0, 21, 30), 'v', 40)])]), os.path.join(out, 'bearing_housing.pdf'))
 
 
 def inch_block(out):
@@ -133,7 +146,7 @@ def _example(spec, out, name, weld=False):
     (sheetmetal.make_weldment if weld else part.make_part)(getattr(make_sample, spec)(out), os.path.join(out, name + '.pdf'))
 
 
-SAMPLES = dict(plate=plate, inch_block=inch_block, brake_die=brake_die, hole_walls=hole_walls, assembly=assembly, circuit_board=circuit_board, sheet_metal=sheet_metal, bent_bar=bent_bar, weldment=weldment)
+SAMPLES = dict(plate=plate, bearing_housing=bearing_housing, inch_block=inch_block, brake_die=brake_die, hole_walls=hole_walls, assembly=assembly, circuit_board=circuit_board, sheet_metal=sheet_metal, bent_bar=bent_bar, weldment=weldment)
 
 
 def main(engine, out, names):

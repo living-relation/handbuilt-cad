@@ -101,12 +101,12 @@ def test_section_cut_line_is_on_its_parent_view(tmp_path, capture):
     assert min(ya, yb) < y0 and max(ya, yb) > y1          # runs across the front view
     sv = sh.anch['view']['right']
     assert abs(sv.cy - fv.cy) < 1e-6                       # section lines up with its parent
-    assert 'SECTION A-A' in _texts(sh)
+    assert 'A-A' in _texts(sh)
 
 
-def test_named_ordinates_hole_table_angle_and_section_caption_below(tmp_path, capture):
+def test_named_ordinates_hole_table_angle_and_section_caption_above(tmp_path, capture):
     """Rules 51, 52, 65, 67: values alone on ordinate lines, positive values from the bottom-left 0, a hole table with size lines and
-    datums, and the section caption under the ordinate text."""
+    datums, and the section's letters right above it."""
     f = _plate(tmp_path)
     holes = [((-20, -8, 10), 'HOLE'), ((20, -8, 10), 'HOLE')]
     sp = _spec(f, overall=False, section=dict(slot='right', origin=(20, 0, 5), label='A-A'), dims=[
@@ -125,16 +125,16 @@ def test_named_ordinates_hole_table_angle_and_section_caption_below(tmp_path, ca
         assert want in t
     assert 'A1 - A2: ⌀4.0 THRU' not in t                  # the size line went into the SIZE column (rule 52)
     assert t.count('⌀4.0 THRU') == 2
-    cap = [it for it in sh.items if it[0] == 'tx' and it[3] == 'SECTION A-A'][0]
+    cap = [it for it in sh.items if it[0] == 'tx' and it[3] == 'A-A'][0]
     ordtxt = [it for it in sh.items if it[0] == 'tx' and str(it[3]) in ('0', '30') and it[2] < 200 and abs(it[1] - cap[1]) < 60]
     assert ordtxt
     low = min(dwg._text_box(it)[1] for it in ordtxt)
-    assert dwg._text_box(cap)[3] <= low + 1e-6                # caption top is under the lowest ordinate text
+    assert low < sh.anch['view']['right'].bbox()[1] and dwg._text_box(cap)[1] >= sh.anch['view']['right'].bbox()[3]      # values below the section, letters above
 
 
 def test_detail_at_and_low_dim_goes_below(tmp_path, capture):
     """Rules 68 and 73: a detail with 'at' is placed there; an 'h' detail dim with a negative offset goes below the points,
-    and the caption goes under it."""
+    and the letter with the scale goes above."""
     f = _plate(tmp_path)
     dt = dict(parent='front', center=(-20, 0, 10), radius=6, scale=4, label='C', at=(200, 120),
               dims=[('lin', (-22, 0, 10), (-18, 0, 10), 'h', -6, '4.0')])
@@ -142,8 +142,8 @@ def test_detail_at_and_low_dim_goes_below(tmp_path, capture):
     sh = capture[0]
     four = [it for it in sh.items if it[0] == 'tx' and it[3] == '4.0']
     assert four and four[-1][2] < 120 - 3                    # below the points (they sit at the detail centre height)
-    cap = [it for it in sh.items if it[0] == 'tx' and str(it[3]).startswith('DETAIL C')][0]
-    assert dwg._text_box(cap)[3] <= dwg._text_box(four[-1])[1] + 1e-6
+    cap = [it for it in sh.items if it[0] == 'tx' and str(it[3]).startswith('C (4:1)')][0]
+    assert dwg._text_box(cap)[1] >= 120 + 6 * 4 - 1e-6        # above the detail's circle
     assert any(it[0] == 'tx' and it[3] == 'C' for it in sh.items)
 
 

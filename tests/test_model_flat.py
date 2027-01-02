@@ -48,7 +48,7 @@ def test_a_part_the_program_cannot_unfold_shows_the_models_flat(tmp_path):
     import part
     sp, _ = _with_flat(tmp_path, tray(), shown=tray() + STUD); pdf = str(tmp_path / 's.pdf'); part.make_part(sp, pdf)
     ck = json.load(open(tmp_path / 's.checks.json')); txt = fitz.open(pdf)[1].get_text()
-    assert ck['sheets'] == 2 and ck['layout_overlaps'] == [] and 'FLAT PATTERN' in txt and 'BEND TABLE' in txt and '3X ⌀.24 THRU' in txt
+    assert ck['sheets'] == 2 and ck['layout_overlaps'] == [] and 'FLAT PATTERN' in txt and 'BEND TABLE' in txt and '3× ⌀0.24 THRU' in txt
     assert ck['sheet_metal']['unfold']['source'] == 'model_flat' and ck['sheet_metal']['unfold']['reason'] is None
     plain = _spec(tmp_path, tray(), k=K); SM.part_setup(plain); own = plain['sheet_metal']['_model']; sm = sp['sheet_metal']
     for p in ((30, 30), (0, 60), (100, 90), (60, 2), (150, 100)):      # which places hang on a bend, as the program's own unfolding says
@@ -93,7 +93,7 @@ def test_a_model_without_a_flat_pattern_is_drawn_as_it_is(tmp_path, capsys):
     import part
     sp = _spec(tmp_path, tray(), model_flat=None); pdf = str(tmp_path / 'a.pdf'); part.make_part(sp, pdf); txt = ''.join(p.get_text() for p in fitz.open(pdf))
     ck = json.load(open(tmp_path / 'a.checks.json')); said = capsys.readouterr().out
-    assert ck['sheets'] == 1 and 'FLAT PATTERN' not in txt and 'BEND TABLE' not in txt and '⌀.24' in txt      # its holes are on the formed part
+    assert ck['sheets'] == 1 and 'FLAT PATTERN' not in txt and 'BEND TABLE' not in txt and '⌀0.24' in txt      # its holes are on the formed part
     assert not [o for o in gate.found(ck) if o['rule'] in ('86a', '83b', '78')] and 'ASK' not in said and 'sheet_metal' not in said
     assert ck['sheet_metal']['unfold']['model_has_none'] and ck['sheet_metal']['unfold']['source'] is None
     for sp in (_with_flat(tmp_path, tray(), edit=lambda r: r.update(step=None, why='the model has no flat pattern'))[0],      # the export says so
@@ -121,7 +121,7 @@ def test_cut_outs_and_notches_are_sized_on_the_formed_part(tmp_path, monkeypatch
     sp = lambda: _spec(tmp_path, tray() - Pos(95, 60, 0) * Box(20, 14, 30), model_flat=None); pdf = str(tmp_path / 'c.pdf')
     missing = lambda: [q for q in json.load(open(tmp_path / 'c.checks.json'))['sizes_missing'] if 'cut edge' in q['text']]
     part.make_part(sp(), pdf); txt = fitz.open(pdf)[0].get_text().split()
-    assert {'3.48', '4.27', '2.22', '2.78', '2.26', '2.74', '.22'} <= set(txt) and missing() == []      # the cut-out's four sides, the notch
+    assert {'3.48', '4.27', '2.22', '2.78', '2.26', '2.74', '0.22'} <= set(txt) and missing() == []      # the cut-out's four sides, the notch
     monkeypatch.setattr(SM, 'cut_ordinates', lambda *a: []); part.make_part(sp(), pdf); assert len(missing()) >= 6      # one left off holds the drawing
 
 
