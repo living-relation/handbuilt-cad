@@ -659,8 +659,6 @@ def tol_units(text):
     if re.search(r'ISO\s*2768-\w\s*\(IN INCHES\)',t,re.I) and not re.search(r'MILLIMET|\bMM\b',t,re.I): return {'in'}
     return ({'mm'} if _TOL_MM.search(t) else set())|({'in'} if _TOL_IN.search(t) else set())
 
-NO_TOL_TEXT='NO TOLERANCES OR STANDARDS APPLY.\nDRAWN AS MODELED (OVERRIDE).'   # sheet metal override drawings (DRAWING-RULES 99)
-DRAFT_STAMP='DRAFT - NOT FOR FABRICATION'   # info['draft']: sheet 1 stamp, sheets 2+ in the strip (DRAWING-RULES 99)
 
 def check_tol(tol,u=None):
     """raise TolUnitsMismatch when a spec 'tol' names other units than the sheet's (u); returns tol."""
@@ -857,6 +855,8 @@ def old_keys(spec):
     """a WARNING for spec keys that picked decimals or named what goes in a hole: they do nothing any more (DRAWING-RULES 50a, 86b)."""
     for k,why in OLD_KEYS.items():
         if spec.get(k) is not None: print(f"WARNING: {spec.get('pn')}: spec '{k}' is not used any more: {why} (DRAWING-RULES 50a)")
+    for k in ('mode','accepted'):
+        if (spec.get('sheet_metal') or {}).get(k): print(f"NOTE: {spec.get('pn')}: sheet_metal {k!r} is not used any more: the drawing shows the model as it is and checks it against no design guideline (DRAWING-RULES 86)")
     if (spec.get('sheet_metal') or {}).get('hardware'):
         print(f"WARNING: {spec.get('pn')}: sheet_metal 'hardware' is not used any more: a part drawing shows the holes as modeled; the hardware "
               "goes on the assembly drawing and its parts list (DRAWING-RULES 86b)")
@@ -2443,18 +2443,11 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     sh.pl([(tx0,y0),(tx1,y0),(tx1,ty1),(tx0,ty1)],'tb',closed=True)
     projection_box(sh,tx0,y0,tx1,y0+PROJ_H,projection_key(info.get('projection')))
     tol=check_tol(info.get('tol'),info.get('units')) or tol_block(info.get('units'),info.get('process'))
-    if tol==NO_TOL_TEXT:   # override drawing: no tolerance block, no standards (DRAWING-RULES 99)
-        sh.txt(tx0+2,y0+38,tol,h=2.6,ha='left',va='top',bold=True)
-    else:
-        sh.txt(tx0+2,y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
-        lines=str(tol).split('\n')
-        sh.txt(tx0+2,y0+TOL_TEXT_TOP,tol,h=tol_text_h(lines),ha='left',va='top')
+    sh.txt(tx0+2,y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
+    lines=str(tol).split('\n')
+    sh.txt(tx0+2,y0+TOL_TEXT_TOP,tol,h=tol_text_h(lines),ha='left',va='top')
     if sheet_no==1 and info.get('revlog') is not None:
         revlog_table(sh,info['revlog'])
-    if info.get('draft'):   # boxed stamp just above the title block's right end (DRAWING-RULES 99)
-        bx0,_,bx1,by1=title_block_rect(); h=4.0; w=_tw(DRAFT_STAMP,h)*1.3+8; b=by1+2.5
-        sh.pl([(bx1-w,b),(bx1,b),(bx1,b+h+4),(bx1-w,b+h+4)],'tb',closed=True)
-        sh.txt(bx1-w/2,b+h/2+2,DRAFT_STAMP,h=h,bold=True)
     sh.frame_span=(i0,len(sh.items)); sh.sheet_no=sheet_no
     sh.keepout=keepouts(sheet_no,info.get('revlog') if sheet_no==1 else None)
 
@@ -2469,8 +2462,6 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
     x0,y0,x1,y1=cont_block_rect()
     sh.pl([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],'tb',closed=True)
     first=('TOLERANCES + NOTES: SEE SHEET 1',False); lab1='UNLESS OTHERWISE SPECIFIED'
-    if info.get('draft'): first,lab1=(DRAFT_STAMP,True),'STATUS: NOTES ON SHEET 1'          # DRAWING-RULES 99
-    elif info.get('tol')==NO_TOL_TEXT: first,lab1=('NONE: DRAWN AS MODELED',False),'TOLERANCES: NOTES ON SHEET 1'
     vals={'UNLESS OTHERWISE SPECIFIED':first,
           'COMPANY':(company_text(info),True),'PART / DWG NO.':(info['pn'],True),
           'REV':(info.get('rev','1'),True),'SIZE':('B',True),'SCALE':(info.get('scale','-'),False),

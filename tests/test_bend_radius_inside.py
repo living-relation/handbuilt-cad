@@ -14,7 +14,7 @@ def _draw(tmp_path, segs, **sm):
     export_step(TU.strip(segs, w=70, t=2.0, r=2.0).solids()[0], str(tmp_path / 'b.step'))
     spec = dict(file=str(tmp_path / 'b.step'), pn='BR-1', title='BENT BRACKET', process_confirmed=True, model_units='mm', units='mm', drawn='DG',
                 shown_decimals=dict(unit='mm', decimals=1, min=1, zeros=False), process='laser, press_brake',
-                sheet_metal=dict(material='aluminum', nonstandard=dict(tol_in=.004), cut='laser', mode='draft', **sm))
+                sheet_metal=dict(material='aluminum', nonstandard=dict(tol_in=.004), cut='laser', **sm))
     got = []; real = part.place_leaders
     part.place_leaders = lambda sh, *a, **k: (got.append(sh), real(sh, *a, **k))[1]
     try: part.make_part(spec, str(tmp_path / 'b.pdf'), None, None)

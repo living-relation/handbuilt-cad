@@ -22,13 +22,6 @@ def text_rect(x,y,t,h,ha,va):
     return (x0,y0,x0+w,y0+H)
 
 
-def _thread_major_mm(tn, d0):
-    """Major diameter (mm) from a name like M4x0.7; else the hole's diameter."""
-    import re
-    m=re.search(r'M\s*([0-9]+(?:\.[0-9]+)?)', tn or '', re.I)
-    if m: return float(m.group(1))
-    return float(d0)
-
 def _lookup_thread_depth(spec, *keys):
     """Actual thread depth from spec['thread_depth'] only. Never invent one. None if unknown."""
     td=spec.get('thread_depth') or {}
@@ -289,8 +282,7 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
                   # Through holes: THRU only, no depth (plain or tapped).
                   lines.append(f"{tn} {thru}")
               else:
-                  # Blind: always the actual thread depth. Never invent or cap at 1.5D/2D.
-                  D=_thread_major_mm(tn, d0)
+                  # Blind: always the actual thread depth. Never invented, and never measured against a limit: the model check does that (86).
                   if tdep is None:
                       flags.append(dict(kind='missing_thread_depth',thread=tn,dia=d0,hole_depth=depth,axis=ax))
                       lines.append(tn)
@@ -300,8 +292,6 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
                       # When hole depth differs from thread depth, call out both.
                       if dlen(depth)!=dlen(tdep):
                           lines.append(size(d0)+deep(depth))
-                      if tdep+1e-9 < 1.5*D:
-                          flags.append(dict(kind='thread_under_1_5D',thread=tn,thread_depth=tdep,major=D,min=1.5*D,axis=ax))
           else:
               lines.append(size(d0) + (f" {thru}" if h['through'] else deep(depth)))
           if two:      # the wide one in the near wall is seen, and the small one through it
@@ -703,7 +693,6 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     info=dict(title=spec['title'],pn=spec['pn'],material=spec['material'],units=spec.get('units'),source=src,rev=rev_box(spec,rev),
               revlog=revrows,company=cr['company'],logo=cr['logo'],projection=spec.get('projection'),
               drawn=spec['_drawn'],approved=spec.get('approved'),date=spec['_approval']['date'],process=proc)
-    if sm and sm.get('_mode')=='draft': info['draft']=True   # stamp on sheet 1, DRAFT in the sheets 2+ strip (DRAWING-RULES 99)
     info['tol']=spec.get('tol')
     bdir=build_direction(spec)      # a 3D print's build direction, the engineer's word: two columns in the block and a mark on sheet 1 (DRAWING-RULES 58c)
     if bdir is not None and not print_keys(spec.get('process')):
@@ -860,29 +849,20 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                 of.update(draw(osh,of['at']),sheet=no+1,own=True)
                 notes_block(osh,14,64,[f"THIS VIEW SIZES ONLY WHAT IS CUT FROM THIS FACE. ALL OTHER SIZES: SHEET {no}."],h=2.3,width=128); sheets.append(osh)
             else: of.update(draw(sheets[k-1],of['at'],scale_label=True),sheet=k)      # the engineer's sheet: its own scale goes on the view's label (DRAWING-RULES 44a)
-        bb=flat.bounding_box()
-        sm_ck=dict(res,gauge=g['name'],material=g['material'],nonstandard=bool(g.get('nonstandard')),cut=sm['cut'],
-                   stock_warnings=sm.get('_warnings',[]),thickness_in=round(g['t'],4),tol_in=g['tol'] if g['stock_tol'] else None,material_words=g['words'],material_spec=g['spec'] or None,
-                   inside_radius_in=None if sm['_r'] is None else round(sm['_r']/25.4,3),k=g['k'],k_from=g.get('k_from') or ('engineer' if g['k_given'] else 'assumed'),k_table=g.get('k_table'),k_not_looked_for=sm.get('_k_problem') or [],v_die_mm=g['v_die_mm'],
-                   stock=sm['_stock'],bar_mm=[round(g['t_mm'],3),round(g['width_mm'],3)] if g.get('bar') else None,
-                   stock_sheet=None if g.get('bar') else _SM.stock_fit(bb.size.X,bb.size.Y,info['units']),
-                   limit_problems=_SM.flat_problems(flat,bends,g,sm['_r']),
-                   model_problems=[dict(p,text=_SM.problem_text(p,info['units'])) for p in sm.get('_problems') or []],
-                   accepted=[dict(p,text=_SM.problem_text(p,info['units'],accepted=True)) for p in sm.get('_accepted') or []],
-                   accepted_unused=list(sm.get('_unused') or []),
-                   mode=sm.get('_mode') or 'standard',draft=sm.get('_mode')=='draft',
-                   release_ok=not sm.get('_problems'))   # a draft or override drawing is never a release drawing (DRAWING-RULES 99)
+        sm_ck=dict(res,gauge=g['name'],material=g['material'],not_a_gauge=bool(g.get('nonstandard')),cut=sm['cut'],
+                   stock_notes=sm.get('_stock_notes',[]),radius_not_read=sm.get('_radius_unread',[]),thickness_in=round(g['t'],4),tol_in=g['tol'] if g['stock_tol'] else None,material_words=g['words'],material_spec=g['spec'] or None,
+                   inside_radius_in=None if sm['_r'] is None else round(sm['_r']/25.4,3),k=g['k'],k_from=g.get('k_from') or ('engineer' if g['k_given'] else 'assumed'),k_table=g.get('k_table'),k_not_looked_for=sm.get('_k_problem') or [],
+                   stock=sm['_stock'],bar_mm=[round(g['t_mm'],3),round(g['width_mm'],3)] if g.get('bar') else None)
         sm_ck['unfold']=uf=sm['_unfold']      # where the blank came from, and what the model says about it (DRAWING-RULES 86a)
         if uf['reason']: print(f"WARNING: {spec['pn']}: the supplied flat pattern was used and not checked: the model could not be unfolded: {uf['reason']} (DRAWING-RULES 86a)")
         for w in uf['warnings']: print(f"WARNING: {spec['pn']}: unfolding the model: {w} (DRAWING-RULES 86a)")
+        if uf.get('not_used'): print(f"NOTE: {spec['pn']}: the supplied flat pattern is not the model's ({'; '.join(uf['not_used'])}), so the sheet shows the blank unfolded from the model (DRAWING-RULES 86a)")
         for w in uf['differences']: print(f"WARNING: {spec['pn']}: the supplied flat pattern does not match the model: {w} (DRAWING-RULES 86a)")
         for w in sm_ck['holes_see_sheet']: print(f"WARNING: {spec['pn']}: flat pattern: the callouts of the {w} holes could not be told apart, so it points to the formed part's sheet: say which is which in sheet_metal 'flat_notes_add' (DRAWING-RULES 81)")
         for w in sm_ck['cutouts_not_sized']: print(f"WARNING: {spec['pn']}: flat pattern: a cutout {w} has a curved side that is no arc, so its sizes don't fully give its shape: the note on it points to the 3D model (DRAWING-RULES 81a)")
         for w in sm_ck['pockets_not_sized']: print(f"WARNING: {spec['pn']}: flat pattern: the blind hole or pocket {w} has no flat floor, so its depth is not printed (DRAWING-RULES 81b)")
-        for w in sm_ck['stock_warnings']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 75)")
-        for p in sm_ck['accepted']: print(f"NOTE: {spec['pn']}: accepted as designed by {p['by']} {p['date']}: {p['text']} (DRAWING-RULES 99)")
-        for a in sm_ck['accepted_unused']: print(f"WARNING: {spec['pn']}: accepted problem not found as written, so not used: {a['check']} (DRAWING-RULES 99)")
-        for p in sm_ck['model_problems']: print(f"WARNING: {spec['pn']}: model problem ({sm_ck['mode']}): {p['text']} (DRAWING-RULES 99)")
+        for w in sm_ck['stock_notes']: print(f"NOTE: {spec['pn']}: {w} (DRAWING-RULES 75)")
+        for w in sm_ck['radius_not_read']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 78)")
     log=None
     if groups:
         import asm as _A, explode as _EX

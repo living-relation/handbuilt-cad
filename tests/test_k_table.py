@@ -88,8 +88,8 @@ def test_closest_row_wins(tmp_path):
 
 
 def test_a_metal_with_no_usual_k_takes_the_tables(tmp_path):
-    with pytest.raises(SM.GaugeError, match='no default K'):
-        _run(_spec(None, material='Copper', t=3.0, stock='sheet', nonstandard=True))
+    sp = _spec(None, material='Copper', t=3.0, stock='sheet', nonstandard=True); g, _ = _run(sp); sm = sp['sheet_metal']
+    assert g['k'] is None and 'no K is known' in sm['_k_problem'][0]           # drawn without an allowance, never a made-up K
     _table(tmp_path, 'copper,,0.40\n')
     g, _ = _run(_spec(tmp_path, material='Copper', t=3.0, stock='sheet', nonstandard=True))
     assert (g['k'], g['k_from']) == (.40, 'table')

@@ -97,8 +97,7 @@ GATED = {
 DIMENSION_RULES = ('hole_flags', 'unclear_dims', 'typed_decimals_differ', 'engraved_text_problems', 'sizes_missing', 'htable_problems', 'radii_not_shown', 'dim_crossings')
 SHEET_METAL = {
     'k_not_looked_for': ('83b', 'K factor', "read K in the CAD program (Fusion: the part's sheet metal rule; SOLIDWORKS: its Sheet-Metal feature) and give it as sheet_metal 'model_k', None when the model has none", REVIEW),
-    'model_problems': ('99', 'model fails a sheet metal check', 'change the model, or the owner accepts it by name (rule 99)', REVIEW),
-    'stock_warnings': ('75', 'stock', 'use standard stock', REVIEW),
+    'radius_not_read': ('78', 'bend radius', 'read it from the model', REVIEW),
     'holes_see_sheet': ('81', 'flat pattern cannot tell these holes apart', "say which is which in 'flat_notes_add'", REVIEW),
     'cutouts_not_sized': ('81a', 'cutout has no full size on the flat pattern', 'draw its curve as arcs, or accept that the 3D model gives it', REVIEW),
     'pockets_not_sized': ('81b', 'blind hole or pocket has no depth on the flat pattern', "give it a flat floor in the model, or say its depth in 'flat_notes_add'", REVIEW),
@@ -116,7 +115,7 @@ NOT_GATED = {
     'die_notes_missing': 'what the notes of a press brake punch or die do not say; the engineer has the values, printed as a warning (58d)',
     'rev_changes': 'every change since the last issue; the ones that need a letter or a triangle are in rev_change_problems (5)',
     'rev_changes_accepted': "named in spec 'rev_same_ok' with the reason (5)",
-    'limit_problems': 'the ones nobody accepted are in model_problems (99)',
+    'stock_notes': 'what the MATERIAL line leaves out because nobody said it (75)',
     'no_tolerance_row': "the owner, 2026-12-25: a size with more decimals than the block has rows \"isn't your concern\"; the engineer adds a tolerance as needed (50a)",
     'decimals_not_given': 'a STEP does not say how many decimals to show; sizes print as modeled (50a)',
     'shown_decimals_fewer': 'the CAD program shows fewer decimals; they print as shown (50a)',
@@ -154,8 +153,6 @@ def found(ck):
     uf = (ck.get('sheet_metal') or {}).get('unfold') or {}
     for w in list(uf.get('warnings') or []) + list(uf.get('differences') or []) + ([uf['reason']] if uf.get('reason') else []):
         add('86a', 'unfold', f"flat pattern and model: {w}", 'make the blank and the model agree')
-    if (ck.get('sheet_metal') or {}).get('release_ok') is False:
-        add('99', 'release_ok', f"{(ck['sheet_metal'].get('mode') or 'draft')} drawing of a model that fails its checks", 'fix the model', RELEASE)
     for e in ck.get('dims_made_ordinate') or []:
         if e.get('not_printed'):
             add('50', 'dims_made_ordinate', f"typed text {e['not_printed']} is not printed ({e.get('view')}, {e.get('dim')})", "put it on the ordinate's name")
