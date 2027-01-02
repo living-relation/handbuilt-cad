@@ -798,7 +798,7 @@ def _exploded(spec,items):
 def _make_assembly(spec,out_pdf,png_prefix=None):
     import threads as _TH, viewjobs
     viewjobs.answer(spec)      # a speed that is no choice is refused before the work starts
-    import asked; asked_ck=asked.report(spec,build_steps=any(spec.get('stage_sheets') or []),finish=spec.get('finish'))      # build steps only when a person asked (DRAWING-RULES 40b)
+    import asked; asked_ck=asked.report(spec,build_steps=any(spec.get('stage_sheets') or []),finish=spec.get('finish'),assembly_notes=asked.wants(spec,'assembly_notes'))      # only when a person asked (DRAWING-RULES 40b, 40d)
     scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
     REAL_FACETS[0]=bool(spec.get('real_facets')); _TH.forget(); forget_solids()
     _TH.show(spec.get('cosmetic_threads'))      # no thread lines in an assembly drawing unless a person turns them on (DRAWING-RULES 16e)
@@ -808,24 +808,16 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     spec,thr,thr_left=_TH.swapped(spec)      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
     projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
-    # an assembly is never asked its process: its block takes the loosest rows of the parts in it, from each BOM row's
-    # 'process' (DRAWING-RULES 58e, the owner 2027-01-01); a spec 'tol' or 'process' on an assembly is not used
-    asm_tol_ignored=bool(spec.get('tol'))
+    # an assembly gets no tolerances, its parts' stack up: its block refers to their drawings (DRAWING-RULES 58e, the owner 2027-01-02).
+    # A cable or harness is made as one piece: it keeps its own length block, or the engineer's
+    cable=process_kind(spec.get('process'))=='harness'
+    asm_tol_ignored=bool(spec.get('tol')) and not cable
     if asm_tol_ignored:
-        print(f"WARNING: {spec.get('pn')}: spec 'tol' is not used on an assembly; an assembly always gets the "
-              "loosest tolerances of the parts in it (DRAWING-RULES 58e)")
-    tol_unknown=asm_unknown(as_modeled)
-    if tol_unknown:
-        print(f"WARNING: {spec.get('pn')}: nobody said how {len(tol_unknown)} part(s) are made: item(s) {', '.join(str(u['item']) for u in tol_unknown)}; they "
-              "count as bent sheet metal in the tolerance block. Give each BOM row its 'process' (DRAWING-RULES 58e)")
+        print(f"NOTE: {spec.get('pn')}: spec 'tol' is not used on an assembly: its block says {ASM_TOL} (DRAWING-RULES 58e)")
     import fasteners as _FA, bomcheck as _BC
     _BC.check_own(spec)
     _FA.check(spec['pn'],spec['items'])   # fastener rows carry SR Fasteners smart part numbers (DRAWING-RULES 104), before the heavy work
     _BC.check(spec['pn'],spec['items'])   # every row has its own number and a description (DRAWING-RULES 102)
-    fin=_FA.finish_warnings(spec['items'])   # stainless is the default for every fastener (the owner 2026-12-23)
-    if fin:
-        print(f"WARNING: {spec['pn']}: {len(fin)} fastener row(s) not stainless: {[(f['item'],f['pn']) for f in fin[:5]]}: use 18-8 SS, or "
-              "say who asked for the other finish in the row's finish_asked (DRAWING-RULES 104)")
     ortho_req=ortho_sheet_key(spec.get('ortho_sheet'))   # where the front / top / right size views go (DRAWING-RULES 13c)
     src=source_name(spec.get('source') or spec.get('file',''))   # SOURCE box: model file name and extension only
     items=spec['items']
@@ -840,7 +832,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     cr=company_row(spec)   # whose design: locked to this PC's company and logo unless the spec names a customer (DRAWING-RULES 43)
     info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units'),source=src,company=cr['company'],
               logo=cr['logo'],projection=spec.get('projection'),drawn=spec.get('drawn'),approved=spec.get('approved'))
-    info['tol']=tol_block(info['units'],'assembly',items=as_modeled)   # never tighter than a part in it (DRAWING-RULES 58e)
+    info['tol']=(spec.get('tol') or tol_block(info['units'],'harness')) if cable else tol_block(info['units'],'assembly')   # DRAWING-RULES 58e
     # ---- sheet 1
     revrows,rev,revsrc=resolve_revlog(spec,spec.get('file'))
     info.update(rev=rev_box(spec,rev),revlog=revrows,drawn=spec['_drawn'],date=spec['_approval']['date'])
@@ -866,7 +858,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     if ref.problems:
         raise SR.SheetRefError(f"{spec['pn']}: sheet references (DRAWING-RULES 13b): {ref.problems}")
     from part import trim_notes, trim_step_notes      # no edge-break or deburr wording in a note (DRAWING-RULES 19)
-    keep_,refused,trimmed=trim_notes(spec['pn'],spec.get('notes')); st_new,r_,t_=trim_step_notes(spec)
+    keep_,refused,trimmed=trim_notes(spec['pn'],spec.get('notes'),asked_ck['asked_for'].get('assembly_notes')); st_new,r_,t_=trim_step_notes(spec)
     spec.update(st_new,notes=finish_note(dict(spec,notes=keep_))); refused+=r_; trimmed+=t_      # spec is this build's own copy (_resolve_sheet_refs)
     lviews=spec.get('label_views',[])
     bom_x1=bplace[0] if bplace else PW-FRAME_M; bom_x0=bom_x1-sum(bcol)
@@ -1088,8 +1080,8 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
                          units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
                          ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**szc,**rc,
-                         asm_tol_ignored=asm_tol_ignored,asm_process_missing=tol_unknown,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,
-                         **asked_ck,**gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets'),spec.get('items')),**_EX.report(spec['pn'],exp,exb,items,exv),circuit_boards=bds,threads=[t.row() for t in thr],thread_warnings=thr_left,
+                         asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,
+                         **asked_ck,**gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets'),spec.get('items')),**_EX.report(spec['pn'],exp,exb),circuit_boards=bds,threads=[t.row() for t in thr],thread_warnings=thr_left,
                          view_follow_warnings=view_follow_warnings(spec),mesh_parts=mesh_parts,leaders_over_parts=[dict(view=v_['view'],item=k_,parts=n_) for v_ in log.views for k_,n_ in (v_.pop('leaders_over_parts',None) or {}).items()],**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "

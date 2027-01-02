@@ -43,7 +43,7 @@ A change to the template updates the rule here, its entry in the details, the en
 15. **Center marks are small and stay inside their circle:** a thin plain cross, arm 0.6 x the radius, 2.5 mm at most; one for concentric circles. [build: test_center_marks]
 16. **Never draw cylinder seams or mesh facet lines, in any mode.** Views come from the exact model, never a mesh. [build: test_hlr_covered] [gate: covered_lines_unchecked]
 16a. **Tangent edges:** see 14. [build: test_drawing_rules]
-16b. **A modeled thread is drawn as the thread symbol, never tooth by tooth.** The symbol names no thread: the size stays in the callout, and only where the engineer gives it (21a). A trimetric shows a plain cylinder. [build: test_thread_symbol] [gate: thread_warnings]
+16b. **A modeled thread is drawn as the thread symbol, never tooth by tooth.** The symbol names no thread: the size stays in the callout, and only where the engineer gives it (21a). A trimetric shows a plain cylinder. [build: test_thread_symbol]
 16c. **Drawings come from solids: a body made from a mesh draws as its outline only, and so does a very small part** (under 2 % of the view). Use the real solid; `real_facets` when the flats are the design. A real solid with many small slopes draws every line. [build: test_mesh_part_refused]
 16d. **A scan or a mesh is never the part on a drawing.** No drawing is made of it and nothing is dimensioned: the build stops and says to rebuild it as a real model first. A real model with curves, splines or many small faces is drawn as always. [build: test_mesh_part_refused]
 16e. **No cosmetic threads in an assembly drawing, unless a person turns them on.** An assembly drawing draws no thread lines (16b) in any view, at any size: a threaded part there is a plain outline. A person turns them on with spec `cosmetic_threads`: `True` for every view, or the names of the views that get them (`['front']`, `'iso'`). A part drawing shows its thread lines as before, and a thread size a person wrote stays either way. [build: test_thread_symbol]
@@ -76,7 +76,7 @@ A change to the template updates the rule here, its entry in the details, the en
 24a. **A balloon's leader in an exploded view keeps off other parts where a free place exists.** Where none does it stays, as a note. [build: test_leader_off_parts]
 25. **Hidden parts are ballooned in an exploded or alternate view,** joined to their place by a dotted line. Every BOM item with a model has a balloon somewhere. [gate: not_ballooned]
 25a. **An exploded view moves the rows of its own BOM, never pieces of a row.** A sub-assembly moves as one piece; its own drawing explodes it. Screws of one row may move apart, each whole. [gate: explode_problems]
-25b. **Parts move the way they install:** straight steps along their own axes, never diagonal, turned or through another part. A screw backs out head first (one dropped in head first backs out point first: its BOM row says why in `head_first`); an O-ring comes out last. One dotted line for each copy of a row. A screw drawn in its place needs a clear way in. [gate: explode_problems] [gate: seated_screw_problems] [look]
+25b. **Parts move the way they install:** straight steps along their own axes, never diagonal, turned or through another part. A fastener backs out along its own axis, on the side it goes in from in the model; an O-ring comes out last. One dotted line for each copy of a row. [gate: explode_problems] [look]
 25c. **Every assembly drawing has an exploded view,** as many as it takes to balloon every BOM item and no more; an install step that moves a part counts. Weldments: 97. [gate: explode_problems]
 26. **No balloons on the first (assembled) 3D view when another view can show them.** Order: exploded view or step, then front / top / right, then the assembled view. Weldments: 97. [build: test_dim_style]
 27. **Balloons never overlap or crowd:** 2 mm between circles, 4 mm between tips. [gate: balloon_views] [build: test_open_bores_text_balloons]
@@ -103,6 +103,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 40a. **An open fabrication hold prints as a hold,** and an interface that cannot be made or fitted is never shown as approved. [look]
 40b. **A drawing shows the models and their exploded views; anything else only when a person asks.** Build step sheets need the initials of who asked (`asked_for`). [build: test_install_steps]
 40c. **No drawing of a bought part unless a person asks for it** (`asked_for`). One that is asked for has no rules for its dimensions. [build: test_made_any_way]
+40d. **Less is more: a note is industry standard practice, or it is not there.** No note for what the views clearly show, and none on how parts go together (`BOLT IN HEAD FIRST`, `INSTALL A BEFORE B`) unless a person asks (`asked_for`). [build: test_assembly_notes] [person]
 41. **Printed parts list.** An assembly with 3D-printed parts gets one page: thumbnail, part number, name, quantity, material. [release: test_release_structure]
 42. **Material on the drawing and BOM:** the model's own. A person may type over it on one drawing, which is noted; never blank, never guessed: CAD-RULES 27. [gate: blank_materials] [build: test_material_from_model]
 
@@ -171,6 +172,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 109. **Drafting-practice check on every part drawing:** each entry names the rule, the view, the dimension and the fix. [gate: drafting_warnings]
 110. **Industry standards first, then accepted shop practice, then the CAD programs; never assume or guess.** Look them up online (free standards text, Machinery's Handbook, shop guides, CAD help) and link each. Name a standard only for text you have read (`standards_read`) and say which you could not read. Where a source differs from these rules, these rules win: say so in one line. [gate: standards_not_read] [person]
 111. **A drawing with an open item is not ready, and does not go out.** Fix it, or a person accepts that one line by name (`accepted`), never an agent. Shown for a decision, it is called NOT READY. [gate: checks_off, build_warnings, release_warnings] [hook: test_drawing_ready_hook] [release: test_release_structure]
+111a. **A drawing check looks at the drawing, never at what the model owns:** which way a screw goes in, its finish, how a thread is modeled. The model is the engineer's. [build: test_drawing_gate]
 
 ### Sheet and template
 56. **A sheet with no notes has no NOTES block.** [build: test_part_sheets]
@@ -181,7 +183,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 58b. **A part made by more than one process: one set of tolerances, each row the looser of its processes.** No second column and no mark after a size. A size that must be tighter gets the engineer's own tolerance beside it. [build: test_one_tolerance_set, test_tolerance_table]
 58c. **A 3D print has one block per print method, width and length (XY) apart from height (Z). MJF: one number in every direction**, with no columns and no arrow. Under every print's rows: `OR ±0.3% OF SIZE IF LARGER` (FDM ±0.5%). With the engineer's build direction: `XY` and `Z` columns and one arrow marked `Z`, `BUILD DIRECTION`, on sheet 1. Without it: one column, the height rows. The program never picks the direction. [build: test_tolerance_table]
 58d. **A press brake punch or die (the tooling itself) takes the machined metal rows plus one line, `GROUND SURFACES ±.0008`** (`±0.02` mm). A note names the ground surfaces. Its hardness and largest load are the engineer's words, never made up; what the notes leave out is a printed warning. A part bent on a press brake is not this (77). [build: test_brake_die] [person]
-58e. **An assembly is never tighter than a part in it.** Each row of its block is the loosest of its made parts' rows, from each BOM row's `process`, or its `tol` when the part has the engineer's own block. [build: test_assembly_tolerance] [gate: asm_process_missing]
+58e. **Assemblies and sub-assemblies get no tolerances: the block says `REFER TO COMPONENT DRAWINGS`,** because the parts' own stack up. An assembled circuit board too. Cables, harnesses and diagrams keep their own blocks. [build: test_assembly_tolerance]
 59. **Title block SOURCE shows only the model file name:** see 43. [build: test_title_block]
 
 ### Revisions
@@ -240,4 +242,4 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 103. **A weldment can carry a weld table** (`weld_table: True`): W1, W2 boxed in the symbol's tail; identical welds share one row; no groove angle or root gap column (90a). [build: test_sheetmetal, test_weld_groove]
 
 ### Fastener part numbers
-104. **Every fastener row in a BOM carries its SR Fasteners smart part number** (CAD-RULES 22), never a standard code or a store number. Stainless by default; another finish says who asked. A fastener SR Fasteners does not offer is a maker part. [build: test_fastener_pns] [gate: fastener_finish_warnings]
+104. **Every fastener row in a BOM carries its SR Fasteners smart part number** (CAD-RULES 22), never a standard code or a store number. A fastener SR Fasteners does not offer is a maker part. [build: test_fastener_pns]

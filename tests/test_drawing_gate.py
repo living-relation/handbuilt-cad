@@ -10,6 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "drawing"))
+import explode  # noqa: E402
 import gate  # noqa: E402
 import textcheck  # noqa: E402
 
@@ -54,6 +55,13 @@ def test_what_only_matters_at_release_lets_a_review_drawing_through():
 
 def test_the_owner_does_not_want_these_flagged():
     assert _open(no_tolerance_row=[dict(size=".1875")], decimals_not_given=[dict(size="10")])["release_ready"]     # 2026-12-25
+
+
+def test_what_the_model_owns_is_never_an_open_item():
+    """DRAWING-RULES 111a; the owner, 2027-01-02: "Drawing checks should never check things that are owned by the model"."""
+    assert _open(thread_warnings=[dict(at=[0, 0, 0])])["release_ready"]
+    assert not {"seated_screw_problems", "fastener_finish_warnings", "asm_process_missing", "thread_warnings"} & set(gate.GATED)
+    assert not {"wrong_way", "wrong_way_head_first"} & set(explode.WHY)
 
 
 def test_an_item_is_accepted_by_a_person_word_for_word():

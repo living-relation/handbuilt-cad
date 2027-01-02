@@ -367,7 +367,7 @@ TOL_STD={   # mm: (X, X.X, X.XX)                 inch .X / .XX / .XXX
 }
 # Which row each process takes. Another tolerance is the engineer's to put beside its own dimension, never the program's.
 TOL_CLASS={
-    'generic':'CAD',              # anything that names no process; an assembly takes its parts' loosest rows (asm_rows)
+    'generic':'CAD',              # anything that names no process
     'mill':'CAD','turn':'CAD',    # machined metal
     'router':'CAD','laser':'CAD','co2_laser':'CAD','punch':'CAD',   # laser and punch: thin stock, see THICK_CUT
     'pcb':'CAD',                  # as an assembly of parts that name no process: board drawings show assembled boards, not bare ones (the owner, 2026-12-30)
@@ -433,57 +433,6 @@ def mm_rows(process=None,material=None,t_mm=None,axis='z'):
     step is held tighter than it can make. axis: a 3D print's height ('z') or width and length ('xy') rows."""
     rows=[TOL_STD[c] for c in tol_classes(process,material,t_mm,axis)]
     return tuple(max(r[i] for r in rows) for i in range(3))
-
-ASM_UNKNOWN='press_brake'      # an assembly's made part with no process given counts as bent sheet metal, never as the tightest row
-
-_BOUGHT_ROW=re.compile(_BOUGHT.pattern+r'|(?<![A-Z0-9])OTS(?![A-Z0-9])|OFF.THE.SHELF',re.I)
-
-def asm_part(it):
-    """how a BOM row's part is made, for its assembly's tolerance block: (process, material); process None when nobody said. None for
-    a row that sets no tolerance: a fastener, a bought part (its maker's own tolerance) and a harness (its own length block). The word
-    assembly says what it is, not how it is made."""
-    import fasteners
-    pr=it.get('process'); pr=', '.join(map(str,pr)) if isinstance(pr,(list,tuple)) else str(pr or '').strip()
-    mat=str(it.get('mat') or '').strip()
-    if not pr:
-        if fasteners.is_fastener(it) or str(it.get('mfr') or '').strip() or _BOUGHT_ROW.search(mat): return None
-        if process_keys(mat): pr=mat      # the material says it: 'PA12, MJF'
-    keys=process_keys(pr)
-    if keys and all(k in _DEC_SKIP for k in keys) or not keys and _BOUGHT_ROW.search(pr): return None
-    if keys==['generic'] and not re.search('GENERIC',pr,re.I): return None,mat or None      # 'ASSEMBLY': nobody said how its parts are made
-    q=weld_kind_question(pr,it.get('pn'))
-    if q: raise q
-    return (pr if any(k in TOL_CLASS for k in keys) else None),mat or None
-
-_OWN_ROW=re.compile(r'(?<![\w.])(X?)(?:\.(X{1,3}))?\s*(?:±|\+/-)\s*(\d*\.?\d+)(?!\s*°)')
-
-def own_rows(tol,pn=None):
-    """the mm (X, X.X, X.XX) values of an engineer's own block text (a BOM row's 'tol', the same text as on the part's drawing),
-    inches converted (.X, .XX, .XXX). A row it leaves out takes the next coarser one it has, else the finest. No readable row stops."""
-    u=tol_units(tol); inch=u=={'in'}; got={}
-    for whole,dec,v in _OWN_ROW.findall(str(tol).upper()):
-        if not (whole or dec): continue
-        i=len(dec)-(1 if inch else 0)
-        if inch and i==0 and float(v)<=.1: continue      # ±.1 is the smallest step one decimal of an inch has, not a mm number
-        if 0<=i<3: got[i]=float(v)*(MM_PER_IN if inch else 1)
-    if not got or len(u)!=1:
-        raise ValueError(f"{pn}: the BOM row's 'tol' has no readable rows or units; give the block as it is on the part's drawing (DRAWING-RULES 58e)")
-    return tuple(next((got[j] for j in range(i,-1,-1) if j in got),max(got.values())) for i in range(3))
-
-def asm_rows(items):
-    """an assembly's mm rows: each the loosest of the parts in it, so the assembly never asks for more than a part in it holds
-    (the owner, 2027-01-01; DRAWING-RULES 58e). A laser or punch cut counts as thick stock, because the parts list gives no
-    thickness. No made part: the generic row."""
-    rows=[TOL_STD[TOL_CLASS['generic']]]
-    for it in items or []:
-        if it.get('tol'): rows.append(own_rows(it['tol'],it.get('pn'))); continue      # the engineer's own block on that part
-        p=asm_part(it)
-        if p: rows.append(mm_rows(p[0] or ASM_UNKNOWN,p[1],1000.0))
-    return tuple(max(r[i] for r in rows) for i in range(3))
-
-def asm_unknown(items):
-    """the BOM rows whose part is made but nobody said how: their tolerance is a guess (ASM_UNKNOWN)."""
-    return [dict(item=it.get('item'),pn=it.get('pn')) for it in items or [] if not it.get('tol') and (asm_part(it) or ('x',))[0] is None]
 
 def _in_rows(mm):
     """mm rows as the inch block prints them: converted and rounded (half up) to 1, 2 and 3 decimals, .X never under .1."""
@@ -601,14 +550,10 @@ def build_direction(spec):
     if not m: raise ValueError(f"{(spec or {}).get('pn')}: spec 'build_direction' must be a model axis such as '+Z' or '-Y', got {v!r} (DRAWING-RULES 58c)")
     return np.array(BUILD_AXES[m.group(2).upper()],float)*(-1 if m.group(1)=='-' else 1)
 
-_OWN_PERCENT=re.compile(r'(?:±|\+/-)\s*(\d*\.?\d+)\s*%')
-
 def percent_line(parts):
     """the line under the rows for a print whose tolerance grows with its size, the loosest of the (process, material) pairs; [] when
-    none does (DRAWING-RULES 58c). An assembly passes all its parts; one with the engineer's own block passes that text, which says it
-    or doesn't (58e)."""
-    p=[float(m) for q in parts if isinstance(q,str) for m in _OWN_PERCENT.findall(q)]
-    p+=[PRINT_PERCENT[c] for q in parts if not isinstance(q,str) for c in tol_classes(*q,axis='xy') if c in PRINT_PERCENT]
+    none does (DRAWING-RULES 58c)."""
+    p=[PRINT_PERCENT[c] for q in parts for c in tol_classes(*q,axis='xy') if c in PRINT_PERCENT]
     return [f"  OR ±{max(p):g}% OF SIZE IF LARGER"] if p else []
 
 def print_columns(process=None,build_dir=False):
@@ -616,7 +561,9 @@ def print_columns(process=None,build_dir=False):
     its height differently (not MJF) and the build direction is given."""
     return bool(build_dir) and any(PRINT_Z[k]!=TOL_CLASS[k] for k in print_keys(process))
 
-def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=False,items=None):
+ASM_TOL='REFER TO COMPONENT DRAWINGS'      # an assembly's whole tolerance: its parts' own stack up (the owner, 2027-01-02)
+
+def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=False):
     """the tolerance block for units u ('in' or 'mm'), the process note, the material and the thickness of a cut
     part (DRAWING-RULES 58): one simple block, .X / .XX / .XXX (mm: X / X.X / X.XX) with the values of each process
     (mm_rows, dec_rows), ANGLES ±1°, INTERPRET PER ASME Y14.5-2018. Harness: its own length block. Laser engraving adds a
@@ -624,14 +571,15 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
     A part made by more than one process gets one set, each row the loosest of its processes (DRAWING-RULES 58b).
     A 3D print whose build direction is given (build_dir) gets two columns, XY (width and length) and Z (height, along the
     build direction); with no build direction it gets one column, the height values (DRAWING-RULES 58c).
-    An assembly (items: its BOM rows) takes the loosest of its parts in every row and in the angle (asm_rows, DRAWING-RULES 58e)."""
-    if items and any(it.get('long_bends') for it in items): angle=max(angle or 0,ANGLE_TOL_LONG)
+    An assembly, a sub-assembly and an assembled circuit board get no tolerances: REFER TO COMPONENT DRAWINGS (DRAWING-RULES 58e)."""
     k=units_key(u) or UNITS
+    if str(process or '').strip().lower()=='assembly' or process_kind(process)=='pcb':
+        return '\n'.join([_UNIT_HEAD.get(k,"UNITS NOT SET: SEE MODEL"),"TOLERANCES:","  "+ASM_TOL,"INTERPRET PER ASME Y14.5-2018"])
     ang=f"  ANGLES ±{_tol_num(angle or ANGLE_TOL,False)}°"
     if k is None:
         return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",ang,"INTERPRET PER ASME Y14.5-2018"])
     if process_kind(process)=='harness': return harness_tol_block(k)
-    pct=percent_line([p for p in (str(it['tol']) if it.get('tol') else asm_part(it) for it in items) if p] if items is not None else [(process,material)])
+    pct=percent_line([(process,material)])
     if print_columns(process,build_dir):   # a 3D print with its build direction: width and length, and height
         if k=='mm':
             cells=[(n,_mm_tol(a,d),_mm_tol(b,d)) for n,d,a,b in zip(('X','X.X','X.XX'),(0,1,2),mm_rows(process,material,t_mm,'xy'),mm_rows(process,material,t_mm,'z'))]
@@ -641,7 +589,7 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
         c1=_tw("TOLERANCES:",1.0)+1.6; c2=c1+max(_tw(a,1.0) for _,a,_b in cells)+2.4
         rows=[_pad(_pad('  '+n,c1)+a,c2)+b for n,a,b in cells]
         return with_engrave('\n'.join([_UNIT_HEAD[k],_pad(_pad("TOLERANCES:",c1)+'XY',c2)+'Z']+rows+pct+[ang,"INTERPRET PER ASME Y14.5-2018"]),process,k)
-    mm=asm_rows(items) if items is not None else mm_rows(process,material,t_mm)
+    mm=mm_rows(process,material,t_mm)
     x,xx,xxx=_in_rows(mm)
     if k=='mm':
         a,b,c=mm

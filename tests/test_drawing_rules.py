@@ -124,8 +124,8 @@ def test_hidden_part_not_ballooned_and_reported(tmp_path):
     rep = asm.make_assembly(spec, out)
     assert os.path.exists(str(tmp_path / "t.checks.json"))
     d = json.load(open(tmp_path / "t.checks.json"))
-    # the loosest of its parts (nobody said how these are made: bent sheet metal), a spec 'tol' is not used (DRAWING-RULES 58e)
-    assert d["notes"] == ["ONE NOTE"] and d["tol_block"] == dwg.tol_block("mm", "press_brake") and len(d["asm_process_missing"]) == 3
+    # no tolerances on an assembly, a spec 'tol' is not used (DRAWING-RULES 58e)
+    assert d["notes"] == ["ONE NOTE"] and d["tol_block"] == dwg.tol_block("mm", "assembly")
     assert d["asm_tol_ignored"] is True
     assert d["not_ballooned"] == ["3"]        # inside the cover: never ballooned in the assembled view
     assert d["ok"] is False and rep["ok"] is False
@@ -233,6 +233,5 @@ def test_project_keeps_every_line_of_a_normal_part():
 
 
 def test_assembly_ignores_process_and_tol_words():
-    """an assembly never takes a part's block from a process note (DRAWING-RULES 58)."""
-    assert dwg.tol_block("mm", "assembly") == dwg.tol_block("mm", "machined")
-    assert dwg.tol_block("in", "assembly") == dwg.tol_block("in", None)
+    """an assembly gets no tolerances: its block refers to its parts (DRAWING-RULES 58e)."""
+    assert all("REFER TO COMPONENT DRAWINGS" in dwg.tol_block(u, "assembly") and "±" not in dwg.tol_block(u, "assembly") for u in ("in", "mm"))

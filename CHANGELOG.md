@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-02: Assemblies get no tolerances, and drawings get fewer notes and checks
+
+- The tolerance block of every assembly and sub-assembly, and of an assembled circuit board, says REFER TO COMPONENT DRAWINGS. Cables and harnesses keep their own block. Nobody is asked any more how an assembly's parts are made.
+- Notes such as BOLT IN HEAD FIRST or INSTALL A BEFORE B are left off, unless a person asks: `asked_for: {'assembly_notes': '<initials>'}`. Torque, threadlocker and finish notes stay.
+- The drawing checks no longer look at what the model owns: which way a screw goes in, a fastener that is not stainless, a modeled thread that can't be drawn plainly. The parts list keys `head_first` and `finish_asked` do nothing now.
+
 ## 2027-01-02: Two-letter revisions fit inside their triangle
 
 - The letters of a revision such as AM shrink until they stay inside the triangle, which keeps its size. Before, they crossed its sides and the drawing was held. One letter looks as it did.

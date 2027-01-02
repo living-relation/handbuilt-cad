@@ -2161,8 +2161,9 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     if wt:
         weld_table(sh, *place['weld'], wrows)
     notes = edit_notes(list(spec.get('notes') or weld_notes([p for p in (w.get('process', process) for w in welds) if p], spec.get('weld_quality'))), spec.get('notes_edit'), spec.get('notes_add'))
+    import asked
     from part import trim_notes
-    notes, refused, trimmed = trim_notes(spec['pn'], notes)      # no edge-break or deburr wording (DRAWING-RULES 19)
+    notes, refused, trimmed = trim_notes(spec['pn'], notes, asked.wants(spec, 'assembly_notes') and asked.need(spec, 'assembly_notes'))      # no edge-break or assembly wording (DRAWING-RULES 19, 40d)
     notes = dwg.made_from_note(dict(spec, notes=notes))      # the second of two drawings names the first (DRAWING-RULES 58b)
     notes = dwg.finish_note(dict(spec, notes=notes))      # the finish is a note (DRAWING-RULES 43)
     notes_block(sh, 14, 98, notes, h=2.3, width=place['notes_w'])

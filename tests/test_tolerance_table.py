@@ -15,7 +15,7 @@ import sheetmetal as SM  # noqa: E402
 PRINTED = ['MJF', 'mjf', 'PROCESS: MJF, PA12', 'HP Multi Jet Fusion', 'multi-jet', 'multijet', 'SLS',
            'sla resin', '3D print', '3D printed', '3d printing', '3D-printed', 'PA12', 'pa 12', 'PA-12', 'printed',
            'Printed part']
-NOT_PRINTED = ['machined', 'CNC 6061-T6', 'milled', None, '', 'assembly', 'purchased', 'MJFX', 'PA120', 'SLAB',
+NOT_PRINTED = ['machined', 'CNC 6061-T6', 'milled', None, '', 'purchased', 'MJFX', 'PA120', 'SLAB',
                'FDMS', 'reprinted', 'blueprint', 'imprinted logo', 'SLSA', 'NYLON PA6']
 
 # LOCKED. The owner, 2026-12-26: defaults by decimal places, whatever the part size, looser only where a process cannot
@@ -71,11 +71,11 @@ def rows(t):
 
 
 def test_unnamed_and_machined_metal_get_the_generic_block():
-    for p in ('assembly', 'generic', 'mill', 'machined', 'turned', None, '', 'purchased'):
+    for p in ('generic', 'mill', 'machined', 'turned', None, '', 'purchased'):
         assert dwg.tol_block('in', p) == GENERIC_IN, p
 
 
-@pytest.mark.parametrize('key', sorted(TABLE))
+@pytest.mark.parametrize('key', sorted(set(TABLE) - {'pcb'}))      # an assembled board refers to its parts (rule 58e)
 def test_every_process_has_its_block(key):
     i, m = dwg.tol_block('in', key), dwg.tol_block('mm', key)
     assert rows(i) == list(TABLE[key][0]) and rows(m) == list(TABLE[key][1])
@@ -88,7 +88,7 @@ def test_every_process_has_its_block(key):
 
 @pytest.mark.parametrize('u', ['in', 'mm'])
 def test_shared_processes_combine_to_the_loosest_row(u):
-    assert dwg.tol_block(u, 'PCBA', 'FR-4') == dwg.tol_block(u, 'pcb') == dwg.tol_block(u, None)   # an assembled board = any assembly
+    assert dwg.tol_block(u, 'PCBA', 'FR-4') == dwg.tol_block(u, 'pcb') == dwg.tol_block(u, 'assembly')   # an assembled board = any assembly
     lb = rows(dwg.tol_block(u, 'laser, press_brake'))
     assert lb == rows(dwg.tol_block(u, 'press_brake'))
     assert rows(dwg.tol_block(u, 'laser cut, press brake, welded sheet metal')) == rows(dwg.tol_block(u, 'welded_sheet'))

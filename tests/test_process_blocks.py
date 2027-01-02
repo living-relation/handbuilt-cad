@@ -43,9 +43,9 @@ def test_cut_process_skips_engraving_and_reads_new_cuts():
     assert dwg.cut_process('plasma') == 'plasma'
 
 
-def test_assemblies_get_the_generic_block():
+def test_machined_parts_get_the_generic_block():
     for u in ('in', 'mm'):
-        assert dwg.tol_block(u, 'assembly') == dwg.tol_block(u, 'generic') == dwg.tol_block(u, 'machined')
+        assert dwg.tol_block(u, 'machined') == dwg.tol_block(u, 'generic')
 
 
 @pytest.mark.parametrize('note,kind,cut', [('CNC PLASMA CUT', 'cut', 'plasma'), ('CNC laser', 'cut', 'laser'),
