@@ -66,7 +66,7 @@ def _ship(L, **kw):
              dict(item=3, qty=1, pn='G-3', desc='TANK', mat='STEEL', shapes=[Pos(300 * k, 0, 40 * k) * Cylinder(80 * k, 90 * k, align=UP)])]
     up = lambda i: (i, (0, 0, 150 * k))
     return dict(dict(title='SHIP', pn='G-100', units='mm', items=items, exploded=dict(move=[up(2), up(3)]),
-                     stage_sheets=[[dict(no=1, title='SET THE HOUSE', base=[1], move=[up(2)]), dict(no=2, title='SET THE TANK', base=[1, 2], move=[up(3)])]]), **kw)
+                     asked_for=dict(build_steps='TP'), stage_sheets=[[dict(no=1, title='SET THE HOUSE', base=[1], move=[up(2)]), dict(no=2, title='SET THE TANK', base=[1, 2], move=[up(3)])]]), **kw)
 
 
 def _make(tmp_path, monkeypatch, spec):
@@ -105,7 +105,7 @@ def test_a_typed_sheet_scale_is_drawn_and_printed(tmp_path, monkeypatch):
 def test_one_step_at_a_typed_scale(tmp_path, monkeypatch):
     spec = _ship(4000); spec['stage_sheets'][0][1]['scale'] = '1:80'
     ck, sheets = _make(tmp_path, monkeypatch, spec)
-    assert [t for t in _texts(sheets[1]) if 'SCALE ' in t] == ['EXPLODED TRIMETRIC SCALE 1:80'] and _box(sheets[1]) != '1:80'
+    assert [t for t in _texts(sheets[1]) if 'SCALE ' in t] == ['SCALE 1:80'] and _box(sheets[1]) != '1:80'
 
 
 def test_the_same_scale_written_another_way_needs_no_label(tmp_path, monkeypatch):

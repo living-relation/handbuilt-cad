@@ -32,9 +32,10 @@ class Unfolded:
     """flat: the blank; bends: [{'id', 'p0', 'p1', 'dir', 'angle', 'r'}] (mm, blank XY); radius_mm: the inside radius
     most bends have; warnings: what the user should know about the blank; at(p, n): where a formed point lands on it;
     across(p, q): is the size between them worked out from a bend."""
-    def __init__(self, flat, bends, t_mm, radius_mm, warnings, places=(), moves=()):
+    def __init__(self, flat, bends, t_mm, radius_mm, warnings, places=(), moves=(), texts=None):
         self.flat = flat; self.bends = bends; self.t_mm = t_mm; self.radius_mm = radius_mm; self.warnings = warnings
         self._places = places; self._moves = moves
+        self.texts = texts or {}      # {which text box: dict(near: cut from the face the blank shows, polys: its letters on the blank, to: formed point -> blank XY)}
 
     def at(self, p, n):
         """the blank XY of a point p on a flat face of the side the blank shows, square to n; None when p is not on that side."""
@@ -143,6 +144,14 @@ def _thickness(faces, solid):
     best = max(area, key=lambda a: sum(s for t, s in area if abs(t - a[0]) < TOL))[0]
     same = [(t, s) for t, s in area if abs(t - best) < TOL]
     return sum(t * s for t, s in same) / sum(s for _, s in same)
+
+
+def thickness(solid):
+    """the sheet's thickness in mm of a model, also of one that can't be unfolded; None when it has no flat faces."""
+    try:
+        return _thickness([_Face(f) for f in solid.faces()], solid)
+    except UnfoldError:
+        return None
 
 
 def _inside(g):
@@ -305,9 +314,12 @@ def _wide(region, w=WIDE):
 
 
 # ---------------------------------------------------------------- unfold
-def unfold(solid, k):
+def unfold(solid, k, text=()):
     """Unfolded blank and bends of a formed sheet metal solid; k: the K factor of the bend table, or a function that
-    gives it for the model's thickness in mm (a K table row is picked by thickness). Raises UnfoldError."""
+    gives it for the model's thickness in mm (a K table row is picked by thickness). text: the boxes (low, high corner) round the
+    part's engraved texts, whose letters are cut into the blank with the islands inside them. Raises UnfoldError."""
+    from shapely.affinity import translate
+    from shapely.geometry import Polygon
     from shapely.ops import unary_union
     sols = solid.solids()
     if len(sols) != 1:
@@ -336,24 +348,26 @@ def unfold(solid, k):
         extra = sum(p.area for _, p in s.values()) - whole.area
         if extra > WIDE * whole.length / 2 + 1e-3 * whole.area:
             raise UnfoldError('the blank would overlap itself')
-    pockets = _pockets(sides, laid, polys, faces, t)
-    _volume(solid, sides, faces, t, skins, sum(p.area * (t / 2 - d) for _, d, _, p in pockets))
+    pockets = _pockets(sides, laid, polys, faces, t, text); whole = lambda p: Polygon(p.exterior)      # an opening with the islands in it
+    _volume(solid, sides, faces, t, skins, sum(p.area * (t / 2 - d) + (whole(p).area - p.area) * t / 2 for _, d, _, p, *_ in pockets))
     lo = np.min([p.bounds[:2] for p in polys], axis=0)          # places are named from the blank's bottom-left corner
-    warn, differ = _compare(sides, laid, polys, t, lo, [p for *_, p in pockets])
+    warn, differ = _compare(sides, laid, polys, t, lo, [whole(p) for _, _, _, p, *_ in pockets])
     blank = _join(laid, polys, differ)
     bends = _bends(sides[0][0], faces, polys[0])
     c = blank.bounding_box().min; lo = np.array([c.X, c.Y])
     flat = _extrude(blank, -c.X, -c.Y, t)
-    for skin, d, f, _ in pockets:                               # cut from the face it is cut from: the blank's top is the top view's side
+    letters = {}
+    for skin, d, f, p, box, pl in pockets:                               # cut from the face it is cut from: the blank's top is the top view's side
         flat = flat.cut(_extrude(f, -c.X, -c.Y, d, t - d if skin == 0 else 0.)).solids()[0]
+        if box is not None:
+            letters.setdefault(box, dict(near=skin == 0, polys=[], to=lambda q, pl=pl: pl(np.asarray(q, float))[0] - lo))['polys'].append(translate(whole(p), *-lo))
     for b in bends:
         b['p0'], b['p1'] = (tuple(round(float(x), 6) for x in np.asarray(p) - lo) for p in (b['p0'], b['p1']))
     rs = Counter(round(b['r'], 3) for b in bends)
     main = rs.most_common(1)[0][0] if rs else None              # the radius most bends have, as the model has it
-    from shapely.geometry import Polygon
     places = [(faces[i], pl, Polygon(laid[0][i][1].exterior), lo) for i, pl in sides[0][0].items() if isinstance(pl, _Flat)]
     return Unfolded(flat, bends, t, next((b['r'] for b in bends if round(b['r'], 3) == main), None), warn, places,
-                    _moves(sides[0][0], laid[0], _walk(base, _Flat(o, o[:2], M), faces, near, t, k + .1)[0], faces, lo))
+                    _moves(sides[0][0], laid[0], _walk(base, _Flat(o, o[:2], M), faces, near, t, k + .1)[0], faces, lo), letters)
 
 
 def _moves(got, laid, other, faces, lo):
@@ -395,11 +409,14 @@ def _volume(solid, sides, faces, t, skins, pockets=0.):
                       'modeled as a sharp corner, a formed or added feature, or uneven thickness')
 
 
-def _pockets(sides, laid, polys, faces, t):
-    """[(skin 0 or 1, depth, its floor laid on the blank as a build123d Face, as a shapely Polygon)] of every pocket and blind
+def _pockets(sides, laid, polys, faces, t, text=()):
+    """[(skin 0 or 1, depth, its floor laid on the blank as a build123d Face, as a shapely Polygon, the text box it is in or None, its
+    face's place)] of every pocket and blind
     hole: an opening in one skin of a flat face, with square walls down to one flat floor inside the sheet. The blank carries
     it, cut from the face it is cut from, and the flat pattern sheet sizes it (DRAWING-RULES 81b). One round an island or with
-    a hole at its edge is left to _compare, which lists it."""
+    a hole at its edge is left to _compare, which lists it; only a letter (A, O, P) is cut with its islands."""
+    import feat
+    from shapely.geometry import Polygon
     from shapely.ops import unary_union
     skin = set(sides[0][0]) | set(sides[1][0]); out = []
     zones = unary_union([laid[s][i][1] for s in (0, 1) for i, pl in sides[s][0].items() if isinstance(pl, _Bend)])
@@ -419,8 +436,9 @@ def _pockets(sides, laid, polys, faces, t):
                     face, floor = _lay(g, pl)
                 except UnfoldError:
                     continue
-                if floor.buffer(.02).contains(d) and d.buffer(.02).contains(floor) and not floor.interiors and polys[1 - s].contains(d.buffer(.05)):      # full metal behind it and round it: no island, no hole at its edge
-                    out.append((s, depth, face, floor)); break
+                box = next((n for n, b in enumerate(text) if feat.in_box(g.f, b)), None); whole = Polygon(floor.exterior) if box is not None else floor
+                if whole.buffer(.02).contains(d) and d.buffer(.02).contains(floor) and not whole.interiors and polys[1 - s].contains(d.buffer(.05)):      # full metal behind it and round it: no island, no hole at its edge
+                    out.append((s, depth, face, floor, box, pl)); break
             else:
                 continue
             break

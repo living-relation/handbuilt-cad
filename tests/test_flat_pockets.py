@@ -124,4 +124,4 @@ def test_a_blind_hole_made_after_bending_stays_on_the_formed_part(tmp_path):
 def test_a_supplied_blank_with_the_pocket_is_read_the_same_way(tmp_path):
     solid = T.angle(CUT['inner'], *H); r = U.unfold(solid, .42)
     got, ck, _ = T.draw(tmp_path, solid, dict(flat=r.flat, bends=r.bends)); formed, flat = texts(tmp_path)
-    assert got == {'⌀5.0 THRU': 4, POCKET: 1} and '↧' not in formed and ck['unfold']['differences'] == []
+    assert got == {'⌀5.0 THRU': 4, POCKET: 1} and '↧' not in formed and ck['unfold'].get('not_used') is None

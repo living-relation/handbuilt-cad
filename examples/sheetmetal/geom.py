@@ -1,4 +1,4 @@
-"""Sample sheet metal part, bent copper bar and weldment for the drawing engine (DRAWING-RULES 74-97, 99).
+"""Sample sheet metal part, bent copper bar and weldment for the drawing engine (DRAWING-RULES 74-97).
 
 SM-101: a 16 GA mild steel bracket (two side flanges, a back tab with bend reliefs) and its flat pattern.
 CB-102: a 3 x 15 mm copper flat bar, sawn to length, drilled and bent twice (one bend up, one down), in mm.

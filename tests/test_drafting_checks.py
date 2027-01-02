@@ -214,7 +214,7 @@ def test_assembly_notes_leave_edge_work_off(tmp_path):
     items = [dict(item=1, qty=1, pn='P-1', desc='BASE', shapes=[base]), dict(item=2, qty=1, pn='P-2', desc='BLOCK', shapes=[top])]
     notes = ['BOND ITEM 2 TO ITEM 1. DEBURR ALL HOLES.', 'BREAK SHARP EDGES.', 'KEEP DRY.']
     rep = asm.make_assembly(dict(title='T', pn='T-9', items=items, units='mm', notes=notes, stage_notes={2: 'DEBURR, PRESS DOWN'},
-                                 stage_sheets=[[dict(no=1, title='SET BLOCK', base=[1], move=[(2, (0, 0, 30))], note='REMOVE ALL BURRS.')]]),
+                                 asked_for=dict(build_steps='TP'), stage_sheets=[[dict(no=1, title='SET BLOCK', base=[1], move=[(2, (0, 0, 30))], note='REMOVE ALL BURRS.')]]),
                             str(tmp_path / 'a.pdf'))
     assert rep['ok'] and rep['notes'] == ['BOND ITEM 2 TO ITEM 1.', 'KEEP DRY.']
     assert rep['notes_refused'] == ['DEBURR ALL HOLES.', 'BREAK SHARP EDGES.', 'DEBURR', 'REMOVE ALL BURRS.']

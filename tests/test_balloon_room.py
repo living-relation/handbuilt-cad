@@ -42,6 +42,17 @@ def test_longer_leaders_clear_a_crossing():
         assert not (BOX[0] < c[0] < BOX[2] and BOX[1] < c[1] < BOX[3])      # outside the view, as SOLIDWORKS puts them
 
 
+def test_leader_length_has_no_limit():
+    """the owner, 2027-01-01: "however best fits. Sometimes you have to compromise". The square goes on growing to the edge of the paper."""
+    got = list(BR.rings(BOX, 9, PAGE))
+    assert got[:7] == list(BR.RINGS) and got == sorted(got) and got[-1] >= PAGE[2] - BOX[2] - 9 - BR.RING_MORE
+    wall = [(80., 80., 180., 97.), (80., 143., 180., 220.), (30., 80., 97., 160.), (163., 80., 235., 160.)]      # nothing free within 42 mm more than usual
+    room = BR.Room(PAGE, boxes=wall); items = [(1, np.array([120., 120.])), (2, np.array([140., 120.]))]
+    assert all(not len(BR._square(BOX, 9 + m, R, room)) for m in BR.RINGS[:1])
+    out, left = _arrange(items, room)
+    assert left == [] and sorted(n for n, *_ in out) == [1, 2]
+
+
 def test_places_that_do_not_cross_are_kept():
     usual = [(1, np.array([90., 150.]), np.array([120., 125.])), (2, np.array([170., 150.]), np.array([140., 125.]))]
     room = BR.Room(PAGE)

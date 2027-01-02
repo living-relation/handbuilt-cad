@@ -101,8 +101,6 @@ def test_tray_with_a_notched_bend_and_a_slanted_flange():
     assert abs(b3['p1'][0] - b3['p0'][0]) == pytest.approx(30, abs=1e-3)
     holes = [w for w in max(r.flat.faces(), key=lambda f: f.center().Z).inner_wires()]
     assert len(holes) == 3 and all(w.edges()[0].geom_type.name == 'CIRCLE' and w.length == pytest.approx(6 * math.pi) for w in holes)
-    probs = SM.flat_problems(r.flat, r.bends, dict(SM.gauge('steel', 16), t_mm=T), R)
-    assert not any('flange' in p['what'] for p in probs)                       # measured beside the notch, not in it
 
 
 def test_a_turned_part_and_a_step_file_unfold_the_same(tmp_path):
@@ -174,17 +172,15 @@ def _spec(tmp_path, solid, **sm):
                 sheet_metal=dict(dict(material='steel', cut='laser'), **sm))
 
 
-def test_reliefs_are_checked_on_the_formed_model(tmp_path):
-    """the formed bracket without its reliefs fails rule 86 with no flat pattern in sight, and a supplied flat that has them
-    does not hide it."""
-    sp = _spec(tmp_path, G.bracket(reliefs=False))
-    with pytest.raises(SM.SheetMetalQuestion) as q:
-        SM.part_setup(sp)
-    assert q.value.key == 'mode' and 'NO BEND RELIEF AT B3 LEFT END' in str(q.value) and 'NO BEND RELIEF AT B3 RIGHT END' in str(q.value)
-    flat, _, bends = G.flat()
-    sp = _spec(tmp_path, G.bracket(reliefs=False), flat=flat, bends=bends); SM.part_setup(sp)
-    d = sp['sheet_metal']['_unfold']['differences']
-    assert sp['sheet_metal']['_unfold']['source'] == 'supplied' and any('fails the relief check' in x and 'B3 LEFT' in x for x in d)
+def test_a_bracket_without_reliefs_is_drawn_like_any_other(tmp_path):
+    """rule 86: the drawing never judges the model's shape. A supplied flat with reliefs the model has not got is not the model's, so the
+    model's own blank is drawn."""
+    sp = _spec(tmp_path, G.bracket(reliefs=False)); SM.part_setup(sp)
+    assert sp['sheet_metal']['_unfold']['source'] == 'model' and len(sp['sheet_metal']['bends']) == 3
+    flat, _, bends = G.flat(); own = sp['sheet_metal']['flat']
+    sp = _spec(tmp_path, G.bracket(reliefs=False), flat=flat, bends=bends); SM.part_setup(sp); uf = sp['sheet_metal']['_unfold']
+    assert uf['source'] == 'model' and 'the cut outline or a hole size is not the same' in uf['not_used']
+    assert sp['sheet_metal']['flat'].volume == pytest.approx(own.volume)
 
 
 def test_blank_comes_from_the_model_or_the_supplied_flat(tmp_path):
@@ -194,31 +190,37 @@ def test_blank_comes_from_the_model_or_the_supplied_flat(tmp_path):
     assert sm['flat'].bounding_box().size.X > G.XT + .1 and sm['_unfold']['source'] == 'model'
     flat, _, bends = G.flat()
     sp = _spec(tmp_path, G.bracket(), flat=flat, bends=bends); SM.part_setup(sp)
-    assert sp['sheet_metal']['_unfold'] == dict(source='supplied', checked_against_model=True, reason=None, warnings=[], differences=[])
+    assert sp['sheet_metal']['_unfold'] == dict(source='supplied', checked_against_model=True, reason=None, warnings=[])
     sp = _spec(tmp_path, G.bracket(), flat=flat, bends=bends[:2], k=.5); SM.part_setup(sp)
-    d = ' | '.join(sp['sheet_metal']['_unfold']['differences'])
+    uf = sp['sheet_metal']['_unfold']; d = ' | '.join(uf['not_used'])               # not the model's blank: the model's own is drawn
     assert 'the model unfolds to' in d and 'bends 2X 90° UP, the model has 3X 90° UP' in d
+    assert uf['source'] == 'model' and len(sp['sheet_metal']['bends']) == 3
+    sp = _spec(tmp_path, G.bracket(), flat=Pos(0, 0, 0) * flat, bends=bends, radius=5.0); SM.part_setup(sp)      # nor is a wrong radius
+    assert sp['sheet_metal']['_unfold']['source'] == 'model' and 'bend radii' in sp['sheet_metal']['_unfold']['not_used'][0]
     with pytest.raises(SM.GaugeError, match='without its flat pattern'):
         SM.part_setup(_spec(tmp_path, G.bracket(), bends=bends))
 
 
-def test_a_model_that_cannot_be_unfolded_falls_back_to_the_supplied_flat(tmp_path, capsys):
+@pytest.mark.parametrize('supplied', [False, True])
+def test_a_model_that_cannot_be_unfolded_is_drawn_without_a_flat_pattern(tmp_path, capsys, supplied):
+    """rule 86a (the owner, 2027-01-01: "Drawings will be made when requested", and nothing but the model may show): the formed part is
+    drawn with its holes sized on it. A supplied flat nobody can check against the model is not drawn."""
+    import fitz
     import part
     bad = G.bracket() + Pos(50, 40, G.T) * Cylinder(4, 12, align=UPZ)           # a stud fused to the sheet
-    with pytest.raises(SM.GaugeError, match='could not be unfolded.*supply its flat pattern'):
-        SM.part_setup(_spec(tmp_path, bad))
     flat, _, bends = G.flat()
-    part.make_part(_spec(tmp_path, bad, flat=flat, bends=bends), str(tmp_path / 'f.pdf'))
-    uf = json.load(open(tmp_path / 'f.checks.json'))['sheet_metal']['unfold']
-    assert uf['source'] == 'supplied' and not uf['checked_against_model'] and 'added feature' in uf['reason']
-    assert 'supplied flat pattern was used and not checked' in capsys.readouterr().out
+    part.make_part(_spec(tmp_path, bad, **(dict(flat=flat, bends=bends) if supplied else {})) | dict(hole_callouts=False), str(tmp_path / 'f.pdf'))
+    ck = json.load(open(tmp_path / 'f.checks.json')); uf = ck['sheet_metal']['unfold']; d = fitz.open(str(tmp_path / 'f.pdf')); txt = ' '.join(p.get_text() for p in d)
+    assert ck['sheets'] == len(d) == 1 and ck['layout_overlaps'] == [] and 'FLAT PATTERN' not in txt and 'BEND TABLE' not in txt
+    assert uf['source'] is None and 'added feature' in uf['reason'] and ("can't be checked" in uf['reason']) == supplied
+    assert '⌀' in txt and '16 GA' in txt and 'no flat pattern is drawn' in capsys.readouterr().out
 
 
 def test_drawing_with_no_flat_supplied(tmp_path):
     """bend table, slanted bend placed by both ends, and no false chamfer callout on the slanted flange's cut edges."""
     import fitz
     import part
-    part.make_part(_spec(tmp_path, tray(), nonstandard=dict(tol_in=.005), mode='draft'), str(tmp_path / 't.pdf'))
+    part.make_part(_spec(tmp_path, tray(), nonstandard=dict(tol_in=.005)), str(tmp_path / 't.pdf'))
     ck = json.load(open(tmp_path / 't.checks.json')); sm = ck['sheet_metal']
     assert ck['sheets'] == 2 and ck['layout_overlaps'] == [] and sm['bends'] == ['B1', 'B2', 'B3'] and sm['unfold']['source'] == 'model'
     p1, p2 = (p.get_text() for p in fitz.open(str(tmp_path / 't.pdf')))
@@ -239,7 +241,7 @@ def _texts(tmp_path, solid, pages=(1,), **spec):
     import fitz
     import part
     sm = spec.pop('sheet_metal', {})
-    sp = dict(_spec(tmp_path, solid, **dict(dict(nonstandard=dict(tol_in=.005), mode='draft'), **sm)), **spec)
+    sp = dict(_spec(tmp_path, solid, **dict(dict(nonstandard=dict(tol_in=.005)), **sm)), **spec)
     part.make_part(sp, str(tmp_path / 't.pdf'))
     d = fitz.open(str(tmp_path / 't.pdf')); ck = json.load(open(tmp_path / 't.checks.json'))
     assert ck['layout_overlaps'] == []
@@ -289,10 +291,10 @@ def test_the_note_names_every_sheet_with_formed_sizes(tmp_path):
 def test_a_flat_pattern_of_the_other_face_says_so(tmp_path):
     flat, bends = _other_face(U.unfold(tray(), SM.gauge('steel', 16)['k']))
     (t,), ck = _texts(tmp_path, tray(), sheet_metal=dict(flat=flat, bends=bends))
-    assert 'OPPOSITE SIDE' not in t and ck['side'] == 'opposite' and ck['unfold']['differences'] == []
+    assert 'OPPOSITE SIDE' not in t and ck['side'] == 'opposite' and 'not_used' not in ck['unfold']
     wrong = [dict(b, dir='DOWN' if b['dir'] == 'UP' else 'UP') for b in bends]  # UP and DOWN left as on the top view: the wrong hand
-    sp = _spec(tmp_path, tray(), flat=flat, bends=wrong, nonstandard=dict(tol_in=.005), mode='draft'); SM.part_setup(sp)
-    assert any('seen from the side the flat pattern shows' in d for d in sp['sheet_metal']['_unfold']['differences'])
+    sp = _spec(tmp_path, tray(), flat=flat, bends=wrong, nonstandard=dict(tol_in=.005)); SM.part_setup(sp)
+    assert any('UP and DOWN are not as seen' in d for d in sp['sheet_metal']['_unfold']['not_used'])
 
 
 @pytest.mark.parametrize('solid, other', [(tray, 'opposite'), (lambda: strip([30, 90, 60, 90, 30]), 'opposite'),
@@ -306,57 +308,17 @@ def test_flat_side_is_told_at_every_quarter_turn(solid, other):
         assert SM.flat_side(top(f), b, top(r.flat), r.bends) == other
 
 
-def test_flat_side_is_named_when_it_cannot_be_checked(tmp_path):
-    solid = Box(60, 40, 1.5) + Pos(0, 0, 10) * Box(1.5, 40, 20)                  # sharp corners: it does not unfold
-    flat = Box(60, 40, 1.5)
-    sp = _spec(tmp_path, solid, flat=flat, bends=[], nonstandard=dict(tol_in=.005), mode='draft'); SM.part_setup(sp)
-    assert any("flat_side" in w for w in sp['sheet_metal']['_unfold']['warnings']) and sp['sheet_metal']['_flat_side'] is None
-    sp['sheet_metal']['flat_side'] = 'opposite'; SM.part_setup(sp)
-    assert sp['sheet_metal']['_flat_side'] == 'opposite' and not any("flat_side" in w for w in sp['sheet_metal']['_unfold']['warnings'])
-    sp['sheet_metal']['flat_side'] = 'back'
-    with pytest.raises(ValueError, match='flat_side'):
-        SM.part_setup(sp)
-
-
-def _sharp_l():
-    """an L with a sharp corner, which does not unfold, and the flat somebody supplies for it."""
-    solid = Pos(30, 20, .75) * Box(60, 40, 1.5) + Pos(.75, 20, 15) * Box(1.5, 40, 30)
-    return solid, Pos(44, 20, .75) * Box(88, 40, 1.5) - Pos(60, 20, 0) * Cylinder(2.65, 10)
-
-
-def test_an_unknown_side_is_never_printed_as_known(tmp_path):
-    """rules 80, 83: nobody can tell which side the supplied flat shows, so the title names none and the tables give no
-    bend direction; flat_side brings both back."""
-    solid, flat = _sharp_l()
-    kw = dict(flat=flat, bends=[dict(id='B1', p0=(28, 0), p1=(28, 40), dir='UP', angle=90)])
-    (t,), ck = _texts(tmp_path, solid, sheet_metal=dict(kw))
-    for no in ('TOP VIEW', 'TOWARD VIEWER', 'UP', 'DOWN', 'NEAR', 'FAR'):
-        assert f' {no} ' not in f" {t.replace(',', ' ').replace('.', ' ')} ", no
-    for want in ('DIRECTIONS NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.', 
-                 'THE SIDE OF THE PART SHOWN HERE IS NOT CONFIRMED; THE FORMED VIEWS ON SHEET 1 GOVERN.'):
-        assert want in t, want
-    assert ck['side'] == 'unknown' and any('flat_side' in w for w in ck['unfold']['warnings'])
-    (t,), ck = _texts(tmp_path, solid, sheet_metal=dict(kw, flat_side='opposite'))
-    assert 'OPPOSITE SIDE' not in t and 'B1 UP 90°' in t and 'NOT CONFIRMED' not in t
-    assert ck['side'] == 'opposite' and ck['unfold']['warnings'] == []
-
-
-def test_a_bend_with_no_direction_prints_none(tmp_path):
-    """it used to print UP."""
-    assert SM.direction_lines([dict(id='B1', dir='UP'), dict(id='B2')]) == [
-        'UP = TOWARD VIEWER.', '- = NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.']
-    assert SM.direction_lines([]) == SM.direction_lines([dict(id='B1', dir='DOWN')]) == ['UP = TOWARD VIEWER.']
-    solid, flat = _sharp_l()
-    sp = _spec(tmp_path, solid, flat=flat, bends=[dict(id='B1', p0=(28, 0), p1=(28, 40), angle=90)], flat_side='same', nonstandard=dict(tol_in=.005), mode='draft')
-    SM.part_setup(sp)
-    assert any('no direction was given for B1' in w for w in sp['sheet_metal']['_unfold']['warnings'])
-
-
-def test_directions_right_from_either_side_are_no_difference_while_the_side_is_unknown(tmp_path):
-    """the flat is much wider than the model, so its side can't be told."""
-    s = strip([30, 90, 60]); r = U.unfold(s, K); b = r.flat.bounding_box().size
-    flat = Pos(b.X / 2, 40, .75) * Box(b.X, 80, 1.5)
-    for d in ('UP', 'DOWN'):
-        sp = _spec(tmp_path, s, flat=flat, bends=[dict(r.bends[0], dir=d)], nonstandard=dict(tol_in=.005), mode='draft'); SM.part_setup(sp)
-        sm = sp['sheet_metal']
-        assert sm['_flat_side'] is None and not any('bends' in x for x in sm['_unfold']['differences'])
+def test_a_supplied_flat_says_which_k_it_was_unfolded_with(tmp_path):
+    """a STEP does not carry K. A flat that is the model's blank at some K between 0 and 1 is the model's, also in a metal with no usual K;
+    one that needs an impossible K, or has one edge, hole or bend line elsewhere, is not."""
+    for mat in ('steel', 'copper'):
+        r = U.unfold(tray(), .31); kw = dict(material=mat, stock='sheet')
+        sp = _spec(tmp_path, tray(), flat=r.flat, bends=r.bends, **kw); g = SM.part_setup(sp); uf = sp['sheet_metal']['_unfold']
+        assert uf['source'] == 'supplied' and 'not_used' not in uf and g['k'] == pytest.approx(.31, abs=.001) and g['k_from'] == 'flat' and sp['sheet_metal']['_k_problem'] == []
+        moved = [dict(b, p0=(b['p0'][0] + .5, b['p0'][1]), p1=(b['p1'][0] + .5, b['p1'][1])) if b['id'] == 'B1' else b for b in r.bends]
+        for flat, bends in ((r.flat, moved), (r.flat - Pos(40, 40, 0) * Cylinder(1, 9), r.bends)):
+            sp = _spec(tmp_path, tray(), flat=flat, bends=bends, **kw); g = SM.part_setup(sp); sm = sp['sheet_metal']
+            assert sm['_unfold']['source'] == ('model' if mat == 'steel' else None) and g['k_from'] == 'assumed'
+            assert sm['_unfold'].get('not_used') if mat == 'steel' else 'no usual K' in sm['_unfold']['reason'] and sm['flat'] is None
+    sp = _spec(tmp_path, tray(), flat=r.flat, bends=r.bends, k=.45); SM.part_setup(sp)      # the engineer's K wins: that blank is another one
+    assert sp['sheet_metal']['_unfold']['source'] == 'model' and 'the model unfolds to' in sp['sheet_metal']['_unfold']['not_used'][0]

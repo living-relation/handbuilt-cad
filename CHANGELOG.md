@@ -1,5 +1,18 @@
 # Changelog
 
+## 2027-01-02: The drawing shows the model as it is and judges nothing about it
+
+- No drawing is stopped, stamped, questioned or flagged for the shape of its model any more: hole, flange, relief, radius, thickness, stock size, thread depth and thin floor limits are gone, and so are DRAFT, OVERRIDE, the numbered problem flags and the ACCEPTED AS DESIGNED list.
+- MATERIAL always prints the model's own thickness. A gauge is named only when it is one; the word NONSTANDARD is gone.
+- A flat pattern is drawn only when it is the model's own. A supplied one that differs is replaced by the model's. When the model can't be unfolded, the formed part is drawn alone with its holes sized on it; before, no drawing was made.
+- K is nowhere on a drawing. The model's own K is used when the job gives it; the check report keeps it.
+- Build step sheets, a drawing of a bought part and a finish note appear only when a person asks for them. The finish is picked from a list or typed.
+- A part that only comes as a mesh is always drawn in its assembly and never holds it. A solid with many small slopes draws every line.
+- Engraved text is called out on the flat pattern too. Color is optional, and a font nobody gave no longer holds the drawing.
+- A weldment's cut list and weld table stand in the parts list's place.
+- A hole's leader keeps 1.5 mm clear of other holes, a balloon's leader keeps off other parts where it can, balloons spread as far as the sheet allows, and a view's own scale stands right under it.
+- The owner, 2027-01-01: "Models drive the drawing, not the other way around. The drawing only must accurately show the model."
+
 ## 2027-01-01: Bend lines are dashed; a flat pattern's position values stand on the same two sides
 
 - Every bend line on a flat pattern is a thin dashed line, on inch and metric sheets. Before: a long-short-short line on inch sheets and a plain thin line on metric. Note 2 on the sheet says so.

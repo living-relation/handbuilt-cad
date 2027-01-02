@@ -51,7 +51,7 @@ NOTES = ["INSTALL ORDER: {sheets:step:1..step:5} (STEPS 1-5).", "STEP 5 IS ON {s
 
 @pytest.mark.parametrize("n_items,n_bom", [(5, 0), (60, 1), (200, 2)])
 def test_references_follow_the_bom_sheets(tmp_path, captured, n_items, n_bom):
-    rep = asm.make_assembly(dict(title="T", pn=f"T-R{n_bom}", items=_items(n_items), notes=NOTES, stage_sheets=_steps()),
+    rep = asm.make_assembly(dict(title="T", pn=f"T-R{n_bom}", items=_items(n_items), notes=NOTES, asked_for=dict(build_steps='TP'), stage_sheets=_steps()),
                             str(tmp_path / 't.pdf'))
     b = len(rep['bom_sheets'])
     if n_bom < 2:
@@ -88,14 +88,14 @@ def test_typed_sheet_number_fails(tmp_path, note):
 def test_typed_sheet_number_in_a_step_subtitle_fails(tmp_path):
     st = [dict(no=1, title="COVER ON", subtitle="BOM ON SHEET 2", base=[1], move=[(2, (0, 0, 40))])]
     with pytest.raises(SR.SheetRefError, match='step 1 subtitle'):
-        asm.make_assembly(dict(title="T", pn="T-X", items=_items(3), stage_sheets=[st]), str(tmp_path / 't.pdf'))
+        asm.make_assembly(dict(title="T", pn="T-X", items=_items(3), asked_for=dict(build_steps='TP'), stage_sheets=[st]), str(tmp_path / 't.pdf'))
 
 
 @pytest.mark.parametrize("note", ["SEE {sheet:bom}", "SEE {sheet:step:9}", "{sheets:step:1..nowhere}", "{sheet:label:1}"])
 def test_unresolved_anchor_fails(tmp_path, note):
     st = [dict(no=1, title="COVER ON", base=[1], move=[(2, (0, 0, 40))])]
     with pytest.raises(SR.SheetRefError, match='does not resolve'):
-        asm.make_assembly(dict(title="T", pn="T-X", items=_items(3), notes=[note], stage_sheets=[st]), str(tmp_path / 't.pdf'))
+        asm.make_assembly(dict(title="T", pn="T-X", items=_items(3), notes=[note], asked_for=dict(build_steps='TP'), stage_sheets=[st]), str(tmp_path / 't.pdf'))
 
 
 def test_resolver_words_and_ranges():
@@ -127,7 +127,7 @@ def test_rev_mark_sheet_by_anchor(tmp_path, captured):
     p.write_text('| Rev | Description | By | Date |\n|---|---|---|---|\n| A | Initial | TP | 01/11/26 |\n'
                  '| B | Cover | TP | 20/11/26 |\n')
     st = [dict(no=1, title="COVER ON", base=[1], move=[(2, (0, 0, 40))])]
-    spec = dict(title="T", pn="T-1", items=_items(60), revlog=str(p), stage_sheets=[st],
+    spec = dict(title="T", pn="T-1", items=_items(60), revlog=str(p), asked_for=dict(build_steps='TP'), stage_sheets=[st],
                 rev_marks=[dict(rev='B', item=2, sheet='step:1')])
     rep = asm.make_assembly(spec, str(tmp_path / 't.pdf'))
     assert rep['rev_marks'] == {'B': 1} and rep['sheet_ref_problems'] == []
@@ -141,7 +141,7 @@ def test_rev_mark_typed_sheet_number_fails(tmp_path):
     p.write_text('| Rev | Description | By | Date |\n|---|---|---|---|\n| A | Initial | TP | 01/11/26 |\n'
                  '| B | Cover | TP | 20/11/26 |\n')
     st = [dict(no=1, title="COVER ON", base=[1], move=[(2, (0, 0, 40))])]
-    spec = dict(title="T", pn="T-1", items=_items(3), revlog=str(p), stage_sheets=[st], rev_marks=[dict(rev='B', item=2, sheet=2)])
+    spec = dict(title="T", pn="T-1", items=_items(3), revlog=str(p), asked_for=dict(build_steps='TP'), stage_sheets=[st], rev_marks=[dict(rev='B', item=2, sheet=2)])
     with pytest.raises(SR.SheetRefError, match='typed sheet number 2'):
         asm.make_assembly(spec, str(tmp_path / 't.pdf'))
     d = json.load(open(tmp_path / 't.checks.json'))

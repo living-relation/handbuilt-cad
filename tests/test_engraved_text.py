@@ -64,10 +64,12 @@ def test_raised_text(draw):
     assert ck['engraved_text'][0]['raised'] and [m['text'] for m in ck['sizes_missing']] == ['face at Z = 20 from the low side has no dimension']
 
 
-def test_font_and_size_are_asked_for_never_guessed(draw):
+def test_a_font_or_size_nobody_gave_is_left_out_and_never_holds_the_drawing(draw):
+    """the owner, 2027-01-01: "No color required. How could font be missing?": a STEP file holds only the letters' outlines."""
     ck, _, words, _ = draw(cut(), dict(text='SPARK', box=BOX))
     assert [w for w in words if w.startswith('TEXT "')] == ['TEXT "SPARK" 0.5 DEEP']
-    assert [p.split(' is not given')[0] for p in ck['engraved_text_problems']] == ['text "SPARK": its font', 'text "SPARK": its size'] and not ck['ready']
+    assert [p.split(' is not given')[0] for p in ck['engraved_text'][0]['unsaid']] == ['its font', 'its size'] and ck['engraved_text_problems'] == [] and ck['ready']
+    assert lettering.missing(cut().solids()[0], dict(ROW, box=tuple(np.array(b, float) for b in BOX), color='WHITE'), _view(cut().solids()[0])) == []      # a color is the engineer's extra, in their own words
 
 
 def test_no_ordinates_gives_plain_sizes_to_the_line(draw):
@@ -100,8 +102,7 @@ def test_where_the_line_runs(text, turn, more, ends):
 
 @pytest.mark.parametrize('more, says', [
     (dict(size='36'), 'does not say its unit'), (dict(size=45), 'does not fit letters'), (dict(size='16 PT'), 'does not fit letters'),
-    (dict(line=((-30, 8, 20), (30, 8, 20))), 'does not run along the foot'),
-    (dict(color='WHITE', color_by='paint'), 'has no number'), (dict(color='WHITE, RAL 9003'), 'how it gets its color')])
+    (dict(line=((-30, 8, 20), (30, 8, 20))), 'does not run along the foot')])
 def test_what_does_not_add_up_is_said(more, says):
     s = cut().solids()[0]; row, = lettering.rows(dict(engraved=[dict(ROW, **more)])); got = lettering.missing(s, row, _view(s))
     assert len(got) == 1 and says in got[0]
@@ -125,25 +126,22 @@ def test_a_wrong_row_stops_the_build(row):
     with pytest.raises(ValueError, match='50d'): lettering.rows(dict(engraved=[row]))
 
 
-def _colored(path, solid, letters, body):
-    """a STEP file whose letter faces have another color than the body."""
-    from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
-    from OCP.STEPCAFControl import STEPCAFControl_Writer
-    from OCP.STEPControl import STEPControl_AsIs
-    from OCP.TCollection import TCollection_ExtendedString
-    from OCP.TDocStd import TDocStd_Document
-    from OCP.XCAFDoc import XCAFDoc_ColorSurf, XCAFDoc_DocumentTool
-    doc = TDocStd_Document(TCollection_ExtendedString('t')); tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()); col = XCAFDoc_DocumentTool.ColorTool_s(doc.Main())
-    lab = tool.AddShape(solid.wrapped, False); col.SetColor(lab, Quantity_Color(*body, Quantity_TOC_RGB), XCAFDoc_ColorSurf)
-    for f in solid.faces():
-        if feat.in_box(f, tuple(np.array(BOX, float))): col.SetColor(tool.AddSubShape(lab, f.wrapped), Quantity_Color(*letters, Quantity_TOC_RGB), XCAFDoc_ColorSurf)
-    w = STEPCAFControl_Writer(); w.SetColorMode(True); w.Transfer(doc, STEPControl_AsIs); assert int(w.Write(str(path))) == 1
-
-
-def test_a_color_in_the_cad_file_is_asked_about(draw, tmp_path):
-    f = str(tmp_path / 'c.step'); s = cut().solids()[0]; _colored(f, s, (1, 1, 1), (0, 0, 0))
-    ck, _, words, _ = draw(None, ROW, step=f)
-    assert len(ck['engraved_text_problems']) == 1 and 'another color than the part' in ck['engraved_text_problems'][0]
-    assert not any('WHITE' in w for w in words)                                      # asked about, never guessed
-    assert draw(None, dict(ROW, color=False), step=f)[0]['engraved_text_problems'] == []
-    _colored(f, s, (0, 0, 0), (0, 0, 0)); assert lettering.cad_colors(f, part._load_solid(dict(file=f, pn='P')), [tuple(np.array(BOX, float))]) == [False]
+def test_a_bent_part_has_its_text_on_the_flat_pattern_too(tmp_path):
+    """DRAWING-RULES 50d (the owner, 2027-01-01: "what do you mean no note on flat? Anything with engraved text gets it"): the letters are cut
+    into the blank with their islands, called out and placed there; text in the other face is called out in the view of that face."""
+    import test_flat_hole_callouts as T
+    import unfold
+    near = Pos(40, 35, 1.5) * extrude(Text('SPARK', font_size=12, font_path=FONT), 2)
+    far = Pos(83.5, 35, 25) * Rot(0, 90, 0) * Rot(0, 0, 90) * extrude(Text('OUT 8', font_size=10, font_path=FONT), 2)
+    solid = T.angle(T.hole(15, 10, 5), T.hole(15, 60, 5), near, far); rows = [dict(text='SPARK', box=((-27, -15, 1), (28, 15, 2.5)), font='Arial', size=12), dict(text='OUT 8', box=((41, -30, 10), (43, 30, 40)), size=10)]
+    try:
+        _, sm, words = T.draw(tmp_path, solid, engraved=rows)
+    finally:
+        feat.TEXT[:] = []
+    assert [(t['text'], t['near'], t['callout']) for t in sm['engraved_text']] == [
+        ('SPARK', True, 'TEXT "SPARK" 0.5 DEEP\nFONT: ARIAL, SIZE 12'), ('OUT 8', False, 'TEXT "OUT 8" 0.5 DEEP\nFONT SIZE 10')]
+    assert sm['hole_callouts'] == [dict(text='⌀5.0 THRU', qty=2)] and sm['cutout_callouts'] == [] and sm['pockets'] == dict(near=0, far=0)      # no letter is sized as a pocket
+    assert sm['other_face']['callouts'] == [dict(text='TEXT "OUT 8" 0.5 DEEP\nFONT SIZE 10', qty=1)] and sm['unfold']['warnings'] == []
+    at = np.array([42., 35., 0.]); plain = unfold.unfold(T.angle(T.hole(15, 10, 5), T.hole(15, 60, 5)), .42).flat.volume
+    got = unfold.unfold(solid, .42, [tuple(np.array(c) + at for c in r['box']) for r in rows])
+    assert got.flat.volume == pytest.approx(plain - (T.angle(T.hole(15, 10, 5), T.hole(15, 60, 5)).volume - solid.volume), rel=2e-4) and sorted(got.texts) == [0, 1]

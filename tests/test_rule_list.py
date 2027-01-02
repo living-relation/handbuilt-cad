@@ -47,7 +47,7 @@ def test_a_detail_with_no_rule_is_named():
 
 def test_every_check_of_the_gate_has_its_rule(monkeypatch):
     keys = rl.gate_keys()
-    assert {'unclear_dims', 'approval', 'report', 'pdf_sha', 'model_problems'} <= set(keys)
+    assert {'unclear_dims', 'approval', 'report', 'pdf_sha', 'radius_not_read'} <= set(keys)
     monkeypatch.setattr(rl, 'gate_keys', lambda root=rl.ROOT: dict(keys, new_check='49'))
     assert rl.check() == ['drawing/gate.py new_check: rule 49 does not name it; add [gate: new_check] to the rule']
 

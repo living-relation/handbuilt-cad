@@ -211,6 +211,12 @@ def process_kind(process=None):
     if 'mark' in kinds: return 'generic'
     return str(process or '').strip().lower()
 
+_BOUGHT=re.compile(r'(?<![A-Z0-9])(PURCHASED|BOUGHT(?:[ -]OUT)?|OFF[ -]THE[ -]SHELF|COTS|VENDOR PART|CATALOG(?:UE)? PART)(?![A-Z0-9])',re.I)
+
+def bought(process=None):
+    """does the process note say nobody here makes this part, and name no step that does?"""
+    return not process_keys(process) and bool(_BOUGHT.search(str(process or '')))
+
 _CUT_KEYS=('co2_laser','router','plasma','laser','waterjet','punch')
 
 def cut_process(process=None):
@@ -563,10 +569,13 @@ def made_from_note(spec):
     return notes+[line] if mf and not any(line.rstrip('.') in str(n).upper() for n in notes) else notes
 
 def finish_note(spec):
-    """the notes with 'FINISH: <finish>.' added from spec 'finish', the model's or the engineer's own words (DRAWING-RULES 43: the
-    finish is a note, the title block has no line for it). A FINISH note typed by hand stays; one that says something else stops."""
+    """the notes with 'FINISH: <finish>.' added from spec 'finish': one picked from the finish list (finishes.py) or the engineer's own
+    words, only when the engineer asked for it (DRAWING-RULES 43a; the finish is a note, the title block has no line for it). A FINISH
+    note typed by hand stays; one that says something else stops."""
     from revcompare import finish_of
-    notes=list(spec.get('notes') or []); fin=' '.join(str(spec.get('finish') or '').split()).rstrip('.')
+    import asked, finishes
+    if spec.get('finish'): asked.need(spec,'finish')
+    notes=list(spec.get('notes') or []); fin=finishes.text(spec.get('finish')).rstrip('.')
     typed=finish_of({},notes)
     if fin and typed and fin.upper() not in ' '.join(typed.split()).upper():
         raise ValueError(f"{spec.get('pn')}: the finish is {fin!r} but a note says FINISH: {typed!r}: one of them is wrong (DRAWING-RULES 43)")
@@ -650,8 +659,6 @@ def tol_units(text):
     if re.search(r'ISO\s*2768-\w\s*\(IN INCHES\)',t,re.I) and not re.search(r'MILLIMET|\bMM\b',t,re.I): return {'in'}
     return ({'mm'} if _TOL_MM.search(t) else set())|({'in'} if _TOL_IN.search(t) else set())
 
-NO_TOL_TEXT='NO TOLERANCES OR STANDARDS APPLY.\nDRAWN AS MODELED (OVERRIDE).'   # sheet metal override drawings (DRAWING-RULES 99)
-DRAFT_STAMP='DRAFT - NOT FOR FABRICATION'   # info['draft']: sheet 1 stamp, sheets 2+ in the strip (DRAWING-RULES 99)
 
 def check_tol(tol,u=None):
     """raise TolUnitsMismatch when a spec 'tol' names other units than the sheet's (u); returns tol."""
@@ -848,6 +855,9 @@ def old_keys(spec):
     """a WARNING for spec keys that picked decimals or named what goes in a hole: they do nothing any more (DRAWING-RULES 50a, 86b)."""
     for k,why in OLD_KEYS.items():
         if spec.get(k) is not None: print(f"WARNING: {spec.get('pn')}: spec '{k}' is not used any more: {why} (DRAWING-RULES 50a)")
+    for k in ('mode','accepted'):
+        if (spec.get('sheet_metal') or {}).get(k): print(f"NOTE: {spec.get('pn')}: sheet_metal {k!r} is not used any more: the drawing shows the model as it is and checks it against no design guideline (DRAWING-RULES 86)")
+    if (spec.get('sheet_metal') or {}).get('flat_side'): print(f"NOTE: {spec.get('pn')}: sheet_metal 'flat_side' is not used any more: a supplied flat pattern is compared with the model, which says its side (DRAWING-RULES 86a)")
     if (spec.get('sheet_metal') or {}).get('hardware'):
         print(f"WARNING: {spec.get('pn')}: sheet_metal 'hardware' is not used any more: a part drawing shows the holes as modeled; the hardware "
               "goes on the assembly drawing and its parts list (DRAWING-RULES 86b)")
@@ -997,7 +1007,8 @@ def leaders_meet(p,q):
     return bool(g.crosses(h)) or (not any(np.linalg.norm(p[e]-q[e])<LEAD_GAP for e in (0,-1)) and g.distance(h)<LEAD_GAP)
 
 def leader_crossings(sheets):
-    """every place where a leader runs over a balloon, a text or another leader, for the checks report. A warning, never an open item
+    """every place where a leader runs over a balloon, a text or another leader, or through or within HOLE_GAP of a hole that is not its
+    own (27b), for the checks report. A warning, never an open item
     (DRAWING-RULES 27a; the owner, 2026-12-26: "it can't be a blocker"). Two leaders that touch or lie on each other count like two
     that cross (leaders_meet)."""
     from shapely.geometry import LineString,Point
@@ -1008,8 +1019,11 @@ def leader_crossings(sheets):
         bal=[(f'balloon {n}',Point(*c).buffer(r)) for n,at in sh.anch['balloon'].items() for c,r in at]
         txt=[(f"text {str(it[3]).split(chr(10))[0]}",text_shape(it,.3*it[4],.2)) for i,it in enumerate(sh.items) if it[0]=='tx' and not f0<=i<f1 and len(str(it[3]).strip())>1
              and not (len(it)>9 and it[9]) and not any(it is q for q in ang) and not any(g.contains(Point(it[1],it[2])) for _,g in bal)]      # a balloon's own number is the balloon
+        holes=[(f"hole {t}",np.asarray(q,float),float(r)) for _,q,r,t in getattr(sh,'hole_leaders',[])]
         for k,(n,g,p) in enumerate(L):
-            over=[b for b,q in bal if b!=n and g.intersection(q).length>0.5]+[t for t,q in txt if g.intersection(q).length>1.0]
+            own=lambda q,r,p=p: min(np.linalg.norm(p[0]-q),np.linalg.norm(p[-1]-q))<=r+.6      # the hole it points at
+            over=list(dict.fromkeys(h for h,q,r in holes if not own(q,r) and g.distance(Point(*q))<r+HOLE_GAP-.05))
+            over+=[b for b,q in bal if b!=n and g.intersection(q).length>0.5]+[t for t,q in txt if g.intersection(q).length>1.0]
             over+=[f'leader of {m}' for m,_,other in L[k+1:] if leaders_meet(p,other)]
             out+=[dict(sheet=no,leader=n,over=o) for o in over]
     return out
@@ -1538,24 +1552,24 @@ def outline_solids(shape):
     return out
 
 def mesh_made(solid):
-    """'mesh' when a solid is flat triangles (12 or more, most of its faces), 'facets' when only its curves are rows of equal narrow
-    flats (12 or more sides to a circle), else None."""
+    """'mesh' when a solid is a scan or a shape cut into flat triangles (scan_like), 'facets' when only its curves are rows of equal narrow
+    flats (12 or more sides to a circle), else None: a real solid, drawn with all its lines (DRAWING-RULES 16c)."""
     fs=solid.faces()
     if len(fs)<12 or REAL_FACETS[0]: return None
     flat=[f for f in fs if f.geom_type==GeomType.PLANE]
-    if len(flat)==len(fs) and sum(len(f.edges())==3 for f in fs)>=.6*len(fs): return 'mesh'
+    if scan_like(solid): return 'mesh'
     return 'facets' if len(flat)>=6 and facet_curves(_edge_face_map(solid)) else None
 
 def facet_curves(pairs,surf=None):
     """the edges between the flats of a curve that was cut into flats: rows of 6 or more flat faces that turn by the same angle, up to
-    31 degrees each and 80 degrees or more together. [edge]"""
+    31 degrees each and 80 degrees or more together, and face 6 or more ways (14 equal slopes cut from one top face are no curve). [edge]"""
     if REAL_FACETS[0]: return []
     from OCP.GeomAbs import GeomAbs_Plane
     surf=surf or _Surfaces(); turn=[]
     for e,fl in pairs:
         if len(fl)!=2 or fl[0].IsSame(fl[1]) or any(surf(f).GetType()!=GeomAbs_Plane for f in fl): continue
         n1,n2=(_face_normal_on_edge(e,f,surf) for f in fl); a=math.degrees(math.acos(max(-1.0,min(1.0,float(n1@n2)))))
-        if .5<a<31: ax=np.cross(n1,n2); turn.append((e,hash(fl[0]),hash(fl[1]),a,ax/np.linalg.norm(ax)))
+        if .5<a<31: ax=np.cross(n1,n2); turn.append((e,hash(fl[0]),hash(fl[1]),a,ax/np.linalg.norm(ax),n1,n2))
     left=list(turn); out=[]
     while left:
         row=[left.pop(0)]; ends={row[0][1],row[0][2]}; grow=True
@@ -1564,19 +1578,22 @@ def facet_curves(pairs,surf=None):
             for t in left[:]:
                 if (t[1] in ends or t[2] in ends) and abs(t[3]-row[0][3])<.15*row[0][3] and abs(abs(t[4]@row[0][4])-1)<1e-3:
                     row.append(t); ends|={t[1],t[2]}; left.remove(t); grow=True
-        if len(row)>=5 and sum(t[3] for t in row)>=(80 if row[0][3]<=16 else 170): out+=[t[0] for t in row]
+        ways=[]      # the directions the row's flats face: a curve keeps turning, many equal slopes off one flat face only two or three ways
+        for n in (n for t in row for n in t[5:7]):
+            if all(float(n@w)<math.cos(math.radians(row[0][3]/2)) for w in ways): ways.append(n)
+        if len(row)>=5 and len(ways)>=6 and sum(t[3] for t in row)>=(80 if row[0][3]<=16 else 170): out+=[t[0] for t in row]
     return out
 
 def mesh_warnings(pn,named):
-    """[dict(part, kind, faces)] for the bodies that come from a mesh: drawn as well as they can be, and a real solid asked for."""
+    """[dict(part, kind, faces)] for the bodies that come from a mesh: and how they are drawn; a note, never a hold."""
     out=[]
     for name,shs in named:
         for s in (q for sh in shs for q in sh.solids()):
             k=mesh_made(s)
             if k and not any(w['part']==name and w['kind']==k and w['faces']==len(s.faces()) for w in out): out.append(dict(part=name,kind=k,faces=len(s.faces())))
     for w in out:
-        print(f"WARNING: {pn}: {w['part']}: "+(f"a mesh of {w['faces']} flat triangles, so only its outline is drawn" if w['kind']=='mesh' else
-              "curves cut into flats, so the lines between the flats are left out")+": use the real solid model (or spec 'real_facets': True when the flats are the design) (DRAWING-RULES 16c)")
+        print(f"NOTE: {pn}: {w['part']}: "+(f"a mesh of {w['faces']} flat triangles, so only its outline is drawn" if w['kind']=='mesh' else
+              "curves cut into flats, so it draws as the curve, without lines between the flats (spec 'real_facets': True draws them)")+" (DRAWING-RULES 16c)")
     return out
 
 class MeshBody(ValueError):
@@ -1587,10 +1604,11 @@ _REBUILD=("A scan or a mesh only brings a shape into CAD and is never the finish
           "then draw that model")
 
 def scan_like(solid):
-    """True when a body of mesh triangles (`mesh_made` 'mesh') is a scan or a shape cut into triangles, and not a design of
-    flat faces: at least half of its edges join two flats that turn less than 31 degrees (a curve or a flat cut into
+    """True when a body of flat triangles (12 or more faces, most of them triangles) is a scan or a shape cut into triangles, and not a
+    design of flat faces: at least half of its edges join two flats that turn less than 31 degrees (a curve or a flat cut into
     triangles). A die, a pyramid or a cut gem has a sharp edge almost everywhere and is not. Large bodies are sampled."""
-    if mesh_made(solid)!='mesh': return False
+    fs=solid.faces()
+    if REAL_FACETS[0] or len(fs)<12 or any(f.geom_type!=GeomType.PLANE for f in fs) or sum(len(f.edges())==3 for f in fs)<.6*len(fs): return False
     pairs=[(e,fl) for e,fl in _edge_face_map(solid) if len(fl)==2 and not fl[0].IsSame(fl[1])]
     pairs=pairs[::max(1,len(pairs)//4000)]
     if not pairs: return True      # loose triangles that share no edge: a scan that was never stitched
@@ -2234,6 +2252,7 @@ FRAME_M=10.0               # border inset from the sheet edge
 TB_W,TB_H=178.0,52.0       # title block, bottom right inside the border
 TOL_W,TOL_H=92.0,40.0      # "unless otherwise specified" block, left of the title block
 VALUE_H,TITLE_H,SOURCE_H=3.2,4.6,2.2   # title-block value text: one standard size, the title larger, the source file smaller
+HOLE_GAP=1.5               # clear space a hole's leader keeps from every other hole (DRAWING-RULES 27b; the owner, 2027-01-01)
 KEEP_GAP=3.0               # clear space a table or note keeps from the title block, tolerance block, rev log and border
 CONT_H=10.0                # sheets 2+: one continuation strip this tall replaces both blocks (ASME Y14.1 para 6.3; DRAWING-RULES 98)
 
@@ -2452,18 +2471,11 @@ def frame(sh,info,sheet_no,n_sheets,proj=True):
     sh.pl([(tx0,y0),(tx1,y0),(tx1,ty1),(tx0,ty1)],'tb',closed=True)
     projection_box(sh,tx0,y0,tx1,y0+PROJ_H,projection_key(info.get('projection')))
     tol=check_tol(info.get('tol'),info.get('units')) or tol_block(info.get('units'),info.get('process'))
-    if tol==NO_TOL_TEXT:   # override drawing: no tolerance block, no standards (DRAWING-RULES 99)
-        sh.txt(tx0+2,y0+38,tol,h=2.6,ha='left',va='top',bold=True)
-    else:
-        sh.txt(tx0+2,y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
-        lines=str(tol).split('\n')
-        sh.txt(tx0+2,y0+TOL_TEXT_TOP,tol,h=tol_text_h(lines),ha='left',va='top')
+    sh.txt(tx0+2,y0+38,"UNLESS OTHERWISE SPECIFIED:",h=2.2,ha='left',va='top',bold=True)
+    lines=str(tol).split('\n')
+    sh.txt(tx0+2,y0+TOL_TEXT_TOP,tol,h=tol_text_h(lines),ha='left',va='top')
     if sheet_no==1 and info.get('revlog') is not None:
         revlog_table(sh,info['revlog'])
-    if info.get('draft'):   # boxed stamp just above the title block's right end (DRAWING-RULES 99)
-        bx0,_,bx1,by1=title_block_rect(); h=4.0; w=_tw(DRAFT_STAMP,h)*1.3+8; b=by1+2.5
-        sh.pl([(bx1-w,b),(bx1,b),(bx1,b+h+4),(bx1-w,b+h+4)],'tb',closed=True)
-        sh.txt(bx1-w/2,b+h/2+2,DRAFT_STAMP,h=h,bold=True)
     sh.frame_span=(i0,len(sh.items)); sh.sheet_no=sheet_no
     sh.keepout=keepouts(sheet_no,info.get('revlog') if sheet_no==1 else None)
 
@@ -2478,8 +2490,6 @@ def _cont_strip(sh,info,sheet_no,n_sheets,box,fit):
     x0,y0,x1,y1=cont_block_rect()
     sh.pl([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],'tb',closed=True)
     first=('TOLERANCES + NOTES: SEE SHEET 1',False); lab1='UNLESS OTHERWISE SPECIFIED'
-    if info.get('draft'): first,lab1=(DRAFT_STAMP,True),'STATUS: NOTES ON SHEET 1'          # DRAWING-RULES 99
-    elif info.get('tol')==NO_TOL_TEXT: first,lab1=('NONE: DRAWN AS MODELED',False),'TOLERANCES: NOTES ON SHEET 1'
     vals={'UNLESS OTHERWISE SPECIFIED':first,
           'COMPANY':(company_text(info),True),'PART / DWG NO.':(info['pn'],True),
           'REV':(info.get('rev','1'),True),'SIZE':('B',True),'SCALE':(info.get('scale','-'),False),
@@ -2842,7 +2852,7 @@ def notes_block(sh,x,y,notes,h=2.6,title='NOTES:',width=136,start=1,anchor=True)
 def write_checks(out_pdf,pn,log=None,notes=None,tol=None,extra=None):
     """<pdf minus .pdf>.checks.json: what the engine's drawing rules found, plus the printed notes, for project gates."""
     sha=hashlib.sha256(open(out_pdf,'rb').read()).hexdigest()[:16]
-    d=dict(pn=pn,pdf_sha=sha,engine_rules='2026-12-26',tangent_edges_in_pictorial=True,tangent_edges_all_views=True,
+    d=dict(pn=pn,pdf_sha=sha,engine_rules='2027-01-02',tangent_edges_in_pictorial=True,tangent_edges_all_views=True,
            dotted_explode_lines=True,notes=list(notes or []),tol_block=tol or tol_block(),units=UNITS)
     if log is not None:
         d['balloon_views']=log.views

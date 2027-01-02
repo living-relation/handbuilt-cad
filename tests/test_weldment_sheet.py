@@ -73,3 +73,18 @@ def test_one_drawing_can_turn_its_cut_list_around(tmp_path):
     assert abs(title - box[3]) < 4.6                             # and its title is on top either way
     with pytest.raises(ValueError, match='cut_list_reads'):
         _cut_list(tmp_path, cut_list_reads='sideways')
+
+
+def test_the_tables_stand_in_the_parts_lists_place(tmp_path):
+    """DRAWING-RULES 93a (the owner, 2027-01-01, U13: "U13a or where it fits"): the cut list against the right border a small gap above the
+    title block, like the parts list; the weld table the same gap above it, or left of it when the picture needs the room."""
+    import dwg
+    right = dwg.PW - dwg.FRAME_M; title_top = dwg.title_block_rect()[3]
+    sh, *_, box, rep = _cut_list(tmp_path, weld_table=True)
+    assert abs(box[2] - right) < .01 and abs(box[1] - title_top - dwg.KEEP_GAP) < .01
+    weld = next(t for t in sh.tables if t is not box and abs(t[2] - right) < .01 and t[1] > box[3] and abs(t[2] - t[0] - sum(SM.WELD_COLS)) < .01)
+    assert abs(weld[1] - box[3] - dwg.KEEP_GAP - SM.TABLE_LINE) < .01
+    assert rep['layout_overlaps'] == [] and rep['drafting_warnings'] == []
+    many = SM.weldment_tables(14, 8)      # a long cut list: the weld table moves beside it, same bottom edge
+    assert abs(many['weld'][0] + sum(SM.WELD_COLS) + dwg.KEEP_GAP - many['cut'][0]) < .01
+    assert many['cut'][1] - 16 * 4.6 == many['weld'][1] - 10 * 4.6 and many['top'] < 155 and many['notes_w'] > 90

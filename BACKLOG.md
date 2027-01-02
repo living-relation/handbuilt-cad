@@ -30,27 +30,15 @@ Migrated 2026-11-23 from the old root `STATE.md` "Open" section (Dan's 2026-11-2
   - U12: an exact size from a bare STEP prints all its decimals (1/64 in is .015625, today .0156); a never-ending one rounds as today (DRAWING-RULES 50a).
   - U17: 1:30 joins the automatic scales (DRAWING-RULES 44a).
   - P1: a tolerance the engineer types prints beside a flat pattern's location line; never a name. The code is the first commit of HB PR 300, without its names part.
-- [BKLG] 2027-01-01 (the owner's answers of 23:32 ET, D-2027-01-01-answers-of-2332; serves F1 of GOAL.md; the main chat gives these to a building thread) To build or change, each with a before and after picture where a drawing looks different:
-  - I8: MJF prints take Hubs' number in every direction (no Z column, no arrow); SLA, SLS and FDM keep Hubs' number for width and length, a looser one for height, and the build direction arrow (inch: SLA .1 / .03 / .025, SLS nylon .1 / .02 / .017, FDM .1 / .04 / .035; option b is built in commit b12862c, which also splits MJF).
-  - H22: a finish note picked by the engineer from the finish list, only when asked for, never by itself.
-  - J1: no K anywhere on a drawing: the bend table's K column goes, and so does the sentence under the table and in the sheet 1 note (for an assumed K too; the check report keeps it); bend allowance and deduction stay; K comes from the model by default when it is there, so the job that exports from Fusion must read the sheet metal rule's K and pass it on (`sheet_metal.model_k`), because a STEP file carries none.
-  - H19: the model rule checks leave the drawing (hole to bend, flange length, bend relief and the like): no ACCEPTED AS DESIGNED list, no MODEL PROBLEMS list, no balloons for them and no hold; the drawing shows the model as it is. Checks that the drawing itself is right stay.
-  - U15: an assembly package makes build step views only when the owner or engineer asks for them; by default it shows the model and the exploded view. When steps are asked for, a step draws only what is fitted so far (agent reading of "accurately").
-  - P2: a part with many equal small slopes is a real solid: draw every line of it and do not hold it (the code is the first commit of HB PR 301).
-  - U6: a hole's leader stays 1.5 mm clear of other holes (printed-part/printed-like-machined.bundle, its last three changes).
-  - U8: leader length is whatever fits best; 20 mm and 42 mm are no fixed limits.
-  - U11: a view's own scale label sits right under the view.
-  - U13: the cut list and weld table take the parts list's place and small gap, or go where they fit.
-  - U14: no drawing of a bought part unless it is asked for by name; no dimension rules for one.
-  - U16: a balloon's leader keeps off other parts in an exploded view when a free spot exists; never a stop.
-  - U18: no warning for a thin floor, ever; `THRU NEAR SIDE ONLY` / `THRU ALL` wording on every kind of part, not only bent brackets.
-  - U19: engraved text is called out on flat patterns too; color is optional; a missing font is no reason to hold (the model knows it).
-  - U20: a mesh part inside an assembly is drawn as well as possible or simplified, without sizes, and never holds the drawing.
+- [BKLG] 2027-01-02 (from J1, the owner's answer of 2027-01-01; serves F1 of GOAL.md) The job that exports a sheet metal part from Fusion should read its sheet metal rule's K and pass it as `sheet_metal.model_k`, `None` when it has none. A STEP carries no K; until the job does, each bent part lists that nobody looked (DRAWING-RULES 83b).
+- [BKLG] 2027-01-02 Engraved text on a flange that is not square to the views is not called out on the formed part; on the flat pattern it is (DRAWING-RULES 50d).
 - [BKLG] 2027-01-01 (parked, nothing to build now; passed on by the ST185 project as the owner's words there, not seen first hand here) "The plastic sleeve and anything else never exists lower than the ring surface. That's a modeling mistake assuming those things." Possible CAD rule or model check: on ring lugs and terminals nothing sits below the ring's seating face.
 
 ## Merge order
 Written 2026-12-30 18:05 ET from the main chat's word. Overwrite these lines when the order changes; take a PR out when it merges. A thread merges only when the main chat gives it its turn, because every one of these PRs changes the same text files.
-None waiting: PR 307 and PR 305 are merged (2027-01-02).
+1. PR 321, false flags of the missing size check.
 
 ## Open questions
-None waiting. Every question was answered by the owner by 2027-01-01 23:47 ET (D-2027-01-01-answers-already-given, D-2027-01-01-answers-of-2332). The main chat keeps the order and asks: one question at a time, each with a real picture ("Show me. Always."), only after looking for the answer in his own words; a thread sends its questions there. A picture is drawn with the current code, never taken from an older sheet. Cards he was shown on 2026-12-27 as U8 and U9 were other questions (slot depth, slot radii).
+- **V1 Notes nobody typed:** a sheet still prints notes the program writes itself (flat pattern for cutting only, bend lines are center lines, formed sizes govern) and two bend table columns. Which stay? a) ⭐ none, only notes the engineer types (bend angle and radius stay in the table, a hole made after bending still says so) · b) keep the notes, take out the bend allowance and deduction columns · c) keep all
+
+Every earlier question was answered by the owner by 2027-01-01 23:47 ET (D-2027-01-01-answers-already-given, D-2027-01-01-answers-of-2332). The main chat keeps the order and asks: one question at a time, each with a real picture ("Show me. Always."), only after looking for the answer in his own words; a thread sends its questions there. A picture is drawn with the current code, never taken from an older sheet. Cards he was shown on 2026-12-27 as U8 and U9 were other questions (slot depth, slot radii).

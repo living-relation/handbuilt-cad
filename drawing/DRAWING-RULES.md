@@ -44,10 +44,11 @@ A change to the template updates the rule here, its entry in the details, the en
 16. **Never draw cylinder seams or mesh facet lines, in any mode.** Views come from the exact model, never a mesh. [build: test_hlr_covered] [gate: covered_lines_unchecked]
 16a. **Tangent edges:** see 14. [build: test_drawing_rules]
 16b. **A modeled thread is drawn as the thread symbol, never tooth by tooth.** The symbol names no thread: the size stays in the callout, and only where the engineer gives it (21a). A trimetric shows a plain cylinder. [build: test_thread_symbol] [gate: thread_warnings]
-16c. **Drawings come from solids: a body made from a mesh draws as its outline only, and so does a very small part** (under 2 % of the view). Use the real solid; `real_facets` when the flats are the design. [gate: mesh_body_warnings]
+16c. **Drawings come from solids: a body made from a mesh draws as its outline only, and so does a very small part** (under 2 % of the view). Use the real solid; `real_facets` when the flats are the design. A real solid with many small slopes draws every line. [build: test_mesh_part_refused]
 16d. **A scan or a mesh is never the part on a drawing.** No drawing is made of it and nothing is dimensioned: the build stops and says to rebuild it as a real model first. A real model with curves, splines or many small faces is drawn as always. [build: test_mesh_part_refused]
 16e. **No cosmetic threads in an assembly drawing, unless a person turns them on.** An assembly drawing draws no thread lines (16b) in any view, at any size: a threaded part there is a plain outline. A person turns them on with spec `cosmetic_threads`: `True` for every view, or the names of the views that get them (`['front']`, `'iso'`). A part drawing shows its thread lines as before, and a thread size a person wrote stays either way. [build: test_thread_symbol]
 16f. **A circuit board in an assembly drawing is a plain board with its few main parts, never every component:** connectors, parts that touch another part, the tallest, and the screw holes. The engineer can name others (`pcb_show`) or draw all of it (`pcb: False`). The model and the board's own drawing do not change. [build: test_circuit_boards]
+16g. **A part that only comes as a mesh is always drawn in its assembly or weldment,** as its outline, and never holds the drawing. One that gives no lines at all is left out of the views; its parts list row stays. [build: test_mesh_in_assembly]
 17. **Renders are smooth-shaded,** no mesh lines: CAD-RULES 6. [person]
 17a. **Nothing left over on a sheet:** no construction sketches, planes, stale circles, old hole marks, dangling notes or obsolete views. [look]
 18. **Name the tool that made the model** in parentheses: CAD-RULES 12. [release: test_release_structure]
@@ -62,7 +63,7 @@ A change to the template updates the rule here, its entry in the details, the en
 21b. **A counterbore or countersink is called out in a view that shows it or its through hole,** with the model's own diameter and angle. On the far face of a through hole it ends in `, FAR SIDE` (`BOTH SIDES` when the near face has the same); a view of that face on the sheet sizes it there instead. Drill points are not called out. [gate: drafting_warnings] [build: test_countersinks, test_hole_visible]
 21c. **A hole in an angled face gets an auxiliary view** square to that face, with an arrow in the parent view; never sized on the oval a standard view shows. No room: another place or sheet. Nothing shows it: a section. Not in bent sheet metal (81). [gate: drafting_warnings]
 21d. **One leader per hole, and only on a hole the view shows.** A hole on the far face goes in the view that looks at it, never under the callout of a hole in front of it; a count (`2X`) covers only holes that view shows; one no view shows gets a section, which counts only the holes it cuts through and places them. [gate: drafting_warnings, sizes_missing] [build: test_hole_visible]
-21e. **Two blind holes drilled toward each other get a section along both and a detail of the wall between them when the engineer asks for it** (`wall_section`), with no sizes there, so the pair is not taken for one through hole. Never added unasked: how thin is too thin is the engineer's call. [build: test_hole_visible]
+21e. **Two blind holes drilled toward each other get a section along both and a detail of the wall between them when the engineer asks for it** (`wall_section`), with no sizes there, so the pair is not taken for one through hole. Never added unasked, and nothing warns about a thin floor or wall. [build: test_hole_visible]
 
 ## Files
 22. **STEP is the deliverable;** no STL unless a print job needs it: CAD-RULES 13. [release: test_release_structure]
@@ -72,6 +73,7 @@ A change to the template updates the rule here, its entry in the details, the en
 
 ## Assemblies: balloons, exploded views, labels
 24. **A balloon only where its part is clearly visible,** its leader ending on that part and on no other. [build: test_drawing_rules] [look]
+24a. **A balloon's leader in an exploded view keeps off other parts where a free place exists.** Where none does it stays, as a note. [build: test_leader_off_parts]
 25. **Hidden parts are ballooned in an exploded or alternate view,** joined to their place by a dotted line. Every BOM item with a model has a balloon somewhere. [gate: not_ballooned]
 25a. **An exploded view moves the rows of its own BOM, never pieces of a row.** A sub-assembly moves as one piece; its own drawing explodes it. Screws of one row may move apart, each whole. [gate: explode_problems]
 25b. **Parts move the way they install:** straight steps along their own axes, never diagonal, turned or through another part. A screw backs out head first (one dropped in head first backs out point first: its BOM row says why in `head_first`); an O-ring comes out last. One dotted line for each copy of a row. A screw drawn in its place needs a clear way in. [gate: explode_problems] [gate: seated_screw_problems] [look]
@@ -79,10 +81,11 @@ A change to the template updates the rule here, its entry in the details, the en
 26. **No balloons on the first (assembled) 3D view when another view can show them.** Order: exploded view or step, then front / top / right, then the assembled view. Weldments: 97. [build: test_dim_style]
 27. **Balloons never overlap or crowd:** 2 mm between circles, 4 mm between tips. [gate: balloon_views] [build: test_open_bores_text_balloons]
 27a. **Leaders stay off other balloons, texts and leaders where they can:** longer leaders first, then the item's balloon goes to a view with more room; every item keeps one balloon. Leaders that touch or lie on each other count as a crossing. One that still crosses is a warning, never an open item. [build: test_leader_crossings, test_balloon_room]
+27b. **A hole callout's leader keeps 1.5 mm of paper clear of every other hole** where a place allows it. [build: test_leader_off_holes]
 28. **A note label beside a balloon** says what that part serves (`label_views`). [build: test_drawing_rules] [gate: balloon_views]
 29. **Wire labels at connection points** carry the project's own text; the engine never makes one up. [build: test_drawing_rules]
 30. **Every drawing writes a check report,** `<pdf minus .pdf>.checks.json`, filed beside the PDF. [gate: report, ok] [release: test_release_structure]
-31. **Part drawings can carry install-step sheets** (`stage_sheets`); the shop sheet stays sheet 1. [build: test_install_steps]
+31. **A drawing carries install-step sheets (`stage_sheets`) only when a person asks for them** (40b); the shop sheet stays sheet 1. [build: test_install_steps]
 31a. **Install steps add up.** A step shows what is fitted, what it fits and nothing else; a part left out is named on the sheet (`hide`). No script tests that a part can travel into place: look. [gate: step_problems] [look]
 31b. **Steps show the real build:** fitting order, true insertion path and tool access, in several restrained steps instead of one crowded explosion. Explode lines run between mating features, never through solid material. [look]
 32. **Initials: DRAWN is Rev A's person, BY is the requester, never an agent.** Missing: ask, never make them up. [build: test_initials]
@@ -96,8 +99,10 @@ These are about the model; the full rule is in CAD-RULES.md.
 37. **AP242 STEP, plus .f3d when needed:** CAD-RULES 13, 23. [release: test_release_structure]
 38. **One source-of-truth assembly:** CAD-RULES 24. [person]
 39. **Retention: two versions per assembly:** CAD-RULES 16, 19. [release: test_release_structure]
-40. **Assembly packages and part drawings.** Every assembly (more than one part) gets a package: build order, where each item goes, critical interfaces. Every made part gets its own drawing, cut-only and bent parts, weldments and welded pieces too. Bought parts and fasteners need none. All of this is required for a design that goes into a PDM system (sparkCAD); a personal project gets the drawings the owner asks for. No DXF unless asked. [release: test_release_structure] [look]
+40. **Assembly packages and part drawings.** Every assembly (more than one part) gets a package: where each item goes, critical interfaces. Every made part gets its own drawing, cut-only and bent parts, weldments and welded pieces too. Bought parts and fasteners need none. All of this is required for a design that goes into a PDM system (sparkCAD); a personal project gets the drawings the owner asks for. No DXF unless asked. [release: test_release_structure] [look]
 40a. **An open fabrication hold prints as a hold,** and an interface that cannot be made or fitted is never shown as approved. [look]
+40b. **A drawing shows the models and their exploded views; anything else only when a person asks.** Build step sheets need the initials of who asked (`asked_for`). [build: test_install_steps]
+40c. **No drawing of a bought part unless a person asks for it** (`asked_for`). One that is asked for has no rules for its dimensions. [build: test_made_any_way]
 41. **Printed parts list.** An assembly with 3D-printed parts gets one page: thumbnail, part number, name, quantity, material. [release: test_release_structure]
 42. **Material on the drawing and BOM:** the model's own. A person may type over it on one drawing, which is noted; never blank, never guessed: CAD-RULES 27. [gate: blank_materials] [build: test_material_from_model]
 
@@ -107,15 +112,16 @@ These are about the model; the full rule is in CAD-RULES.md.
     - Company row: this PC's company and logo on the owner's designs, locked. `customer: <name>` prints the customer's; `customer: False` a blank box; a personal project never prints the company logo.
     - SOURCE: the model's file name only. DESCRIPTION: without the part number. No project name.
     - Bottom row: SCALE, UNITS, SIZE, SHEET, DRAWN BY, APPROVED BY, DATE. Initials only, one date (57).
-    - The finish is a note, `FINISH: ...`, in the model's or the engineer's own words (`finish`); none given, none printed.
+    - The finish is a note, only when the engineer asks for one: see 43a.
     - Every value prints at one size; only text too long for its box wraps or shrinks. Boxes never move.
+43a. **A finish prints only when the engineer asks for it:** picked from the finish list (`python drawing/finishes.py`) or typed, as the note `FINISH: ...`, with the engineer's initials in `asked_for`. Never added by itself. [build: test_finish_list]
 98. **Sheets 2 and later carry one thin continuation strip, not the full title block,** and point to sheet 1 for tolerances and notes. [build: test_title_block]
 
 ## Part drawings: the owner's drawing reviews
 
 ### Views
 44. **Standard views carry no label, on part and assembly drawings alike.** Sections and details keep their captions. [build: test_part_sheets]
-44a. **The SCALE box prints the scale that sheet is drawn at, never words.** The front view and every view projected from it share it. A view at another scale prints `SCALE n:n` under it. All steps on a step sheet share one scale. A sheet with only tables prints sheet 1's scale. The standard steps never end, so an assembly of any size gets a drawing. [build: test_scale_box, test_typed_scales]
+44a. **The SCALE box prints the scale that sheet is drawn at, never words.** The front view and every view projected from it share it. A view at another scale prints `SCALE n:n` right under it. All steps on a step sheet share one scale. A sheet with only tables prints sheet 1's scale. The standard steps never end, so an assembly of any size gets a drawing. [build: test_scale_box, test_typed_scales]
 44b. **A person can type any scale, for a sheet or for one view** (`'1:12'`). It is drawn and printed exactly as typed. When it does not fit, the drawing is not ready and says the largest scale there is room for; never swap it. [gate: typed_scale_problems] [build: test_typed_scales]
 45. **Sheet 1 is the display sheet:** the standard views, one trimetric, only the overall sizes. Detailed views go on sheets 2+ (`extra_sheets`), one large view per sheet is fine. A view repeats only for a section, a detail or room (`repeated_views`). [build: test_part_sheets] [look]
 46. **Sections project in line with the view that carries the cutting line.** Third angle; first angle on request. A section drawn turned shows a curved arrow and the degrees. [gate: build_warnings] [build: test_part_sheets, test_sections]
@@ -129,7 +135,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 50a. **A dimension shows the model's own size with the decimals the model shows for it; the drawing never picks a precision or a tolerance.** Its decimals pick the tolerance row. A STEP does not say its decimals: print the size plain, no zero added. A size with no row in the block gets no tolerance from it, and that is fine. [build: test_model_decimals] [gate: typed_decimals_differ, typed_sizes_unused]
 50b. **Every drawn step has a size,** each flat face square to X, Y or Z, the centre of an open round cut both ways, and every outside diameter with its chamfer (49a). A size given by a note or a standard is named in `sizes_ok`. [gate: sizes_missing]
 50c. **The engineer may add zeros to any one dimension, and only zeros** (`add_zeros`). Only when they ask; a digit that changes the size stops the drawing. Their own tolerance or note prints as typed. [build: test_added_zeros]
-50d. **Engraved or raised text is called out by its letters, depth, font and font size, and stands on a thin line that places it both ways;** its letters get no sizes. Its color too when it is not the part's, by how it gets there and the color's own number: `PAINT FILL: WHITE, RAL 9003`. Font, size and color come from the CAD sketch or the engineer (`engraved`), never guessed. [gate: engraved_text_problems] [build: test_engraved_text]
+50d. **Engraved or raised text is called out by its letters, depth, font and font size, and stands on a thin line that places it both ways;** its letters get no sizes. On a bent part it is on the flat pattern too. Color only when the engineer gives one. Font and size come from the CAD sketch or the engineer (`engraved`), never guessed; while nobody has said them the callout leaves them out and the build notes it. [gate: engraved_text_problems] [build: test_engraved_text]
 50e. **A part is dimensioned the same however it is made.** A 3D printed part, or one of any other process, gets every hole, slot and radius with its place, like a machined one; only its tolerance block differs (58). No size stands in parentheses unless the engineer types it so. A purchased part keeps its lighter sheet. [build: test_made_any_way]
 51. **A dimension never names or describes its feature:** the value, its symbols (`R`, `⌀`, `X`, `°`, `↧`), its count and its tolerance, and nothing else. No `TOP FACE`, `SLOT`, `LEFT`, `INSIDE` or bend name beside a value. A name typed on an ordinate shows only in the check report. 0,0 is bottom-left. [gate: drafting_warnings] [build: test_no_feature_names]
 52. **Hole table** for about 6 or more like features that crowd a view: `TAG | X LOC | Y LOC | SIZE`, a full size on every row, same 0,0 as the ordinates. It never replaces dimensions of other features. [gate: htable_problems]
@@ -185,23 +191,24 @@ These are about the model; the full rule is in CAD-RULES.md.
 Everything on these sheets comes from the model or the engineer. What nobody gave is left out, or said to be missing where the shop needs to know.
 
 ### Sheet metal parts
-74. **Gauge and material come from the model.** Ask only when the model can't tell: the thickness fits two sizes or none, or the material is missing. [build: test_sheetmetal]
-75. **Standard stock only,** hot rolled mild steel by default when the agent makes the model. Another thickness only when the user confirms it. [gate: stock_warnings] [build: test_sheetmetal]
+74. **Gauge and material come from the model.** The thickness on the sheet is always the model's own; a gauge is named beside it only when it is one. Ask only when the material is missing. [build: test_sheetmetal]
+75. **When the agent makes the model it picks standard stock,** hot rolled mild steel by default. A model somebody else made is drawn as it is, in any thickness. [build: test_sheetmetal]
 76. **Title block MATERIAL prints the model's own words, the gauge and the stock thickness.** No grade, finish or temper is added. A standard only when the words or the engineer name the grade. [build: test_sheetmetal]
 77. **Tolerance block by part type and process:** see 58. Bends longer than 24 in: `ANGLES ±2°`. [build: test_process_blocks]
-78. **The inside bend radius comes from the model, noted once;** bend angles too. One nobody read prints `NOT READ`, never a guess. [build: test_sheetmetal] [gate: build_warnings]
+78. **The inside bend radius comes from the model, noted once;** bend angles too. One nobody read prints `NOT READ`, never a guess. [build: test_sheetmetal] [gate: radius_not_read]
 79. **Formed sizes go to the outside (mold line) surfaces.** Notes never say how the shop works. [build: test_sheetmetal]
-80. **Sheet 1 shows the formed part** with every bent size and no hole sizes; the FLAT PATTERN sheet follows the part sheets. A side nobody can tell is said to be not confirmed. [build: test_angled_flanges] [gate: sizes_missing]
+80. **Sheet 1 shows the formed part** with every bent size and no hole sizes; the FLAT PATTERN sheet follows the part sheets. [build: test_angled_flanges] [gate: sizes_missing]
 81. **Flat pattern dimensions are ordinates from its bottom-left 0,0,** holes and bend lines included. No words stand under its title (no blank size, no side) and none at or about a 0,0 corner that is off the metal. Hole sizes and places are on this sheet only, except a hole made after bending (`after_bend`); a counterbore or countersink cut from the blank's other face ends in `, FAR SIDE`. [build: test_flat_hole_callouts] [gate: holes_see_sheet]
 81a. **Slots and cut-outs in bent sheet metal are sized and placed on the flat pattern sheet too:** a slot as on any part (53), `2X R3` and a place for each radius center, never on the formed views; a rectangle by an ordinate to each of its four sides and one corner radius, never a note. [build: test_flat_cutouts] [gate: cutouts_not_sized]
 81b. **A blind hole or pocket in bent sheet metal is on the blank, in the face it is cut from.** One in the face the flat pattern shows is sized and placed there with its depth, `⌀8 ↧1`, never on the formed views. One in the other face is sized in a view of that face, `FLAT PATTERN, OTHER FACE`: beside the flat pattern when both fit, else on a sheet of its own, or where the engineer puts it. [build: test_flat_pockets] [gate: pockets_not_sized]
 82. **Bend lines are thin dashed lines,** on inch and metric sheets; they run past the blank, tagged B1, B2 at the end away from their place value. [build: test_sheetmetal, test_ordinate_lines]
-83. **Bend table on the flat pattern sheet.** K is the engineer's; the usual K prints as `ASSUMED, NOT FROM THE MODEL`. [build: test_sheetmetal]
-83a. **Which K:** the K given for the part, then the model's own K, then the user's K factor table (`k-factors.csv` in their project or models folder), then the usual K. Only the first two print alone. [build: test_k_table]
+83. **Bend table on the flat pattern sheet:** bend, direction, angle, inside radius, bend allowance, bend deduction. Never K (83b). [build: test_sheetmetal]
+83a. **Which K:** the K given for the part, then the model's own K, then the user's K factor table (`k-factors.csv` in their project or models folder), then the usual K of the metal. A supplied flat pattern shows the K it was unfolded with. [build: test_k_table]
+83b. **K is an engineering value and is nowhere on the drawing.** The model's own K is used by default: read it in the CAD program first (`model_k`), `None` when it has none. The check report keeps K and where it came from. [gate: k_not_looked_for] [build: test_k_table]
 84. **Reliefs, tabs and notches are sized once,** by the flat pattern's ordinates. [look]
 85. **Grain arrow only when the engineer sets a grain direction.** [build: test_sheetmetal]
-86. **Design limits, checked on the flat pattern:** hole size, hole to edge, hole to bend, flange length, bend relief (numbers in the details). Nothing tied to one shop's tooling. [gate: model_problems]
-86a. **The blank and its bend list come from the formed model.** When it can't be unfolded, supply the flat pattern and tell the user it was not checked against the model. [build: test_unfold] [gate: unfold]
+86. **The model drives the drawing; no drawing judges the model.** No hole, flange, relief, radius, thickness, thread depth or stock limit is checked, no question is asked about one, and no warning, flag, stamp or note about one is written, on the sheet or beside it. The cnc-part-check skill checks models. [build: test_sheetmetal, test_hole_callouts]
+86a. **The flat pattern is the model's own.** It is unfolded from the formed model. A supplied one is drawn only when its outline, holes and bend lines are the model's. When the model can't be unfolded, or no K is known, the formed part is drawn alone, with its holes sized on it. [build: test_unfold] [gate: unfold]
 86b. **A part drawing never says what goes in a hole.** A hole is sized as modeled; hardware goes on the assembly. BOLT CIRCLE is a shape and passes. [gate: naming_warnings]
 
 ### Weldments
@@ -213,13 +220,11 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 91. **Weld quality prints only when the engineer gives it.** [build: test_sheetmetal]
 92. **Weldment tolerance block:** see 58; the process note says welded sheet metal or large weldment, else the drawing stops and asks. [build: test_tolerance_table]
 93. **Cut list on the weldment sheet;** the title block MATERIAL says `SEE CUT LIST`. **It reads from the bottom up** like the BOM (102a): headings at the bottom, item 1 just above them, the `CUT LIST` title still on top; spec `cut_list_reads: 'down'` turns it around on that one drawing. [gate: cut_list_order_problems] [build: test_sheetmetal, test_weldment_sheet]
+93a. **The cut list and the weld table stand where a parts list stands:** on the title block, the weld table above it, or left of it when the column is full. [build: test_weldment_sheet]
 94. **A weld symbol key** on the weldment sheet; it names no process. [build: test_weldment_sheet]
 95. **Weld symbols go only on the weldment drawing:** see CAD-RULES 31. [look]
 96. **Parts bolted on after welding** are on the parent assembly drawing: see CAD-RULES 31. [look]
 97. **Every weldment item is ballooned on the trimetric.** [gate: not_ballooned_items]
-
-### Models that fail the checks
-99. **A user's model that fails the sheet metal checks is flagged, never fixed by the drawing.** The user picks: fix the model, a DRAFT, or an override; neither of the last two is a release drawing. The owner alone may accept a shape limit, one named problem at a time. [gate: model_problems, release_ok] [build: test_sheetmetal]
 
 ### Notes the user types
 100. **Generated notes are a starting point the user can type over.** Draft and override notes stay last. [build: test_sheetmetal]
