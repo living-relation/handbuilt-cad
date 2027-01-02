@@ -8,6 +8,7 @@ import sheetrefs as SR
 import steps as _ST
 import explode as _EX
 import balloonroom as _BR
+import offparts
 
 def load_children(path):
     s=import_step(path); out={}
@@ -217,9 +218,9 @@ def _cross_many(p1,p2,p3,p4):
     o=lambda a,b,c:(b[...,0]-a[...,0])*(c[...,1]-a[...,1])-(b[...,1]-a[...,1])*(c[...,0]-a[...,0])
     return (o(p1,p2,p3)*o(p1,p2,p4)<0)&(o(p3,p4,p1)*o(p3,p4,p2)<0)
 
-def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,notes=None,over=None,free=None,room=None,drop=(),below=0.0):
+def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,notes=None,over=None,free=None,room=None,drop=(),below=0.0,off=None):
     """anchors: list of (num, page_pt). Balloons on a ring round the view bbox, pushed apart so no two touch; below: how much lower the ring
-    runs under the view, for the label that stands there (under_view);
+    runs under the view, for the label that stands there (under_view); off: (areas, tips) of offparts, to keep leaders off other parts;
     a second ring takes the overflow when one ring is too short. Each then moves along the rings to where its leader reads best
     (_clear_leaders; over: the other parts' edges, free: which places are open). Where a leader still crosses another balloon or leader,
     or a text of `room`, the leaders get longer, and what still crosses is left to another view if it is in `drop` (DRAWING-RULES 27a,
@@ -280,11 +281,18 @@ def place_balloons(sh,view,anchors,occ,margin=12,r=4.0,bounds=None,log=None,note
     spots=[(x,y) for t in range(tiers) for q in [tier_rect(t)] for x,y in _round(q,2.5) if free is None or free((x,y))]
     out=_clear_leaders(out,r,bounds,spots,over)
     room=room or _BR.Room(bounds or (FRAME_M,FRAME_M,PW-FRAME_M,PH-FRAME_M))
+    def clear(o):      # off the other parts where a free place exists (DRAWING-RULES 24a)
+        if not off or log is None: return o
+        o,over_=offparts.settle(o,view,*off,r,margin,BAL_GAP,room,balloon_lead,free)
+        if over_: log.cur['leaders_over_parts']=over_
+        return o
     if _BR.tangles(out,r,room,balloon_lead):
         usual=out; out,left=_BR.arrange([(n,a) for n,_,a in usual],view.bbox(),margin,r,BAL_GAP,room,balloon_lead,_other_edges(over),drop,usual=usual)
+        out=clear(out)
         if left and log is not None:      # drawn at the end, when it is known which of them another view took (_second_views)
             log.held.append(dict(sh=sh,v=view,cur=log.cur,out=out,left=left,usual=usual,edges=_other_edges(over),room=room,margin=margin,notes=notes))
             sh.rects+=_circles(out,r); log.add(out,r); return out
+    else: out=clear(out)
     _draw_balloons(sh,out,r,notes); sh.rects+=_circles(out,r)
     if log is not None: log.add(out,r)
     return out
@@ -530,15 +538,24 @@ def under_view(sh,v,label=None,scale=None):
     low=v.bbox()[1]-y
     return max(0.0,low+1+4.0-9) if label or scale else 0.0
 
-def balloon_view(sh,v,shapes_by_key,log,margin=9,bounds=None,notes=None,am=6,drawn=None,free=None,room=None,drop=(),below=0.0):
-    """balloon every key of shapes_by_key that is clearly visible in view v; the rest are logged as hidden.
-    drawn = the solids drawn in the view (for the ray test); room, drop: see place_balloons."""
-    anc,over=_view_tips(v,shapes_by_key,log,margin,am,drawn,free)
-    return place_balloons(sh,v,list(anc.items()),None,margin=margin,bounds=bounds,log=log,notes=notes,over=over,free=free,room=room,drop=drop,below=below)
+def _exploded_all(items,moved,base=None):
+    """{item: its shapes where the exploded view draws them}: moved copies at their new place, the rest in place."""
+    at={}
+    for j,m in moved: at.setdefault(j,[]).append(m)
+    return {it['item']:at.get(it['item']) or it['shapes'] for it in items if it.get('shapes') and not it.get('hide_in_asm') and (it['item'] in at or base is None or it['item'] in base)}
 
-def _view_tips(v,shapes_by_key,log,margin,am,drawn,free=None,beside=None,have=()):
+def balloon_view(sh,v,shapes_by_key,log,margin=9,bounds=None,notes=None,am=6,drawn=None,free=None,room=None,drop=(),below=0.0,every=None):
+    """balloon every key of shapes_by_key that is clearly visible in view v; the rest are logged as hidden.
+    drawn = the solids drawn in the view (for the ray test); room, drop: see place_balloons. every: {item: shapes} of all that is drawn in
+    an exploded view, whose leaders then keep off the other parts (DRAWING-RULES 24a)."""
+    tips={}; anc,over=_view_tips(v,shapes_by_key,log,margin,am,drawn,free,keep=tips)
+    off=(offparts.others(offparts.silhouettes(v,every)),tips) if every and anc else None
+    return place_balloons(sh,v,list(anc.items()),None,margin=margin,bounds=bounds,log=log,notes=notes,over=over,free=free,room=room,drop=drop,below=below,off=off)
+
+def _view_tips(v,shapes_by_key,log,margin,am,drawn,free=None,beside=None,have=(),keep=None):
     """({key: leader tip} for what view v clearly shows, {key: KD-tree of the other parts' points}). beside: {key: shapes} of more parts
-    in the view, whose edges a tip keeps off; have: tips of the balloons it has already."""
+    in the view, whose edges a tip keeps off; have: tips of the balloons it has already; keep: a dict
+    that gets every clear tip of each key."""
     tree=vis_tree(v); keys=[k for k in shapes_by_key if shapes_by_key[k]]
     UV={}
     for k,shs in {**(beside or {}),**{k:shapes_by_key[k] for k in keys}}.items():
@@ -550,6 +567,7 @@ def _view_tips(v,shapes_by_key,log,margin,am,drawn,free=None,beside=None,have=()
         c=visible_candidates(v,shapes_by_key[k][:am],tree,np.vstack(oth) if oth else None,occl)
         if len(c): cands[k]=c
         elif log is not None: log.miss(k)
+    if keep is not None: keep.update(cands)
     cands,over=_clear_leader_cands(v,cands,UV,margin,free=free)
     anc=choose_anchors(cands,have=have)
     return {k:anc[k] for k in keys if k in anc},over
@@ -984,7 +1002,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
             sel=_iso_selection(spec,items,which)
             sbk={it['item']:it['shapes'] for it in sel}
         free_to=elsewhere and (spec.get('iso_balloons') or {}).get(which) is None and not (exd and 'balloon' in exd[0])
-        balloon_view(sh,v,sbk,log,margin=9,bounds=(cell[0]+1,cell[1]+(10 if cap else 1),cell[2]-1,cell[3]-1),am=am,drawn=drawn,room=room1(k,v),drop=set(sbk) if free_to else (),below=low)
+        balloon_view(sh,v,sbk,log,margin=9,bounds=(cell[0]+1,cell[1]+(10 if cap else 1),cell[2]-1,cell[3]-1),am=am,drawn=drawn,room=room1(k,v),drop=set(sbk) if free_to else (),below=low,every=_exploded_all(items,emov,exd[0].get('base')) if exd else None)
     if spec.get('notes'): notes_block(sh,14,ry0-2,spec['notes'],h=2.2,width=130)
     info1=dict(info,scale=scale_str(s if not ortho_bom else isc0))   # 'bom': sheet 1 holds only trimetric views, at one scale unless one is typed
     frame(sh,info1,1,nsheets)
@@ -1072,7 +1090,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
                          ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**szc,**rc,
                          asm_tol_ignored=asm_tol_ignored,asm_process_missing=tol_unknown,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,
                          **asked_ck,**gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets'),spec.get('items')),**_EX.report(spec['pn'],exp,exb,items,exv),circuit_boards=bds,threads=[t.row() for t in thr],thread_warnings=thr_left,
-                         view_follow_warnings=view_follow_warnings(spec),mesh_parts=mesh_parts,**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
+                         view_follow_warnings=view_follow_warnings(spec),mesh_parts=mesh_parts,leaders_over_parts=[dict(view=v_['view'],item=k_,parts=n_) for v_ in log.views for k_,n_ in (v_.pop('leaders_over_parts',None) or {}).items()],**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "
                             f"(first: {lay[0]}); see {os.path.splitext(out_pdf)[0]}.checks.json 'layout_overlaps'"+scales.hint(tsc))
