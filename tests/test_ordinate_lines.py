@@ -79,9 +79,34 @@ def test_a_place_goes_on_the_far_side_only_when_its_line_is_clearer_there():
     assert not any(r['far'] for q in (X, Y) for t, r in q.items() if t in ('0', '200', '100'))       # the 0 lines and the overall sizes stay by the 0,0 corner
 
 
+def test_every_place_reads_below_or_left_however_far_its_line_runs():
+    """the owner, 2027-01-01, on a flat pattern whose hole near the right edge read on the right and whose bend line read on top:
+    "All position dims should be on the same side of the view where possible"."""
+    bend = dict(id='B1', p0=(120., 0.), p1=(120., 100.)), dict(id='B2', p0=(0., 70.), p1=(200., 70.))
+    (X, Y), _ = plan(blank(HOLE(185, 60), HOLE(20, 30), HOLE(150, 95)), bend)
+    assert not any(r['far'] for q in (X, Y) for r in q.values())
+    assert Y['60']['q'] == pytest.approx(185) and X['150']['q'] == pytest.approx(95)      # each line still runs to its hole
+    assert X['120 B1']['q'] == pytest.approx(0) and Y['70 B2']['q'] == pytest.approx(0)       # a bend line's place starts at its near end
+
+
+def test_a_bend_line_is_dashed_its_place_below_and_its_tag_at_the_other_end():
+    """the owner, 2027-01-01: "Bend lines must be dashed", and a bend line's place reads with every other place."""
+    flat = blank(HOLE(20, 30)); bends = [dict(id='B1', p0=(120., 0.), p1=(120., 100.), angle=90, dir='up'), dict(id='B2', p0=(0., 70.), p1=(200., 70.), angle=90, dir='up')]
+    for units in ('mm', 'in'):
+        SM.set_units(units); sh = Sheet()
+        got = SM.flat_pattern_sheet(sh, flat, bends, SM.gauge('steel', 16), 1.5, dict(pn='P-1', title='PLATE', material='CRS', drawn='DG'), 1, 1, {})
+        x0, y0, x1, y1 = got['view'].bbox()
+        dashed = [it for it in sh.items if it[0] == 'pl' and it[2] == 'bend']; assert len(dashed) == 2 and dwg.STY['bend'][1] and got['bend_line_style'] == 'dashed'
+        tx = {str(it[3]): it for it in sh.items if it[0] == 'tx'}; place = lambda end: next(it for t, it in tx.items() if t.endswith(end) and t != end.strip())
+        assert place(' B1')[2] < y0 and place(' B2')[1] < x0                       # its place: below, and on the left
+        assert tx['B1'][2] > y1 and tx['B2'][1] > x1                               # its tag: at the top end, and at the right end
+        assert any('BEND LINES ARE BEND CENTER LINES (THIN DASHED)' in t for t in tx) or any('THIN DASHED' in str(n) for n in got.get('notes', []))
+    SM.set_units('mm')
+
+
 def test_a_notch_is_reached_not_the_edge_under_it():
     out = make_face(Polyline((0, 0), (200, 0), (200, 100), (120, 100), (120, 80), (100, 80), (100, 100), (0, 100), close=True))
-    (X, Y), _ = plan(blank(outline=out)); assert X['100']['q'] >= 80 - 1e-6 and X['100']['far'] == 1 and Y['80']['q'] >= 100
+    (X, Y), _ = plan(blank(outline=out)); assert X['100']['q'] == pytest.approx(80) and X['100']['far'] == 0 and Y['80']['q'] >= 100      # from below, like every place
 
 
 def test_a_line_never_lies_on_an_edge():

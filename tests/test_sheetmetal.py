@@ -196,7 +196,7 @@ def test_bend_note_takes_angles_from_the_model():
 
 
 def test_bend_style_by_units():
-    assert SM.bend_style('in') == 'phantom' and SM.bend_style('mm') == 'thin'
+    assert SM.bend_style('in') == SM.bend_style('mm') == 'bend' and dwg.STY['bend'][1]      # dashed on every sheet (the owner, 2027-01-01: "Bend lines must be dashed")
 
 
 def test_flat_problems_flags_hole_near_bend():
@@ -220,7 +220,7 @@ def test_sample_part_and_weldment(tmp_path):
     assert sm['gauge'] == '16 GA' and sm['stock_sheet'] == '48 x 96' and sm['limit_problems'] == []
     assert sm["mode"] == "standard" and sm["release_ok"] and sm["model_problems"] == []
     assert sm['material'] == 'steel_hr' and sm['cut'] == 'laser' and sm['stock_warnings'] == []
-    assert sm['bends'] == ['B1', 'B2', 'B3'] and sm['bend_line_style'] == 'phantom'
+    assert sm['bends'] == ['B1', 'B2', 'B3'] and sm['bend_line_style'] == 'dashed'
     assert ck['tol_block'] == dwg.tol_block('in', 'laser, press_brake')
     assert ck['approval']['approved'] is False and not ck['approval']['revlog_date']      # not approved: no date anywhere (rule 57)
     wk = json.load(open(tmp_path / 'WM-201.checks.json'))

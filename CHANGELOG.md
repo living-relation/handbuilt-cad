@@ -1,5 +1,13 @@
 # Changelog
 
+## 2027-01-01: Bend lines are dashed; a flat pattern's position values stand on the same two sides
+
+- Every bend line on a flat pattern is a thin dashed line, on inch and metric sheets. Before: a long-short-short line on inch sheets and a plain thin line on metric. Note 2 on the sheet says so.
+- Every position value reads below or left of the blank, beside the 0,0 corner: a bend line's value too (it stood above or right), and a hole near the far edge (its value stood on that side for a shorter line). Only a value whose line would run through another hole or cut-out goes to the other side.
+- A bend's tag (B1) moved to the other end of its line, top or right, so it does not stand among the values.
+- On the view of a blank's other face every value reads below or right, beside its 0,0 corner, and the view keeps clear of the flat pattern.
+- The owner's words, 2027-01-01: "Bend lines must be dashed"; "All position dims should be on the same side of the view where possible."
+
 ## 2027-01-01: One parts list row can hold bolts that go in both ways
 
 - The note that a bolt is dropped in head first can name single bolts of a row by their place; the others are still checked to back out head side first.
