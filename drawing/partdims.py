@@ -17,7 +17,7 @@ Spec dims (in a sheet's 'dims' list, beside 'lin', 'note' and 'text'):
         item, else 'size_of' by tag, then by tag letter, else a 'sizes' line 'A1 - A24: <callout>' for that letter (such a
         line then goes into the column, not under the table). Its width follows the longest callout. Lines under the table
         carry only shared notes and the pattern datums. A row with no size prints a WARNING and is listed in
-        sh.htable_problems. Slots go in by their centres. A title wider than the table is shrunk to fit (and warned).
+        sh.htable_problems. A tag asked for where it reads as another feature's goes to its own, or gets a leader (tabletags). Slots go in by their centres. A title wider than the table is shrunk to fit (and warned).
     ('ang', view, vertex, p1, p2, {'r': page mm, 'text': '60°'})
         An angle dimension: an arc about the vertex between the legs vertex -> p1 and vertex -> p2.
 
@@ -34,6 +34,7 @@ import re
 import numpy as np
 
 import dwg
+import tabletags
 
 ORD_H = 2.5          # ordinate text height
 ORD_STEP = 3.6       # least spacing between two ordinate lines' text
@@ -227,12 +228,17 @@ def htable(sh, views, dims, rec=None):
         tdx, tdy = o.get('tag_off', (0.0, 2.6))
         sz, under = size_map(o)
         cells = []
-        for row in rows:
+        offs = [row[2] if len(row) > 2 and not isinstance(row[2], str) and row[2] is not None else (tdx, tdy) for row in rows]
+        tag_h, places, moved = tabletags.settle(sh, v, [(str(row[0]), row[1], off) for row, off in zip(rows, offs)], o.get('tag_h', 2.0))
+        if moved:
+            sh.htable_tags_moved = getattr(sh, 'htable_tags_moved', []) + [dict(m, view=vn) for m in moved]
+            print(f"NOTE: hole table tags that did not read as their own feature's where the spec put them: "
+                  f"{', '.join(m['tag'] + ' ' + m['done'] for m in moved)} (DRAWING-RULES 52)")
+        for row, (tx, ty, lead) in zip(rows, places):
             tag, p = row[:2]
-            off = row[2] if len(row) > 2 and not isinstance(row[2], str) and row[2] is not None else (tdx, tdy)
-            dx, dy = off
-            pg = v.P(np.asarray(p, float))
-            sh.txt(pg[0] + dx, pg[1] + dy, tag, h=o.get('tag_h', 2.0), ha='center', va='center')
+            if lead is not None:
+                sh.leader(lead, name=str(tag))
+            sh.txt(tx, ty, tag, h=tag_h, ha='center', va='center')
             if rec is not None:
                 rec.append(dict(kind='htable', view=vn, name=str(tag), value=str(tag), points=[p], opts=o))
             uv = v.uv(np.asarray(p, float)) - v.uv(np.asarray(origin, float))
