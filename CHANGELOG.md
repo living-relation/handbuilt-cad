@@ -1,5 +1,32 @@
 # Changelog
 
+## 2027-01-01: One parts list row can hold bolts that go in both ways
+
+- The note that a bolt is dropped in head first can name single bolts of a row by their place; the others are still checked to back out head side first.
+- A place where the row has no bolt is held as an open item. No drawing looks different.
+
+## 2027-01-01: The drawing check also looks at screws drawn in their place in an install step
+
+- A screw that no view pulls out is checked for a clear way in. When a part behind its head closes that side, the drawing is held until its parts list row says it is dropped in head first, and why.
+- A person can accept such an item as it is. No drawing looks different.
+
+## 2027-01-01: The drawing check no longer holds a clean assembly drawing for its relay and part names
+
+- A name that only ends like a standard (relay K-EPS-EN, terminal 30) is not read as one, and neither is a view name.
+- A part number such as ST185-FB-115/-116 in the parts list is not read as a size with a tolerance.
+- Exploded views: every copy of a screw is checked for the way it backs out, also one that moves along with another part.
+- A bolt that is dropped in head first can say so in its parts list row; it then has to back out point first.
+
+## 2026-12-29: The mm tolerance block matches what other shops publish
+
+- Machined metal, assemblies, router, thin laser and thin punched parts: ±0.5 / ±0.25 / ±0.13 for whole, one and two decimals (was ±2 / ±0.3 / ±0.13).
+- Bent parts ±1 / ±0.5 / ±0.25 (inch .1 / .02 / .010, was .1 / .03 / .020), the press brake numbers Hubs publishes.
+- Sawn parts, and bar that is sawn and bent, ±1 / ±0.8 / ±0.38 (was ±2 / ±1.5 / ±0.76; inch .03 / .015, was .06 / .030).
+- Thick laser, waterjet, machined plastic and thick punch: a whole mm is ±1 instead of ±2.
+- Circuit board drawings print the normal assembly block (was ±2 / ±0.3 / ±0.20), because they show assembled boards.
+- Nylon printed by MJF or SLS: ±0.5 / ±0.4 / ±0.30 across, ±1 / ±0.6 / ±0.42 in height.
+- Plasma, welded parts and other prints keep their numbers. Each row names the shops it comes from, with links.
+
 ## 2026-12-29: A blind hole or pocket of a bent part is on the flat pattern, in the face it is cut from
 
 - A bent sheet metal part with a blind hole or a pocket now gets it on the flat pattern. Before, the blank showed full metal there, the drawing was held as not ready, and the folded views sized the blind hole.
