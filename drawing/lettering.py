@@ -82,12 +82,12 @@ def _frame(row, view):
     a = np.zeros(3); a['XYZ'.index(row['up'][1])] = 1 if row['up'][0] == '+' else -1
     up = np.array([a @ view.r, a @ view.u])
     if (least := np.linalg.norm(up)) < (.3 if getattr(view, 'angled', False) else .99): raise ValueError(f"engraved text \"{row['text']}\": 'up' {row['up']} does not lie in the {view.name} view (DRAWING-RULES 50d)")
-    up = up / least      # in an angled face: the way that axis runs on it
+    up = up / least      # in a face not square to X, Y or Z: the way that axis runs on it
     return np.array([up[1], -up[0]]), up
 
 
 def facing(got):
-    """the view straight at the text of an angled face (feat.text_faces): up is uphill on the face, or +Y on one that lies nearly level."""
+    """the view straight at the text of a face not square to X, Y or Z (feat.text_faces): up is uphill on the face, or +Y on one that lies nearly level."""
     import dwg
     from types import SimpleNamespace
     c, r, u = dwg.basis(got['n'], (0, 0, 1) if abs(got['n'][2]) < .95 else (0, np.copysign(1, got['n'][2]), 0))

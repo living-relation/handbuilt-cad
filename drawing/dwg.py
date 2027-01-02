@@ -2634,7 +2634,7 @@ def _text_box(it):
     return (x0,y0,x0+w,y0+H)
 
 def text_shape(it,line=0.0,end=0.0):
-    """the outline of a 'tx' item, turned with it (text square to an angled face in an auxiliary view). line, end: trimmed off
+    """the outline of a 'tx' item, turned with it (text in an auxiliary view). line, end: trimmed off
     above and below the letters and off both ends."""
     from shapely.geometry import box as sbox
     from shapely.affinity import rotate

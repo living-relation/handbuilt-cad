@@ -56,7 +56,7 @@ def text_notes(sh,V,solid,spec,skip=None):
     out=[]
     for row in lettering.rows(spec):
         got=feat.text_faces(solid,row['box'])
-        if got is None or got['axis'] is None: continue      # in an angled face: auxview draws the view square to it
+        if got is None or got['axis'] is None: continue      # no standard view looks straight at it: auxview draws the view square to it
         vn=TEXT_VIEW[got['axis'],got['side']]; v=V.get(vn)
         if v is None or vn==skip: continue
         uv=np.sort(np.array([v.uv(b) for b in row['box']]),axis=0); q=[p for l in v.vis for p in np.asarray(l) if (p>=uv[0]-.01).all() and (p<=uv[1]+.01).all()]
@@ -78,7 +78,7 @@ def text_problems(spec,shown):
         t=next((t for t in shown if t['text']==row['text']),None)
         if t is None:
             got=feat.text_faces(solid,row['box'])
-            say('no letter faces of the model lie in its box' if got is None else "no sheet has room for the view square to its angled face, or something hides it there" if got['axis'] is None else f"no sheet shows the {TEXT_VIEW[got['axis'],got['side']]} view that faces it"); continue
+            say('no letter faces of the model lie in its box' if got is None else "no sheet has room for the view square to its face, or something hides it there" if got['axis'] is None else f"no sheet shows the {TEXT_VIEW[got['axis'],got['side']]} view that faces it"); continue
         for why in t['missing']: say(why)
         for why in t['unsaid']: print(f"NOTE: {spec.get('pn')}: text \"{row['text']}\": {why} (DRAWING-RULES 50d)")
         fl=(spec.get('sheet_metal') or {}).get('_flat_texts')
@@ -239,7 +239,7 @@ def hole_words(text,h,steps=None):
         if deep and (w:=typed_differs(m[2],deep,'↧')): note_wrong(text,'↧'+w,' or '.join('↧'+dlen(d) for d in sorted(set(deep))))
 
 def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=None):
-    """the callouts of the holes along X, Y and Z. only: hole ids, for holes in angled faces (auxview.py turns the part so
+    """the callouts of the holes along X, Y and Z. only: hole ids, for holes no standard view looks straight at (auxview.py turns the part so
     they run along Z, seen from +Z): just those, and what differs round a mouth that is not square to the hole is not printed
     but listed (DRAWING-RULES 21c). near: {hole id: is the high end of its axis the near side}, for a callout on another view
     (the flat pattern, DRAWING-RULES 81; the view that shows the hole, 21d). world: a point of this solid -> the part's own.
@@ -262,18 +262,22 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
           # depth of smallest bore from entry
           far = t0 if entry_hi else t1
           depth=abs(entry-far)
-          bores,sinks,probs=_hole_steps(h); level=True
+          bores,sinks,probs=_hole_steps(h); level=True; at_axis=''
+          if (not h['through'] or any(q[0]==entry_hi for q in bores)) and not feat.mouth(h,entry_hi)[1] and (into:=feat.entry(solid,h,entry_hi)):      # it goes into its face at an angle: the depths are the ones on its centre line (21c)
+              if (low:=abs(into[0]-entry))>.01:
+                  depth=abs(into[0]-far); at_axis=' AT CENTERLINE'; bores=[(hi,d,dp-low if hi==entry_hi else dp) for hi,d,dp in bores if hi!=entry_hi or dp-low>.01]
+              elif only is not None: at_axis=' '
           thru=thru_words(h,entry_hi) if walls_on else 'THRU'; two=wall_bores(h,entry_hi) if walls_on and only is None else None
           if two: bores=[]; sinks=[]; probs=[]      # no counterbore: a hole of its own through each wall
           if only is not None:
               sq={e:feat.mouth(h,e)[1] for e in (True,False)}; why='its mouth is not square to the hole or runs off an edge, so it differs round the rim'
-              probs+=[(f"⌀{dlen(d)} counterbore",why) for hi,d,_ in bores if not sq[hi]]+[(f"⌀{dlen(d)} X {dang(a_)} countersink",why) for hi,d,a_ in sinks if not sq[hi]]
+              probs+=[(f"⌀{dlen(d)} counterbore",why) for hi,d,_ in bores if not sq[hi] and not (at_axis.strip() and hi==entry_hi)]+[(f"⌀{dlen(d)} X {dang(a_)} countersink",why) for hi,d,a_ in sinks if not sq[hi]]
               probs+=[(f"⌀{dlen(2*r)} "+('counterbore' if r>r0 else 'bore'),why) for r in h['broken']]
-              bores=[q for q in bores if sq[q[0]]]; sinks=[q for q in sinks if sq[q[0]]]
-              level=h['through'] or sq[entry_hi]
+              bores=[q for q in bores if sq[q[0]] or (at_axis.strip() and q[0]==entry_hi)]; sinks=[q for q in sinks if sq[q[0]]]
+              level=h['through'] or sq[entry_hi] or bool(at_axis)
               if not level: probs.append(('depth',why))
           size=lambda v:'⌀'+dlen(v,kind='diameter')
-          deep=lambda v:f" ↧{dlen(v,kind='depth')}" if level else ''
+          deep=lambda v:f" ↧{dlen(v,kind='depth')}{at_axis.rstrip()}" if level else ''
           if thr:
               tn,tdep,how=thr
               if how=='size': by_size[tn,dlen(d0)]+=1
@@ -298,7 +302,7 @@ def hole_callouts(solid,process,spec,only=None,near=None,world=lambda p:p,seen=N
               lines=[(lines[0].rsplit(' THRU',1)[0] if abs(r_-r0)<1e-6 else size(2*r_))+' THRU '+('NEAR' if nr else 'FAR')+' SIDE ONLY' for r_,nr in two]
           for side in (entry_hi,not entry_hi):     # the near side's steps, then the far side's, each named (DRAWING-RULES 21b)
               fs='' if side==entry_hi else ', FAR SIDE'      # the comma as SOLIDWORKS' callout has it (the owner, 2026-12-27)
-              for t in [f"⌴ {size(d)} ↧{dlen(dp,kind='depth')}" for hi,d,dp in bores if hi==side]+[f"⌵ {size(d)} X {dang(a_)}" for hi,d,a_ in sinks if hi==side]:
+              for t in [f"⌴ {size(d)} ↧{dlen(dp,kind='depth')}{at_axis.rstrip() if side==entry_hi else ''}" for hi,d,dp in bores if hi==side]+[f"⌵ {size(d)} X {dang(a_)}" for hi,d,a_ in sinks if hi==side]:
                   if fs and t in lines: lines[lines.index(t)]=t+' BOTH SIDES'      # the same step on both faces is said once
                   else: lines.append(t+fs)
           bn=spec.get('boss_note',{}).get(dk)
@@ -655,7 +659,7 @@ def make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     with printed_sizes(typed.load(spec),typed.added(spec),typed.shown(spec)): return _make_part(spec,out_pdf,out_dxf,png_prefix)
 
 def aux_todo(sheets):
-    """the holes in angled faces no view on these sheets sizes yet (auxview.draw's records)."""
+    """the holes only an auxiliary view looks straight at that no view on these sheets sizes yet (auxview.draw's records)."""
     done=set().union(*[getattr(s,k,set()) for s in sheets for k in ('aux_done','aux_noted')]); out=[]
     for t in (t for s in sheets for t in getattr(s,'aux_todo',[])):
         if not t['ids']<=done and not any(t['ids']==q['ids'] for q in out): out.append(t)
@@ -778,7 +782,10 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         if getattr(s_,'aux_marks',None): auxview.mark_home(s_,i,home())
     left=set().union(*[t['ids'] for t in aux_todo(sheets) if not t['hidden']])
     if left and any(k in V1 for k in ('front','top','right')):      # auxiliary views that found no room: on a sheet of their own, their viewing lines on sheet 1
-        h_=home(); got=more(dict(aux_views=True,chamfers=False,hide_views=['front','top','right'],scale=s1),'auxiliary views that had no room',_aux_only=left,_aux_home=h_)
+        h_=home(); a_,b_=sorted(_load_solid(dict(spec)).bounding_box().size)[1:]
+        for sc in [q for q in sorted(STD_SCALES,reverse=True) if s1+1e-9<q<=1 and a_*q<PH-60 and b_*q<PW-60]+[s1]:      # as large as the sheet takes, 1:1 at most
+            got=more(dict(aux_views=True,chamfers=False,hide_views=['front','top','right'],scale=sc),'auxiliary views that had no room',_aux_only=left,_aux_home=h_)
+            if left<=got[0].aux_done and (sc<=s1 or all(v['scale']==scale_str(sc) for v in got[0].aux_views)): break
         if left<=got[0].aux_done and auxview.mark_home(got[0],len(sheets)+1,h_,True): got[1]()
     while True:      # no clear place on sheet 1 for a viewing line: a sheet with the view they are projected from too
         left=set().union(*[t['ids'] for t in aux_todo(sheets) if not t['hidden']]); best=None
@@ -824,7 +831,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         ov=auxview.section_sheet(t,next(c for c in auxview.LETTERS if c not in labels))
         if ov is None: continue
         if 'far' in t: ov['ordinates']=ord_on      # the section places its holes, as sheet 1 places its own
-        try: sh,keep=more(ov,*(('a section along a hole no view shows','21d') if 'far' in t else ('a section along a hole in an angled face',)))
+        try: sh,keep=more(ov,*(('a section along a hole no view shows','21d') if 'far' in t else ('a section along a hole no main view looks straight at',)))
         except RuntimeError as e: warned('21d',f"no section along the hole {t['text'].splitlines()[0]}: {e}",spec['pn']); continue
         if 'far' in t:
             sh.holes_done|=t['far']; keep()
@@ -1381,7 +1388,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     told=(spec.get('sheet_metal') or {}).get('_told') or set()      # holes the flat pattern sheet sizes and places
     cuts=(spec.get('sheet_metal') or {}).get('_cuts'); moved=(spec.get('sheet_metal') or {}).get('_cut_moved') or ()      # slots and cut-outs: the same
     vn_ok=lambda d:d[1] in V and d[1]!=secslot
-    if ord_on and spec.get('hole_callouts',True) and (spec.get('aux_views') is not False or spec.get('_aux_away')) and not spec.get('_aux_only') and not spec.get('_far_only'):      # where an angled face starts: its angle alone does not place it
+    if ord_on and spec.get('hole_callouts',True) and (spec.get('aux_views') is not False or spec.get('_aux_away')) and not spec.get('_aux_only') and not spec.get('_far_only'):      # where a face with such holes starts: its angle alone does not place it
         for vn,q in auxview.face_ends(solid,{k:q for k,q in V.items() if k!=secslot},told,spec.get('dims',[]),spec): ord_uv[vn].append(q)
     dl=snapped(solid,spec.get('dims'))      # a hand-typed point goes to the model's own (DRAWING-RULES 50a)
     for d in dl:
@@ -1411,7 +1418,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             hid=auxview.hole_at(solid,p) if auxview.SIZED.search(str(text)) else None
             if hid is not None and hid in told and vn!=secslot: continue      # its words are on the flat pattern (sheetmetal.typed_sizes)
             if moved and vn!=secslot and (id(cuts.find(p)),str(text)) in moved: continue
-            if hid is not None and hid in angled:      # the size of a hole in an angled face: in a section through it, never on the oval a standard view shows
+            if hid is not None and hid in angled:      # the size of a hole no standard view looks straight at: in a section through it, never on the oval a standard view shows
                 if vn==secslot: sh.aux_noted.add(hid)
                 else: ovals.append((vn,str(text).split('\n')[0],'left off')); continue
             if dx is None:      # placed with the hole callouts; 'alt': the other edge of a hole seen from the side
@@ -1576,6 +1583,18 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
             ord_one[vn]+=[(k,uv) for k,uv in troughs.places(v,g) if not any(abs(q[k]-uv[k])<.01 for q in have)]; sh.troughs_placed.add(g['id'])
     for vn in list(ordpts) if sh.posts else ():      # on the axis of a part that is round as a whole (49a)
         ordpts[vn]=[p for p in ordpts[vn] if not any(np.linalg.norm(np.cross(np.asarray(p,float)-b_,d_))<.01 and abs(abs(V[vn].c@d_)-1)<1e-6 for d_,b_ in sh.posts['round'])]
+    # a hole that goes into its face at an angle: where its centre line meets the face, in the view that looks square at it (DRAWING-RULES 21c)
+    sh.lean_placed=set()
+    if ord_on and only is None and not spec.get('_added') and spec.get('aux_views') is not False:
+        for q in auxview.leaning(solid,spec):
+            vn=next((k for k,v_ in V.items() if k not in ('iso',secslot) and q['n'] is not None and v_.c@q['n']>1-1e-6 and auxview._whole(v_,q['rim'])),None)
+            if vn is None:      # the face is at an angle too: one place in the view that sees the face and the hole side-on, the other in a view that shows the mouth
+                side=next((k for k,v_ in V.items() if k not in ('iso',secslot) and q['n'] is not None and max(abs(v_.c@q['n']),abs(v_.c@q['d']))<1e-3),None)
+                vn=side and next((k for k,v_ in V.items() if k not in ('iso',secslot,side) and v_.c@q['n']>1e-3 and auxview._whole(v_,q['rim'])),None)
+                if vn is None: continue
+                ord_one[side].append((0,V[side].uv(q['p']))); ord_one[vn].append((0 if abs(V[vn].r@V[side].c)>.5 else 1,V[vn].uv(q['p'])))
+            else: ordpts[vn].append(q['p'])
+            sh.lean_placed.add(q['id']); dwg.centermark(sh,V[vn].P(q['p']),q['r']*V[vn].scale)
     # ordinate hole locations (0,0 at the view's bottom left, or at its partner's edges: no minus signs, DRAWING-RULES 65)
     if spec.get('ordinates',proc=='machined'):
         import draftcheck, functools
