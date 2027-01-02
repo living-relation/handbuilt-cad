@@ -78,7 +78,7 @@ def test_tags_typed_by_the_slots_go_into_their_own_hexes(tmp_path, monkeypatch, 
 
 def test_the_check_finds_them_whoever_drew_them(tmp_path, monkeypatch, step):
     """the fault as it was: the tags drawn where the spec says. The sheet itself is read, so a project's own table is checked too."""
-    monkeypatch.setattr(tabletags, 'settle', lambda sh, v, rs, h: (h, [(*(v.P(np.asarray(p, float)) + np.asarray(o, float)), None) for _, p, o in rs], []))
+    monkeypatch.setattr(tabletags, 'settle', lambda sh, v, rs, h, typed=None: (h, [(*(v.P(np.asarray(p, float)) + np.asarray(o, float)), None) for _, p, o in rs], []))
     _, ck = draw(tmp_path, monkeypatch, step, rows((0, 7.4)))
     assert [(x['tag'], x['view']) for x in ck['htable_tags_off']] == [(f'D{k}', 'top') for k in (8, 9, 10, 11)]
     items = [i for i in gate.found(ck) if i['key'] == 'htable_tags_off']
@@ -148,3 +148,19 @@ def test_a_tag_with_its_own_leader_is_left_alone(tmp_path, monkeypatch, step):
     assert np.allclose(tags(sh)['D1'][1:3], asked(sh, far[0])) and ck['htable_tags_off'] == [] and ck['htable_tags_moved'] == []
     sh, ck = draw(tmp_path, monkeypatch, step, far)
     assert [m['tag'] for m in ck['htable_tags_moved']] == ['D1'] and ck['htable_tags_off'] == []
+
+
+def test_a_tag_nobody_placed_keeps_off_the_edge_of_its_hole(tmp_path, monkeypatch, step):
+    """the usual place, 2.6 mm up, crosses the edge of a hex this size: the engine's own place moves, a typed one stays (the text
+    check reports it)."""
+    at = {f'D{k}': r[1] for k, r in enumerate(rows()[8:], 8)}
+    rs = [(t, p, None) for t, p in at.items()]
+    sh, ck = draw(tmp_path, monkeypatch, step, rs)
+    got, drawn = tags(sh), tabletags.ink(sh, sh.anch['view']['top'])
+    assert all(not drawn.intersects(tabletags._letters(got[t])) for t in at)
+    assert ck['htable_tags_off'] == [] and {m['tag'] for m in ck['htable_tags_moved']} == set(at)
+    typed = [(t, p, (0, 2.6)) for t, p in at.items()]
+    sh, ck = draw(tmp_path, monkeypatch, step, typed)
+    assert all(np.allclose(tags(sh)[r[0]][1:3], asked(sh, r)) for r in typed) and ck['htable_tags_moved'] == []
+    sh, ck = draw(tmp_path, monkeypatch, step, rs, tag_off=(0, 2.6))
+    assert ck['htable_tags_moved'] == []

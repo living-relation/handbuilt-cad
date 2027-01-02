@@ -225,11 +225,12 @@ def htable(sh, views, dims, rec=None):
         tdx, tdy = o.get('tag_off', (0.0, 2.6))
         sz, under = size_map(o)
         cells = []
-        offs = [row[2] if len(row) > 2 and not isinstance(row[2], str) and row[2] is not None else (tdx, tdy) for row in rows]
-        tag_h, places, moved = tabletags.settle(sh, v, [(str(row[0]), row[1], off) for row, off in zip(rows, offs)], o.get('tag_h', 2.0))
+        given = [len(row) > 2 and not isinstance(row[2], str) and row[2] is not None for row in rows]
+        offs = [row[2] if g else (tdx, tdy) for row, g in zip(rows, given)]
+        tag_h, places, moved = tabletags.settle(sh, v, [(str(row[0]), row[1], off) for row, off in zip(rows, offs)], o.get('tag_h', 2.0), [g or 'tag_off' in o for g in given])
         if moved:
             sh.htable_tags_moved = getattr(sh, 'htable_tags_moved', []) + [dict(m, view=vn) for m in moved]
-            print(f"NOTE: hole table tags that did not read as their own feature's where the spec put them: "
+            print(f"NOTE: hole table tags moved, because they read as another feature's or a line ran through them: "
                   f"{', '.join(m['tag'] + ' ' + m['done'] for m in moved)} (DRAWING-RULES 52)")
         for row, (tx, ty, lead) in zip(rows, places):
             tag, p = row[:2]
