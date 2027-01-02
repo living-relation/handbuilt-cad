@@ -690,7 +690,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                                "model's units or spec 'units' after checking the model (DRAWING-RULES 43)")
         import sheetmetal as _SM
         _SM.part_setup(spec)
-        for w in sm.get('_flat_problem') or []: print(f"ASK: {spec['pn']}: {w}. Ask the designer for the model's flat pattern and draw again (DRAWING-RULES 86a)")
+        for w in sm.get('_flat_problem') or []: print(f"NOTE: {spec['pn']}: {w}. Export it from the model and draw again, or give sheet_metal 'model_flat': None when the model has none (DRAWING-RULES 86a)")
         if sm.get('_no_blank'):      # no flat pattern on this drawing, so the formed part's sheets give what it would have given (DRAWING-RULES 86a)
             print(f"NOTE: {spec['pn']}: no flat pattern is drawn, only the formed part: {sm['_no_blank']} (DRAWING-RULES 86a)")
             own=[spec]+list(spec.get('extra_sheets') or [])

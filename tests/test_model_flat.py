@@ -87,14 +87,26 @@ def test_a_flat_made_from_the_other_face_is_turned_over(tmp_path):
     assert sm['_unfold']['warnings'] == [] and _open(sm) == [] and sm['bends'] == plain['sheet_metal']['bends']
 
 
-def test_no_flat_from_the_model_is_asked_for(tmp_path, capsys):
+def test_a_model_without_a_flat_pattern_is_drawn_as_it_is(tmp_path, capsys):
+    """the owner, 2027-01-02: "If the model has none, there is nothing for the drawing to ask for"."""
+    import fitz
+    import part
+    sp = _spec(tmp_path, tray(), model_flat=None); pdf = str(tmp_path / 'a.pdf'); part.make_part(sp, pdf); txt = ''.join(p.get_text() for p in fitz.open(pdf))
+    ck = json.load(open(tmp_path / 'a.checks.json')); said = capsys.readouterr().out
+    assert ck['sheets'] == 1 and 'FLAT PATTERN' not in txt and 'BEND TABLE' not in txt and '⌀.24' in txt      # its holes are on the formed part
+    assert not [o for o in gate.found(ck) if o['rule'] in ('86a', '83b', '78')] and 'ASK' not in said and 'sheet_metal' not in said
+    assert ck['sheet_metal']['unfold']['model_has_none'] and ck['sheet_metal']['unfold']['source'] is None
+    for sp in (_with_flat(tmp_path, tray(), edit=lambda r: r.update(step=None, why='the model has no flat pattern'))[0],      # the export says so
+               _spec(tmp_path, tray(), model_flat=None, flat=G.flat()[0], bends=G.flat()[2])):                                                          # and a typed one stands in for nothing
+        for _ in range(2):                                 # drawn twice, the same
+            SM.part_setup(sp); sm = sp['sheet_metal']; assert sm['flat'] is None and sm['_no_blank'] == 'the model has no flat pattern' and _open(sm) == []
+
+
+def test_nobody_looked_for_the_models_flat_stays_open(tmp_path, capsys):
     import part
     sp = _spec(tmp_path, tray(), k=K); part.make_part(sp, str(tmp_path / 'a.pdf')); o, = _open(sp['sheet_metal'])      # drawn all the same
-    assert 'was not exported' in o['text'] and o['when'] == gate.REVIEW and 'ask the designer' in o['fix']
-    assert 'ASK: ' in capsys.readouterr().out and json.load(open(tmp_path / 'a.checks.json'))['sheet_metal']['flat_not_the_models']
-    sp = _spec(tmp_path, tray(), k=K, model_flat=None); SM.part_setup(sp); assert 'the model has no flat pattern' in _open(sp['sheet_metal'])[0]['text']
-    sp, _ = _with_flat(tmp_path, tray(), edit=lambda r: r.update(step=None, why='the model has no flat pattern')); SM.part_setup(sp)
-    assert 'has no flat pattern' in _open(sp['sheet_metal'])[0]['text']
+    assert 'nobody looked' in o['text'] and o['when'] == gate.REVIEW and "'model_flat': None" in o['fix'] and 'designer' not in o['fix']
+    assert 'ASK' not in capsys.readouterr().out and json.load(open(tmp_path / 'a.checks.json'))['sheet_metal']['flat_not_the_models']
     sp, _ = _with_flat(tmp_path, tray(), shown=tray() + STUD); os.remove(MF.beside(sp['file'])); SM.part_setup(sp)
     assert 'there is no flat pattern on the drawing' in _open(sp['sheet_metal'])[0]['text']
 

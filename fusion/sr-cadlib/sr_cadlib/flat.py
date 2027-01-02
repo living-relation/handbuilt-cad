@@ -2,7 +2,7 @@
 
 ``export_flat(comp, step_path)`` writes the formed part's STEP, the flat pattern's STEP beside it and one JSON file with what a STEP
 can't carry: the bend lines, the K factor and the inside radius of the sheet metal rule. handbuilt-cad's drawing finds them by name.
-A model with no flat pattern gets a JSON that says so: the drawing then asks for one, and nothing is added to the designer's model.
+A model with no flat pattern gets a JSON that says so: the drawing then shows the formed part alone, and nothing is added to the designer's model.
 """
 from __future__ import annotations
 

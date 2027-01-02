@@ -93,7 +93,7 @@ GATED = {
 # what never counts on a bought part's drawing (40c; the owner, 2027-01-01: "There's no rules for dimension on them")
 DIMENSION_RULES = ('hole_flags', 'unclear_dims', 'typed_decimals_differ', 'engraved_text_problems', 'sizes_missing', 'htable_problems', 'htable_tags_off', 'radii_not_shown', 'dim_crossings')
 SHEET_METAL = {
-    'flat_not_the_models': ('86a', 'flat pattern', "export the model's flat pattern with the part (Fusion: sr_cadlib.export_flat), or ask the designer to add one to the model", REVIEW),
+    'flat_not_the_models': ('86a', 'flat pattern', "export the model's flat pattern with the part (Fusion: sr_cadlib.export_flat), or give sheet_metal 'model_flat': None when the model has none", REVIEW),
     'k_not_looked_for': ('83b', 'K factor', "read K in the CAD program (Fusion: the part's sheet metal rule; SOLIDWORKS: its Sheet-Metal feature) and give it as sheet_metal 'model_k', None when the model has none", REVIEW),
     'radius_not_read': ('78', 'bend radius', 'read it from the model', REVIEW),
     'holes_see_sheet': ('81', 'flat pattern cannot tell these holes apart', "say which is which in 'flat_notes_add'", REVIEW),
@@ -153,7 +153,7 @@ def found(ck):
     uf = (ck.get('sheet_metal') or {}).get('unfold') or {}
     for w in uf.get('warnings') or []:
         add('86a', 'unfold', f"flat pattern and model: {w}", 'look at that place on the flat pattern')
-    if uf.get('reason'):
+    if uf.get('reason') and not uf.get('model_has_none'):
         add('86a', 'unfold', f"the drawing has no flat pattern: {uf['reason']}", 'the formed part is drawn; the flat pattern follows once this is cleared')
     for e in ck.get('dims_made_ordinate') or []:
         if e.get('not_printed'):

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-02: A model with no flat pattern is drawn as it is
+
+- When the CAD model of a bent part has no flat pattern, the drawing shows the bent part alone, with its holes called out there. It no longer asks for a flat pattern and no longer waits for one.
+- When nobody has looked in the model yet, whoever makes the drawing is told to export its flat pattern first.
+
 ## 2027-01-02: Every groove gets a section view, and one note can cover all engraved text
 
 - Every groove of a machined part is shown in a section across it: flat, round, V or dovetail, straight or all the way round, even when another view shows its end. The section also places its sides and its bottom when nothing else on the drawing does. One section serves all the grooves it cuts.

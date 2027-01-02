@@ -212,7 +212,7 @@ Everything on these sheets comes from the model or the engineer. What nobody gav
 84. **Reliefs, tabs and notches are sized once,** by the flat pattern's ordinates. [look]
 85. **Grain arrow only when the engineer sets a grain direction.** [build: test_sheetmetal]
 86. **The model drives the drawing; no drawing judges the model.** No hole, flange, relief, radius, thickness, thread depth or stock limit is checked, no question is asked about one, and no warning, flag, stamp or note about one is written, on the sheet or beside it. The cnc-part-check skill checks models. [build: test_sheetmetal, test_hole_callouts]
-86a. **The flat pattern is the model's own.** Every bent part's drawing shows the one the designer's model holds, exported with its bend lines and K beside the formed STEP. Without one the drawing is made all the same, from a flat unfolded here, or the formed part alone when that can't be done, and the designer is asked for the model's. [build: test_model_flat, test_unfold] [gate: flat_not_the_models, unfold]
+86a. **The flat pattern is the model's own.** Every bent part's drawing shows the one the designer's model holds, exported with its bend lines and K beside the formed STEP. A model that has none gets the formed part alone: nothing is asked for and nothing stays open. While nobody has looked, the sheet shows one unfolded here and the drawing is not ready. [build: test_model_flat, test_unfold] [gate: flat_not_the_models, unfold]
 86b. **A part drawing never says what goes in a hole.** A hole is sized as modeled; hardware goes on the assembly. BOLT CIRCLE is a shape and passes. [gate: naming_warnings]
 
 ### Weldments
