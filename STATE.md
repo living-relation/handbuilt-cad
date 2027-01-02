@@ -19,6 +19,6 @@ Updated: 2027-01-02 -- Claude (drawings and tolerance blocks follow a modified I
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 Drawings and tolerance blocks follow ISO; 2027-01-02 The drawing sheet template sets the paper size; 2027-01-02 Assemblies get no tolerances (DECISIONS.md)
+- Latest_ADR: 2027-01-02 Drawings and tolerance blocks follow ISO; 2027-01-02 The drawing sheet template sets the paper size; 2027-01-02 A hole table tag stands in or right beside its own feature (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)

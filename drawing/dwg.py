@@ -412,13 +412,18 @@ def tol_class(process=None,material=None,t_mm=None,axis='z'):
 PRINT_MAX=1000      # mm: the largest size whose number a 3D print's block spells out, so both its classes fit the box
 
 def class_rows(cls,k,most=None):
-    """a class's lines in the block, three sizes to a line: '0.5 TO 6 ±0.1   TO 30 ±0.2   TO 120 ±0.3'; inches: the same sizes
-    and tolerances converted, sizes to 2 decimals and tolerances to 3."""
-    lo,bands=TOL_STD[cls]; bands=[b for b in bands if most is None or b[0]<=most]; f=lambda v:f"{v:g}"; t=f
+    """a class's lines in the block, three sizes to a line: '0.5 TO 6 ±0.1   TO 30 ±0.2   TO 120 ±0.3'. Inches: the same limits
+    converted, 3 decimals, never looser than the standard's millimeters: a tolerance is rounded down (0.2 mm = 0.0079 in prints
+    ±0.007), and so is the end of a range, which puts every 3-decimal size in the row its millimeters belong in."""
+    lo,bands=TOL_STD[cls]; bands=[b for b in bands if most is None or b[0]<=most]; f=up_=lambda v:f"{v:g}"
     if k=='in':
-        f,t=(lambda v,d=d:f"{math.floor(v/MM_PER_IN*10**d+.5)/10**d:.{d}f}" for d in (2,3))
-    cells=[(f"{f(lo)} " if i==0 else '')+f"TO {f(up)} ±{t(tol)}" for i,(up,tol) in enumerate(bands)]
+        f=lambda v:f"{math.floor(v/MM_PER_IN*1000+1e-6)/1000:.3f}"; up_=lambda v:f"{math.ceil(v/MM_PER_IN*1000-1e-6)/1000:.3f}"
+    cells=[(f"{up_(lo)} " if i==0 else '')+f"TO {f(up)} ±{f(tol)}" for i,(up,tol) in enumerate(bands)]
     return ['  '+'   '.join(cells[i:i+3]) for i in range(0,len(cells),3)]
+
+def class_head(what,cls,k):
+    """the line over a class's rows. ISO gives its limits in millimeters only, so an inch block says its numbers are converted."""
+    return f"{what}, {'CONVERTED FROM ' if k=='in' else ''}{cls}:"
 
 def class_covers(tol,size,k):
     """True when a printed size (a number in unit k) lies in the sizes of every ISO class the block text names."""
@@ -546,9 +551,9 @@ def tol_block(u=None,process=None,material=None,t_mm=None,angle=None,build_dir=F
     if k is None: return '\n'.join(["UNITS NOT SET: SEE MODEL","TOLERANCES:",ang,ISO_LINE])
     if process_kind(process)=='harness': return harness_tol_block(k)
     if print_columns(process,build_dir):
-        axes=[(f"{w}, {c}:",c) for w,c in (('WIDTH AND LENGTH (XY)',tol_class(process,material,t_mm,'xy')),('HEIGHT (Z)',tol_class(process,material,t_mm,'z')))]
+        axes=[(class_head(w,c,k),c) for w,c in (('WIDTH AND LENGTH (XY)',tol_class(process,material,t_mm,'xy')),('HEIGHT (Z)',tol_class(process,material,t_mm,'z')))]
     else:
-        c=tol_class(process,material,t_mm); axes=[(f"SIZES AND DISTANCES, {c}:",c)]
+        c=tol_class(process,material,t_mm); axes=[(class_head('SIZES AND DISTANCES',c,k),c)]
     rows=[l for head,c in axes for l in [head]+class_rows(c,k,PRINT_MAX if print_keys(process) else None)]
     end=[ang,ISO_LINE] if len(axes)==1 else [f"{ang}   {ISO_LINE}"]      # two classes: one line less, so the text stays readable
     return with_engrave(with_ground('\n'.join([_UNIT_HEAD[k]]+rows+end),process,k),process,k)

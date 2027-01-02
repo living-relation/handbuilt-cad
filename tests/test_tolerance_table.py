@@ -39,8 +39,8 @@ LOCKED_THICK = {'laser': (0.25, True, C), 'co2_laser': (0.25, True, C), 'punch':
 ONE = {k: LOCKED_PRINT_Z.get(k, c) for k, c in LOCKED_CLASS.items()}
 GENERIC_MM = ("DIMENSIONS ARE IN MILLIMETERS\nSIZES AND DISTANCES, ISO 2768-m:\n  0.5 TO 6 ±0.1   TO 30 ±0.2   TO 120 ±0.3\n"
               "  TO 400 ±0.5   TO 1000 ±0.8   TO 2000 ±1.2\n  TO 4000 ±2\nANGLES ±1°\nTOLERANCING ISO 8015")
-GENERIC_IN = ("DIMENSIONS ARE IN INCHES\nSIZES AND DISTANCES, ISO 2768-m:\n  0.02 TO 0.24 ±0.004   TO 1.18 ±0.008   TO 4.72 ±0.012\n"
-              "  TO 15.75 ±0.020   TO 39.37 ±0.031   TO 78.74 ±0.047\n  TO 157.48 ±0.079\nANGLES ±1°\nTOLERANCING ISO 8015")
+GENERIC_IN = ("DIMENSIONS ARE IN INCHES\nSIZES AND DISTANCES, CONVERTED FROM ISO 2768-m:\n  0.020 TO 0.236 ±0.003   TO 1.181 ±0.007   TO 4.724 ±0.011\n"
+              "  TO 15.748 ±0.019   TO 39.370 ±0.031   TO 78.740 ±0.047\n  TO 157.480 ±0.078\nANGLES ±1°\nTOLERANCING ISO 8015")
 LOCK_MSG = ("Tolerance block values are LOCKED (DRAWING-RULES 58). Change one only with a source that was read and the owner's yes: "
             "update the value here, in dwg and in the rules table together, with a DECISIONS.md line naming both.")
 
@@ -74,8 +74,8 @@ def test_every_process_prints_its_class_and_the_classs_own_numbers(key):
     i, m = dwg.tol_block('in', key), dwg.tol_block('mm', key)
     want = [b for b in LOCKED_STD[ONE[key]][1] if key not in LOCKED_PRINT_Z or b[0] <= 1000]      # a print's block ends at 1 m
     assert classes(i) == classes(m) == [ONE[key]] and numbers(m) == want
-    for (a, b), (c, d) in zip(numbers(i), want):       # inches: the same sizes and tolerances, converted
-        assert abs(a * 25.4 - c) <= .005 * 25.4 + 1e-9 and abs(b * 25.4 - d) <= .0005 * 25.4 + 1e-9
+    for (a, b), (c, d) in zip(numbers(i), want):       # inches: the same limits converted, never looser
+        assert 0 <= c - a * 25.4 + 1e-9 < .0255 and 0 <= d - b * 25.4 + 1e-9 < .0255
     assert len(numbers(i)) == len(want)
     for t in (i, m):
         lines = t.split('\n')
@@ -146,7 +146,7 @@ def test_mjf_has_one_class_in_every_direction(u):
 def test_a_print_with_its_build_direction_has_an_xy_and_a_z_class(key, u):
     """DRAWING-RULES 58c: width and length (XY) and height (Z) hold differently."""
     t = dwg.tol_block(u, key, build_dir=True); lines = t.split('\n')
-    assert classes(t) == [C, V] and 'WIDTH AND LENGTH (XY), ISO 2768-c:' in lines and 'HEIGHT (Z), ISO 2768-v:' in lines
+    assert classes(t) == [C, V] and all(f'{a}, {"CONVERTED FROM " if u == "in" else ""}{c}:' in lines for a, c in (('WIDTH AND LENGTH (XY)', C), ('HEIGHT (Z)', V)))
     assert lines[-1] == 'ANGLES ±1°   TOLERANCING ISO 8015' and dwg.tol_units(t) == {u}
     assert classes(dwg.tol_block(u, key)) == [V]      # no build direction: the height class, right for any size
 
@@ -290,3 +290,13 @@ def test_printed_part_drawing_with_build_direction(tmp_path, monkeypatch):
     assert not any('BUILD' in str(it[3]) for it in got[0].items if it[0] == 'tx')
     with pytest.raises(ValueError, match='model axis'):
         part.make_part(dict(spec, build_direction='sideways'), str(tmp_path / 'r.pdf'))
+
+
+@pytest.mark.parametrize('cls', list(dwg.TOL_STD))
+def test_no_inch_number_is_looser_than_iso(cls):
+    """the limits are converted, never rounded looser, and every 3-decimal inch size falls in the row its millimeters belong in."""
+    lo, bands = dwg.TOL_STD[cls]; text = ' '.join(dwg.class_rows(cls, 'in')); start = float(text.split()[0])
+    rows = [(float(a), float(b)) for a, b in re.findall(r'TO ([\d.]+) ±([\d.]+)', text)]
+    assert len(rows) == len(bands) and start * 25.4 >= lo
+    for (up, tol), (mm_up, mm_tol) in zip(rows, bands):
+        assert mm_tol - .0254 < tol * 25.4 <= mm_tol + 1e-9 and up * 25.4 <= mm_up + 1e-9 < (up + .001) * 25.4

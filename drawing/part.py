@@ -955,7 +955,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     check_typed(spec['pn'],sheets)      # a typed size that is not the model's: no drawing (DRAWING-RULES 50c)
     render(sheets,out_pdf,out_dxf,png_prefix)
     extra_ck=dict(process_kind='purchased' if bought(spec.get('process')) else pkind,die_notes_missing=die_notes_missing(spec.get('process'),spec.get('notes')),build_direction=dict(axis=str(spec.get('build_direction')).strip().upper(),view=getattr(sheets[0],'build_mark',None)) if spec.get('_build_dir') is not None else None,**proc_ck,tangent_lines_trimetric=iso_tan,layout_overlaps=lay,detail_scale_changed=dsc,**tsc,
-                  htable_problems=htp,naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,drafting_warnings=dfw,**edge_ck,**rm,**nf)
+                  htable_problems=htp,htable_tags_off=per('htable_tags_off'),htable_tags_moved=per('htable_tags_moved'),naming_warnings=nw,unclear_dims=ucd,dim_crossings=dcx,drafting_warnings=dfw,**edge_ck,**rm,**nf)
     extra_ck.update(gate.from_spec(spec,'part',len(sheets))); extra_ck['model']=gate.model_print(_load_solid(dict(spec),as_filed=True),spec['file'])
     extra_ck.update(company_row=cr['report'],sheets=len(sheets),units_source=spec.get('_units_src'),units_warnings=spec.get('_units_warn') or [],
                     material_from=spec.get('_material_src'),model_material=spec.get('_model_material') or None,material_notes=spec.get('_material_notes') or [],
@@ -1431,6 +1431,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     _with_rec(partdims.ords,sh,V,dl,recs)
     for r_ in _with_rec(partdims.htable,sh,V,dl,recs): occ.add(r_)
     _with_rec(partdims.angs,sh,V,dl,recs)
+    import tabletags; sh.htable_tags_off=tabletags.check(sh,V,recs)      # DRAWING-RULES 52
     sh.table_sizes=[(p_,'XYZ'[int(np.argmax(np.abs(V[r_['view']].c)))],str(r_['size'])) for r_ in recs if r_['kind']=='htable' and r_.get('size') and r_['view'] in V for p_ in r_['points']]
     sh.note_sizes=[(p_,r_['text']) for r_ in recs if r_['kind']=='note' and r_.get('text') for p_ in r_['points']]
     for r_ in recs:

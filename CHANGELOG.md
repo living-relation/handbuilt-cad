@@ -2,13 +2,18 @@
 
 ## 2027-01-02: Drawings and tolerance blocks follow ISO standards, with three changes of our own
 
-- The tolerance block prints the ISO 2768 table for the part's process (ISO 13920 for welded parts) and says TOLERANCING ISO 8015. The size of a dimension picks its tolerance; its number of decimals no longer does. The ASME line is gone.
+- The tolerance block prints the ISO 2768 table for the part's process (ISO 13920 for welded parts) and says TOLERANCING ISO 8015. The size of a dimension picks its tolerance; its number of decimals no longer does. The ASME line is gone. ISO has millimeter limits only: an inch block says CONVERTED FROM ISO 2768-m, and no converted number is looser than the ISO one (0.2 mm prints 0.007).
 - Dimension values stay in the middle of their line. Inch sizes under 1 get a zero in front (0.375). A count prints with × (4× ⌀5).
 - A section, detail or view is named above it: `A-A`, `B (2:1)`. Tangent edges are thin solid lines. Dates print as 2027-01-02.
 - The border counts from the top left corner and has centering marks, and the title block has a DOCUMENT TYPE box.
 - The program picks only ISO scales (1:1, 1:2, 1:5, 1:10 ...), so some parts take a second sheet. A person can still type any scale.
 - Radii and chamfers only the view from below shows now get that view on a second sheet when sheet 1 has no room; before, they were listed as missing.
 - Kept, against ISO: the decimal point, the value in the middle of its dimension line, dashed bend lines. Also kept: 11 x 17 sheets, third angle, and assemblies that refer to their component drawings.
+
+## 2027-01-02: Every hole table tag stands at its own hole
+
+- A tag that was put nearer to another hole or slot than to its own now goes into its own hole or right beside it. Where the letters don't fit, the tags of that table get a little smaller, or the tag gets a leader to its hole. Tags that already read right stay where they were.
+- The drawing check reads the finished sheet and holds the drawing when a tag still reads as another hole's. Before, it passed seven such tags on a fuse box drawing.
 
 ## 2027-01-02: Assemblies get no tolerances, and drawings get fewer notes and checks
 
