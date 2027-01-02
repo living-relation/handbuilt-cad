@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027-01-02: Hole table tags no longer print on the edge of a small hole
+
+- A tag that nobody placed by hand moves just clear of its hole when a line would run through its letters. Places typed by an engineer stay.
+
 ## 2027-01-02: Hole table tags that already stand beside their hole stay put
 
 - A tag right beside its own hole was moved when another slot happened to be a little nearer off its corner. It now stays where it was put.
