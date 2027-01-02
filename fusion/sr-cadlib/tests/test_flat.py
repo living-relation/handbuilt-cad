@@ -10,12 +10,17 @@ import pytest
 from sr_cadlib import export_flat, flat
 
 
+class _Edges(list):
+    count = property(len)
+
+
 def _comp(with_flat=True, rule=True):
     p = lambda x, y, z: NS(x=x, y=y, z=z)
     body = NS(volume=12.5, area=90.0, isSheetMetal=True)
     edge = NS(startVertex=NS(geometry=p(1, 0, .2)), endVertex=NS(geometry=p(1, 5, .2)))
+    under = NS(startVertex=NS(geometry=p(1, 0, .05)), endVertex=NS(geometry=p(1, 5, .05)))      # the same line on the other face, as Fusion has it
     top = NS(pointOnFace=p(0, 0, .2), evaluator=NS(getNormalAtPoint=lambda q: (True, p(0, 0, 1))))
-    fp = NS(foldedBody=body, flatBody="flat body", topFace=top, bendLinesBody=NS(edges=[edge]),
+    fp = NS(foldedBody=body, flatBody="flat body", topFace=top, bendLinesBody=NS(edges=_Edges([edge, under])),
             getBendInfo=lambda e: (True, True, math.pi / 2))
     return NS(name="Bracket", flatPattern=fp if with_flat else None, bRepBodies=[body],
               activeSheetMetalRule=NS(name="Steel (mm)", kFactor=.44, bendRadius=NS(value=.2), thickness=NS(value=.15)) if rule else None)

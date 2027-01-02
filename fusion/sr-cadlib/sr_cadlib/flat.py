@@ -77,13 +77,19 @@ def export_flat(comp: Any, step_path: str) -> str:
         ok, n = flat.topFace.evaluator.getNormalAtPoint(flat.topFace.pointOnFace)
         if not ok:
             raise RuntimeError("Fusion gave no normal for the flat pattern's top face")
+        o = flat.topFace.pointOnFace
+        on_top = lambda p: abs((p.x - o.x) * n.x + (p.y - o.y) * n.y + (p.z - o.z) * n.z) < 1e-4
         bends = []
         for e in flat.bendLinesBody.edges if flat.bendLinesBody else []:
+            if not on_top(e.startVertex.geometry):  # Fusion draws every bend line on both faces of the sheet
+                continue
             ok, up, angle = flat.getBendInfo(e)
             if not ok:
                 raise RuntimeError("Fusion gave no angle for a bend line of " + comp.name)
             bends.append({"p0": _mm(e.startVertex.geometry), "p1": _mm(e.endVertex.geometry), "up": bool(up),
                           "angle": round(math.degrees(angle), 6)})
+        if flat.bendLinesBody and flat.bendLinesBody.edges.count and not bends:
+            raise RuntimeError("Fusion has no bend line on the flat pattern's top face: " + comp.name)
         _step_of_body(flat.flatBody, stem + "-flat.step")
         rec.update(step=os.path.basename(stem) + "-flat.step", top=[n.x, n.y, n.z], bends=bends)
     path = stem + "-flat.json"
