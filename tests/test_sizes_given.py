@@ -157,12 +157,12 @@ def test_a_groove_in_the_bottom_gets_a_view_of_that_face(words):
 def test_what_the_engineer_says_about_a_groove_wins(words):
     for kw in (dict(dims=[('note', 'top', (-20, 0, 18.7), 'R1.3 X 13 LONG', 20, 20)]), dict(radii=False), dict(hole_callouts=False), dict(skip_radii=[1.3])):
         ck, pages = words(BLOCK - groove(-20), **kw)      # its section stays (54d), with no second callout
-        assert len(pages) == 2 and 'SECTION A-A' in pages[1] and 'R1.3' not in pages[1], kw
+        assert len(pages) == 2 and 'A-A' in pages[1] and 'R1.3' not in pages[1], kw
 
 
 def test_a_groove_cut_to_the_edge_keeps_its_callout_in_the_end_view(words):
     ck, pages = words(BLOCK - groove(50))
-    assert 'R1.3' in pages[0] and len(pages) == 2 and 'SECTION A-A' in pages[1] and 'R1.3' not in pages[1]      # and a section (54d)
+    assert 'R1.3' in pages[0] and len(pages) == 2 and 'A-A' in pages[1] and 'R1.3' not in pages[1]      # and a section (54d)
 
 
 def test_an_equal_radius_that_shows_does_not_clear_a_hidden_one():

@@ -1903,6 +1903,20 @@ def _obstacles(sh,hatch=True):
     for r in sh.rects: G.append(sbox(*r))
     return G
 
+def letter_box(q): return sbox(q[0]-2.2,q[1]-2.7,q[0]+2.2,q[1]+2.7)      # a detail's letter at page point q
+
+def on_hatch(sh,bx):
+    """does this page box lie on a cut face's hatching?"""
+    return any(SPoly(it[1][0],it[1][1:]).buffer(0).intersects(bx) for it in sh.items if it[0]=='ha' and len(it[1][0])>2)
+
+def open_hatch(sh,bx):
+    """leave the hatching out of this page box, so a letter on a cut face reads; the part's own lines stay."""
+    out=[]
+    for it in sh.items:
+        if it[0]!='ha' or len(it[1][0])<3 or not (p:=SPoly(it[1][0],it[1][1:]).buffer(0)).intersects(bx): out.append(it); continue
+        g=p.difference(bx); out+=[('ha',[np.asarray(r.coords,float) for r in (q.exterior,*q.interiors)],*it[2:]) for q in getattr(g,'geoms',[g]) if q.geom_type=='Polygon' and not q.is_empty]
+    sh.items[:]=out
+
 def draw_detail(sh,pv,dt):
     from shapely.strtree import STRtree
     from shapely.geometry import box as sbox
@@ -1996,15 +2010,16 @@ def draw_detail(sh,pv,dt):
     sh.circle(cpg,Rp,'detail')
     sh.pl(path,'thin')
     # label on the parent circle, away from leader and geometry
-    ins=bool(dt.get('inside')); G2=_obstacles(sh,hatch=not ins); tree2=STRtree(G2); bestl=None      # inside a cut the letter stands on the hatch, on a white patch, clear of every line
+    ins=bool(dt.get('inside')); G2=_obstacles(sh,hatch=False); tree2=STRtree(G2); bestl=None      # clear of every line first, then clear of the hatch; the hatch is left out behind a letter that must stand on it
     for ang in np.linspace(0,2*np.pi,24,endpoint=False):
         v=np.array([np.cos(ang),np.sin(ang)])
         if v@u>0.5: continue
         q=cpg+v*(Rp+(4.2 if ins else 3.2)); m=1.0 if ins else 0.0
         bx=sbox(q[0]-2.2-m,q[1]-2.7-m,q[0]+2.2+m,q[1]+2.7+m)
         n=sum(G2[k].intersects(bx) for k in tree2.query(bx))
-        sc_=n*100-(v@np.array([0.6,0.8]))
+        sc_=n*100+30*(not ins and on_hatch(sh,bx))-(v@np.array([0.6,0.8]))
         if bestl is None or sc_<bestl[0]: bestl=(sc_,q)
+    if not ins: open_hatch(sh,letter_box(bestl[1]))
     sh.txt(*bestl[1],lab,h=4.5,bold=True,bg=ins)
     _detail_body(sh,pv,dt,px,py)
     dt['_placed']=(px,py)
@@ -2018,6 +2033,6 @@ def _detail_at(sh,pv,dt,cpg,Rp):
     sh.circle(cpg,Rp,'detail')
     sh.pl([cpg+u*(Rp+0.3),c-u*(Rd+0.3)],'thin')
     lo=dt.get('lab_off',(-(Rp+3.2)*0.7,(Rp+3.2)*0.7))
-    sh.txt(cpg[0]+lo[0],cpg[1]+lo[1],dt['label'],h=4.5,bold=True)
+    q=(cpg[0]+lo[0],cpg[1]+lo[1]); open_hatch(sh,letter_box(q)); sh.txt(*q,dt['label'],h=4.5,bold=True)
     _detail_body(sh,pv,dt,c[0],c[1])
     dt['_placed']=tuple(c)

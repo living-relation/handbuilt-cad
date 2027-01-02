@@ -8,6 +8,7 @@
 - The border counts from the top left corner and has centering marks, and the title block has a DOCUMENT TYPE box.
 - The program picks only ISO scales (1:1, 1:2, 1:5, 1:10 ...), so some parts take a second sheet. A person can still type any scale.
 - Radii and chamfers only the view from below shows now get that view on a second sheet when sheet 1 has no room; before, they were listed as missing.
+- The hatching is left out behind the letter of a detail circle, so the letter reads.
 - The check names a detail circle that holds nothing small to enlarge. A snap ring groove in a bore is no longer called out as a counterbore: its diameter stands in the section, and its width where you put it, in the detail or the section.
 - Kept, against ISO: the decimal point, the value in the middle of its dimension line, dashed bend lines. Also kept: 11 x 17 sheets, third angle, and assemblies that refer to their component drawings.
 

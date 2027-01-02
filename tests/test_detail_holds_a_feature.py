@@ -28,3 +28,13 @@ def test_a_snap_ring_groove_is_sized_once_in_its_detail(words):
 
 def test_without_sizes_in_the_detail_the_section_places_the_groove(words):
     _, (one,) = words(HOUSING, section=CUT, details=[GROOVE]); assert {'15', '16.85', '⌀32.5'} <= set(one)
+
+
+def test_no_hatch_behind_the_letter_of_a_detail(words, monkeypatch):
+    import dwg
+    import part
+    got = []; real = dwg.render
+    monkeypatch.setattr(dwg, 'render', lambda sheets, *a, **k: (got.extend(sheets), real(sheets, *a, **k))[1]); monkeypatch.setattr(part, 'render', dwg.render, raising=False)
+    words(HOUSING, section=CUT, details=[GROOVE]); sh = got[0]
+    (x, y), = [(i[1], i[2]) for i in sh.items if i[0] == 'tx' and i[3] == 'B' and i[4] == 4.5]
+    assert any(i[0] == 'ha' for i in sh.items) and not part.on_hatch(sh, part.letter_box((x, y)).buffer(-.01))
