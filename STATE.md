@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: f5d9b05
-Updated: 2027-01-02 -- Claude (repo cleanup and triage: open work filed as GitHub issues; question V1 is open)
+Last_Verified_SHA: b319d54
+Updated: 2027-01-02 -- Claude (the toolkit owns its drawing values and never copies from the vault; question V1 is open)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -19,6 +19,6 @@ Updated: 2027-01-02 -- Claude (repo cleanup and triage: open work filed as GitHu
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 The word ASSEMBLY on a parts list row is no process; 2027-01-02 A typed callout's width and depth count; 2027-01-02 A round-bottom groove is placed and its radius goes in a section (DECISIONS.md)
+- Latest_ADR: 2027-01-02 This toolkit owns its drawing values and never copies from the vault; 2027-01-02 The word ASSEMBLY on a parts list row is no process; 2027-01-02 A typed callout's width and depth count (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)
