@@ -434,3 +434,9 @@ One dated line per decision, newest last. CAD rules live in `CAD-RULES.md` and p
   - **Tests:** `tests/test_assembly_notes.py`
 - 2027-01-02: A drawing check never looks at what the model owns (DRAWING-RULES 111a). The checks of screw direction, stainless fasteners and how an assembly's parts are made are removed; a modeled thread that can't be drawn plainly is only recorded. The owner, 2027-01-02 11:18 ET: "Drawing checks should never check things that are owned by the model, such as screw directions."
   - **Tests:** `tests/test_drawing_gate.py`, `tests/test_exploded_rows.py`, `tests/test_fastener_pns.py`
+- 2027-01-02: Every groove gets a section view (DRAWING-RULES 54d, new; widens 54c and 49a). What counts as a groove, one section for all it cuts, and sizes only where none is given yet are agent picks.
+  - Drawing look: an added sheet with a section across the grooves. The owner, 2027-01-02: "all grooves get a section view" (13:14 ET, a comment on the list of rule changes)
+  - **Tests:** `tests/test_grooves.py`
+- 2027-01-02: One sheet note may give the depth and font of all engraved text (DRAWING-RULES 50d, spec `engraved_note`). The engineer chooses it; the size goes in when it is the same for all, and a text that differs keeps its full callout (agent picks).
+  - Drawing look: the callouts of engraved text, and a note. The owner, 2027-01-02: "a note on the drawing may specify depth and font for all machined text on the model" (13:15 ET, a comment on the list of rule changes)
+  - **Tests:** `tests/test_engraved_text.py`

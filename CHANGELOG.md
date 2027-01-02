@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-02: Every groove gets a section view, and one note can cover all engraved text
+
+- Every groove of a machined part is shown in a section across it: flat, round, V or dovetail, straight or all the way round, even when another view shows its end. The section also places its sides and its bottom when nothing else on the drawing does. One section serves all the grooves it cuts.
+- `engraved_note: True` prints one note, `ALL ENGRAVED TEXT: FONT ARIAL, SIZE 16, 0.5 DEEP.`, and each text it covers is called out by its letters only. A text that differs keeps its full callout. Without it nothing changes.
+- The label of a section view no longer touches long values under a small view.
+
 ## 2027-01-02: Assemblies get no tolerances, and drawings get fewer notes and checks
 
 - The tolerance block of every assembly and sub-assembly, and of an assembled circuit board, says REFER TO COMPONENT DRAWINGS. Cables and harnesses keep their own block. Nobody is asked any more how an assembly's parts are made.
