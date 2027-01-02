@@ -140,10 +140,59 @@ def test_a_screw_backs_out_along_its_axis_head_first():
     assert _move(scr(), (0, 0, -30)) == [(1, 'wrong_way')] and _move(scr(up=False), (0, 0, 30)) == [(1, 'wrong_way')]
     assert _move(scr(), (30, 0, 0)) == [(1, 'not_along_axis')]
     assert _move(scr(), [(0, 0, 30), (30, 0, 0)]) == [] and _move(scr(), [(30, 0, 0), (0, 0, 30)]) == [(1, 'not_along_axis')]
-    assert _move(scr(), (30, 0, 0), (30, 0, 0)) == []            # it rides along in the cover that takes the same path
+    assert _move(scr(), (30, 0, 0), (30, 0, 0)) == [(1, 'not_along_axis')]      # a cover elsewhere on the same path does not hold it
     assert _move(scr(set_=True), (0, 0, -30)) == []              # no head: either end
     nut = _row(Box(7, 7, 3) - Cylinder(2, 3), desc='Hex Nut, M4 x 0.7')
     assert _move(nut, (0, 0, -30)) == [] and _move(nut, (0, 30, 0)) == [(1, 'not_along_axis')]
+
+
+SCREW = 'Socket Head Screw, M4 x 0.7'
+
+
+def _plate(z0, z1, size=20):
+    """a plate with a clearance hole for the screw of _screw() (its shank is z -6 to 6, its head above that)."""
+    return Pos(0, 0, (z0 + z1) / 2) * (Box(size, size, z1 - z0) - Cylinder(2.2, 50))
+
+
+def _with(vec, parts, base=(), up=True, **kw):
+    """problems of item 1, a screw that takes the same path as `parts`, with `base` left in place."""
+    its = [_row(_screw(up=up), desc=SCREW, **kw)] + [dict(item=k + 2, qty=1, desc='PLATE', shapes=[p]) for k, p in enumerate([*parts, *base])]
+    n = len(parts)
+    st = dict(move=[(k + 1, vec) for k in range(n + 1)], base=[k + 2 for k in range(n, n + len(base))])
+    return [(p['item'], p['problem']) for p in explode.check(its, [('V', st)])]
+
+
+def test_a_screw_that_moves_with_another_part_is_checked_when_something_else_holds_it():
+    cover, under, lug = _plate(3, 6), _plate(-4, 3), _plate(-5, -4)
+    assert _with((30, 0, 0), [cover]) == [] and _with((0, 0, -30), [cover]) == []          # fitted in its cover before this step
+    assert _with((0, 0, 30), [cover], [under]) == []                                       # backs out with its cover
+    assert _with((30, 0, 0), [cover], [under]) == [(1, 'not_along_axis')]                  # sideways out of the part under it
+    assert _with((0, 0, -30), [lug], [under]) == [(1, 'wrong_way')]                        # the head would go through that part
+    slot = under - Pos(10, 0, 0) * Box(20, 4.4, 50)
+    assert _with((-30, 0, 0), [cover], [slot]) == []                                       # an open slot lets it out sideways
+
+
+def test_every_copy_of_a_screw_is_checked():
+    a, b = _screw(), _screw(x=40, up=False)          # the second one has its head below
+    row = dict(item=1, qty=2, pn='P-1', desc=SCREW, shapes=[a, b])
+    got = explode.check([row], [('V', dict(move=[(1, (0, 0, 30))]))])
+    assert [(p['problem'], [w[0] for w in p['where']]) for p in got] == [('wrong_way', [40.0])]
+    assert 'Copies at' not in explode.WHY['wrong_way'] and explode.report('T-1', got)['explode_problems'][0]['rule'] == '25b'
+    each = lambda u, v: [p['problem'] for p in explode.check([row], [('V', dict(custom=[(1, a, u), (1, b, v)]))])]
+    assert each(UP, (0, 0, -40)) == [] and each(UP, UP) == ['wrong_way'] and each((0, 0, -40), UP) == ['wrong_way'] * 2
+    lying = Pos(40, 0, 0) * Rotation(0, 90, 0) * _screw()
+    row = dict(row, shapes=[a, lying])
+    assert [p['problem'] for p in explode.check([row], [('V', dict(move=[(1, UP)]))])] == ['not_along_axis']
+
+
+def test_a_bolt_dropped_in_head_first_backs_out_point_first_when_its_row_says_why():
+    why = dict(head_first='head sits in the pocket, nut on top')
+    down, up = (0, 0, -30), (0, 0, 30)
+    assert _with(up, [], up=False) == [(1, 'wrong_way')] and _with(up, [], up=False, **why) == []
+    assert _with(down, [], up=False, **why) == [(1, 'wrong_way_head_first')]
+    assert _with(up, [], up=False, head_first=True) == _with(up, [], up=False, head_first=' ') == [(1, 'wrong_way')]       # no reason given
+    row = _row(_screw(), desc=SCREW, **why)
+    assert explode.report('T-1', [], items=[row, _row(Box(1, 1, 1), **why)])['head_first_screws'] == [dict(item=1, why=why['head_first'])]
 
 
 def test_a_turned_part_is_refused():

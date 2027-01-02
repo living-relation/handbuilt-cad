@@ -99,6 +99,7 @@ SHEET_METAL = {
     'cutouts_not_sized': ('81a', 'cutout has no full size on the flat pattern', 'draw its curve as arcs, or accept that the 3D model gives it', REVIEW),
 }
 NOT_GATED = {
+    'head_first_screws': "rows whose 'head_first' says the screw is dropped in head first; each was checked to back out point first (25b)",
     'typed_scales': 'the scales a person typed; one that does not fit is in typed_scale_problems (44b)',
     'material_notes': 'the owner, 2026-12-26: "model by default. User may overwrite in drawing editor"; a person\'s typed material prints and is only noted (42)',
     'view_follow_warnings': 'the view is drawn as its parent is; only the setting was not used (14)',

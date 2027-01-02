@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-01: The drawing check no longer holds a clean assembly drawing for its relay and part names
+
+- A name that only ends like a standard (relay K-EPS-EN, terminal 30) is not read as one, and neither is a view name.
+- A part number such as ST185-FB-115/-116 in the parts list is not read as a size with a tolerance.
+- Exploded views: every copy of a screw is checked for the way it backs out, also one that moves along with another part.
+- A bolt that is dropped in head first can say so in its parts list row; it then has to back out point first.
+
 ## 2026-12-29: The mm tolerance block matches what other shops publish
 
 - Machined metal, assemblies, router, thin laser and thin punched parts: ±0.5 / ±0.25 / ±0.13 for whole, one and two decimals (was ±2 / ±0.3 / ±0.13).
