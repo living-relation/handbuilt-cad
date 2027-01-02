@@ -104,7 +104,7 @@ SHEET_METAL = {
 }
 NOT_GATED = {
     'leaders_over_parts': 'the owner, 2027-01-01: a balloon leader keeps off other parts of an exploded view where a free place exists; where none does it is a note, never a stop (24a)',
-    'mesh_body_warnings': 'a curve that was cut into flats draws as the curve; a note, never a hold (16c; the owner, 2027-01-02: "No warnings")',
+    'mesh_body_warnings': 'a curve that was cut into flats draws as the curve; a note, never a hold (16c; the owner, 2027-01-01: "No warnings")',
     'mesh_parts': "the owner, 2027-01-01: a mesh part in an assembly \"has to be there. Why would you hold it?\"; how each was drawn, or that it was left out (16g)",
     'head_first_screws': "rows whose 'head_first' says the screw is dropped in head first; each was checked to back out point first (25b)",
     'typed_scales': 'the scales a person typed; one that does not fit is in typed_scale_problems (44b)',

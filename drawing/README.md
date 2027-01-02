@@ -3,6 +3,10 @@
 - Drawing engine (build123d + OCCT hidden-line removal): `part.py` (part drawings, one or more sheets), `partdims.py` (ordinates, hole tables, angle dimensions), `asm.py` (assemblies), `dwg.py` (sheet, title block, rev log table), `feat.py`, `hw.py`.
 - `viewjobs.py` - slow assembly drawings: asks the user first (`SpeedQuestion`, spec `speed`), then draws several views at once within the free cores and memory, and keeps finished views so only changed ones are drawn again; same lines either way. Tests: `tests/test_viewjobs.py`.
 - `sheetmetal.py`, `unfold.py` - sheet metal parts and weldments (DRAWING-RULES 74-103); `unfold.py` lays the formed model flat and gives its bend list (86a). Tests: `tests/test_sheetmetal.py`, `tests/test_unfold.py`.
+- `asked.py` - what goes on a drawing only when a person asked: build steps, a bought part's drawing, a finish (DRAWING-RULES 40b, 40c, 43a). Tests: `tests/test_install_steps.py`, `tests/test_made_any_way.py`.
+- `finishes.py` - the finish list and its wordings (43a); `python drawing/finishes.py` prints it. Tests: `tests/test_finish_list.py`.
+- `meshparts.py` - a part of an assembly that only comes as a mesh (16g). Tests: `tests/test_mesh_in_assembly.py`.
+- `offparts.py` - balloon leaders off the other parts of an exploded view (24a). Tests: `tests/test_leader_off_parts.py`.
 - `ktable.py` - the user's own K factor table, `k-factors.csv` in their project or models folder (DRAWING-RULES 83a). Tests: `tests/test_k_table.py`.
 - `gate.py` - is this drawing ready? Turns the check report into open items, a READY / NOT READY line and an exit code (DRAWING-RULES 111); `textcheck.py` reads the words typed into a spec (13b, 42, 110). Tests: `tests/test_drawing_gate.py`, `tests/test_drawing_gate_engine.py`.
 - `typed.py` - the decimals the engineer typed, for the printed sizes (DRAWING-RULES 50a). Tests: `tests/test_model_decimals.py`.

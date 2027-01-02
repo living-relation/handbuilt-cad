@@ -203,7 +203,7 @@ def test_blank_comes_from_the_model_or_the_supplied_flat(tmp_path):
 
 @pytest.mark.parametrize('supplied', [False, True])
 def test_a_model_that_cannot_be_unfolded_is_drawn_without_a_flat_pattern(tmp_path, capsys, supplied):
-    """rule 86a (the owner, 2027-01-02: "Drawings will be made when requested", and nothing but the model may show): the formed part is
+    """rule 86a (the owner, 2027-01-01: "Drawings will be made when requested", and nothing but the model may show): the formed part is
     drawn with its holes sized on it. A supplied flat nobody can check against the model is not drawn."""
     import fitz
     import part

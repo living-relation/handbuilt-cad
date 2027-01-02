@@ -167,7 +167,7 @@ def test_assembly_reports_carry_the_entries_the_skill_reads(tmp_path):
 
 @pytest.mark.parametrize('who', [None, {}, dict(build_steps=''), dict(build_steps='CLAUDE')])
 def test_build_steps_are_drawn_only_when_somebody_asks(tmp_path, who):
-    """rule 40b (the owner, 2027-01-02: "You don't do this kind of thing unless asked. You show the models. You show exploded views")."""
+    """rule 40b (the owner, 2027-01-01: "You don't do this kind of thing unless asked. You show the models. You show exploded views")."""
     import asked
     with pytest.raises(asked.NotAskedFor, match='build step sheets'):
         asm.make_assembly(dict(title='BOX', pn='T-24', items=_items(), units='mm', stage_sheets=[GOOD], asked_for=who), str(tmp_path / 'a.pdf'))

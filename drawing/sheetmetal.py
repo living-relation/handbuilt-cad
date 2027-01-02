@@ -2,7 +2,7 @@
 
 What is here:
   - the gauge table, which names a model's thickness where it is a gauge; the model is never checked against it or against any other
-    design guideline (the owner, 2027-01-02: "Models drive the drawing, not the other way around"; rules 74, 75, 86)
+    design guideline (the owner, 2027-01-01: "Models drive the drawing, not the other way around"; rules 74, 75, 86)
   - the title-block MATERIAL line and the sheet-metal and weldment tolerance blocks
   - bend allowance / deduction, the blank unfolded from the formed model (unfold.py), the flat-pattern sheet (bend lines, bend table, ordinates)
   - ISO 2553:2019 system B weld symbols, the weld symbol key, the cut list, and make_weldment()
@@ -188,7 +188,7 @@ def match_gauge(material, t_mm):
 def gauge_from_model(material, t_mm, named=None):
     """the gauge row for a model's measured thickness: the size whose band holds it. named: the gauge the spec or the model's sheet
     metal rule gives; it counts only when it agrees with the model. No size, or more than one that could be it: the drawing gives the
-    model's thickness alone and names no gauge. The model is never held to a stock size (the owner, 2027-01-02; rules 74, 75)."""
+    model's thickness alone and names no gauge. The model is never held to a stock size (the owner, 2027-01-01; rules 74, 75)."""
     hits = match_gauge(material, t_mm)
     if named is not None:
         r = gauge(material, named)
@@ -660,7 +660,7 @@ def formed_callouts(spec, proc, sm, typed):
 
 def _outline(wire):
     """(x, y) points round a wire: every corner exactly, curves in 0.1 mm steps. Even steps alone cut a sharp corner by up
-    to .05 mm, which showed in the distances printed (and accepted, rule 99)."""
+    to .05 mm, which showed in the distances printed."""
     runs = []
     for e in wire.edges():
         k = 1 if e.geom_type.name == 'LINE' else max(8, int(e.length / 0.1))
@@ -1531,7 +1531,7 @@ def part_setup(spec):
 # ---------------------------------------------------------------- which K (rules 83, 83a)
 def k_not_looked_for(sm, src):
     """[what is open] when the blank is worked out with a K that is not the model's and nobody looked for the model's (rule 83b; the
-    owner, 2027-01-02: "It must come from the model by default if it's there"). A STEP file does not carry K, so the job reads it in the CAD
+    owner, 2027-01-01: "It must come from the model by default if it's there"). A STEP file does not carry K, so the job reads it in the CAD
     program and passes sheet_metal['model_k'], None when the model has none."""
     if src in ('engineer', 'model', 'flat') or 'model_k' in sm or (sm.get('bends') is not None and not len(sm['bends'])):
         return []

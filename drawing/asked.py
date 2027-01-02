@@ -1,4 +1,4 @@
-"""What goes on a drawing only when a person asked for it (DRAWING-RULES 40b; the owner, 2027-01-02: "You don't do this kind of thing unless
+"""What goes on a drawing only when a person asked for it (DRAWING-RULES 40b; the owner, 2027-01-01: "You don't do this kind of thing unless
 asked. You show the models. You show exploded views").
 
 Spec `asked_for`: {'build_steps': 'AB'}: what was asked for, and the initials of the person who asked, never an agent's.

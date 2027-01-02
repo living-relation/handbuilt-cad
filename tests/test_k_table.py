@@ -60,7 +60,7 @@ def test_order_part_k_then_model_k_then_table_then_usual(tmp_path):
 
 
 def test_the_models_k_is_looked_for_first(tmp_path):
-    """rule 83b (the owner, 2027-01-02: "It must come from the model by default if it's there"): a K from the table or the usual K holds the
+    """rule 83b (the owner, 2027-01-01: "It must come from the model by default if it's there"): a K from the table or the usual K holds the
     drawing until someone has looked in the model; None says that it has none."""
     import gate
     _table(tmp_path, 'steel,,0.44\n')

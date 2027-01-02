@@ -1,4 +1,4 @@
-"""Sheet metal and weldment drawings (DRAWING-RULES 74-97, 99, the owner's template of 2026-12-21): gauge table, MATERIAL
+"""Sheet metal and weldment drawings (DRAWING-RULES 74-97, the owner's template of 2026-12-21): gauge table, MATERIAL
 line, tolerance blocks, bend math, stock sheets, flat-pattern checks, ISO 2553 system B weld sizes, and the sample
 part (SM-101, formed sheet + FLAT PATTERN sheet) and weldment (WM-201) built end to end."""
 import json
@@ -112,7 +112,7 @@ def test_gauge_and_material_come_from_the_model(capsys):
 
 
 def test_the_sheet_never_prints_another_thickness_than_the_models():
-    """rules 74, 76 (the owner, 2027-01-02: "It must not be possible for the drawing to show anything but the model as it's designed,
+    """rules 74, 76 (the owner, 2027-01-01: "It must not be possible for the drawing to show anything but the model as it's designed,
     accurately"): in every metal and at any thickness, named gauge or not, MATERIAL starts with the model's own size."""
     for mk in SM.MATERIAL_CHOICES:
         for t in (.5, .6, .7, .8, .9, 1, 1.2, 1.25, 1.5, 1.6, 2, 2.3, 2.5, 3, 3.2, 4, 5):
@@ -209,7 +209,7 @@ JUDGING = ('DRAFT', 'OVERRIDE', 'ACCEPTED', 'MODEL PROBLEMS', 'MAKE IT', 'TOO CL
 
 @pytest.mark.parametrize('old', [{}, dict(mode='draft'), dict(mode='override', accepted=[dict(check='X', where=[0, 0], by='DG', date='2026-12-23', reason='x')])])
 def test_a_model_is_drawn_as_it_is_and_never_judged(tmp_path, capsys, old):
-    """rule 86 (the owner, 2027-01-02: "The drawing only must accurately show the model", "No warnings"): a bracket whose tab bends with no
+    """rule 86 (the owner, 2027-01-01: "The drawing only must accurately show the model", "No warnings"): a bracket whose tab bends with no
     reliefs, with a hole 1 mm from a bend, drawn from the model alone. Nothing on the sheet, in the report or in the printed lines says what is
     wrong with it, and an old spec's mode or accepted list changes nothing."""
     import geom as G, make_sample, part, fitz

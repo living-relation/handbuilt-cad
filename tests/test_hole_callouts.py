@@ -32,7 +32,7 @@ def _texts(groups):
     return [txt for (ax, txt) in groups]
 
 def test_a_shallow_blind_tap_is_called_out_as_it_is():
-    # thread 4, hole 8: both called out, and a drawing has no opinion on a short thread (the owner, 2027-01-02: "No warnings")
+    # thread 4, hole 8: both called out, and a drawing has no opinion on a short thread (the owner, 2027-01-01: "No warnings")
     solid = _box_hole(size_z=20, hole_d=3.3, hole_len=8, through=False)
     spec = dict(threads=M4, thread_depth={3.3: 4.0})
     groups, rgroups, flags = P.hole_callouts(solid, 'machined', spec)
