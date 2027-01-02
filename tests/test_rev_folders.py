@@ -1,4 +1,4 @@
-"""tools/rev.py: lettered version folders (A-Z skipping I, L, O, Q, then AA ...), clerical .NN, keep-two prune."""
+"""tools/rev.py: lettered version folders (A-Z skipping I, L, O, Q, then AA ...), clerical .NN, keep-newest prune."""
 import datetime as dt
 import os
 import sys
@@ -16,14 +16,20 @@ def mk(root, *names):
         (root / n).mkdir(parents=True)
 
 
+def mk_model(root, *names):
+    mk(root, *names)
+    for n in names:
+        (root / n / "part.step").write_text("x")
+
+
 def test_new_job_is_rev_a_then_b(tmp_path):
-    r1 = rev.create(tmp_path, "bracket", today=D)
-    assert r1 == tmp_path / "bracket" / "revA"
+    r1 = rev.create(tmp_path, "bracket", today=D, project="3D Printing")
+    assert r1 == tmp_path / "3D Printing" / "bracket" / "revA"
     s = (r1 / "SUMMARY.md").read_text()
     assert "bracket / revA" in s and "brand-new model" in s and "No .f3d, STL" in s and "Mass / material" in s
     (r1 / "SUMMARY.md").write_text("mine")
     r2 = rev.create(tmp_path, "bracket", today=D)
-    assert r2 == tmp_path / "bracket" / "revB" and (r1 / "SUMMARY.md").read_text() == "mine"
+    assert r2 == tmp_path / "3D Printing" / "bracket" / "revB" and (r1 / "SUMMARY.md").read_text() == "mine"
 
 
 def test_existing_job_names_are_kept(tmp_path):
@@ -107,7 +113,7 @@ def test_never_reuse_or_go_back(tmp_path):
 
 
 def test_never_overwrites(tmp_path, monkeypatch):
-    r1 = rev.create(tmp_path, "x", today=D)
+    r1 = rev.create(tmp_path, "x", today=D, project="P")
     monkeypatch.setattr(rev, "next_rev", lambda *a, **k: "revA")
     with pytest.raises(FileExistsError):
         rev.create(tmp_path, "x", today=D)
@@ -116,53 +122,122 @@ def test_never_overwrites(tmp_path, monkeypatch):
 
 def test_cli_exit_codes(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("MODELS_DIR", str(tmp_path))
-    assert rev.main(["bracket"]) == 0
-    assert capsys.readouterr().out.strip().endswith(os.path.join("bracket", "revA"))
+    assert rev.main(["bracket", "--project", "P"]) == 0
+    assert capsys.readouterr().out.strip().endswith(os.path.join("P", "bracket", "revA"))
     mk(tmp_path / "old_1009", "rev2")
     assert rev.main(["old_1009"]) == 2
     assert "numeric" in capsys.readouterr().err
     assert rev.main(["bracket", "--apply"]) == 2
 
 
-def test_prune_keeps_two_versions_and_scans(tmp_path):
+def test_prune_keeps_the_newest_version_and_scans(tmp_path):
     job = tmp_path / "bracket-revD"
-    mk(job, "revB", "revC", "revC.01", "revB.01", "revD", "rev2")
-    assert rev.prune_revs(job) == (["rev2", "revB", "revB.01"], [])
+    mk_model(job, "revB", "revC", "revC.01", "revB.01", "revD", "rev2")
+    assert rev.prune_revs(job) == (["rev2", "revB", "revB.01", "revC", "revC.01"], [])
     (job / "revB" / "scan.ply").write_text("cloud")
     drop, scans = rev.prune_revs(job, apply=True)
-    assert drop == ["rev2", "revB.01"] and scans == ["revB"]
+    assert drop == ["rev2", "revB.01", "revC", "revC.01"] and scans == ["revB"]
     assert (job / "revB" / "scan.ply").is_file() and not (job / "rev2").exists()
-    assert all((job / n).is_dir() for n in ("revC", "revC.01", "revD"))
+    assert sorted(p.name for p in job.iterdir()) == ["revB", "revD"]
 
 
 def test_prune_numeric_versions_sort_by_number(tmp_path):
     job = tmp_path / "filament-cabinet-rev3f"
-    mk(job, "rev2", "rev3", "rev3e", "rev3f", "rev10")
-    assert rev.prune_revs(job)[0] == ["rev2", "rev3", "rev3e"]      # rev10 and rev3f newest
-    mk(job, "revA")
-    assert rev.prune_revs(job)[0] == ["rev2", "rev3", "rev3e", "rev3f"]   # letters come after numbers
+    mk_model(job, "rev2", "rev3", "rev3e", "rev3f", "rev10")
+    assert rev.prune_revs(job)[0] == ["rev2", "rev3", "rev3e", "rev3f"]      # rev10 is the newest
+    mk_model(job, "revA")
+    assert rev.prune_revs(job)[0] == ["rev10", "rev2", "rev3", "rev3e", "rev3f"]   # letters come after numbers
 
 
 def test_prune_cli_lists_then_applies(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("MODELS_DIR", str(tmp_path))
     job = tmp_path / "spacer-revC"
-    mk(job, "revA", "revB", "revC")
+    mk_model(job, "revA", "revB", "revC")
     assert rev.main(["spacer", "--prune"]) == 0
     assert "would drop" in capsys.readouterr().out and (job / "revA").is_dir()
     assert rev.main(["spacer-revC", "--prune", "--apply"]) == 0
-    assert not (job / "revA").exists() and (job / "revB").is_dir()
+    assert [p.name for p in job.iterdir()] == ["revC"]
 
 
 def test_one_letter_a_day(tmp_path, monkeypatch, capsys):
     """the owner, 2026-12-26: "we can make it so we can only create one letter revision per day or per session" (DRAWING-RULES 4a)."""
     import datetime
     monkeypatch.setenv("MODELS_DIR", str(tmp_path))
-    assert rev.main(["plate"]) == 0 and capsys.readouterr().out.strip().endswith("revA")
-    assert rev.made_today(tmp_path / "plate") == tmp_path / "plate" / "revA"
+    assert rev.main(["plate", "--project", "P"]) == 0 and capsys.readouterr().out.strip().endswith("revA")
+    assert rev.made_today(tmp_path / "P" / "plate") == tmp_path / "P" / "plate" / "revA"
     assert rev.main(["plate"]) == 0                                   # a second change today: the same folder, no new letter
     io = capsys.readouterr(); assert io.out.strip().endswith("revA") and "one letter a day" in io.err
-    assert sorted(p.name for p in (tmp_path / "plate").iterdir()) == ["revA"]
+    assert sorted(p.name for p in (tmp_path / "P" / "plate").iterdir()) == ["revA"]
     assert rev.main(["plate", "--new-letter"]) == 0 and capsys.readouterr().out.strip().endswith("revB")
-    old = tmp_path / "old"; rev.create(tmp_path, "old", today=datetime.date.today() - datetime.timedelta(days=1))
+    old = tmp_path / "P" / "old"; rev.create(tmp_path, "old", project="P", today=datetime.date.today() - datetime.timedelta(days=1))
     assert rev.made_today(old) is None                                # yesterday's letter is closed
     assert rev.main(["old"]) == 0 and capsys.readouterr().out.strip().endswith("revB")
+
+
+# ---------------- one folder per Claude project (the user, 2027-01-02) ----------------
+def test_new_job_needs_a_project(tmp_path):
+    mk(tmp_path, "ST185", "loose_1009")
+    with pytest.raises(rev.RevError, match="--project.*ST185"):
+        rev.create(tmp_path, "hinge", today=D)
+    assert not (tmp_path / "hinge").exists()
+
+
+def test_job_is_found_in_its_project_folder(tmp_path):
+    mk(tmp_path / "ST185" / "knuckle-rev5", "revB")
+    mk(tmp_path / "3D Printing" / "printer parts" / "hook", "revA")       # a group folder inside a project
+    assert rev.create(tmp_path, "knuckle", today=D) == tmp_path / "ST185" / "knuckle-rev5" / "revC"
+    assert rev.create(tmp_path, "knuckle", project="st185", today=D) == tmp_path / "ST185" / "knuckle-rev5" / "revD"
+    assert rev.create(tmp_path, "hook", project="3D Printing", today=D).parent == tmp_path / "3D Printing" / "printer parts" / "hook"
+
+
+def test_a_part_not_moved_yet_never_restarts_at_rev_a(tmp_path):
+    mk(tmp_path / "knuckle-rev5", "revB")
+    with pytest.raises(rev.RevError, match="move it into ST185/ first"):
+        rev.create(tmp_path, "knuckle", project="ST185", today=D)
+    assert not (tmp_path / "ST185").exists()
+    assert rev.create(tmp_path, "knuckle", today=D).name == "revC"         # without --project it goes on where it is
+
+
+def test_same_subject_in_two_projects(tmp_path):
+    mk(tmp_path / "A" / "bracket", "revC")
+    mk(tmp_path / "B" / "bracket", "revA")
+    with pytest.raises(rev.RevError, match="A/bracket, B/bracket.*--project"):
+        rev.create(tmp_path, "bracket", today=D)
+    assert rev.create(tmp_path, "bracket", project="B", today=D) == tmp_path / "B" / "bracket" / "revB"
+    assert rev.create(tmp_path, "bracket", project="C", today=D) == tmp_path / "C" / "bracket" / "revA"
+
+
+def test_a_project_may_have_the_name_of_its_part(tmp_path):
+    mk(tmp_path / "filament-cabinet" / "filament-cabinet", "revB")
+    assert rev.create(tmp_path, "filament-cabinet", today=D) == tmp_path / "filament-cabinet" / "filament-cabinet" / "revC"
+
+
+@pytest.mark.parametrize("bad", ["", "a/b", "..", "a\\b", "x:", "knuckle-rev5", "knuckle_1009", "ends."])
+def test_bad_project_names(tmp_path, bad):
+    with pytest.raises(rev.RevError):
+        rev.create(tmp_path, "x", project=bad, today=D)
+
+
+def test_a_part_folder_is_no_project(tmp_path):
+    mk(tmp_path / "bracket", "revA")
+    with pytest.raises(rev.RevError, match="not a project folder"):
+        rev.create(tmp_path, "x", project="bracket", today=D)
+
+
+def test_prune_takes_the_project(tmp_path, monkeypatch):
+    monkeypatch.setenv("MODELS_DIR", str(tmp_path))
+    mk_model(tmp_path / "A" / "bracket", "revA", "revB")
+    mk_model(tmp_path / "B" / "bracket", "revA", "revB")
+    assert rev.main(["bracket", "--prune", "--apply"]) == 2
+    assert rev.main(["bracket", "--project", "A", "--prune", "--apply"]) == 0
+    assert not (tmp_path / "A" / "bracket" / "revA").exists() and (tmp_path / "B" / "bracket" / "revA").is_dir()
+
+
+def test_prune_never_takes_the_last_real_model(tmp_path):
+    """A version folder just made, or one with only scripts in it (the real knuckle-rev5/rev5), is not a model."""
+    job = tmp_path / "knuckle-rev5"
+    mk_model(job, "rev4", "rev4b")
+    mk(job, "rev5")
+    assert rev.prune_revs(job) == (["rev4"], [])
+    mk(tmp_path / "empty", "revA", "revB")
+    assert rev.prune_revs(tmp_path / "empty") == ([], [])

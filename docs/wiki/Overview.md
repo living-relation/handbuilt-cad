@@ -26,4 +26,4 @@ On top of that, some parts get:
 
 ## Where the parts are
 
-Finished parts (for example the rear knuckle, billet knuckles, bezel, pedal adapter and PCV pipes) are in the models folder, one folder per job (`$MODELS_DIR/<job>/rev<LETTER>/`). See [Parts](Parts.md) for where each kind of file goes.
+Finished parts (for example the rear knuckle, billet knuckles, bezel, pedal adapter and PCV pipes) are in the models folder, one folder per Claude project with its jobs inside (`$MODELS_DIR/<Claude project>/<job>/rev<LETTER>/`). See [Parts](Parts.md) for where each kind of file goes.

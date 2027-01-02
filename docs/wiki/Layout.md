@@ -1,6 +1,6 @@
 # Layout — where everything goes
 
-> **No part files in this repo.** Build scripts and notes live in the working project repo, finished STEP and drawings in the models folder (`$MODELS_DIR/<job>/rev<LETTER>/`), runs and scans in the parts home. See `CAD-RULES.md` "Where files go".
+> **No part files in this repo.** Build scripts and notes live in the working project repo, finished STEP and drawings in the models folder (`$MODELS_DIR/<Claude project>/<job>/rev<LETTER>/`), runs and scans in the parts home. See `CAD-RULES.md` "Where files go".
 
 
 [← Home](../../README.md)
@@ -39,7 +39,7 @@ handbuilt-cad/
 
 ## Where new work goes
 
-- **New part:** in the working project repo (where its rules say; else `cad/<job>/`) with `<part>.py` and notes. Older jobs in `~/cad-parts/<job>/src/` keep working there. Finished AP242 STEP and drawings go to `$MODELS_DIR/<job>/rev<LETTER>/` (skill `publish-to-models`), never into git. Working runs stay in `~/cad-parts/<job>/runs/`.
+- **New part:** in the working project repo (where its rules say; else `cad/<job>/`) with `<part>.py` and notes. Older jobs in `~/cad-parts/<job>/src/` keep working there. Finished AP242 STEP and drawings go to `$MODELS_DIR/<Claude project>/<job>/rev<LETTER>/` (skill `publish-to-models`), never into git. Working runs stay in `~/cad-parts/<job>/runs/`.
 - **Working outputs and simulation runs:** `~/cad-parts/<job>/runs/<YYYYMMDD-HHMM>/` (`tools/paths.py run_dir`, `quick_fea.py --job`). Delete regenerable outputs once a run is published or superseded.
 
 ## What git ignores

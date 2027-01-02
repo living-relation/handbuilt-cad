@@ -11,8 +11,9 @@ README that says how to open, rebuild and check it, and a MANIFEST that lists ev
   * --project            the job's folder in the project repo: build scripts, specs, notes
   * <parts home>/<job>/src            older build scripts
   * <parts home>/<job>/runs/<newest>  working outputs: meshes, solver files, check reports
-  * <models folder>/<job>/<newest version>   the released STEP and drawing
+  * <models folder>/<Claude project>/<job>/<newest version>   the released STEP and drawing
 --add puts any other folder or file in the pack (repeat it). "--add PATH=label" picks its folder name.
+--models-project names the Claude project when two projects have a part of the same name.
 
 Where a folder holds version folders (revA, revB, rev7 ...) only the newest goes in; --all-versions takes all.
 --with-fairsolid adds the Fairsolid scan pipeline source, for scan-based jobs someone must re-run.
@@ -126,7 +127,7 @@ def walk(src: Path, label: str, all_versions: bool, skip):
         yield arc, f
 
 
-def job_sources(job: str, project):
+def job_sources(job: str, project, models_project=None):
     """The standard places a job's files live. Only the ones that exist are returned."""
     found = []
     if project:
@@ -138,10 +139,14 @@ def job_sources(job: str, project):
     if run:
         found.append((run, f"run/{run.name}"))
     try:
-        models = paths.models_dir() / job
+        models_home = paths.models_dir()
     except SystemExit:
-        models = None
-    if models and models.is_dir():
+        models_home = None
+    try:
+        models = rev.find_existing(models_home, job, models_project) if models_home else None
+    except rev.RevError as e:
+        raise SystemExit(f"job_pack.py: {str(e).replace('--project', '--models-project')}")
+    if models:
         found.append((models, "model"))
     return found
 
@@ -306,6 +311,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--job", help="job name: looks in the parts home and the models folder")
     ap.add_argument("--project", type=Path, help="the job's folder in the project repo (build scripts, specs, notes)")
+    ap.add_argument("--models-project", help="the Claude project whose folder in the models folder holds this job")
     ap.add_argument("--add", action="append", default=[], metavar="PATH[=label]", help="another folder or file to include")
     ap.add_argument("--name", help="pack name (default: the job name)")
     ap.add_argument("--out", type=Path, default=os.environ.get("CAD_STAGING") or None,
@@ -327,7 +333,7 @@ def main(argv=None) -> int:
     out = Path(os.path.expanduser(str(a.out))).resolve()
     if paths.in_git(out):
         raise SystemExit(f"job_pack: {out} is inside a git repo; a pack is never written into a repo")
-    sources = (job_sources(a.job, a.project) if a.job else ([(a.project, "project")] if a.project else []))
+    sources = (job_sources(a.job, a.project, a.models_project) if a.job else ([(a.project, "project")] if a.project else []))
     sources += [parse_add(t) for t in a.add]
     if not sources:
         raise SystemExit(f"job_pack: nothing found for {name}. Give --project or --add, or check the job name.")

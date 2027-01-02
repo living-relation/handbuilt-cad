@@ -189,10 +189,14 @@ def test_bought_part_needs_a_maker_file_and_may_be_multi_body(tmp_path):
     assert not any("hinge-maker.stp: made part" in f or "no maker model" in f for f in fails)
 
 
-def test_third_version_warns_until_prune_and_fourth_fails(tmp_path):
-    for v in ("revA", "revB", "revB.01"):
+def test_older_version_warns_until_prune_and_fourth_fails(tmp_path):
+    for v in ("revB", "revB.01"):
         (tmp_path / v).mkdir()
-    assert rs.check_release(tmp_path) == []
+    alone: list[str] = []
+    assert rs.check_release(tmp_path, alone) == [] and not any("model versions" in w for w in alone)
+    (tmp_path / "revA").mkdir()
+    two: list[str] = []
+    assert rs.check_release(tmp_path, two) == [] and any("2 model versions: prune still to come" in w for w in two)
     (tmp_path / "revC").mkdir()
     warns: list[str] = []
     assert rs.check_release(tmp_path, warns) == []  # just filed; the prune comes after the check

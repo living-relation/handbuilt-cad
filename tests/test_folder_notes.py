@@ -213,3 +213,16 @@ def test_existing_models_names_are_jobs(tmp_path):
     assert not any("filament-cabinet" in w or "custom-pdm" in w for w in warns)
     assert (md / "custom-pdm-enclosure-v2c" / "README.md").is_file()
     assert fn.part_name("filament-cabinet-rev3f") == "filament-cabinet"
+
+
+def test_jobs_in_a_project_folder_get_notes(tmp_path):
+    ph, md = layout(tmp_path)
+    (md / "ST185" / "c_part_0303" / "revA").mkdir(parents=True); (ph / "c_part_0303").mkdir()
+    (md / "3D Printing" / "printer" / "hook" / "revA").mkdir(parents=True)
+    warns = []
+    fn.run(ph, md, warn=warns.append)
+    assert not warns and fn.missing(ph, md) == []
+    assert "one folder per Claude project" in (md / "ST185" / "README.md").read_text()
+    assert (md / "3D Printing" / "printer" / "hook" / "README.md").is_file()
+    assert not (md / "ST185" / "AGENTS.md").exists()
+    assert "($MODELS_DIR/ST185/c_part_0303)" in (ph / "c_part_0303" / "README.md").read_text()

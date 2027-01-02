@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-02: Models are filed in one folder per Claude project, newest version only
+
+- A finished part goes into its Claude project's folder inside your models folder, for example `3D Printing/bracket/revA`. The first time a part is filed, its project has to be named.
+- A part that is already there is found in whatever project folder it sits in, and its rev letters go on. A part that was not moved into its project folder yet stops the filing with a note, so it never starts over at rev A.
+- Only the newest version is kept. The one before it goes after the new one is filed and checked. 3D scans are never deleted.
+- Job packs find parts in the project folders too.
+
 ## 2027-01-02: Pick how the balloons stand on a drawing
 
 - You can ask for a balloon layout: frame, circle, above, below, left, right, above and below, or left and right. Each comes tight, normal or loose. One choice can cover the whole drawing, or each view can have its own.
