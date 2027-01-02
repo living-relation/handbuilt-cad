@@ -59,7 +59,7 @@ def test_a_pattern_stands_on_its_sides_clear_and_bent(pattern):
     d = np.hypot(*(C[:, None] - C[None]).transpose(2, 0, 1)); assert d[~np.eye(len(C), dtype=bool)].min() >= 2 * R + asm.BAL_GAP - 1e-6
     assert all(dwg.lead_problem(asm.balloon_lead(c, a, R)) is None for _, c, a in out)
     assert not BR.tangles(out, R, BR.Room(PAGE), asm.balloon_lead)
-    if pattern in ('above', 'below'): assert np.ptp(C[:, 1]) < 1e-6 and np.ptp(np.diff(np.sort(C[:, 0]))) < 1e-6      # one level row, evenly apart
+    if pattern in ('above', 'below'): assert np.ptp(C[:, 1]) < 1e-6 and sorted(np.round(np.diff(np.sort(C[:, 0])), 6))[:5] == [19.0] * (5 - len(left)) + [38.0] * len(left)      # one level row, evenly apart; one place stays empty where closing it would cross leaders
     if pattern in ('left', 'right'): assert np.ptp(C[:, 0]) < 1e-6 and np.ptp(np.diff(np.sort(C[:, 1]))) < 1e-6
     if pattern == 'circle':
         r = np.hypot(*(C - [(x0 + x1) / 2, (y0 + y1) / 2]).T); assert np.ptp(r) < 12      # a balloon may step along its row to bend its leader
