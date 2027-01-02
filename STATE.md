@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: dd657c6
-Updated: 2027-01-02 -- Claude (a bent part's drawing shows the flat pattern its model holds; no question is open)
+Last_Verified_SHA: 52abf39
+Updated: 2027-01-02 -- Claude (every groove gets a section view; one note may cover all engraved text; no question is open)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2027-01-02 -- Claude (a bent part's drawing shows the flat pattern its 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 A bent part's drawing shows the flat pattern its model holds; 2027-01-02 A hole table tag stands in or right beside its own feature; 2027-01-02 A drawing check never looks at what the model owns (DECISIONS.md)
+- Latest_ADR: 2027-01-02 Every groove gets a section view; 2027-01-02 One sheet note may give the depth and font of all engraved text; 2027-01-02 A bent part's drawing shows the flat pattern its model holds (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)
