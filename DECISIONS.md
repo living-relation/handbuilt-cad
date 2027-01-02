@@ -403,3 +403,6 @@ One dated line per decision, newest last. CAD rules live in `CAD-RULES.md` and p
 - 2027-01-02: Places on a sheet: weldment tables where a parts list stands, a hole's leader 1.5 mm off other holes, balloon leaders off other parts where possible, balloons as far out as fits, a view's scale right under it (DRAWING-RULES 93a, 27a, 27b, 24a, 44a; answers U13, U6, U16, U8, U11).
   - Drawing look: those five places. The owner, 2027-01-01: "U6a. U8 however best fits. Sometimes you have to compromise.", "U11a. U13a or where it fits.", "U16a."
   - **Tests:** `tests/test_weldment_sheet.py`, `tests/test_leader_off_holes.py`, `tests/test_leader_off_parts.py`, `tests/test_balloon_room.py`, `tests/test_scale_box.py`
+- 2027-01-02: Engraved text in an angled face gets the auxiliary view holes there already have (DRAWING-RULES 50d, 21c), on bent parts too, and the flat pattern keeps its own callout. The way the letters' top points (uphill) is an agent pick; `up` changes it.
+  - Drawing look: a part with text in an angled face gets one more view with its callout. The owner, 2027-01-01: "Anything with engraved text gets it. No color required."
+  - **Tests:** `tests/test_engraved_text.py`

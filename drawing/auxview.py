@@ -13,6 +13,8 @@ still left is listed as `angled_hole_not_called_out`; it never goes on the oval 
 A hole that is not square to the face it goes into (or goes into a round one) gets a view straight into the hole instead. Its face is not
 parallel to that view, so nothing but the hole is sized there.
 
+Engraved or raised text in an angled face (spec `engraved`, DRAWING-RULES 50d) gets the same view: its callout, and the line it stands on.
+
 Spec: `aux_at` {'A': (x, y)} places a view (page centre), `aux_scale` sets their scale (one, or {'A': '2:1'}), `aux_views: False` leaves them off a
 sheet (True on an extra sheet puts them there), `hole_text` {('ANGLED', dia): text or 'skip'} words one callout by hand.
 """
@@ -23,6 +25,7 @@ import numpy as np
 
 import dwg
 import feat
+import lettering
 from dwg import PH, PW, STD_SCALES, TH, View, basis, centermark, leader, on_visible, scale_str, Sheet
 
 LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ'      # no I, O, Q: they read as digits
@@ -117,6 +120,38 @@ def holes(solid):
     return out
 
 
+def texts(solid, spec, have=()):
+    """[(frame, inst)]: each engraved or raised text in an angled face, as one more thing a view square to that face calls out. Its
+    'hole' stands for the letters: where they are and what they are told apart by. have: frames of other views, used again when they look the same way."""
+    out = []; frames = list(have)
+    for k, row in enumerate(lettering.rows(spec)):
+        got = feat.text_faces(solid, row['box'])
+        if got is None or got['axis'] is not None:
+            continue
+        f = next((g for g in frames if g.c @ got['n'] > 1 - 1e-7), None)
+        if f is None:
+            f = _Frame(solid, got['n']); frames.append(f)
+        v = lettering.facing(got); z = got['lo'] if got['raised'] else got['hi']
+        put = lambda q: np.array([(v.r * q[0] + v.u * q[1]) @ f.r, (v.r * q[0] + v.u * q[1]) @ f.u])
+        rim = np.array([[p @ f.r, p @ f.u, p @ f.c] for q in got['flats'] for e in q.edges() for p in (np.array(tuple(e.position_at(t))) for t in (0, .25, .5, .75, 1))])
+        lo, hi = rim[:, :2].min(0), rim[:, :2].max(0); c = np.array([*(lo + hi) / 2, z])
+        out.append((f, dict(frame=f, c=c, r=(hi - lo).min() / 2, rmax=np.linalg.norm(hi - lo) / 2, rim=rim, line=np.array([put(q) for q in lettering.line(solid, row, v)]),
+                            row=row, got=got, face=v, hole=dict(id=('TEXT', k), base=np.array([c[0], c[1], 0.]), d=np.array([0., 0., 1.]), hi=z, text=True))))
+    return out
+
+
+def _mouth(i):
+    """the points round what a view looks straight into, in its frame: the mouth of a hole, or the letters of a text."""
+    return i['rim'] if 'rim' in i else feat.mouth(i['hole'], True)[0]
+
+
+def _tip(i, at, s):
+    """(where a callout's leader meets it, the radius it stops at), on the page: a hole's rim, or the outermost letter on side s."""
+    if 'rim' not in i:
+        return at(i['c']), None
+    P = np.array([at(q) for q in i['rim']]); return P[np.argmax(P @ np.array([s, .3]))], 0.0
+
+
 def _on_flat(spec, h):
     """is this a sheet metal hole that the flat pattern sheet sizes and places, where it is round (rule 81)?"""
     return h['id'] in ((spec.get('sheet_metal') or {}).get('_told') or ())
@@ -136,7 +171,7 @@ def _face(f, h):
     from build123d import GeomType
     from shapely.geometry import Point, Polygon
     from sheetmetal import _outline
-    if not feat.mouth(h, True)[1]:
+    if not h.get('text') and not feat.mouth(h, True)[1]:
         return None
     for q in f.solid.faces():
         if q.geom_type != GeomType.PLANE or q.normal_at().Z < 1 - 1e-6 or abs(q.center().Z - h['hi']) > .02:
@@ -186,8 +221,8 @@ class _Aux:
         self.area = unary_union(faces) if self.flat else unary_union([box(*(i['c'][:2] - 2 * r), *(i['c'][:2] + 2 * r)) for i in mine]).envelope
         b = np.array(self.area.bounds); self.mid = (b[:2] + b[2:]) / 2
         self.z = mine[0]['hole']['hi']
-        self.view = View(_near(f.solid, b[:2], b[2:]), 'top', 1.0, defl=.002, threads=self._threads(f, [i['hole'] for i in mine], spec or {}))
-        self.seen = [i for i in mine if _whole(self.view, feat.mouth(i['hole'], True)[0])]
+        self.view = View(_near(f.solid, b[:2], b[2:]), 'top', 1.0, defl=.002, threads=self._threads(f, [i['hole'] for i in mine if 'rim' not in i], spec or {}))
+        self.seen = [i for i in mine if _whole(self.view, _mouth(i))]
         # the page angle of the face's own up and across, whichever is the more level: its ordinates run along these
         t = math.degrees(math.atan2(self.n[1], self.n[0])) % 90; self.phi = t - 90 if t > 45 else t
 
@@ -219,7 +254,10 @@ class _Aux:
                 if q.geom_type == 'LineString' and q.length > .1:
                     tmp.pl([at(c) for c in q.coords], sty)
         for i in self.seen:
-            centermark(tmp, at(i['c']), i['r'] * sc)
+            if 'rim' in i:                                # the line the text stands on, a little past its last letter (DRAWING-RULES 50d)
+                a, b = (at(q) for q in i['line']); tmp.line(a, b + (b - a) / np.linalg.norm(b - a) * dwg.EXT_OVER, 'dim')
+            else:
+                centermark(tmp, at(i['c']), i['r'] * sc)
         if ords and self.flat:
             with dwg.placed(view=label):
                 self._ordinates(tmp, sc)
@@ -237,13 +275,20 @@ class _Aux:
         tmp.said = [t for t, _ in rows]
         return tmp
 
+    @staticmethod
+    def _placed(i, lay):
+        """the points that place it: a hole's centre, a text's line by its first end (both ends when it runs at an angle)."""
+        if 'rim' not in i:
+            return [i['c']]
+        d = lay(i['line'][1]) - lay(i['line'][0]); return list(i['line'][:1 if abs(d).min() < 1e-3 else 2])
+
     def _ordinates(self, tmp, sc):
         """hole places from the face's bottom-left corner, square to the face (no minus signs, DRAWING-RULES 65)."""
         from dwg import dlen, near_same, ordinate
         w = math.radians(self.phi); R = np.array([[math.cos(w), -math.sin(w)], [math.sin(w), math.cos(w)]])      # the face's level frame -> page
         lay = lambda q: R.T @ self.at(1.0)(q)
         rim = np.array([lay(q) for g in getattr(self.area, 'geoms', [self.area]) for q in g.exterior.coords]); lo = rim.min(0)
-        loc = Sheet(); C = np.array([lay(i['c']) for i in self.seen])
+        loc = Sheet(); C = np.array([lay(q) for i in self.seen for q in self._placed(i, lay)])
         for k, axis in ((0, 'x'), (1, 'y')):
             pts, vals, mid, seen = [], [], set(), []
             for v in [lo[k]] + near_same(C[:, k]):
@@ -268,13 +313,14 @@ def _say(tmp, rows, holes, at, sc, body, side):
     """the callouts beside the view: level text, on the nearest spot clear of the face and its ordinates, with a leader that
     crosses no other hole. False when one finds no spot."""
     import part
-    from shapely.geometry import LineString, Point, box
+    from shapely.geometry import LineString, MultiPoint, Point, box
     for text, ii in sorted(rows, key=lambda r: -max(at(i['c'])[1] for i in r[1])):
         hit = _Hits(part._obstacles(tmp) + [body]); words = _Hits([dwg.text_shape(it) for it in tmp.items if it[0] == 'tx'] or [Point(1e6, 0)])
         W = max(dwg._tw(q, TH) for q in text.split('\n')); H = (text.count('\n') + 1) * TH * 1.6; best = None
         for i in ii:
-            c = at(i['c']); r = i['rmax'] * sc; others = [Point(*at(q['c'])).buffer(q['rmax'] * sc + 1) for q in holes if q is not i]
+            others = [(MultiPoint([at(p) for p in q['rim']]).convex_hull if 'rim' in q else Point(*at(q['c'])).buffer(q['rmax'] * sc)).buffer(1) for q in holes if q is not i]
             for s in (1, -1):
+                c, r = _tip(i, at, s); r = i['rmax'] * sc if r is None else r
                 for dx in range(8, 130, 4):
                     for dy in range(-60, 61, 5):
                         cost = math.hypot(dx, dy) + 10 * (s != side) + .3 * abs(dy)
@@ -368,7 +414,7 @@ def _lean(std, d):
 def _rim(i):
     """the mouth of one hole of a view, at the end the view looks into: (its middle, the points round it), in the model."""
     f, h = i['frame'], i['hole']
-    return f.back(h['base'] + h['hi'] * h['d']), f.back(feat.mouth(h, True)[0])
+    return f.back(h['base'] + h['hi'] * h['d']), f.back(_mouth(i))
 
 
 def _arrow(sh, std, keep, mouths, d, label):
@@ -485,9 +531,18 @@ def draw(sh, V, solid, spec, proc, keep, secslot=None, angs=()):
                 for t, ii in q[0][1]:
                     ii += next(jj for u, jj in more if u == t)
             dirs = [d for d in dirs if d is q[0] or not any(d is e for e in q)]
+    for f, i in texts(solid, spec, [d[0] for d in dirs]):                   # on the view of the holes in the same face, else on one of its own
+        if only is None or i['hole']['id'] in only:
+            with dwg.placed(name='text'):
+                t = lettering.words(i['row'], dwg.dlen(i['got']['depth'], kind='depth'), i['got']['raised'], dwg.UNITS)
+            own = next((d for d in dirs if d[0] is f), None)
+            if own:
+                own[1].append((t, [i])); own[2].append(i)
+            else:
+                dirs.append((f, [(t, [i])], [i]))
     turned = set()
     for f, groups, insts in dirs:                        # grows: a through hole covered on this side is read from its other one
-        aux = _Aux(f, groups, insts, std, spec); seen = {i['hole']['id'] for i in aux.seen}; ids = {}
+        aux = _Aux(f, groups, insts, std, spec); aux.solid = solid; seen = {i['hole']['id'] for i in aux.seen}; ids = {}
         for t, ii in groups:
             ids[t] = {i['hole']['id'] for i in ii}
         lost = [(t, ii) for t, ii in groups if not ids[t] & seen]
@@ -499,7 +554,7 @@ def draw(sh, V, solid, spec, proc, keep, secslot=None, angs=()):
         for t, ii in groups:
             if ok and ids[t] & seen:
                 sh.aux_done |= ids[t]
-            elif not ids[t] & back:
+            elif not ids[t] & back and not (ii[0]['hole'].get('text') and not ids[t] & seen):      # no section shows letters: part.text_problems lists the text
                 sh.aux_todo.append(dict(text=_count(t, len(ii)), hole=ii[0]['hole'], frame=ii[0]['frame'], ids=ids[t], hidden=not ids[t] & seen))
     for (w, why), n in missing.items():
         sh.aux_warnings.append(_entry('21c', 'angled_step_not_called_out', None, _count(w, n),
@@ -540,7 +595,8 @@ def _place(sh, V, std, aux, spec, proc, letters, keep, angs):
     x0, y0, x1, y1 = _extent(tmp); at_ = (x0 + at[0], y0 + at[1], x1 + at[0], y1 + at[1])
     dwg.scales.view_box(sh, f'VIEW {label}', at_); dwg.scales.note(sh, f'VIEW {label}', asked, [at_])
     ids = {i['hole']['id'] for i in aux.seen}
-    if aux.flat and ords and aux.edge_on:
+    bent = bool(spec.get('sheet_metal')) and all('rim' in i for i in aux.seen)      # the bend notes give a flange's angle (DRAWING-RULES 9)
+    if aux.flat and ords and aux.edge_on and not bent:
         on = next(k for k, v in std.items() if v is aux.parent)
         with dwg.placed(view=on):
             fits = _face_angle(sh, aux.parent, aux, angs.get(on, ()))
@@ -556,15 +612,21 @@ def _place(sh, V, std, aux, spec, proc, letters, keep, angs):
         if not _arrow(sh, {'p': aux.parent} if aux.edge_on else std, keep, mouths, aux.f.c, label):
             sh.aux_warnings.append(_entry('21c', 'aux_arrow_not_clear', None, f'VIEW {label}',
                                           fix="its viewing arrow has no clear place: a larger sheet scale or fewer dimensions near the face, or move the view ('view_at')"))
+    for i in aux.seen:
+        if 'rim' in i:
+            row, v = i['row'], i['face']
+            sh.texts.append(dict(text=row['text'], view=label, depth_mm=round(i['got']['depth'], 3), raised=i['got']['raised'], faces=i['got']['faces'],
+                                 callout=next(t for t, ii in aux.groups if any(i is q for q in ii)), line_mm=np.round(lettering.line(aux.solid, row, v), 3).tolist(),
+                                 missing=lettering.missing(aux.solid, row, v), unsaid=lettering.unsaid(row)))
     sh.aux_views.append(dict(view=label, scale=scale_str(sc), callouts=tmp.said, direction=[round(float(x), 4) for x in aux.f.c],
                              of='face' if aux.flat else 'hole', in_line=bool(aux.edge_on and not want and abs((np.asarray(at) - aux.parent.P(aux.world())) @ [-aux.n[1], aux.n[0]]) < .01)))
     return True
 
 
-def lean_views(V, solid, ids):
+def lean_views(V, solid, ids, spec=()):
     """names of the standard views these auxiliary views are projected from: the ones their viewing arrows go on."""
     std = {k: v for k, v in V.items() if k in dwg.VIEWDIR and dwg.square_view(k)}
-    best = [_lean(std, f.c)[:1] for f, hs in holes(solid) if any(h['id'] in ids for h in hs)]
+    best = [_lean(std, f.c)[:1] for f, hs in holes(solid) + [(f, [i['hole']]) for f, i in texts(solid, dict(spec))] if any(h['id'] in ids for h in hs)]
     return {k for k, v in std.items() if any(v is b for q in best for b in q)}
 
 
@@ -643,12 +705,13 @@ def hole_found(solid, p, reach=1.6):
     return None
 
 
-def face_ends(solid, V, skip=(), dims=()):
+def face_ends(solid, V, skip=(), dims=(), spec=()):
     """[(view, (u, v))]: for each angled face with holes, one end of the edge it shows as in the front, top or right view. With
     the angle of the face that point places it: the end on the part's outer edge, so one new ordinate does it. skip: holes the
     flat pattern has; dims: the spec's typed ones, a face whose end they already give is left out."""
     out = []
-    for f, hs in holes(solid):
+    words = [] if dict(spec).get('sheet_metal') else texts(solid, dict(spec))      # a flange is placed by its own sizes
+    for f, hs in holes(solid) + [(f, [i['hole']]) for f, i in words]:
         for h in hs:
             p = None if h['id'] in skip else _face(f, h)
             vn = next((k for k in ('front', 'top', 'right') if k in V and abs(f.c @ np.cross(V[k].r, V[k].u)) < 1e-6), None)
