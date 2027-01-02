@@ -7,6 +7,11 @@
 - When a model comes without its flat pattern, the drawing is still made, and you are asked for the flat pattern before it counts as ready.
 - A flat pattern from an older version of the part is noticed and not drawn.
 
+## 2027-01-02: Every hole table tag stands at its own hole
+
+- A tag that was put nearer to another hole or slot than to its own now goes into its own hole or right beside it. Where the letters don't fit, the tags of that table get a little smaller, or the tag gets a leader to its hole. Tags that already read right stay where they were.
+- The drawing check reads the finished sheet and holds the drawing when a tag still reads as another hole's. Before, it passed seven such tags on a fuse box drawing.
+
 ## 2027-01-02: Assemblies get no tolerances, and drawings get fewer notes and checks
 
 - The tolerance block of every assembly and sub-assembly, and of an assembled circuit board, says REFER TO COMPONENT DRAWINGS. Cables and harnesses keep their own block. Nobody is asked any more how an assembly's parts are made.

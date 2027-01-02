@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 86aa4d3
+Last_Verified_SHA: dd657c6
 Updated: 2027-01-02 -- Claude (a bent part's drawing shows the flat pattern its model holds; no question is open)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2027-01-02 -- Claude (a bent part's drawing shows the flat pattern its 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 A bent part's drawing shows the flat pattern its model holds; 2027-01-02 A drawing check never looks at what the model owns; 2027-01-02 Notes on how parts go together are left off unless asked (DECISIONS.md)
+- Latest_ADR: 2027-01-02 A bent part's drawing shows the flat pattern its model holds; 2027-01-02 A hole table tag stands in or right beside its own feature; 2027-01-02 A drawing check never looks at what the model owns (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)

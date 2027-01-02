@@ -1,6 +1,6 @@
 # drawing/
 
-- Drawing engine (build123d + OCCT hidden-line removal): `part.py` (part drawings, one or more sheets), `partdims.py` (ordinates, hole tables, angle dimensions), `asm.py` (assemblies), `dwg.py` (sheet, title block, rev log table), `feat.py`, `hw.py`.
+- Drawing engine (build123d + OCCT hidden-line removal): `part.py` (part drawings, one or more sheets), `partdims.py` (ordinates, hole tables, angle dimensions), `tabletags.py` (where a hole table's tags stand), `asm.py` (assemblies), `dwg.py` (sheet, title block, rev log table), `feat.py`, `hw.py`.
 - `viewjobs.py` - slow assembly drawings: asks the user first (`SpeedQuestion`, spec `speed`), then draws several views at once within the free cores and memory, and keeps finished views so only changed ones are drawn again; same lines either way. Tests: `tests/test_viewjobs.py`.
 - `sheetmetal.py`, `unfold.py` - sheet metal parts and weldments (DRAWING-RULES 74-103); `unfold.py` lays the formed model flat and gives its bend list (86a). Tests: `tests/test_sheetmetal.py`, `tests/test_unfold.py`.
 - `asked.py` - what goes on a drawing only when a person asked: build steps, a bought part's drawing, a finish (DRAWING-RULES 40b, 40c, 43a). Tests: `tests/test_install_steps.py`, `tests/test_made_any_way.py`.

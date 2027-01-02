@@ -74,6 +74,7 @@ GATED = {
     'engraved_text_problems': ('50d', 'engraved text is not called out right', "fix its 'engraved' row", REVIEW),
     'sizes_missing': ('50b', 'step or overall size has no dimension', 'dimension it', REVIEW),
     'htable_problems': ('52', 'hole table row has no size', "give the row its size ('size_of')", REVIEW),
+    'htable_tags_off': ('52', "hole table tag does not read as its own feature's", 'put it in or right beside its feature, or run a leader to it', REVIEW),
     'radii_not_shown': ('54', 'radius has no callout', "add it, or raise it with spec 'radii'", REVIEW),
     'dim_crossings': ('62', 'dimension line is crossed', 'put the dimension on another side', REVIEW),
     'detail_scale_changed': ('68', 'detail is printed at another scale than asked', "give a smaller 'min_pg_r' or 'radius', or ask for the printed scale", REVIEW),
@@ -90,7 +91,7 @@ GATED = {
     'release_warnings': ('111', 'warning while drawing', None, RELEASE),
 }
 # what never counts on a bought part's drawing (40c; the owner, 2027-01-01: "There's no rules for dimension on them")
-DIMENSION_RULES = ('hole_flags', 'unclear_dims', 'typed_decimals_differ', 'engraved_text_problems', 'sizes_missing', 'htable_problems', 'radii_not_shown', 'dim_crossings')
+DIMENSION_RULES = ('hole_flags', 'unclear_dims', 'typed_decimals_differ', 'engraved_text_problems', 'sizes_missing', 'htable_problems', 'htable_tags_off', 'radii_not_shown', 'dim_crossings')
 SHEET_METAL = {
     'flat_not_the_models': ('86a', 'flat pattern', "export the model's flat pattern with the part (Fusion: sr_cadlib.export_flat), or ask the designer to add one to the model", REVIEW),
     'k_not_looked_for': ('83b', 'K factor', "read K in the CAD program (Fusion: the part's sheet metal rule; SOLIDWORKS: its Sheet-Metal feature) and give it as sheet_metal 'model_k', None when the model has none", REVIEW),
@@ -102,6 +103,7 @@ SHEET_METAL = {
 NOT_GATED = {
     'not_printed': "sizes a note leaves to the 3D model (64), and the radii spec 'hole_callouts': False leaves off (54): the engineer's choice, recorded only",
     'leaders_over_parts': 'the owner, 2027-01-01: a balloon leader keeps off other parts of an exploded view where a free place exists; where none does it is a note, never a stop (24a)',
+    'htable_tags_moved': "tags that stood by another feature where the spec put them, moved to their own or given a leader; what is still wrong is in htable_tags_off (52)",
     'mesh_body_warnings': 'a curve that was cut into flats draws as the curve; a note, never a hold (16c; the owner, 2027-01-01: "No warnings")',
     'mesh_parts': "the owner, 2027-01-01: a mesh part in an assembly \"has to be there. Why would you hold it?\"; how each was drawn, or that it was left out (16g)",
     'thread_warnings': "a modeled thread that could not be made plain is drawn as it is modeled; the model is the engineer's (16b, 111a)",
