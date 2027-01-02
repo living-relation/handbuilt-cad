@@ -121,6 +121,20 @@ def test_words():
     assert say(color=False) == []
 
 
+def test_one_note_gives_the_depth_and_font_of_all_the_text(draw):
+    """the owner, 2027-01-02: "a note on the drawing may specify depth and font for all machined text on the model"."""
+    two = BLOCK - Pos(0, 15, 19.5) * extrude(Text('SPARK', font_size=12, font_path=FONT), 2) - Pos(0, -15, 19.5) * extrude(Text('OUT', font_size=12, font_path=FONT), 2)
+    rows = [dict(text='SPARK', box=((-40, 5, 19), (40, 25, 21)), font='Arial', size=12), dict(text='OUT', box=((-40, -25, 19), (40, -5, 21)), font='Arial', size=12, color='BLACK')]
+    said = lambda w: ([q for q in w if q.startswith('TEXT "')], [' '.join(q.split()[1:]) for q in w if 'ENGRAVED TEXT' in q])
+    ck, _, w, _ = draw(two, engraved=rows, engraved_note=True)
+    assert said(w) == (['TEXT "SPARK"', 'TEXT "OUT"\nCOLOR: BLACK'], ['ALL ENGRAVED TEXT: FONT ARIAL, SIZE 12, 0.5 DEEP.']) and ck['ready'] and len(ck['engraved_text']) == 2
+    _, _, w, _ = draw(two, engraved=[rows[0], dict(rows[1], font='Courier')], engraved_note=dict(font='arial'))      # one that differs keeps its own callout
+    assert said(w) == (['TEXT "SPARK"', 'TEXT "OUT" 0.5 DEEP\nFONT: COURIER, SIZE 12\nCOLOR: BLACK'], ['ENGRAVED TEXT, UNLESS OTHERWISE SPECIFIED: FONT ARIAL, SIZE 12, 0.5 DEEP.'])
+    _, _, w, _ = draw(two, engraved=[rows[0], dict(rows[1], size=11)], engraved_note=True)      # two sizes: each says its own
+    assert said(w) == (['TEXT "SPARK"\nFONT SIZE 12', 'TEXT "OUT"\nFONT SIZE 11\nCOLOR: BLACK'], ['ALL ENGRAVED TEXT: FONT ARIAL, 0.5 DEEP.'])
+    with pytest.raises(ValueError, match='50d'): draw(two, engraved=rows, engraved_note=dict(depth=1))
+
+
 @pytest.mark.parametrize('row', [dict(text='SPARK'), dict(ROW, sise=3), dict(ROW, up='X'), dict(ROW, color_by='dye'), dict(ROW, size=0), dict(ROW, line=((0, 0, 0), (0, 0, 0)))])
 def test_a_wrong_row_stops_the_build(row):
     with pytest.raises(ValueError, match='50d'): lettering.rows(dict(engraved=[row]))
