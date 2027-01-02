@@ -35,6 +35,7 @@ ARROW_ROOM = 20.0                         # page mm between the face and its vie
 FAR_TIP = 8.0                             # page mm: an arrow tip farther than this from its face is listed
 ORD_AT = 9.0                              # page mm from the part's outline to the ordinate values
 VIEW_GAP = 6.0                            # page mm kept clear round the view and its callouts
+LOC_H = 2.5                               # text height of SEE SHEET 2, ZONE C4
 LABEL_GAP = 3.0                           # page mm from the view down to its own label
 LABEL_ROOM = 12.0                         # page mm kept clear round that label, so it never reads as another view's
 
@@ -241,7 +242,7 @@ class _Aux:
     def world(self):
         return self.f.back(np.array([*self.mid, self.z]))
 
-    def draw(self, sc, label, s0, side, ords):
+    def draw(self, sc, label, s0, side, ords, seen_from=None):
         """the view on a sheet of its own round (0, 0), or None when a callout finds no room beside it."""
         from shapely.affinity import affine_transform
         at = self.at(sc); tmp = Sheet()
@@ -266,7 +267,9 @@ class _Aux:
         if not _say(tmp, rows, self.seen, at, sc, body, side):
             return None
         y0 = _extent(tmp)[1]; x0, _, x1, _ = body.bounds      # under the view and everything round it, in the middle of the part
-        tmp.txt((x0 + x1) / 2, y0 - LABEL_GAP, f'VIEW {label}' + (f'\nSCALE {scale_str(sc)}' if abs(sc - s0) > 1e-9 else ''), h=3.5, bold=True, va='top')
+        tmp.txt((x0 + x1) / 2, y0 - LABEL_GAP, f'VIEW {label}-{label}' + (f'\nSCALE {scale_str(sc)}' if abs(sc - s0) > 1e-9 else ''), h=3.5, bold=True, va='top')
+        if seen_from:                                    # the viewing line is on another sheet (DRAWING-RULES 21c)
+            tmp.txt((x0 + x1) / 2, _extent(tmp)[1] - 1.5, seen_from, h=LOC_H, va='top')
         tmp.said = [t for t, _ in rows]
         return tmp
 
@@ -421,42 +424,72 @@ def _rim(i):
     return f.back(h['base'] + h['hi'] * h['d']), f.back(_mouth(i))
 
 
-def _arrow(sh, std, keep, mouths, d, label):
-    """the viewing arrow, square to the face, its letter at the tail, on the standard
-    view that shows direction d best. Every place (mouths: points along the face's edge, or _rim() of each hole) is scored and
-    the best one drawn: the letter clear of lines and off the part first, then near the face, a hole the view shows on its near
-    side, a shaft that crosses little. False when the letter had to go on a line, the tip is more than FAR_TIP away, or no place is inside the frame."""
-    from shapely.geometry import LineString, box
+def _arrow(sh, std, keep, mouths, d, label, ends=None, see=None, views=()):
+    """the viewing line, as SOLIDWORKS draws it: a dash-dot line square to the line of sight d, with an arrow at each end that
+    points the way the view looks and the letter beside each arrow (DRAWING-RULES 21c), on the standard view that shows d best.
+    It runs past the whole part where that is clear, else past the face (ends: its two ends), else beside one place on it.
+    mouths: points along the face's edge, or _rim() of each hole. see: what stands beside it when the view is on another sheet.
+    Every place is scored and the best one drawn: letters clear of lines and off the part first, then near the face, a hole the
+    view shows on its near side, lines that cross little. False when a letter or the sheet had to go on a line, the tips are more
+    than FAR_TIP away, or no place is inside the frame."""
+    from shapely.geometry import LineString, MultiLineString, box
     from shapely.ops import polygonize, unary_union
     from shapely.strtree import STRtree
     import part
     drawn = Sheet(); drawn.items = sh.items; drawn.rects = [r for _, r in keep]      # what is drawn, not the room kept round it
     every = STRtree(part._obstacles(drawn)); over = lambda q: len(every.query(q, predicate='intersects'))
     words = _Hits([box(*dwg._text_box(it)) for it in sh.items if it[0] == 'tx' and str(it[3]).strip()] + [box(*r) for r in drawn.rects])
-    best = None
+    best = None; m = dwg.FRAME_M + 5; every_view = {id(w): w for w in [*std.values(), *views]}.values()
     for v in _lean(std, d):
-        n = np.array([d @ v.r, d @ v.u]); n = n / np.linalg.norm(n)
-        body = unary_union([*polygonize(unary_union([LineString(q) for q in v.drawn_lines()])), *(box(*w.bbox()) for w in std.values() if w is not v)])
-        for p, rim in mouths:
-            at = v.P(p); behind = 10 * (not _whole(v, rim))
-            for g in np.arange(1.5, 45.0, 1.5):
-                for shaft in (10, 7):
-                    tip = at + n * g; tail = tip + n * shaft; c = tail + n * 4
-                    if min(c[0], c[1], PW - c[0], PH - c[1]) < dwg.FRAME_M + 5:
-                        continue
-                    room, tight = (box(c[0] - w, c[1] - h, c[0] + w, c[1] + h) for w, h in ((3.2, 4), (2.4, 3)))
-                    run = LineString([tip, tail])
-                    cost = behind + g + (10 - shaft) / 3 + 15 * body.intersects(LineString([tip, tail])) + 2 * over(run)
-                    on = over(tight) + words(tight)
-                    cost += 1000 * on or 8 * bool(over(room))
-                    cost += 300 * words(run) + 100 * body.intersects(tight)
-                    if best is None or cost < best[0] - 1e-9:
-                        best = (cost, at, tip, tail, c, on)
+        n = np.array([d @ v.r, d @ v.u]); n = n / np.linalg.norm(n); t = np.array([-n[1], n[0]])
+        lines = v.drawn_lines(); far = np.vstack(lines) @ t
+        body = unary_union([*polygonize(unary_union([LineString(q) for q in lines]))]); others = unary_union([box(*w.bbox()) for w in every_view if w is not v])
+        for num, (p, rim) in enumerate(mouths):
+            at = v.P(p); behind = 10 * (not _whole(v, rim)); c0 = at @ t
+            spans = [(c0 - 8 + k, c0 + 8 + k, 12 + num + abs(k)) for k in (0, -3, 3, -5, 5)]
+            if num == 0 or ends is None:
+                spans.append((far.min() - 4, far.max() + 4, 0))
+            if num == 0 and ends is not None:
+                e = sorted(v.P(q) @ t for q in ends); spans.append((min(e[0] - 2, c0 - 8), max(e[1] + 2, c0 + 8), 5))
+            for lo, hi, more in spans:
+                for leg in (9, 7):
+                    for g in np.arange(1.5, 45.0, 1.5):
+                        a, b = (at + t * (k - c0) + n * (g + leg) for k in (lo, hi)); tips = [q - n * leg for q in (a, b)]
+                        at_ = [q + n * 2 + t * k for q, k in zip(tips, (-4.2, 4.2))]
+                        if min(min(q[0], q[1], PW - q[0], PH - q[1]) for q in (a, b, *at_)) < m:
+                            continue
+                        run = MultiLineString([[a, b], [a, tips[0]], [b, tips[1]]])
+                        cost = behind + more + g + (9 - leg) / 2 + 40 * body.intersects(run) + 2 * over(run) + 300 * words(run) + 400 * others.intersects(run); on = 0
+                        if best is not None and cost >= best[0]:
+                            continue
+                        for c in at_:
+                            room, tight = (box(c[0] - w, c[1] - h, c[0] + w, c[1] + h) for w, h in ((3.2, 4), (2.4, 3)))
+                            bad = over(tight) + words(tight) + tight.intersects(run); on += bad
+                            cost += 1000 * bad or 8 * bool(over(room))
+                            cost += 100 * body.intersects(tight) + 400 * others.intersects(tight)
+                        if best is None or cost < best[0] - 1e-9:
+                            best = (cost, g, a, b, tips, at_, on)
     if best is None:
         return False
-    _, at, tip, tail, c, on = best
-    sh.line(tail, tip, 'thin'); sh.arrow(tip, tail, L=3.5, W=1.4); sh.txt(c[0], c[1], label, h=4.5, bold=True)
-    return not on and np.linalg.norm(tip - at) <= FAR_TIP
+    _, g, a, b, tips, at_, on = best
+    sh.line(a, b, 'view')
+    for q, tip, c in zip((a, b), tips, at_):
+        sh.line(q, tip, 'thin'); sh.arrow(tip, q, L=3.5, W=1.4); sh.txt(c[0], c[1], label, h=4.5, bold=True)
+    return not on and g <= FAR_TIP and (not see or _see(sh, at_, see, keep))
+
+
+def _see(sh, letters, text, keep):
+    """the sheet and zone of the view, beside one of its letters. False when every place beside them is taken."""
+    from shapely.geometry import box
+    import part
+    tmp = Sheet(); tmp.items = sh.items; tmp.rects = [r for _, r in keep]; hit = _Hits(part._obstacles(tmp)); W = dwg._tw(text, LOC_H); m = dwg.FRAME_M + 1
+    spots = [(c[0] + dx, c[1] + dy, ha) for far in (3.5, 6, 9) for c in letters for dx, dy, ha in ((far, 0, 'left'), (-far, 0, 'right'), (0, far + 1, 'center'), (0, -far - 1, 'center'))]
+    for x, y, ha in spots:
+        x0 = x - dict(left=0, right=W, center=W / 2)[ha]; q = box(x0 - .8, y - LOC_H * .8, x0 + W + .8, y + LOC_H * .8)
+        if q.bounds[0] > m and q.bounds[1] > m and q.bounds[2] < PW - m and q.bounds[3] < PH - m and not hit(q):
+            sh.txt(x, y, text, h=LOC_H, ha=ha); return True
+    sh.txt(letters[1][0] + 3.5, letters[1][1], text, h=LOC_H, ha='left')
+    return False
 
 
 def _face_angle(sh, v, aux, given):
@@ -499,13 +532,19 @@ def _callouts(f, hs, proc, spec):
     return [(t, ii) for (_, t), ii in sorted(groups.items(), key=lambda kv: -kv[1][0]['r'])], sp['_hole_unread'], flags
 
 
-def draw(sh, V, solid, spec, proc, keep, secslot=None, angs=()):
+def draw(sh, V, solid, spec, proc, keep, secslot=None, angs=(), home=None):
     """draw the auxiliary views on this sheet. angs: {view: [degrees the spec dimensions there]}. Leaves sh.aux_done (ids of the
     holes called out), sh.aux_placed (their places and angle given too), sh.aux_todo ([{text, holes, frame, ids}] still to be
-    sized: no room, or no view shows them), sh.aux_views and sh.aux_warnings."""
+    sized: no room, or no view shows them), sh.aux_views and sh.aux_warnings.
+    home: the sheet that has the views these are seen from, {sh, V, no, keep, secslot, angs}, when this sheet has none of its
+    own; sh.aux_marks then holds what goes on that sheet, drawn by mark_home()."""
     from draftcheck import _entry
     sh.aux_done = set(); sh.aux_placed = set(); sh.aux_todo = []; sh.aux_views = []; sh.aux_warnings = []
-    std = {k: v for k, v in V.items() if k not in ('iso', secslot)}
+    sh.aux_marks = []; std = {k: v for k, v in V.items() if k not in ('iso', secslot)}
+    if std or not home:
+        home = None
+    else:
+        std = {k: v for k, v in home['V'].items() if k not in ('iso', home['secslot'])}; angs = home['angs']
     used = set(spec.get('_labels') or used_labels([spec])); letters = [c for c in LETTERS if c not in used]
     only = spec.get('_aux_only')                         # the sheet added for the views that found no room
     dirs = []; same = {}; missing = {}
@@ -554,7 +593,7 @@ def draw(sh, V, solid, spec, proc, keep, secslot=None, angs=()):
         if back:
             turned |= back; g = _Frame(solid, -f.c)
             add(g, [h for h in feat.analyze(g.solid, broken=True)[0] if h['axis'] == 'Z' and h['id'] in back])
-        ok = bool(seen) and _place(sh, V, std, aux, spec, proc, letters, keep, dict(angs))
+        ok = bool(seen) and _place(sh, V, std, aux, spec, proc, letters, keep, dict(angs), home)
         for t, ii in groups:
             if ok and ids[t] & seen:
                 sh.aux_done |= ids[t]
@@ -567,7 +606,28 @@ def draw(sh, V, solid, spec, proc, keep, secslot=None, angs=()):
         del sh.aux_views
 
 
-def _place(sh, V, std, aux, spec, proc, letters, keep, angs):
+def _ends(aux):
+    """the two ends, in the model, of the edge the face shows as in the view it is seen from."""
+    g = max(getattr(aux.area, 'geoms', [aux.area]), key=lambda q: q.area); P = np.array(g.exterior.coords)
+    along = np.linalg.inv(aux.M) @ np.array([-aux.n[1], aux.n[0]]); k = P @ along; m = np.array(g.representative_point().coords[0])
+    return [aux.f.back(np.array([*(m + along * (q - m @ along)), aux.z])) for q in (k.min(), k.max())]
+
+
+def mark_home(sh, no, home, only_clear=False):
+    """put the viewing lines of this sheet's auxiliary views (sheet number no) on the sheet they are seen from. only_clear:
+    when one has no clear place nothing is drawn. Returns whether every one is clear."""
+    on = home['sh']; was = len(on.items), len(on.rects), len(getattr(on, 'aux_warnings', [])); placed = set(sh.aux_placed)
+    if not hasattr(on, 'aux_warnings'):
+        on.aux_warnings = []
+    ok = all([mark(on, home['keep'], f'SEE SHEET {no}, ZONE {zone}') for mark, zone in sh.aux_marks])
+    if only_clear and not ok:
+        del on.items[was[0]:], on.rects[was[1]:], on.aux_warnings[was[2]:]; sh.aux_placed = placed
+        return False
+    on.drafting_warnings += on.aux_warnings[was[2]:]
+    return ok
+
+
+def _place(sh, V, std, aux, spec, proc, letters, keep, angs, home=None):
     """draw one view with its arrow and the angle of its face; False when no scale and no spot takes it."""
     import part
     from draftcheck import _entry
@@ -578,17 +638,19 @@ def _place(sh, V, std, aux, spec, proc, letters, keep, angs):
     ok = sorted({s0, *STD_SCALES}, reverse=True); ok = [q for q in ok if q <= s0 + 1e-9 and q * small >= MIN_HOLE] or [min((q for q in ok if q * small >= MIN_HOLE), default=max(ok))]
     want = (spec.get('aux_at') or {}).get(label)
     lane = []                                            # kept free in front of the face for the viewing arrow
-    if aux.parent is not None:
-        p = aux.parent.P(aux.world()); lane = [LineString([p, p + aux.n * ARROW_ROOM]).buffer(5, cap_style='flat')]
+    ends = _ends(aux) if aux.parent is not None and aux.flat else None; see = home and f"SEE SHEET {home['no']}, ZONE {dwg.zone(aux.parent.cx, aux.parent.cy)}"
+    if aux.parent is not None and not home:
+        p = aux.parent.P(aux.world()); w = max([5.0] + [abs((aux.parent.P(q) - p) @ [-aux.n[1], aux.n[0]]) + 4 for q in ends or ()])
+        lane = [LineString([p, p + aux.n * ARROW_ROOM]).buffer(w, cap_style='flat')]
     hit = _Hits(part._obstacles(sh) + [box(*v.bbox()) for v in V.values()] + [box(*r) for _, r in keep] + lane)
     asked = spec.get('aux_scale'); asked = asked.get(label) if isinstance(asked, dict) else asked
     for sc in [asked] if asked else ok:
-        lays = [t for side in (1, -1) if (t := aux.draw(sc, label, s0, side, ords))]
+        lays = [t for side in (1, -1) if (t := aux.draw(sc, label, s0, side, ords, see))]
         spots = [(t, want) for t in lays[:1]] if want else []
-        if not want and aux.edge_on:
+        if not want and aux.edge_on and not home:
             spots = [(t, _in_line(hit, _hull(t), aux, first)) for t in lays]
         if not want and all(c is None for _, c in spots):
-            near = aux.parent.P(aux.world()) if aux.parent is not None else (PW / 2, PH / 2)
+            near = aux.parent.P(aux.world()) if aux.parent is not None and not home else (PW / 2, PH / 2)
             spots = ((t, _spot(hit, _hull(t), near)) for t in lays)
         tmp, at = next(((t, c) for t, c in spots if c is not None), (None, None))
         if at is not None:
@@ -600,22 +662,30 @@ def _place(sh, V, std, aux, spec, proc, letters, keep, angs):
     dwg.scales.view_box(sh, f'VIEW {label}', at_); dwg.scales.note(sh, f'VIEW {label}', asked, [at_])
     ids = {i['hole']['id'] for i in aux.seen}
     bent = bool(spec.get('sheet_metal')) and all('rim' in i for i in aux.seen)      # the bend notes give a flange's angle (DRAWING-RULES 9)
-    if aux.flat and ords and aux.edge_on and not bent:
-        on = next(k for k, v in std.items() if v is aux.parent)
-        with dwg.placed(view=on):
-            fits = _face_angle(sh, aux.parent, aux, angs.get(on, ()))
-        if fits:
-            sh.aux_placed |= ids
-    if aux.parent is not None:
+
+    def mark(on_, keep_, see_=None):
+        """the angle of the face and the viewing line, on the sheet with the view it is seen from: True when they have a clear place."""
+        if aux.flat and ords and aux.edge_on and not bent:
+            vn = next(k for k, v in std.items() if v is aux.parent)
+            with dwg.placed(view=vn):
+                fits = _face_angle(on_, aux.parent, aux, angs.get(vn, ()))
+            if fits:
+                sh.aux_placed |= ids
+        if aux.parent is None:
+            return True
         if aux.flat:                                     # along the edge the face shows as, else at a hole
-            g = max(getattr(aux.area, 'geoms', [aux.area]), key=lambda q: q.area); P = np.array(g.exterior.coords)
-            along = np.linalg.inv(aux.M) @ np.array([-aux.n[1], aux.n[0]]); k = P @ along; m = np.array(g.representative_point().coords[0])
-            mouths = [(aux.f.back(np.array([*(m + along * (k.min() + (k.max() - k.min()) * q - m @ along)), aux.z])), np.zeros((0, 3))) for q in (.5, .35, .65, .2, .8, .08, .92)]
+            mouths = [(ends[0] + (ends[1] - ends[0]) * q, np.zeros((0, 3))) for q in (.5, .35, .65, .2, .8, .08, .92)]
         else:
             mouths = [_rim(i) for i in aux.seen]
-        if not _arrow(sh, {'p': aux.parent} if aux.edge_on else std, keep, mouths, aux.f.c, label):
-            sh.aux_warnings.append(_entry('21c', 'aux_arrow_not_clear', None, f'VIEW {label}',
-                                          fix="its viewing arrow has no clear place: a larger sheet scale or fewer dimensions near the face, or move the view ('view_at')"))
+        ok = _arrow(on_, {'p': aux.parent} if aux.edge_on else std, keep_, mouths, aux.f.c, label, ends, see_, std.values())
+        if not ok:
+            on_.aux_warnings.append(_entry('21c', 'aux_arrow_not_clear', None, f'VIEW {label}',
+                                           fix="its viewing line has no clear place: a larger sheet scale or fewer dimensions near the face, or move the view ('view_at')"))
+        return ok
+    if home:
+        sh.aux_marks.append((mark, dwg.zone((at_[0] + at_[2]) / 2, (at_[1] + at_[3]) / 2)))
+    else:
+        mark(sh, keep)
     for i in aux.seen:
         if 'rim' in i:
             row, v = i['row'], i['face']
@@ -623,7 +693,7 @@ def _place(sh, V, std, aux, spec, proc, letters, keep, angs):
                                  callout=next(t for t, ii in aux.groups if any(i is q for q in ii)), line_mm=np.round(lettering.line(aux.solid, row, v), 3).tolist(),
                                  missing=lettering.missing(aux.solid, row, v), unsaid=lettering.unsaid(row)))
     sh.aux_views.append(dict(view=label, scale=scale_str(sc), callouts=tmp.said, direction=[round(float(x), 4) for x in aux.f.c],
-                             of='face' if aux.flat else 'hole', in_line=bool(aux.edge_on and not want and abs((np.asarray(at) - aux.parent.P(aux.world())) @ [-aux.n[1], aux.n[0]]) < .01)))
+                             of='face' if aux.flat else 'hole', seen_from=home['no'] if home else None, in_line=bool(aux.edge_on and not want and not home and abs((np.asarray(at) - aux.parent.P(aux.world())) @ [-aux.n[1], aux.n[0]]) < .01)))
     return True
 
 

@@ -27,13 +27,13 @@ PW,PH=431.8,279.4
 MM2PT=72/25.4
 STY={'vis':(0.50,None),'hid':(0.25,(3.0,1.5)),'ctr':(0.18,(8,1.5,1.5,1.5)),'thin':(0.18,None),
      'dim':(0.18,None),'border':(0.7,None),'tb':(0.35,None),
-     'expl':(0.30,(0.4,1.4)),'cut':(0.6,(10,2,2,2)),'detail':(0.5,(7,1.8)),'tan':(0.18,(1.2,0.9)),'bend':(0.25,(4.0,2.0))}
+     'expl':(0.30,(0.4,1.4)),'cut':(0.6,(10,2,2,2)),'view':(0.35,(8,1.5,1.5,1.5)),'detail':(0.5,(7,1.8)),'tan':(0.18,(1.2,0.9)),'bend':(0.25,(4.0,2.0))}
 # 'bend' = a flat pattern's bend lines: thin dashed (DRAWING-RULES 82)
 # 'expl' = dotted assembly lines in exploded views; 'tan' = tangent edges, in every view and every line mode: thinner and
 # with shorter dashes than hidden lines ('hid') so the two read apart (DRAWING-RULES 14)
 DXF_LAYER={'vis':('VISIBLE','CONTINUOUS',7),'hid':('HIDDEN','HIDDEN',8),'ctr':('CENTER','CENTER',1),'thin':('THIN','CONTINUOUS',7),
      'dim':('DIM','CONTINUOUS',3),'border':('BORDER','CONTINUOUS',7),'tb':('TITLE','CONTINUOUS',7),
-     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'detail':('DETAIL','DASHED',5),'tan':('TANGENT','DOT',7),'bend':('BEND','DASHED',6)}
+     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'view':('VIEWPLANE','DASHDOT',1),'detail':('DETAIL','DASHED',5),'tan':('TANGENT','DOT',7),'bend':('BEND','DASHED',6)}
 TH=3.0  # standard text height mm
 # ---------------- units and the "unless otherwise specified" block ----------------
 # Units follow the model (DRAWING-RULES 43; the owner 2026-12-21): the STEP file's length unit (or the Fusion design
@@ -2271,6 +2271,11 @@ def tol_block_rect():
 def cont_block_rect():
     """the continuation strip of sheets 2+: as wide as title block + tolerance block, CONT_H tall."""
     x1=PW-FRAME_M; return (x1-TB_W-TOL_W,FRAME_M,x1,FRAME_M+CONT_H)
+
+def zone(x,y):
+    """the zone of the border a page point is in, as its edges print it: 'C4' (columns 8 to 1, rows A to D from the bottom)."""
+    i=min(7,max(0,int((x-FRAME_M)/(PW-2*FRAME_M)*8))); j=min(3,max(0,int((y-FRAME_M)/(PH-2*FRAME_M)*4)))
+    return f"{'ABCD'[j]}{8-i}"
 
 def view_floor(sheet_no=1):
     """lowest y a view cell may use: 4 mm above the blocks (sheet 1: title block, sheets 2+: the strip)."""

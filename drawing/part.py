@@ -738,8 +738,8 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     for i,ov in enumerate([None]+extra):
         no=i+1
         sp=spec if ov is None else _sheet_spec(spec,ov,no)
-        sp['_labels']=labels; sp['_ord_on']=ord_on; sp['_posts_had']=set().union(*(s_.posts['done'] for s_ in sheets if s_.posts)); sp['_grooves_had']=set().union(*(s_.grooves['done'] for s_ in sheets))
-        if i: sp['_bores_unread']=spec.get('_hole_unread')
+        sp['_labels']=labels; sp['_ord_on']=ord_on; sp['_aux_away']=i==0 and any(q.get('aux_views') and {'front','top','right'}<=set(q.get('hide_views') or ()) for q in extra); sp['_posts_had']=set().union(*(s_.posts['done'] for s_ in sheets if s_.posts)); sp['_grooves_had']=set().union(*(s_.grooves['done'] for s_ in sheets))
+        if i: sp['_bores_unread']=spec.get('_hole_unread'); sp['_aux_home']=dict(sh=sheets[0],V=V1,no=1,keep=keepouts(1,revrows),secslot=sheets[0].secslot,angs=getattr(sheets[0],'aux_angs',{}))
         got=_part_sheet(sp,no,n,info,revrows if no==1 else None,proc)
         hwant={k for q in got[0].holes_far for k in q['want'][-1:]}-set(got[1]); want=sorted(hwant|({r['want'] for r in got[0].radii_far+got[0].chamfers_far+got[0].posts_far}-set(got[1])))
         if want and i==0 and not extra and not spec.get('hide_views'):      # holes, radii, chamfers or outside diameters no view here shows: the view that looks at them, on this sheet when it stays readable
@@ -773,7 +773,14 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
             flags+=[dict(f,sheet=len(sheets)) for f in sp.get('_hole_flags') or []]
             print(f"NOTE: {spec['pn']}: sheet {len(sheets)} added for {why} (DRAWING-RULES {rule})")
         return sh,keep
-    while True:      # auxiliary views that found no room: a sheet with just the view they are projected from
+    def home(): return dict(sh=sheets[0],V=V1,no=1,keep=keepouts(1,revrows),secslot=sheets[0].secslot,angs=getattr(sheets[0],'aux_angs',{}))
+    for i,s_ in enumerate(sheets[1:],2):      # the viewing lines of views an extra sheet shows without the view they are seen from (DRAWING-RULES 21c)
+        if getattr(s_,'aux_marks',None): auxview.mark_home(s_,i,home())
+    left=set().union(*[t['ids'] for t in aux_todo(sheets) if not t['hidden']])
+    if left and any(k in V1 for k in ('front','top','right')):      # auxiliary views that found no room: on a sheet of their own, their viewing lines on sheet 1
+        h_=home(); got=more(dict(aux_views=True,chamfers=False,hide_views=['front','top','right'],scale=s1),'auxiliary views that had no room',_aux_only=left,_aux_home=h_)
+        if left<=got[0].aux_done and auxview.mark_home(got[0],len(sheets)+1,h_,True): got[1]()
+    while True:      # no clear place on sheet 1 for a viewing line: a sheet with the view they are projected from too
         left=set().union(*[t['ids'] for t in aux_todo(sheets) if not t['hidden']]); best=None
         if not left: break
         lean=auxview.lean_views(V1,_load_solid(dict(spec)),left,spec)
@@ -971,7 +978,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         extra_ck['repeated_views']=rep    # allowed only for room or to carry a section / detail (DRAWING-RULES 45)
         print(f"NOTE: {spec['pn']}: views on more than one sheet {rep}: only for a section, detail or room (DRAWING-RULES 45)")
     if spec.get('_hole_flags'): extra_ck['hole_flags']=spec['_hole_flags']
-    if spec.get('_wall_sections'): extra_ck['wall_sections']=spec['_wall_sections']      # the engineer asked: each pair got a section and a detail (DRAWING-RULES 21e)
+    if spec.get('_wall_sections'): extra_ck['wall_sections']=spec['_wall_sections']      # the engineer asked: each pair got a section and a detail (DRAWING-RULES 21c)
     if log is not None:
         want=[it['item'] for it in spec['stage_items'] if it.get('shapes') and not it.get('no_balloon')]
         extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]
@@ -1374,7 +1381,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     told=(spec.get('sheet_metal') or {}).get('_told') or set()      # holes the flat pattern sheet sizes and places
     cuts=(spec.get('sheet_metal') or {}).get('_cuts'); moved=(spec.get('sheet_metal') or {}).get('_cut_moved') or ()      # slots and cut-outs: the same
     vn_ok=lambda d:d[1] in V and d[1]!=secslot
-    if ord_on and spec.get('hole_callouts',True) and spec.get('aux_views') is not False and not spec.get('_aux_only') and not spec.get('_far_only'):      # where an angled face starts: its angle alone does not place it
+    if ord_on and spec.get('hole_callouts',True) and (spec.get('aux_views') is not False or spec.get('_aux_away')) and not spec.get('_aux_only') and not spec.get('_far_only'):      # where an angled face starts: its angle alone does not place it
         for vn,q in auxview.face_ends(solid,{k:q for k,q in V.items() if k!=secslot},told,spec.get('dims',[]),spec): ord_uv[vn].append(q)
     dl=snapped(solid,spec.get('dims'))      # a hand-typed point goes to the model's own (DRAWING-RULES 50a)
     for d in dl:
@@ -1744,7 +1751,9 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
         for r_ in recs:
             if r_.get('legs'):
                 a_,b_=(V[r_['view']].uv(q)-V[r_['view']].uv(r_['points'][0]) for q in r_['legs']); given[r_['view']].append(dimview._angle(a_,b_))
-        auxview.draw(sh,V,solid,spec,proc,keepouts(sheet_no,revrows),secslot,given)
+        auxview.draw(sh,V,solid,spec,proc,keepouts(sheet_no,revrows),secslot,given,spec.get('_aux_home'))
+        sh.aux_angs=given
+    sh.secslot=secslot
     break_at_text(sh)
     import draftcheck      # drafting practice (DRAWING-RULES 109); a warning, never a fail
     try: sh.drafting_warnings=draftcheck.sheet(sh,V,recs,spec,solid,secslot)
@@ -1941,7 +1950,7 @@ def draw_detail(sh,pv,dt):
                 u=d/Ld
                 if hit(SLine([v2,c-u*(Rd+1.0)]),1.5): continue
                 best=(cost,c,[a,v,v2,c-u*(Rd+0.3)])
-    if best is None and dt.get('inside'):      # a detail the engine adds in the middle of a cut (DRAWING-RULES 21e): its leader has to leave through its own view's lines, and crosses nothing else
+    if best is None and dt.get('inside'):      # a detail the engine adds in the middle of a cut (DRAWING-RULES 21c): its leader has to leave through its own view's lines, and crosses nothing else
         vb=sbox(*pv.bbox()).buffer(1.0); far=[g for g in G if not vb.contains(g)]; ftree=STRtree(far)
         for c in sorted(FP,key=lambda c:np.linalg.norm(c-cpg)):
             d=c-cpg; Ld=np.linalg.norm(d); u=d/Ld
