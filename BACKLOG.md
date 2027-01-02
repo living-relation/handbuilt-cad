@@ -31,7 +31,6 @@ Migrated 2026-11-23 from the old root `STATE.md` "Open" section (Dan's 2026-11-2
   - U17: 1:30 joins the automatic scales (DRAWING-RULES 44a).
   - P1: a tolerance the engineer types prints beside a flat pattern's location line; never a name. The code is the first commit of HB PR 300, without its names part.
 - [BKLG] 2027-01-02 (from J1, the owner's answer of 2027-01-01; serves F1 of GOAL.md) The job that exports a sheet metal part from Fusion should read its sheet metal rule's K and pass it as `sheet_metal.model_k`, `None` when it has none. A STEP carries no K; until the job does, each bent part lists that nobody looked (DRAWING-RULES 83b).
-- [BKLG] 2027-01-02 Engraved text on a flange that is not square to the views is not called out on the formed part; on the flat pattern it is (DRAWING-RULES 50d).
 - [BKLG] 2027-01-01 (parked, nothing to build now; passed on by the ST185 project as the owner's words there, not seen first hand here) "The plastic sleeve and anything else never exists lower than the ring surface. That's a modeling mistake assuming those things." Possible CAD rule or model check: on ring lugs and terminals nothing sits below the ring's seating face.
 
 ## Merge order

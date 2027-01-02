@@ -10,7 +10,8 @@ font, size   from the CAD sketch or the engineer; a STEP file holds only the out
              in the report; the drawing is made without it
 color        optional, when the engineer wants one on the callout, in their own words. color_by: 'paint', 'ink', 'powder' or 'laser'
 line         optional, ((x, y, z), (x, y, z)): the sketch line the text stands on. Without it the line is read from the letters
-up           optional, '+X', '-Y' ...: where the top of the letters points, when that is not up in the view that faces them
+up           optional, '+X', '-Y' ...: where the top of the letters points, when that is not up in the view that faces them (in an
+             angled face: not uphill); there the axis that runs nearest that way
 """
 import re
 
@@ -80,14 +81,23 @@ def _frame(row, view):
     if row.get('up') is None: return np.array([1., 0.]), np.array([0., 1.])
     a = np.zeros(3); a['XYZ'.index(row['up'][1])] = 1 if row['up'][0] == '+' else -1
     up = np.array([a @ view.r, a @ view.u])
-    if np.linalg.norm(up) < .99: raise ValueError(f"engraved text \"{row['text']}\": 'up' {row['up']} does not lie in the {view.name} view (DRAWING-RULES 50d)")
+    if (least := np.linalg.norm(up)) < (.3 if getattr(view, 'angled', False) else .99): raise ValueError(f"engraved text \"{row['text']}\": 'up' {row['up']} does not lie in the {view.name} view (DRAWING-RULES 50d)")
+    up = up / least      # in an angled face: the way that axis runs on it
     return np.array([up[1], -up[0]]), up
+
+
+def facing(got):
+    """the view straight at the text of an angled face (feat.text_faces): up is uphill on the face, or +Y on one that lies nearly level."""
+    import dwg
+    from types import SimpleNamespace
+    c, r, u = dwg.basis(got['n'], (0, 0, 1) if abs(got['n'][2]) < .95 else (0, np.copysign(1, got['n'][2]), 0))
+    return SimpleNamespace(name='straight', angled=True, c=c, r=r, u=u, uv=lambda p: np.array([np.asarray(p, float) @ r, np.asarray(p, float) @ u]))
 
 
 def _letters(solid, row, view):
     """each letter of the text as [left, low, right, high] along its own reading direction, from the flat faces that make it."""
     across, up = _frame(row, view); got = []
-    square = np.abs(across).max() > 1 - 1e-9
+    square = np.abs(across).max() > 1 - 1e-9 and not getattr(view, 'angled', False)
     for f in feat.text_faces(solid, row['box'])['flats']:
         if square: bb = f.bounding_box(); pts = (bb.min, bb.max)
         else: pts = [e.position_at(t) for e in f.edges() for t in (0, .25, .5, .75, 1)]

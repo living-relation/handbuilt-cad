@@ -13,6 +13,11 @@
 - Two round-bottom grooves in line, or one cut in two by a slot, printed as a through hole on an added sheet. They no longer do.
 - A radius typed on the drawing counts as given. When hole callouts are turned off, the report says which radii went with them; nothing is held for it.
 
+## 2027-01-02: Engraved text in an angled face is called out, with its right depth
+
+- Engraved or raised text on an angled flange or a ramp gets a view square to that face, with the callout, the line under the letters and its place. Holes in the same face share the view. Before: no callout on the formed part, and a wrong depth on the flat pattern (32.3 for letters 0.5 deep).
+- The owner, 2027-01-01: "Anything with engraved text gets it."
+
 ## 2027-01-02: The drawing shows the model as it is and judges nothing about it
 
 - No drawing is stopped, stamped, questioned or flagged for the shape of its model any more: hole, flange, relief, radius, thickness, stock size, thread depth and thin floor limits are gone, and so are DRAFT, OVERRIDE, the numbered problem flags and the ACCEPTED AS DESIGNED list.

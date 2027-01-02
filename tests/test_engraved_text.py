@@ -145,3 +145,52 @@ def test_a_bent_part_has_its_text_on_the_flat_pattern_too(tmp_path):
     at = np.array([42., 35., 0.]); plain = unfold.unfold(T.angle(T.hole(15, 10, 5), T.hole(15, 60, 5)), .42).flat.volume
     got = unfold.unfold(solid, .42, [tuple(np.array(c) + at for c in r['box']) for r in rows])
     assert got.flat.volume == pytest.approx(plain - (T.angle(T.hole(15, 10, 5), T.hole(15, 60, 5)).volume - solid.volume), rel=2e-4) and sorted(got.texts) == [0, 1]
+
+
+def _in_face(solid, face, text, up=0):
+    """(the part with the text cut .5 deep into the middle of a face, reading along +Y, up mm up the face; the box round it as the drawing sees it)"""
+    from build123d import Plane
+    c, n = face.center(), face.normal_at(); pl = Plane(origin=c, x_dir=(0, 1, 0), z_dir=n)
+    if pl.y_dir.Z < 0: pl = Plane(origin=c, x_dir=(0, -1, 0), z_dir=n)
+    t = pl.location * Pos(0, up, -.5) * extrude(Text(text, font_size=12, font_path=FONT), 2)
+    bb, q = t.bounding_box(), solid.bounding_box(); o = np.array([q.center().X, q.center().Y, q.min.Z])
+    box = (tuple(np.array(tuple(bb.min)) - .3 - o), tuple(np.array(tuple(bb.max)) + .3 - o))
+    return max((solid - t).solids(), key=lambda s: s.volume), pl, dict(text=text, box=box, font='Arial', size=12)
+
+
+def _slanted(solid): return max((f for f in solid.faces() if f.normal_at().Z > .5 and abs(f.normal_at().X) > .1), key=lambda f: f.area)
+
+
+def test_text_in_an_angled_flange_gets_a_view_square_to_it_and_its_own_depth_on_the_flat_pattern(tmp_path):
+    import json
+    import test_flat_hole_callouts as T
+    import test_unfold as TU
+    solid = TU.strip([80, 45, 50], w=70, t=2.0, r=2.0); solid, _, row = _in_face(solid, _slanted(solid), 'FLAP')
+    try:
+        _, sm, _ = T.draw(tmp_path, solid, engraved=[row])
+    finally:
+        feat.TEXT[:] = []
+    ck = json.load(open(tmp_path / 'p.checks.json')); said = 'TEXT "FLAP" 0.5 DEEP\nFONT: ARIAL, SIZE 12'
+    assert [(t['view'], t['callout']) for t in ck['engraved_text']] == [('A', said)] and ck['engraved_text_problems'] == []
+    assert [t['callout'] for t in sm['engraved_text']] == [said] and sm['unfold']['warnings'] == []
+    (v,) = ck['aux_views']; assert v['direction'] == pytest.approx([-.7071, 0, .7071], abs=1e-3) and v['callouts'] == [said]
+
+
+@pytest.mark.parametrize('full', [False, True])
+def test_text_and_a_hole_in_one_angled_face_share_a_view(draw, monkeypatch, full):
+    import auxview
+    from build123d import Cylinder
+    solid = BLOCK - Pos(25, 0, 12) * Rot(0, 20, 0) * Box(200, 100, 50, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    solid, pl, row = _in_face(solid, _slanted(solid), 'RAMP', up=10); solid = solid - pl.location * Pos(0, -12, 0) * Cylinder(3, 12)
+    if full:      # no room on sheet 1: the view goes on a sheet of its own
+        real = auxview._place; monkeypatch.setattr(auxview, '_place', lambda sh, V, std, aux, spec, *a: spec.get('_aux_only') is not None and real(sh, V, std, aux, spec, *a))
+    ck, *_ = draw(solid, row)
+    (v,) = ck['aux_views']; assert sorted(v['callouts']) == ['TEXT "RAMP" 0.5 DEEP\nFONT: ARIAL, SIZE 12', '⌀6 ↧6'] and v['sheet'] == 1 + full
+    assert [t['view'] for t in ck['engraved_text']] == ['A'] and ck['engraved_text_problems'] == [] and ck['ready']
+
+
+def test_the_top_of_the_letters_in_an_angled_face():
+    got = dict(n=np.array([-.6, 0, .8])); v = lettering.facing(got)
+    assert np.allclose(v.u, [.8, 0, .6]) and np.allclose(lettering.facing(dict(n=np.array([.1, 0, .99499]))).u, [0, 1, 0])
+    assert np.allclose(lettering._frame(dict(text='A', up='-X'), v)[1], [0, -1])
+    with pytest.raises(ValueError): lettering._frame(dict(text='A', up='+Z'), lettering.facing(dict(n=np.array([.1, 0, .99499]))))
