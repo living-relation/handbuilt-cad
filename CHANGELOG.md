@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-02: Hole table tags that already stand beside their hole stay put
+
+- A tag right beside its own hole was moved when another slot happened to be a little nearer off its corner. It now stays where it was put.
+- A tag that does have to move keeps clear of leaders, arrowheads and the full width of every line. When a line still runs through a moved tag, the drawing is held.
+
 ## 2027-01-02: Every hole table tag stands at its own hole
 
 - A tag that was put nearer to another hole or slot than to its own now goes into its own hole or right beside it. Where the letters don't fit, the tags of that table get a little smaller, or the tag gets a leader to its hole. Tags that already read right stay where they were.
