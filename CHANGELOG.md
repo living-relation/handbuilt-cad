@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027-01-02: Two-letter revisions fit inside their triangle
+
+- The letters of a revision such as AM shrink until they stay inside the triangle, which keeps its size. Before, they crossed its sides and the drawing was held. One letter looks as it did.
+
 ## 2027-01-02: A sub-assembly no longer counts as machined, and a groove's typed width counts as its size
 
 - A parts list row that only says ASSEMBLY counted as machined, so the assembly could ask for more than that sub-assembly holds. It now counts like any part nobody gave a process: bent sheet metal, and an open item before release. Give the row the tolerance block on its own drawing.
