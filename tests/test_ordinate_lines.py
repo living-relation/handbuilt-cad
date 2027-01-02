@@ -104,6 +104,15 @@ def test_a_bend_line_is_dashed_its_place_below_and_its_tag_at_the_other_end():
     SM.set_units('mm')
 
 
+def test_close_places_of_a_flat_pattern_stand_clear_of_each_other():
+    """with every place on the same two sides, places a millimetre or two apart bunch: their values keep a clear gap, over half
+    a text height, so three of them read apart (found on the sheet metal sample: 3, 2.94 B3 and 2.8392 stood line on line)."""
+    flat = blank(HOLE(20, 50, 1), HOLE(60, 51.5, 1), HOLE(100, 54, 1)); sh = Sheet()
+    SM.flat_pattern_sheet(sh, flat, [], SM.gauge('steel', 16), 1.5, dict(pn='P-1', title='PLATE', material='CRS', drawn='DG'), 1, 1, dict(flat_scale=1.0))
+    ys = sorted(it[2] for it in sh.items if it[0] == 'tx' and str(it[3]) in ('50', '51.5', '54')); assert len(ys) == 3
+    assert min(b - a for a, b in zip(ys, ys[1:])) >= 2.4 * SM.VALUE_PITCH - 1e-6 and SM.VALUE_PITCH >= 1.6
+
+
 def test_a_notch_is_reached_not_the_edge_under_it():
     out = make_face(Polyline((0, 0), (200, 0), (200, 100), (120, 100), (120, 80), (100, 80), (100, 100), (0, 100), close=True))
     (X, Y), _ = plan(blank(outline=out)); assert X['100']['q'] == pytest.approx(80) and X['100']['far'] == 0 and Y['80']['q'] >= 100      # from below, like every place

@@ -814,6 +814,9 @@ def _xy(p):
 
 
 # ---------------------------------------------------------------- flat-pattern sheet
+VALUE_PITCH = 1.6          # place values of a flat pattern stand at least this many text heights apart: all on two sides, they bunch (rule 62a)
+
+
 def bend_style(units=None):
     """bend lines: thin dashed, on inch and metric sheets alike (the owner, 2027-01-01: "Bend lines must be dashed"; rule 82)."""
     return 'bend'
@@ -1149,7 +1152,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             if ends := [at[far] + sg * (wide(r_) + 3) for r_ in rows[k] if r_['far'] == far]:      # the strip its values stand in: a callout rather stands clear of it
                 strip = (min(edge, *ends), max(edge, *ends)); bands.append(_sbox(x0, strip[0], x1, strip[1]) if k == 0 else _sbox(strip[0], y0, strip[1], y1))
             for r_ in sorted((r_ for r_ in rows[k] if r_['far'] == far), key=lambda r_: r_['pt'][k]):
-                c = r_['pt'][k]; pos = max(c, last + 2.4 * 1.25); last = pos; e = at[far] + sg * (wide(r_) + 1)
+                c = r_['pt'][k]; pos = max(c, last + 2.4 * VALUE_PITCH); last = pos; e = at[far] + sg * (wide(r_) + 1)
                 room_ = [_sbox(pos - 3, min(at[far], e), pos + 3, max(at[far], e + sg)), _sline((c, edge), (c, at[far] - sg * 3)).buffer(1.5), _sline((c, at[far] - sg * 3), (pos, at[far])).buffer(1.5)]
                 keep += room_ if k == 0 else [_flip(q) for q in room_]
     for b in bends:
@@ -1217,7 +1220,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
         for far in (0, 1):
             rr = [r for r in rows[k] if r['far'] == far]
             if rr:
-                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [dwg.counted(r['n'], r['text']) for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']})
+                ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [dwg.counted(r['n'], r['text']) for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']}, pitch=VALUE_PITCH)
     dwg.break_at_text(sh)
     sh.txt(x0 - 3, y0 - 3, zero, h=2.2, ha='right', va='top')
     if sm.get('grain'):                                    # only a direction the engineer set (rule 85)
@@ -1409,7 +1412,7 @@ def other_face(sh, flat, bends, s, at, far, words_of, units=None, across=None, z
         said.append(dict(text=t, qty=len(pts))); put(pts, 0, dwg.counted(len(pts), t), (8, 8))
     for k, axis, where in ((0, 'x', y0 - 12), (1, 'y', x1 + 12)):
         if rr := rows[k]:
-            ordinate(sh, [r_['pt'] for r_ in rr], axis, org, where, [dwg.counted(r_['n'], r_['text']) for r_ in rr], h=2.4, lines=edges, centers={i for i, r_ in enumerate(rr) if r_['centre']})
+            ordinate(sh, [r_['pt'] for r_ in rr], axis, org, where, [dwg.counted(r_['n'], r_['text']) for r_ in rr], h=2.4, lines=edges, centers={i for i, r_ in enumerate(rr) if r_['centre']}, pitch=VALUE_PITCH)
     dwg.break_at_text(sh)
     sh.txt(x1 + 3, y0 - 3, zero, h=2.2, ha='left', va='top')
     return dict(callouts=said, not_sized=not_sized, at=tuple(map(float, at)), features=len(far))
