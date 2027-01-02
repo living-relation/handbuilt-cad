@@ -36,7 +36,11 @@ Migrated 2026-11-23 from the old root `STATE.md` "Open" section (Dan's 2026-11-2
 
 ## Merge order
 Written 2026-12-30 18:05 ET from the main chat's word. Overwrite these lines when the order changes; take a PR out when it merges. A thread merges only when the main chat gives it its turn, because every one of these PRs changes the same text files.
-1. PR 307, an assembly is never tighter than its parts: no question left (I8 is answered).
+1. PR 305, pockets on a flat pattern and its dashed bend lines.
+2. The owner's answered drawing rules (answers of 2027-01-01; branch dan/project-thread-w0ecgq), which already holds PR 305.
+3. PR 321, false flags of the missing size check.
 
 ## Open questions
-None waiting. Every question was answered by the owner by 2027-01-01 23:47 ET (D-2027-01-01-answers-already-given, D-2027-01-01-answers-of-2332). The main chat keeps the order and asks: one question at a time, each with a real picture ("Show me. Always."), only after looking for the answer in his own words; a thread sends its questions there. A picture is drawn with the current code, never taken from an older sheet. Cards he was shown on 2026-12-27 as U8 and U9 were other questions (slot depth, slot radii).
+- **V1 Notes nobody typed:** a sheet still prints notes the program writes itself (flat pattern for cutting only, bend lines are center lines, formed sizes govern) and two bend table columns. Which stay? a) ⭐ none, only notes the engineer types (bend angle and radius stay in the table, a hole made after bending still says so) · b) keep the notes, take out the bend allowance and deduction columns · c) keep all
+
+Every earlier question was answered by the owner by 2027-01-01 23:47 ET (D-2027-01-01-answers-already-given, D-2027-01-01-answers-of-2332). The main chat keeps the order and asks: one question at a time, each with a real picture ("Show me. Always."), only after looking for the answer in his own words; a thread sends its questions there. A picture is drawn with the current code, never taken from an older sheet. Cards he was shown on 2026-12-27 as U8 and U9 were other questions (slot depth, slot radii).
