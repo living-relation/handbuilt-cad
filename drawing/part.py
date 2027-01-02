@@ -690,6 +690,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
                                "model's units or spec 'units' after checking the model (DRAWING-RULES 43)")
         import sheetmetal as _SM
         _SM.part_setup(spec)
+        for w in sm.get('_flat_problem') or []: print(f"ASK: {spec['pn']}: {w}. Ask the designer for the model's flat pattern and draw again (DRAWING-RULES 86a)")
         if sm.get('_no_blank'):      # no flat pattern on this drawing, so the formed part's sheets give what it would have given (DRAWING-RULES 86a)
             print(f"NOTE: {spec['pn']}: no flat pattern is drawn, only the formed part: {sm['_no_blank']} (DRAWING-RULES 86a)")
             own=[spec]+list(spec.get('extra_sheets') or [])
@@ -883,7 +884,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     spec['_revlog_src']=revsrc
     if extra: spec['_hole_flags']=flags
     sm_ck=None
-    if sm and not blank: sm_ck=dict(gauge=sm['_g']['name'],material=sm['_g']['material'],cut=sm['cut'],thickness_in=round(sm['_g']['t'],4),stock=sm['_stock'],unfold=sm['_unfold'])
+    if sm and not blank: sm_ck=dict(gauge=sm['_g']['name'],material=sm['_g']['material'],cut=sm['cut'],thickness_in=round(sm['_g']['t'],4),stock=sm['_stock'],unfold=sm['_unfold'],flat_not_the_models=sm.get('_flat_problem') or [])
     if blank:   # the FLAT PATTERN sheet right after the part sheets (DRAWING-RULES 80-86)
         g=sm['_g']; flat=_SM.load_flat(sm); bends=list(sm.get('bends') or [])
         fsh=Sheet(); no=1+len(extra)+1
@@ -905,7 +906,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
             else: of.update(draw(sheets[k-1],of['at'],scale_label=True),sheet=k)      # the engineer's sheet: its own scale goes on the view's label (DRAWING-RULES 44a)
         sm_ck=dict(res,gauge=g['name'],material=g['material'],not_a_gauge=bool(g.get('nonstandard')),cut=sm['cut'],
                    stock_notes=sm.get('_stock_notes',[]),radius_not_read=sm.get('_radius_unread',[]),thickness_in=round(g['t'],4),tol_in=g['tol'] if g['stock_tol'] else None,material_words=g['words'],material_spec=g['spec'] or None,
-                   inside_radius_in=None if sm['_r'] is None else round(sm['_r']/25.4,3),k=g['k'],k_from=g.get('k_from') or ('engineer' if g['k_given'] else 'assumed'),k_table=g.get('k_table'),k_not_looked_for=sm.get('_k_problem') or [],
+                   inside_radius_in=None if sm['_r'] is None else round(sm['_r']/25.4,3),k=g['k'],k_from=g.get('k_from') or ('engineer' if g['k_given'] else 'assumed'),k_table=g.get('k_table'),k_not_looked_for=sm.get('_k_problem') or [],flat_not_the_models=sm.get('_flat_problem') or [],
                    stock=sm['_stock'],bar_mm=[round(g['t_mm'],3),round(g['width_mm'],3)] if g.get('bar') else None)
         sm_ck['unfold']=uf=sm['_unfold']      # where the blank came from, and what the model says about it (DRAWING-RULES 86a)
         for w in uf['warnings']: print(f"WARNING: {spec['pn']}: unfolding the model: {w} (DRAWING-RULES 86a)")
