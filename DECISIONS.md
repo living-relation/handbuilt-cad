@@ -455,3 +455,5 @@ One dated line per decision, newest last. CAD rules live in `CAD-RULES.md` and p
   - **No test:** a place on his PCs; nothing in the repo can check it.
 - 2027-01-02: Uniview Master is not asked to clean up its stray folders (W6, the owner on a card, 15:53 ET: "b) Skip it"). Any stray UniView copies stay where they are.
   - **No test:** a one-time choice; nothing in the repo can check it.
+- 2027-01-02: Old project copies on the home PC that no project claims go to `_archive`, and only the spare fairsolid copy is deleted. The owner, 2027-01-02 15:56 ET, W8 on a card: "a) ⭐ Archive, delete one". Done the same day: `_archive/2027-01-02-unclaimed-copies` holds stevecad-tools, refine-cad-skills, scan2step-ci-rehearsal and t3.
+  - **No test:** a one-time choice; nothing in the repo can check it.
