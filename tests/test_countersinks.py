@@ -126,7 +126,10 @@ def test_the_users_own_words_settle_it():
 def test_the_drawing_warns(tmp_path, capsys):
     f = str(tmp_path / 'p.step'); export_step(plate(12) - bore(5, -1, 13) - bore(9, 4, 6), f)
     spec = dict(file=f, pn='T-1', title='PLATE', material='6061-T6 ALUMINUM', process='machined', process_confirmed=True, units='mm', drawn='TT')
-    part.make_part(spec, str(tmp_path / 'a.pdf'))
+    part.make_part(dict(spec), str(tmp_path / 'b.pdf'))      # a section gives the groove's diameter (DRAWING-RULES 49a), so nothing is missing
+    assert not any(w['problem'] == 'hole_step_not_called_out' for w in json.load(open(tmp_path / 'b.checks.json'))['drafting_warnings'])
+    capsys.readouterr()
+    part.make_part(dict(spec, outsides=False), str(tmp_path / 'a.pdf'))      # no such section asked for: listed
     w = [w for w in json.load(open(tmp_path / 'a.checks.json'))['drafting_warnings'] if w['problem'] == 'hole_step_not_called_out']
     assert len(w) == 1 and w[0]['view'] == 'top' and '⌀9 bore' in w[0]['dim'] and w[0]['sheet'] == 1
     assert 'hole_step_not_called_out' in capsys.readouterr().out

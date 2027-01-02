@@ -27,7 +27,7 @@ CC = dict(slot_style='center_to_center')
 
 
 def said(words):
-    return sorted(w for w in words if w.startswith('SLOT') or re.match(r'\dX SLOT|(\dX )?R\d', w))
+    return sorted(w for w in words if re.match(r'(\dX )?(SLOT|R\d|[\d.]+ (X|WIDE) )', w))
 
 
 def test_a_slots_radius_is_counted_apart_from_equal_corners(draw):  # noqa: F811
@@ -38,11 +38,11 @@ def test_a_slots_radius_is_counted_apart_from_equal_corners(draw):  # noqa: F811
 
 
 @pytest.mark.parametrize('tools, want', [
-    ([slot(10, 5, 40, 12)], ['SLOT 12 X 28 CENTER TO CENTER THRU']),
-    ([slot(-20, 15, 30, 8), slot(-20, -15, 30, 8)], ['2X SLOT 8 X 22 CENTER TO CENTER THRU']),
-    ([slot(10, 5, 40, 12, z=14)], ['SLOT 12 X 28 CENTER TO CENTER ↧6']),
-    ([slot(0, 0, 24, 8, a=90), slot(0, 0, 28, 12, z=12, a=90)], ['SLOT 12 X 16 CENTER TO CENTER ↧8', 'SLOT 8 X 16 CENTER TO CENTER THRU']),
-    ([slot(0, 0, 24, 8, z=6, a=90), slot(0, 0, 28, 12, z=12, a=90)], ['SLOT 12 X 16 CENTER TO CENTER ↧8', 'SLOT 8 X 16 CENTER TO CENTER ↧14']),      # both depths from the top face
+    ([slot(10, 5, 40, 12)], ['12 X 28 CENTER TO CENTER THRU']),
+    ([slot(-20, 15, 30, 8), slot(-20, -15, 30, 8)], ['2X 8 X 22 CENTER TO CENTER THRU']),
+    ([slot(10, 5, 40, 12, z=14)], ['12 X 28 CENTER TO CENTER ↧6']),
+    ([slot(0, 0, 24, 8, a=90), slot(0, 0, 28, 12, z=12, a=90)], ['12 X 16 CENTER TO CENTER ↧8', '8 X 16 CENTER TO CENTER THRU']),
+    ([slot(0, 0, 24, 8, z=6, a=90), slot(0, 0, 28, 12, z=12, a=90)], ['12 X 16 CENTER TO CENTER ↧8', '8 X 16 CENTER TO CENTER ↧14']),      # both depths from the top face
 ])
 def test_a_machined_slot_is_one_callout_with_no_radius_and_no_overall_length(draw, tools, want):  # noqa: F811
     s = BLOCK
@@ -69,14 +69,14 @@ def test_a_leaning_slot_is_placed_by_its_two_radius_centres(draw):  # noqa: F811
 
 
 def test_a_leaning_slot_says_how_far(draw):  # noqa: F811
-    _, got, words = draw(BLOCK - slot(10, 5, 30, 8, a=35), **CC); assert 'SLOT 8 X 22 CENTER TO CENTER THRU' in ' '.join(words) and '35° TO HORIZONTAL' in ' '.join(words)
+    _, got, words = draw(BLOCK - slot(10, 5, 30, 8, a=35), **CC); assert '8 X 22 CENTER TO CENTER THRU' in ' '.join(words) and '35° TO HORIZONTAL' in ' '.join(words)
     assert got['top', 'x'] == ['0', '60'] and got['top', 'y'] == ['0', '35']
 
 
 def test_a_slot_in_a_side_is_called_out_in_the_view_that_faces_it(draw):  # noqa: F811
     side = BLOCK - Pos(50, 0, 10) * Rot(0, 90, 0) * Rot(0, 0, 90) * extrude(SlotOverall(24, 6), -8)
     ck, got, words = draw(side); assert said(words) == ['2X R3 ↧8'] and got['right', 'x'][1:3] == ['21', '39'] and ck['sizes_missing'] == []
-    ck, got, words = draw(side, **CC); assert said(words) == ['SLOT 6 X 18 CENTER TO CENTER ↧8'] and got['right', 'x'][1] == '30' and ck['sizes_missing'] == []
+    ck, got, words = draw(side, **CC); assert said(words) == ['6 X 18 CENTER TO CENTER ↧8'] and got['right', 'x'][1] == '30' and ck['sizes_missing'] == []
 
 
 def test_the_engineers_own_words_take_its_place(draw):  # noqa: F811
@@ -95,7 +95,7 @@ def test_places_of_both_radius_centres_are_not_said_again(draw):  # noqa: F811
     ords = [('ord', 'top', 'u', 'above', (-50, -30, 20), [((-4, 5, 20), 'SLOT CTR 1'), ((24, 5, 20), 'SLOT CTR 2')], {'origin_name': 'END'}),
             ('ord', 'top', 'v', 'left', (-50, -30, 20), [((-4, 5, 20), 'SLOT CTR')], {'origin_name': 'EDGE'})]
     assert [w for w in said(draw(BLOCK - slot(10, 5, 40, 12), dims=ords)[2]) if 'CTR' not in w] == ['2X R6']
-    assert [w for w in said(draw(BLOCK - slot(10, 5, 40, 12), dims=ords, **CC)[2]) if 'CTR' not in w] == ['SLOT 12 WIDE THRU']
+    assert [w for w in said(draw(BLOCK - slot(10, 5, 40, 12), dims=ords, **CC)[2]) if 'CTR' not in w] == ['12 WIDE THRU']
 
 
 def test_an_overall_length_typed_on_a_slot_is_listed(draw):  # noqa: F811

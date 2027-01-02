@@ -1,4 +1,4 @@
-"""An assembly's tolerance block is never tighter than a part in it (DRAWING-RULES 58d; the owner, 2027-01-01)."""
+"""An assembly's tolerance block is never tighter than a part in it (DRAWING-RULES 58e; the owner, 2027-01-01)."""
 import os
 import sys
 

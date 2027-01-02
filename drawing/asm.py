@@ -779,15 +779,15 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
     projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
     # an assembly is never asked its process: its block takes the loosest rows of the parts in it, from each BOM row's
-    # 'process' (DRAWING-RULES 58d, the owner 2027-01-01); a spec 'tol' or 'process' on an assembly is not used
+    # 'process' (DRAWING-RULES 58e, the owner 2027-01-01); a spec 'tol' or 'process' on an assembly is not used
     asm_tol_ignored=bool(spec.get('tol'))
     if asm_tol_ignored:
         print(f"WARNING: {spec.get('pn')}: spec 'tol' is not used on an assembly; an assembly always gets the "
-              "loosest tolerances of the parts in it (DRAWING-RULES 58d)")
+              "loosest tolerances of the parts in it (DRAWING-RULES 58e)")
     tol_unknown=asm_unknown(as_modeled)
     if tol_unknown:
         print(f"WARNING: {spec.get('pn')}: nobody said how {len(tol_unknown)} part(s) are made: item(s) {', '.join(str(u['item']) for u in tol_unknown)}; they "
-              "count as bent sheet metal in the tolerance block. Give each BOM row its 'process' (DRAWING-RULES 58d)")
+              "count as bent sheet metal in the tolerance block. Give each BOM row its 'process' (DRAWING-RULES 58e)")
     import fasteners as _FA, bomcheck as _BC
     _BC.check_own(spec)
     _FA.check(spec['pn'],spec['items'])   # fastener rows carry SR Fasteners smart part numbers (DRAWING-RULES 104), before the heavy work
@@ -810,7 +810,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     cr=company_row(spec)   # whose design: locked to this PC's company and logo unless the spec names a customer (DRAWING-RULES 43)
     info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units'),source=src,company=cr['company'],
               logo=cr['logo'],projection=spec.get('projection'),drawn=spec.get('drawn'),approved=spec.get('approved'))
-    info['tol']=tol_block(info['units'],'assembly',items=as_modeled)   # never tighter than a part in it (DRAWING-RULES 58d)
+    info['tol']=tol_block(info['units'],'assembly',items=as_modeled)   # never tighter than a part in it (DRAWING-RULES 58e)
     # ---- sheet 1
     revrows,rev,revsrc=resolve_revlog(spec,spec.get('file'))
     info.update(rev=rev_box(spec,rev),revlog=revrows,drawn=spec['_drawn'],date=spec['_approval']['date'])

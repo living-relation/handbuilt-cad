@@ -1,6 +1,6 @@
 # drawing/
 
-- Drawing engine (build123d + OCCT hidden-line removal): `part.py` (part drawings, one or more sheets), `partdims.py` (named ordinates, hole tables, angle dimensions), `asm.py` (assemblies), `dwg.py` (sheet, title block, rev log table), `feat.py`, `hw.py`.
+- Drawing engine (build123d + OCCT hidden-line removal): `part.py` (part drawings, one or more sheets), `partdims.py` (ordinates, hole tables, angle dimensions), `asm.py` (assemblies), `dwg.py` (sheet, title block, rev log table), `feat.py`, `hw.py`.
 - `viewjobs.py` - slow assembly drawings: asks the user first (`SpeedQuestion`, spec `speed`), then draws several views at once within the free cores and memory, and keeps finished views so only changed ones are drawn again; same lines either way. Tests: `tests/test_viewjobs.py`.
 - `sheetmetal.py`, `unfold.py` - sheet metal parts and weldments (DRAWING-RULES 74-103); `unfold.py` lays the formed model flat and gives its bend list (86a). Tests: `tests/test_sheetmetal.py`, `tests/test_unfold.py`.
 - `ktable.py` - the user's own K factor table, `k-factors.csv` in their project or models folder (DRAWING-RULES 83a). Tests: `tests/test_k_table.py`.

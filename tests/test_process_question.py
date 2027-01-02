@@ -1,5 +1,5 @@
 """Before a part's first drawing the user says how it is made, so the right template and tolerance block are used;
-assemblies are never asked: their block comes from their parts (DRAWING-RULES 58a, 58d)."""
+assemblies are never asked: their block comes from their parts (DRAWING-RULES 58a, 58e)."""
 import os
 import sys
 

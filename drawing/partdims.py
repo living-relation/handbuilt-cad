@@ -1,12 +1,13 @@
-"""Named ordinate dimensions, hole tables and angle dimensions for part drawings (DRAWING-RULES 51, 52, 65, 69, 70).
+"""Ordinate dimensions, hole tables and angle dimensions for part drawings (DRAWING-RULES 51, 52, 65, 69, 70).
 
 Spec dims (in a sheet's 'dims' list, beside 'lin', 'note' and 'text'):
 
-    ('ord', view, axis, side, origin, [(point, 'RIB'), (point, ''), ...], {'tier': 1, 'origin_name': 'END FACE', 'h': 2.5})
-        Ordinate dimensions with a name on each line. axis 'u' measures across the view (lines run to a row below or
+    ('ord', view, axis, side, origin, [(point, 'RIB'), (point, ''), ...], {'tier': 1, 'h': 2.5})
+        Ordinate dimensions. axis 'u' measures across the view (lines run to a row below or
         above it), 'v' up the view (lines run to a column left or right of it); origin is the model point printed as 0
         (the view's bottom-left datum faces, so no value is negative); each line starts at its point and carries the
-        value and its feature name. Values closer than one text height are jogged apart.
+        value alone. The name is never printed (DRAWING-RULES 51): it tells the line apart in the check report. Only a
+        tolerance written in it prints, after the value ('±.001'). Values closer than one text height are jogged apart.
     ('htable', view, origin, [('A1', point[, (dx, dy) or None[, 'SIZE CALLOUT']]), ...],
         {'at': (x, y) top-left of the table, 'size_of': {'A': '⌀4.0 THRU', 'B3': 'SLOT 2.6 X 11.4 CENTER TO CENTER THRU'},
          'sizes': ['A1 - A24: SLOT 2.6 X 11.4 CENTER TO CENTER THRU'], 'datums': ['...'], 'blocks': 2, 'tag_off': (dx, dy), 'title': 'HOLE TABLE'})
@@ -51,6 +52,15 @@ def floor_below(sh, box):
     return min(ys) if ys else None
 
 
+TOLERANCE = re.compile(r"(±|[+-]\s*\d*\.?\d+\s*/).*$")
+
+
+def beside_value(name):
+    """what of an ordinate's name prints beside its value: the engineer's own tolerance, never the feature's name (DRAWING-RULES 51)."""
+    m = TOLERANCE.search(str(name or ''))
+    return m.group(0).strip() if m else ''
+
+
 def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
     """One ordinate group: P(point) -> page xy, UV(point) -> model (u, v) of the view, box = the view's page bbox.
     rec: a list that gets one record per line (point, name, value, the line drawn) for the clear-view check (dimview)."""
@@ -65,9 +75,10 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
         with dwg.placed(axis='XY'[k], name=name):
             rows.append((P(p), dwg.dlen(abs(float(UV(p)[k] - UV(origin)[k])), kind='distance', exact=not dwg.across(p, origin)[k]), name, p, j == 0))
     rows.sort(key=lambda r: r[0][k])
+    say = lambda val, name: ('%s %s' % (val, beside_value(name))).strip()
     h = o.get('h', ORD_H)
     if axis == 'u' and side == 'below':            # how far the rotated text reaches: captions go under it
-        longest = max(dwg._tw(('%s %s' % (val, name)).strip(), h) for _, val, name, _p, _o in rows)
+        longest = max(dwg._tw(say(val, name), h) for _, val, name, _p, _o in rows)
         fl = _floors(sh)
         fl[tuple(box)] = min(fl.get(tuple(box), 1e9), at - 0.5 - longest)
     n0 = len(sh.items)
@@ -80,13 +91,11 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
         if axis == 'u':
             sgn = 1 if at > pg[1] else -1
             sh.pl([(c, pg[1] + sgn * dwg.EXT_GAP), (c, at - sgn * 3.0), (pos, at - sgn * 0.5)], 'dim')
-            t = ('%s %s' % (val, name) if sgn > 0 else '%s %s' % (name, val)).strip()
-            sh.txt(pos, at, t, h=h, rot=90, ha='center', va='bottom' if sgn > 0 else 'top')
+            sh.txt(pos, at, say(val, name), h=h, rot=90, ha='center', va='bottom' if sgn > 0 else 'top')
         else:
             sgn = 1 if at > pg[0] else -1
             sh.pl([(pg[0] + sgn * dwg.EXT_GAP, c), (at - sgn * 3.0, c), (at - sgn * 0.5, pos)], 'dim')
-            t = ('%s %s' % (val, name) if sgn > 0 else '%s %s' % (name, val)).strip()
-            sh.txt(at, pos, t, h=h, ha='left' if sgn > 0 else 'right', va='center')
+            sh.txt(at, pos, say(val, name), h=h, ha='left' if sgn > 0 else 'right', va='center')
         if rec is not None:
             rec.append(dict(kind='ord', name=name, value=val, points=[p3], items=sh.items[n1:], axis=axis,
                             side=side, origin=is_origin, opts=o))
@@ -95,6 +104,14 @@ def ord_group(sh, P, UV, box, axis, side, origin, items, o, rec=None):
         sh.ord_lines = set()
     sh.ord_lines |= {id(it) for it in new if it[0] == 'pl'}
     return new
+
+
+def _on_edge(v, p, axis, side):
+    """where an ordinate's line starts: at its point, or, when the view draws nothing there and it is a place at the view's own edge
+    (the 0,0 corner of a part with a step cut out of that corner), at the edge itself (DRAWING-RULES 62a)."""
+    pg = v.P(p); k = 0 if axis == 'u' else 1; b = v.bbox()
+    end = next((e for e, q in (('min', b[k]), ('max', b[k + 2])) if abs(pg[k] - q) < .05), None)
+    return pg if end is None or dwg.on_visible(v, pg) else v.edge_point('hv'[k], end, side)
 
 
 def ords(sh, views, dims, rec=None):
@@ -107,7 +124,7 @@ def ords(sh, views, dims, rec=None):
         v = views[vn]
         r = []
         with dwg.placed(view=vn):
-            ord_group(sh, lambda p: v.P(np.asarray(p, float)), lambda p: v.uv(np.asarray(p, float)), v.bbox(),
+            ord_group(sh, lambda p: _on_edge(v, np.asarray(p, float), axis, side), lambda p: v.uv(np.asarray(p, float)), v.bbox(),
                       axis, side, origin, items, o, rec=r)
         if rec is not None:
             rec += [dict(x, view=vn) for x in r]

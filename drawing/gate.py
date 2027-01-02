@@ -82,7 +82,7 @@ GATED = {
     'detail_scale_changed': ('68', 'detail is printed at another scale than asked', "give a smaller 'min_pg_r' or 'radius', or ask for the printed scale", REVIEW),
     'typed_scale_problems': ('44b', 'typed scale is too large for its place', 'type a smaller one, give the view a sheet of its own, or leave the scale out', REVIEW),
     'added_tolerances': ('58', "tolerance beside a size", 'only the engineer gives one: take it off, or accept it with the initials of the engineer who gave it', REVIEW),
-    'asm_process_missing': ('58d', 'nobody said how this part is made, so the assembly may ask for more than it holds', "give its BOM row a 'process', as its own drawing has", RELEASE),
+    'asm_process_missing': ('58e', 'nobody said how this part is made, so the assembly may ask for more than it holds', "give its BOM row a 'process', as its own drawing has", RELEASE),
     'leaders_not_bent': ('108a', 'leader does not leave its feature at an angle and end level', 'move its text or balloon higher or lower, and off to one side', REVIEW),
     'note_flag_problems': ('101', 'note flag', 'fix the flag', REVIEW),
     'fastener_finish_warnings': ('104', 'fastener is not stainless', "use 18-8 SS, or say who asked in the row's 'finish_asked'", REVIEW),
@@ -107,6 +107,7 @@ NOT_GATED = {
     'view_follow_warnings': 'the view is drawn as its parent is; only the setting was not used (14)',
     'leader_crossings': "the owner, 2026-12-26: a leader over another annotation \"can't be a blocker\"; printed as a warning (27a)",
     'callouts_on_part': 'a callout whose words found no room off its view stands on the part; printed as a warning (108b)',
+    'die_notes_missing': 'what the notes of a press brake punch or die do not say; the engineer has the values, printed as a warning (58d)',
     'rev_changes': 'every change since the last issue; the ones that need a letter or a triangle are in rev_change_problems (5)',
     'rev_changes_accepted': "named in spec 'rev_same_ok' with the reason (5)",
     'limit_problems': 'the ones nobody accepted are in model_problems (99)',
@@ -117,7 +118,7 @@ NOT_GATED = {
     'radius_leaders_over_part': 'a bend with no clear room in its open side: the inside radius is placed as any other callout; printed as a note (54a)',
     'notes_refused': 'already left off the drawing (19)', 'notes_trimmed': 'already left off the drawing (19)',
     'chamfers': 'what was called out', 'faceted_edges': 'what was left alone', 'aux_views': 'what was drawn',
-    'ortho_warnings': 'the size views fell back to sheet 1 (13c)', 'asm_tol_ignored': "the block made from the assembly's parts was printed (58d)",
+    'ortho_warnings': 'the size views fell back to sheet 1 (13c)', 'asm_tol_ignored': "the block made from the assembly's parts was printed (58e)",
     'dims_made_ordinate': "counted below when a typed text was dropped",
     'typed_hidden_warnings': 'a typed size that runs to a point where its view draws no line: an engineer typed it, so it is printed as a warning and listed, never held (49)',
     'process_confirmed': 'a later drawing may go on with the last answer (58a)',
@@ -255,6 +256,9 @@ def verdict(ck, pdf):
     if on:
         head.append(f"  - warning, not an open item: {len(on)} callout(s) found no room off the part and stand on it (rule 108b): {'; '.join(on[:8])}" + ('; ...' if len(on) > 8 else '')
                     + ". Give the view more room, or place the callout yourself.")
+    die = ck.get('die_notes_missing') or []
+    if die:
+        head.append(f"  - warning, not an open item: this punch or die's notes do not say {', '.join(die)} (rule 58d). Ask the engineer; never fill one in yourself.")
     return head + [f"  - note: {n}" for n in ck.get('accept_notes') or []]
 
 
