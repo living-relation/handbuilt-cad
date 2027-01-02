@@ -6,6 +6,11 @@
 - Work on a toolkit patch happens in its own folder in `projects\active`, not in a scratch folder.
 - The Cursor text for cloud machines no longer makes a clone on your own PC. Paste it again from INSTALL.md to get that.
 
+## 2027-01-02: Hole table tags that already stand beside their hole stay put
+
+- A tag right beside its own hole was moved when another slot happened to be a little nearer off its corner. It now stays where it was put.
+- A tag that does have to move keeps clear of leaders, arrowheads and the full width of every line. When a line still runs through a moved tag, the drawing is held.
+
 ## 2027-01-02: Every groove gets a section view, and one note can cover all engraved text
 
 - Every groove of a machined part is shown in a section across it: flat, round, V or dovetail, straight or all the way round, even when another view shows its end. The section also places its sides and its bottom when nothing else on the drawing does. One section serves all the grooves it cuts.

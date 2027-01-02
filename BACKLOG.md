@@ -29,6 +29,12 @@ Written 2026-12-30 18:05 ET from the main chat's word. Overwrite these lines whe
 None waiting.
 
 ## Open questions
+<<<<<<< HEAD
 - **W4 CAD job folders:** the big files of CAD jobs sit in `cad-parts` in the Linux home (8 on the work PC, about 15 on the home PC); they are work files, not repos, and jobs run faster there. a) ⭐ keep them there · b) move them into projects/active. Asked 2027-01-02; nothing moves before his answer.
 
 V1 was answered on 2027-01-02. Every earlier question was answered by the owner by 2027-01-01 23:47 ET (D-2027-01-01-answers-already-given, D-2027-01-01-answers-of-2332). The main chat keeps the order and asks: one question at a time, each with a real picture ("Show me. Always."), only after looking for the answer in his own words; a thread sends its questions there. A picture is drawn with the current code, never taken from an older sheet. Cards he was shown on 2026-12-27 as U8 and U9 were other questions (slot depth, slot radii).
+=======
+- **Q1 Hole tags on small holes** (2027-01-02, on a card): a tag the program places itself can land on the edge of a small hole, which makes it hard to read and holds the drawing (sample milled plate, A1 and A2). a) ⭐ Move it just above the hole; places typed by an engineer stay. b) Leave it on the edge; the check keeps holding such a drawing. The fix is built and waits for the answer. Picture: project files, `hole-table-tags/small-hole-tag.png`.
+
+No other waits; V1 was answered on 2027-01-02. Every earlier question was answered by the owner by 2027-01-01 23:47 ET (D-2027-01-01-answers-already-given, D-2027-01-01-answers-of-2332). The main chat keeps the order and asks: one question at a time, each with a real picture ("Show me. Always."), only after looking for the answer in his own words; a thread sends its questions there. A picture is drawn with the current code, never taken from an older sheet. Cards he was shown on 2026-12-27 as U8 and U9 were other questions (slot depth, slot radii).
+>>>>>>> origin/main

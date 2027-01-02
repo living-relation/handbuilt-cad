@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: a0bb8cc
+Last_Verified_SHA: 03b6c89
 Updated: 2027-01-02 -- Claude (the Cursor refresh makes no hidden clone any more; clones only in projects/active)
 
 ## Current Goal
@@ -18,6 +18,6 @@ Updated: 2027-01-02 -- Claude (the Cursor refresh makes no hidden clone any more
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 On the owner's PCs a clone is made only in projects\active; 2027-01-02 Every groove gets a section view; 2027-01-02 One sheet note may give the depth and font of all engraved text (DECISIONS.md)
+- Latest_ADR: 2027-01-02 On the owner's PCs a clone is made only in projects\active; 2027-01-02 A hole table tag beside its own feature stays where it was put; 2027-01-02 Every groove gets a section view (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)

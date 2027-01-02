@@ -6,6 +6,7 @@ import sys
 
 import numpy as np
 import pytest
+from shapely.geometry import LineString, Point, box
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "drawing"))
 import dwg  # noqa: E402
@@ -56,7 +57,7 @@ def draw(tmp_path, monkeypatch, step, rs, dims=(), **o):
 
 def tags(sh):
     t = sh.tables[0]
-    return {it[3]: it for it in sh.items if it[0] == 'tx' and it[3][:1] in 'ABD' and it[3][1:].isdigit() and not (t[0] < it[1] < t[2] and t[1] < it[2] < t[3])}
+    return {it[3]: it for it in sh.items if it[0] == 'tx' and it[3][:1] in 'BD' and it[3][1:].isdigit() and not box(*t).contains(Point(it[1], it[2]))}
 
 
 def asked(sh, r):
@@ -93,15 +94,50 @@ def test_tags_that_read_right_stay_where_they_were_asked_for(tmp_path, monkeypat
 
 
 def test_no_room_in_or_beside_the_feature_gives_a_leader(tmp_path, monkeypatch, step):
-    """letters too large for the hexes: the tag is led to its own hex, the arrow on the outline, clear of every other feature."""
-    rs = rows((0, 7.4), first=108)
+    """letters too large for the hexes: the tag is led to its own hex, the arrow on the outline, clear of every other feature, of its
+    own letters and of every line."""
+    rs = [r if r[0] == 'D109' else (*r[:2], (0, 0)) for r in rows((0, 7.4), first=108)]
     sh, ck = draw(tmp_path, monkeypatch, step, rs, tag_h=3.5)
-    assert {(m['tag'], m['done']) for m in ck['htable_tags_moved'] if len(m['tag']) == 4} == {(f'D{k}', 'leader added') for k in (108, 109, 110, 111)}
+    assert {(m['tag'], m['done']) for m in ck['htable_tags_moved'] if len(m['tag']) == 4} == {('D109', 'leader added')}
     assert ck['htable_tags_off'] == [] and ck['leaders_not_bent'] == []
-    v = sh.anch['view']['top']
-    for r in rs[-4:]:
+    v, got = sh.anch['view']['top'], tags(sh)
+    for r in (rs[-3],):
         ld = next(q for q in sh.leaders if q.name == r[0])
         assert 2.0 < np.linalg.norm(ld.tip - v.P(r[1])) < 2.7
+        assert not LineString(ld.path).intersects(dwg.text_shape(got[r[0]], 0, 0))
+
+
+def test_a_tag_with_no_place_at_all_is_an_open_item(tmp_path, monkeypatch, step):
+    _, ck = draw(tmp_path, monkeypatch, step, rows((0, 7.4), first=108), tag_h=3.5)
+    assert 'D110' in [x['tag'] for x in ck['htable_tags_off']] and not ck['ready']
+
+
+def test_a_tag_beside_its_own_feature_stays(step):
+    """the real places on ST185-FB-101 rev AE.01 (page mm): F1 under its slot, slot B1 nearer but only off its corner; N5 under its
+    groove, another groove close below. D8 as it was on rev AE, 4 mm over its hex and under slot B8, is still misread."""
+    f1, b1 = box(120.35, 178.65, 123.35, 179.75), box(125.05, 163.9, 131.45, 173.9)
+    assert tabletags.misread(box(120.87, 174.3, 122.83, 175.7), f1, ([b1], [])) is None
+    n5, inside = box(351.99, 192.47, 358.49, 193.78), box(351.99, 188.22, 358.49, 189.53)
+    assert tabletags.misread(box(353.53, 189.03, 356.97, 191.03), n5, ([], [inside])) is None
+    d8, b8 = box(126.05, 187.38, 130.45, 192.46), box(125.05, 199.7, 131.45, 209.7)
+    assert tabletags.misread(box(126.8, 196.42, 129.7, 198.22), d8, ([b8], []))
+
+
+def test_a_moved_tag_keeps_off_leaders_and_arrowheads(tmp_path, monkeypatch, step):
+    """a note's arrow ends in the hex D9 would go into: D9 finds another place, clear of every line as wide as it prints."""
+    at = (-9, D_UP, 5.65)
+    sh, ck = draw(tmp_path, monkeypatch, step, rows((0, 7.4)), dims=[('note', 'top', at, 'A NOTE', 40, 45)])
+    got, v = tags(sh), sh.anch['view']['top']
+    assert np.linalg.norm(np.array(got['D9'][1:3]) - v.P(at)) > .5
+    drawn = tabletags.ink(sh, v)
+    assert all(not drawn.intersects(tabletags._letters(got[f'D{k}'])) for k in (8, 9, 10, 11))
+    assert ck['htable_tags_off'] == []
+    x, y = got['D8'][1:3]      # a line drawn through a moved tag afterwards is an open item; through one that was not moved it is not this check's
+    recs = [dict(kind='htable', view='top', name=r[0], points=[r[1]]) for r in rows()]
+    sh.line((x - 3, y), (x + 3, y), 'dim')
+    sh.line((got['D1'][1] - 3, got['D1'][2]), (got['D1'][1] + 1, got['D1'][2]), 'dim')
+    off = tabletags.check(sh, sh.anch['view'], recs)
+    assert [q['tag'] for q in off] == ['D8'] and 'line' in off[0]['problem']
 
 
 def test_a_tag_with_its_own_leader_is_left_alone(tmp_path, monkeypatch, step):
