@@ -1,5 +1,5 @@
 """Before a part's first drawing the user says how it is made, so the right template and tolerance block are used;
-assemblies are never asked: their block comes from their parts (DRAWING-RULES 58a, 58e)."""
+assemblies are never asked: their block refers to their parts' drawings (DRAWING-RULES 58a, 58e)."""
 import os
 import sys
 
@@ -84,5 +84,5 @@ def test_part_drawing_asks_before_the_build(tmp_path):
 
 
 @pytest.mark.parametrize('u', ['in', 'mm'])
-def test_assemblies_always_get_the_generic_block(u):
-    assert dwg.tol_block(u, 'assembly') == dwg.tol_block(u, 'generic') == dwg.tol_block(u, None)
+def test_only_an_unnamed_part_gets_the_generic_block(u):
+    assert dwg.tol_block(u, 'assembly') != dwg.tol_block(u, 'generic') == dwg.tol_block(u, None)

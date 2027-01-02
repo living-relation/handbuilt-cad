@@ -39,7 +39,7 @@ def test_metric_block_is_the_simple_block():
     m = dwg.tol_block('mm')
     assert m.split('\n') == ['DIMENSIONS ARE IN MILLIMETERS', 'TOLERANCES:', '  X     ±0.5', '  X.X   ±0.25', '  X.XX  ±0.13',
                               '  ANGLES ±1°', 'INTERPRET PER ASME Y14.5-2018']
-    assert dwg.tol_block('mm', 'machined') == m and dwg.tol_block('mm', 'assembly') == m
+    assert dwg.tol_block('mm', 'machined') == m
     assert 'ISO' not in dwg.tol_block('mm', 'printed')
     assert dwg.tol_block('in', 'machined') == dwg.tol_block('in')
 

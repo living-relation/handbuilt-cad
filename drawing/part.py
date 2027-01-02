@@ -524,7 +524,7 @@ EDGE_NOTE=_re.compile(r"\b(BREAK\b.*\bEDGES?|EDGES?\b.*\bBREAK|SHARP\s+EDGES?|DE
 NOTE_VERBS=frozenset('''SAW CUT DRILL TAP REAM BORE MILL TURN BEND FORM FOLD ROLL WELD GRIND SAND POLISH BUFF PAINT PRIME
     COAT POWDER ANODIZE PLATE TIN SOLDER CLEAN DEGREASE WASH MASK REMOVE KEEP LEAVE DO DON'T PROTECT MARK ENGRAVE LABEL
     STAMP ETCH INSPECT CHECK MEASURE VERIFY ASSEMBLE INSTALL PRESS INSERT FIT BOND GLUE EPOXY PACK BAG TAG BOX SHIP HEAT
-    TREAT HARDEN TEMPER ANNEAL PASSIVATE BLACKEN ALODINE CHROMATE ZINC GALVANIZE APPLY USE FINISH TUMBLE BLAST ROUTE
+    TREAT TORQUE HARDEN TEMPER ANNEAL PASSIVATE BLACKEN ALODINE CHROMATE ZINC GALVANIZE APPLY USE FINISH TUMBLE BLAST ROUTE
     LASER PUNCH SHEAR STRAIGHTEN FLATTEN TRIM SPOTFACE COUNTERSINK COUNTERBORE THREAD BREAK DEBURR DE-BURR CHAMFER
     NO NEVER'''.split())
 # words that only finish the step before them ('BREAK EDGES .02 MAX. TYP.'): such a piece stays with that step
@@ -563,32 +563,47 @@ def _steps(sentence):
     out.append((sep0,sentence[pos:]))
     return out
 
-def trim_edge_note(note):
-    """(the note with every edge step left off, [the steps left off]). Everything that is not about edges stays, in
+# how the parts go together, in words: which way round one goes in, and what goes in before what. The views show it, so such a note prints
+# only when a person asked (DRAWING-RULES 40d). Work that has to wait for a finish or a process (INSTALL INSERTS AFTER PLATING) is a shop note
+_LATER=r"(?!\s+(?:THE\s+|ALL\s+)?(?:ANODI|PLAT|PAINT|COAT|POWDER|FINISH|PRIM|WELD|HEAT|MACHIN|BEND|FORM|PASSIV|CUR|CLEAN|BLAST|DRILL|TAP|ARTICLE|ANGLE))"
+ASSEMBLY_NOTE=_re.compile(r"\b(?:HEAD|POINT|NUT)(?:\s+(?:END|SIDE))?\s+(?:FIRST|UP|DOWN)\b|\bASSEMBLY\s+(?:ORDER|SEQUENCE)\b"
+    r"|\b(?:ASSEMBLE|INSTALL|FIT|INSERT|FASTEN|BOLT|SCREW|MOUNT|ATTACH|PRESS|TIGHTEN|SECURE|PLACE|SLIDE|DROP)\b.*\b(?:(?:BEFORE|AFTER|PRIOR\s+TO|FIRST|LAST)\b"+_LATER+r"|IN\s+(?:THIS|THE|NUMBER(?:ED)?)\s+(?:\w+\s+)?(?:ORDER|SEQUENCE)\b)",_re.I)
+
+def trim_edge_note(note,what=EDGE_NOTE):
+    """(the note with every edge step left off, [the steps left off]; what: the words to leave off, ASSEMBLY_NOTE for how parts go together). Everything that is not about edges stays, in
     the user's own words (the owner's 2026-12-22 report: FB-114 lost 'DO NOT REMOVE THE TIN' with its deburr
     sentence). The kept text is '' when the whole note was edge work."""
     text=str(note)
-    if not EDGE_NOTE.search(text): return note,[]
+    if not what.search(text): return note,[]
     kept=[]; off=[]
     for s,sep in _sentences(text):
         body=s.rstrip(); end=''
         while body and body[-1] in '.!?;': end=body[-1]+end; body=body[:-1]
-        if not EDGE_NOTE.search(body): kept.append((s,sep)); continue
+        if not what.search(body): kept.append((s,sep)); continue
         steps=_steps(body)
-        ks=[(sp,t) for sp,t in steps if not EDGE_NOTE.search(t)]
-        if ks and any(_NOTE_WORD.search(t) and not _tail_piece(t) for _,t in ks):
-            off+=[t.strip()+(end if i==len(steps)-1 else '') for i,(sp,t) in enumerate(steps) if EDGE_NOTE.search(t)]
+        ks=[(sp,t) for sp,t in steps if not what.search(t)]
+        if ks and len(ks)<len(steps) and any(_NOTE_WORD.search(t) and not _tail_piece(t) for _,t in ks):
+            off+=[t.strip()+(end if i==len(steps)-1 else '') for i,(sp,t) in enumerate(steps) if what.search(t)]
             kept.append((''.join((sp if j else '')+t for j,(sp,t) in enumerate(ks)).strip()+end,sep))
         else:                         # all edge work, or what is left is only a size or 'TYP.' of the edge step
             off.append(s.strip())
     out=''.join(s+sep for s,sep in kept).strip()
     return out,off
 
-def trim_notes(pn,notes):
-    """every note with its edge work left off (trim_edge_note), each miss printed as a WARNING.
+def trim_notes(pn,notes,assembly=True):
+    """every note with its edge work left off (trim_edge_note), each miss printed as a WARNING; and with how the parts go together left off
+    (ASSEMBLY_NOTE), printed as a NOTE, unless a person asked for such notes (assembly).
     Returns (notes kept, parts refused, notes trimmed [{note, left_off, kept}])."""
     keep=[]; refused=[]; trimmed=[]
     for n in notes or []:
+        src=n
+        if not assembly:
+            n,how=trim_edge_note(n,ASSEMBLY_NOTE); refused+=how
+            if how:
+                print(f"NOTE: {pn}: {how!r} left off: the views show how the parts go together. A person who wants it in words: spec 'asked_for': "
+                      "{'assembly_notes': '<their initials>'} (DRAWING-RULES 40d)")
+                if not n: continue
+                trimmed.append(dict(note=str(src),left_off=how,kept=n))
         k,off=trim_edge_note(n)
         refused+=off
         if k: keep.append(k)
@@ -622,7 +637,8 @@ def edge_notes(spec):
     The one way in is spec 'break_edges', the user's own answer that the modeled chamfers are a break-all-edges
     callout; it is used only when the model has chamfers.
     Returns (notes kept, parts refused, notes trimmed [{note, left_off, kept}])."""
-    keep,refused,trimmed=trim_notes(spec.get('pn',''),spec.get('notes'))
+    import asked
+    keep,refused,trimmed=trim_notes(spec.get('pn',''),spec.get('notes'),asked.wants(spec,'assembly_notes'))
     be=spec.get('break_edges')
     if be:
         if feat.chamfers(_load_solid(dict(spec)),spec.get('chamfer_max',6.0)): keep.append(str(be))
@@ -650,7 +666,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     views, hide_views, view_at, section, details, dims, scale, rotate ...), then any install-step sheets (DRAWING-RULES 31),
     in one PDF with one <pdf>.checks.json. Returns sheet 1's scale."""
     scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
-    import asked; asked_ck=asked.report(spec,build_steps=any(spec.get('stage_sheets') or []),bought_part=bought(spec.get('process')),finish=spec.get('finish'))      # only when a person asked (DRAWING-RULES 40b, 40c)
+    import asked; asked_ck=asked.report(spec,build_steps=any(spec.get('stage_sheets') or []),bought_part=bought(spec.get('process')),finish=spec.get('finish'),assembly_notes=asked.wants(spec,'assembly_notes'))      # only when a person asked (DRAWING-RULES 40b, 40c, 40d)
     import bomcheck; bomcheck.check_own(spec)      # a part number and a description of its own (DRAWING-RULES 102)
     refuse_mesh_file(spec['pn'],spec['file'])      # a scan or mesh file is never a drawing's model (DRAWING-RULES 16d)
     apply_units(spec,spec['file'])   # units follow the model's STEP file, never assumed (DRAWING-RULES 43); converted only when printed
@@ -960,7 +976,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         want=[it['item'] for it in spec['stage_items'] if it.get('shapes') and not it.get('no_balloon')]
         extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]
         import steps as _ST
-        extra_ck.update(_EX.report(spec['pn'],exp,items=stg['stage_items'],vs=_EX.views(dict(stage_sheets=groups))))
+        extra_ck.update(_EX.report(spec['pn'],exp))
         extra_ck.update(circuit_boards=bds,**_ST.report(spec['pn'],groups,spec.get('stage_items')))      # each step against what earlier steps fitted (DRAWING-RULES 31a)
     notes=list(spec.get('notes',[]))
     import revcompare as _RC

@@ -134,14 +134,13 @@ def test_a_part_never_moves_on_a_diagonal_but_may_take_straight_steps():
     assert _move(tilted, (20, 0, 20 * 3 ** .5)) == [] and _move(tilted, (20, 0, 20)) == [(1, 'diagonal')]
 
 
-def test_a_screw_backs_out_along_its_axis_head_first():
+def test_a_fastener_backs_out_along_its_axis_either_way():
+    """which end of a screw goes in first is the model's, not checked (DRAWING-RULES 111a; the owner, 2027-01-02)."""
     scr = lambda **k: _row(_screw(**k), desc='Socket Head Screw, M4 x 0.7')
-    assert _move(scr(), (0, 0, 30)) == [] and _move(scr(up=False), (0, 0, -30)) == []
-    assert _move(scr(), (0, 0, -30)) == [(1, 'wrong_way')] and _move(scr(up=False), (0, 0, 30)) == [(1, 'wrong_way')]
+    assert all(_move(scr(up=u), (0, 0, z)) == [] for u in (True, False) for z in (30, -30))
     assert _move(scr(), (30, 0, 0)) == [(1, 'not_along_axis')]
     assert _move(scr(), [(0, 0, 30), (30, 0, 0)]) == [] and _move(scr(), [(30, 0, 0), (0, 0, 30)]) == [(1, 'not_along_axis')]
     assert _move(scr(), (30, 0, 0), (30, 0, 0)) == [(1, 'not_along_axis')]      # a cover elsewhere on the same path does not hold it
-    assert _move(scr(set_=True), (0, 0, -30)) == []              # no head: either end
     nut = _row(Box(7, 7, 3) - Cylinder(2, 3), desc='Hex Nut, M4 x 0.7')
     assert _move(nut, (0, 0, -30)) == [] and _move(nut, (0, 30, 0)) == [(1, 'not_along_axis')]
 
@@ -163,94 +162,21 @@ def _with(vec, parts, base=(), up=True, **kw):
 
 
 def test_a_screw_that_moves_with_another_part_is_checked_when_something_else_holds_it():
-    cover, under, lug = _plate(3, 6), _plate(-4, 3), _plate(-5, -4)
+    cover, under = _plate(3, 6), _plate(-4, 3)
     assert _with((30, 0, 0), [cover]) == [] and _with((0, 0, -30), [cover]) == []          # fitted in its cover before this step
     assert _with((0, 0, 30), [cover], [under]) == []                                       # backs out with its cover
     assert _with((30, 0, 0), [cover], [under]) == [(1, 'not_along_axis')]                  # sideways out of the part under it
-    assert _with((0, 0, -30), [lug], [under]) == [(1, 'wrong_way')]                        # the head would go through that part
     slot = under - Pos(10, 0, 0) * Box(20, 4.4, 50)
     assert _with((-30, 0, 0), [cover], [slot]) == []                                       # an open slot lets it out sideways
 
 
 def test_every_copy_of_a_screw_is_checked():
-    a, b = _screw(), _screw(x=40, up=False)          # the second one has its head below
-    row = dict(item=1, qty=2, pn='P-1', desc=SCREW, shapes=[a, b])
-    got = explode.check([row], [('V', dict(move=[(1, (0, 0, 30))]))])
-    assert [(p['problem'], [w[0] for w in p['where']]) for p in got] == [('wrong_way', [40.0])]
-    assert 'Copies at' not in explode.WHY['wrong_way'] and explode.report('T-1', got)['explode_problems'][0]['rule'] == '25b'
-    each = lambda u, v: [p['problem'] for p in explode.check([row], [('V', dict(custom=[(1, a, u), (1, b, v)]))])]
-    assert each(UP, (0, 0, -40)) == [] and each(UP, UP) == ['wrong_way'] and each((0, 0, -40), UP) == ['wrong_way'] * 2
+    a = _screw()
     lying = Pos(40, 0, 0) * Rotation(0, 90, 0) * _screw()
-    row = dict(row, shapes=[a, lying])
-    assert [p['problem'] for p in explode.check([row], [('V', dict(move=[(1, UP)]))])] == ['not_along_axis']
-
-
-def test_a_bolt_dropped_in_head_first_backs_out_point_first_when_its_row_says_why():
-    why = dict(head_first='head sits in the pocket, nut on top')
-    down, up = (0, 0, -30), (0, 0, 30)
-    assert _with(up, [], up=False) == [(1, 'wrong_way')] and _with(up, [], up=False, **why) == []
-    assert _with(down, [], up=False, **why) == [(1, 'wrong_way_head_first')]
-    assert _with(up, [], up=False, head_first=True) == _with(up, [], up=False, head_first=' ') == [(1, 'wrong_way')]       # no reason given
-    row = _row(_screw(), desc=SCREW, **why)
-    assert explode.report('T-1', [], items=[row, _row(Box(1, 1, 1), **why)])['head_first_screws'] == [dict(item=1, why=why['head_first'])]
-
-
-def _seated(vec, blocks, base=True, **kw):
-    """seated_screw_problems of a screw with its head below (z -10), drawn in place in step 1."""
-    its = [_row(_screw(up=False), desc=SCREW, **kw)] + [dict(item=k + 2, qty=1, desc='DECK', shapes=[b]) for k, b in enumerate(blocks)]
-    rest = [k + 2 for k in range(len(blocks))]
-    st = dict(no=1, base=rest + [1]) if base else dict(no=1, base=rest, custom=[(1, its[0]['shapes'][0], vec)])
-    return [p['problem'] for p in explode.seated(its, [('STEP 1', st), ('STEP 2', dict(no=2, base=rest + [1]))])]
-
-
-@pytest.mark.parametrize('base', [True, False])
-def test_a_bolt_drawn_in_place_needs_a_way_in(base):
-    """ST185-FB-100B: three stud bolts dropped in head first were drawn seated, so nothing looked at their direction."""
-    pocket = Pos(0, 0, -10) * Box(30, 30, 12) - Pos(0, 0, -5) * Cylinder(3.8, 10)            # closed under the head (z -10), open above
-    why = dict(head_first='head sits in the pocket, nut on top')
-    assert _seated((0, 0, 0), [pocket], base) == ['no_way_in_head_side'] and _seated((0, 0, 0), [pocket], base, **why) == []
-    deck = _plate(-6, 3)                                                                     # a plain hole, head below it
-    assert _seated((0, 0, 0), [deck], base) == [] and _seated((0, 0, 0), [deck], base, **why) == ['no_way_in_point_side']
-    assert _seated((0, 0, 0), [pocket, deck], base, **why) == ['no_way_in_point_side']       # boxed in on both sides
-    assert _seated((0, 0, 0), [Pos(0, 0, -40) * Box(30, 30, 4)], base) == []                 # far enough away to get it in
-
-
-def test_a_bolt_that_a_view_pulls_out_is_checked_there_only():
-    pocket = Pos(0, 0, -10) * Box(30, 30, 12) - Pos(0, 0, -5) * Cylinder(3.8, 10)
-    its = [_row(_screw(up=False), desc=SCREW), dict(item=2, qty=1, desc='DECK', shapes=[pocket])]
-    st = ('STEP 1', dict(no=1, base=[1, 2]))
-    assert explode.seated(its, [('EXPLODED VIEW', dict(base=[2], move=[(1, UP)])), st]) == []
-    assert explode.seated(its, [('EXPLODED VIEW', dict(base=[1, 2]))]) == []                 # not an install step
-    two = [dict(its[0], qty=2, shapes=[_screw(up=False), _screw(x=60)]), its[1]]
-    got = explode.seated(two, [st])
-    assert [(p['item'], p['view'], [w[0] for w in p['where']]) for p in got] == [(1, 'STEP 1', [0.0])]
-    import gate
-    i, = gate.found(explode.report('T-1', [], items=two, vs=[st]))
-    assert i['rule'] == '25b' and 'head_first' in i['fix'] and 'item 1' in i['text']
-
-
-def _mixed(at=None, vec=(0, 0, 75), why='head down in the pocket'):
-    """a row of three bolts: one seated head down in a closed pocket, two flange bolts that step 2 pulls out. (refused, held)"""
-    pocket = Pos(20, 0, -10) * Box(30, 30, 12) - Pos(20, 0, -5) * Cylinder(3.8, 10)
-    s = [_screw(x=20, up=False), _screw(x=84.5), _screw(x=168.5)]
-    row = dict(item=1, qty=3, pn='P-1', desc=SCREW, shapes=s)
-    if at is not None:
-        row['head_first'] = dict(why=why, at=at) if at != 'row' else why
-    its = [row, dict(item=2, qty=1, desc='DECK', shapes=[pocket])]
-    vs = [('STEP 1', dict(no=1, base=[2], custom=[(1, s[0], (0, 0, 0))])), ('STEP 2', dict(no=2, base=[2, 1], custom=[(1, x, vec) for x in s[1:]]))]
-    rep = explode.report('T-1', explode.check(its, vs), items=its, vs=vs)
-    return [p['problem'] for p in rep['explode_problems']], [p['problem'] for p in rep['seated_screw_problems']]
-
-
-def test_one_row_may_hold_bolts_that_go_in_both_ways():
-    """ST185-FB-100B item 15: one bolt head down in a hex pocket, two flange bolts pulled out on their head side."""
-    assert _mixed() == ([], ['no_way_in_head_side'])
-    assert _mixed('row') == (['wrong_way_head_first'], [])                                   # in words alone it is for the whole row
-    assert _mixed([(20, 0)]) == _mixed((20, 0)) == _mixed([[20.3, 0, -2]]) == ([], [])
-    assert _mixed([(20, 0)], vec=(0, 0, -75)) == (['wrong_way'], [])                         # a flange bolt moved point first
-    assert _mixed([(20, 0), (84.5, 0)]) == (['wrong_way_head_first'], [])
-    assert _mixed([(30, 0)]) == ([], ['no_way_in_head_side', 'head_first_at_no_copy'])       # a place with no bolt
-    assert _mixed([]) == _mixed([(20, 0)], why=' ') == ([], ['no_way_in_head_side'])         # no place, or no reason
+    row = dict(item=1, qty=2, pn='P-1', desc=SCREW, shapes=[a, lying])
+    got = explode.check([row], [('V', dict(move=[(1, UP)]))])
+    assert [(p['problem'], [w[0] for w in p['where']]) for p in got] == [('not_along_axis', [42.0])]
+    assert explode.report('T-1', got)['explode_problems'][0]['rule'] == '25b'
 
 
 def test_a_turned_part_is_refused():

@@ -36,7 +36,7 @@ Placement: the triangle goes in the nearest free spot round its place (preferred
 other triangle, the frame, the title block or any table (BOM, cut list, hole / bend / weld tables: the whole table is solid, empty
 cell space included, so a triangle never lands in a cell). The parts list triangle goes in the margin beside the table, level with
 the middle changed row: left of the table first, then right; several letters stack outward side by side. Where the full size finds
-no room a smaller one (SMALL) is tried.
+no room a smaller one (SMALL) is tried. A revision of two letters shrinks its letters to fit inside; the triangle keeps its size.
 A mark that finds no free spot is reported in `unplaced`, never drawn on top of something.
 `apply()` returns the report that goes into `<pdf>.checks.json`: `rev_marks` {letter: triangles drawn}, `rev_marks_unplaced`,
 `rev_marks_accumulate`, `rev_marks_in_table` (triangles inside a table: always empty unless placement broke). `check()` adds `rev_marks_missing`: the drawing's letter and (accumulate on) every older logged full letter
@@ -54,6 +54,8 @@ import revs as R
 
 ACCUMULATE_DEFAULT = True      # owner decision N42 = B (2026-10-19)
 TRI = 6.4                      # triangle side, mm
+CAP = 1.01                     # a capital's height, per mm of text height
+CLEAR = 0.45                   # room between two letters and the triangle's base, mm
 SMALL = 4.6                    # the smaller triangle, tried where the full size finds no room
 DIM_CLEAR = 1.5                # clear space to a dimension, extension or leader line, mm
 VIEW_CLEAR = 1.0               # a view's triangle stays this far outside the view's envelope, mm
@@ -243,6 +245,16 @@ def _anchor(sh, m, views):
     return None
 
 
+def _fit(poly, letter, k):
+    """(y, height) of a revision of two letters or more: the largest that stays inside the triangle, standing just above its base. The
+    triangle keeps its size (the owner, 2027-01-02, question N3: "B", the letters shrink)."""
+    import dwg
+    x0, y0, x1, y1 = poly.bounds
+    w = dwg._tw(letter, 1.0, True); slope = (x1 - x0) / (y1 - y0)       # the triangle loses this much width per mm of height
+    h = min(1.9 * k, ((x1 - x0) - CLEAR * k * slope - 2 * 0.3 * k) / (w + CAP * slope))
+    return y0 + CLEAR * k + CAP * h / 2, h
+
+
 def _draw(sh, poly, letter):
     if not hasattr(sh, 'revtris'):
         sh.revtris = []
@@ -251,7 +263,10 @@ def _draw(sh, poly, letter):
     sh.pl(pts, 'dim', closed=True)
     c = poly.centroid
     k = (poly.bounds[2] - poly.bounds[0]) / TRI     # a smaller triangle takes smaller text
-    sh.txt(c.x, c.y - 0.2 * k, letter, h=(2.4 if len(letter) == 1 else 1.9) * k, bold=True)
+    y, h = c.y - 0.2 * k, 2.4 * k
+    if len(letter) > 1:
+        y, h = _fit(poly, letter, k)
+    sh.txt(c.x, y, letter, h=h, bold=True)
 
 
 def _bom_sheet(sheets, m):

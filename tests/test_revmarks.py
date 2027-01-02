@@ -314,6 +314,19 @@ def test_a_smaller_triangle_where_the_full_size_has_no_room():
     assert rep['rev_marks'] == {'B': 1} and sh.revtris[0][1].bounds[2] - sh.revtris[0][1].bounds[0] == pytest.approx(RM.SMALL)
 
 
+@pytest.mark.parametrize('letter', ['B', 'AB', 'AM', 'MM', 'WW', 'AMM'])
+@pytest.mark.parametrize('side', [RM.TRI, RM.SMALL])
+def test_the_letters_stay_inside_the_triangle(letter, side):
+    """the owner, 2027-01-02, question N3: "B", the triangle keeps its size and the letters shrink."""
+    import draftcheck
+    from shapely.geometry import box
+    sh = dwg.Sheet(); tri = RM._tri_poly(100, 100, side); RM._draw(sh, tri, letter)
+    (_, x, y, t, h, *_), = [it for it in sh.items if it[0] == 'tx']; w = dwg._tw(letter, h, True)
+    assert t == letter and tri.contains(box(x - w / 2, y - RM.CAP * h / 2, x + w / 2, y + RM.CAP * h / 2))
+    assert draftcheck.text_overlaps(sh) == []
+    assert len(letter) > 1 or h == pytest.approx(2.4 * side / RM.TRI)      # one letter is as it was
+
+
 def test_a_triangle_keeps_clear_of_dimension_and_extension_lines():
     sh = dwg.Sheet(); sh.ext((100, 150), (200, 150))                     # an extension line right where the triangle would sit
     RM.apply(dict(pn='T', rev_marks=[M('B', page=[150, 144])]), [sh], 'B')

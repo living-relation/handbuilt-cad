@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 32eec90
-Updated: 2027-01-02 -- Claude (auxiliary views show the whole part, their labels clear of other views; V1 answered; no question is open)
+Last_Verified_SHA: 0047ab6
+Updated: 2027-01-02 -- Claude (assemblies refer to component drawings, fewer notes and checks, two-letter revisions fit; no question is open)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -18,6 +18,6 @@ Updated: 2027-01-02 -- Claude (auxiliary views show the whole part, their labels
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 An auxiliary view shows every visible edge of the whole part; 2027-01-02 The notes the program writes itself stay; 2027-01-02 This toolkit owns its drawing values and never copies from the vault (DECISIONS.md)
+- Latest_ADR: 2027-01-02 A drawing check never looks at what the model owns; 2027-01-02 Notes on how parts go together are left off unless asked; 2027-01-02 Assemblies get no tolerances (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2027-01-02 @ 3d893e3 (repo-cleanup, triage, tickets; 7 backlog lines became issues, 3 closed)
