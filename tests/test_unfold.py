@@ -262,15 +262,15 @@ def _other_face(r, q=0):
 
 
 def test_flat_pattern_sheet_of_a_slanted_flange(tmp_path):
-    """rules 50a, 81, 83: 0,0 off the metal gets a note with a corner to zero on, and no words at the corner or under the title (the owner,
+    """rules 50a, 81, 83: 0,0 off the metal gets no words: none at the corner, none under the title, no sheet note (the owner,
     2027-01-01: "Remove the text notes"); bend ordinates are values alone (51), a slanted
     line by both of its ends; its angle is a reference; sizes print as modeled."""
     (t,), ck = _texts(tmp_path, tray(), units='mm', model_units='mm')
-    for want in ('ZERO ON METAL USE THE CORNER AT X 22.1, Y 0', '20.0', '27.0', '113.0',
+    for want in ('20.0', '27.0', '113.0',
                  '143.0', '110.0', '80.0', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3X ⌀6 THRU', 'R2',
                  'FORMED DIMENSIONS ON SHEET 1 GOVERN'):
         assert want in t, want
-    assert not any(w in t for w in ('B3 LEFT', 'B3 RIGHT', '20.0 B1', '(OFF PART)', 'SAME SIDE', 'BLANK 1'))
+    assert not any(w in t for w in ('B3 LEFT', 'B3 RIGHT', '20.0 B1', '(OFF PART)', 'SAME SIDE', 'BLANK 1', 'OFF THE PART', 'ZERO ON METAL'))
     assert ck['origin_on_part'] is False and ck['side'] == 'same' and ck['formed_sheets'] == [1]
 
 

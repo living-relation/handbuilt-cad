@@ -1249,10 +1249,6 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     if other and other['sheet'] != sheet_no and not sm.get('flat_notes'):
         n = len(behind); k = sheet_no + 1 if other['sheet'] == 'own' else other['sheet']
         notes.append(f"{n} FEATURE{'S' if n > 1 else ''} CUT FROM THE OTHER FACE {'ARE' if n > 1 else 'IS'} SIZED ON SHEET {k}.")
-    if off0 and not sm.get('flat_notes'):
-        c = off0['corner']
-        notes.append('0,0 IS OFF THE PART, WHERE ITS LEFTMOST AND BOTTOM EDGES WOULD MEET.'
-                     + (f" TO ZERO ON METAL USE THE CORNER AT X {dlen(c[0])}, Y {dlen(c[1])}." if c else ''))
     notes = edit_notes(notes, sm.get('flat_notes_edit'), sm.get('flat_notes_add'))
     yb = notes_block(sh, 14, 64, notes, h=2.3, width=128)
     probs = (sm.get('_problems') or []) if sm.get('_mode') == 'draft' else []

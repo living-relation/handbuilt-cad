@@ -14,11 +14,11 @@ Updated: 2027-01-02 -- Claude (PR 305: pockets of a bent part are on the flat pa
 
 ## Next Single Step
 - [NEXT] Merge the open drawing PRs in the order written in BACKLOG.md under "Merge order", each on the main chat's turn.
-- [NEXT] Ask the owner the questions in BACKLOG.md under "Open questions" in the order written there, one card at a time.
+- [NEXT] Build what the owner answered on 2027-01-01, listed in BACKLOG.md under his answers of 23:32 ET.
 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-01 A flat pattern carries no words under its title or at its zero corner; 2027-01-01 Bend lines are dashed and a flat pattern's places read on the same two sides; 2027-01-01 An outside diameter is called out only on its circle (DECISIONS.md)
+- Latest_ADR: 2027-01-01 A flat pattern carries no words under its title or at its zero corner; 2027-01-01 Bend lines are dashed and a flat pattern's places read on the same two sides; D-2027-01-01-answers-of-2332 (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
