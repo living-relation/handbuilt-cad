@@ -23,7 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- 6b601b9cc496 2027-01-02: Every shape is drawn as it is modeled: the edges between the flats of a many-sided solid are drawn in every view, at any number of sides; only a mesh body still draws as its outline (DRAWING-RULES 16, 16c)
+- 4c07d495c5cc 2027-01-02: Every shape is drawn as it is modeled: the edges between the flats of a many-sided solid are drawn in every view, at any number of sides; only a mesh body still draws as its outline (DRAWING-RULES 16, 16c)
 - 8ad60239be97 2027-01-02: A hole table tag straight beside its own feature stays where it was put; a moved one keeps clear of leaders, arrowheads and the full width of every line, or the drawing is held (DRAWING-RULES 52)
 - 17136324726f 2027-01-02: Every groove gets a section view; one note may give the depth and font of all engraved text (DRAWING-RULES 50d, 54d)
 - d6c249dc6ee7 2027-01-02: A bent part's flat pattern sheet shows the flat pattern the designer's model holds, with its bend lines and K; without one the drawing is made and the designer is asked for it (DRAWING-RULES 86a)
