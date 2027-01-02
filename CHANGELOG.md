@@ -1,5 +1,15 @@
 # Changelog
 
+## 2027-01-01: Bend lines are dashed; a flat pattern's position values stand on the same two sides
+
+- Every bend line on a flat pattern is a thin dashed line, on inch and metric sheets. Before: a long-short-short line on inch sheets and a plain thin line on metric. Note 2 on the sheet says so.
+- Every position value reads below or left of the blank, beside the 0,0 corner: a bend line's value too (it stood above or right), and a hole near the far edge (its value stood on that side for a shorter line). Only a value whose line would run through another hole or cut-out goes to the other side.
+- A bend's tag (B1) moved to the other end of its line, top or right, so it does not stand among the values.
+- Position values that would stand too close are jogged further apart than before, the group centred on where its values belong, and each jogged line ends straight at its value.
+- On the view of a blank's other face every value reads below or right, beside its 0,0 corner, and the view keeps clear of the flat pattern.
+- A flat pattern has no line of words under its title any more (blank size, same or opposite side), and nothing is written at a 0,0 corner that lies off the metal. The owner, 2027-01-01: "Remove the text notes".
+- The owner's words, 2027-01-01: "Bend lines must be dashed"; "All position dims should be on the same side of the view where possible." On the result: "Either is fine. Be flexible when things on all sides get dimensioned"; "Use additional jog in the jogged dim lines".
+
 ## 2027-01-01: An assembly is never tighter than a part in it, and bent bar is bent sheet metal
 
 - An assembly's tolerance block takes the loosest number of its parts in every row. Only machined parts: ±0.5 / ±0.25 / ±0.13 mm as before; with a bent part ±1 / ±0.5 / ±0.25; with welded sheet metal ±2 / ±1.5 / ±0.76.
@@ -60,6 +70,15 @@
 - Circuit board drawings print the normal assembly block (was ±2 / ±0.3 / ±0.20), because they show assembled boards.
 - Nylon printed by MJF or SLS: ±0.5 / ±0.4 / ±0.30 across, ±1 / ±0.6 / ±0.42 in height.
 - Plasma, welded parts and other prints keep their numbers. Each row names the shops it comes from, with links.
+
+## 2026-12-29: A blind hole or pocket of a bent part is on the flat pattern, in the face it is cut from
+
+- A bent sheet metal part with a blind hole or a pocket now gets it on the flat pattern. Before, the blank showed full metal there, the drawing was held as not ready, and the folded views sized the blind hole.
+- Cut from the face the flat pattern shows: a round one reads its size and depth there, `⌀8.0 ↧1.0`, placed like every other hole. Another shape is placed by its sides like a cut-out and gives its depth with its corner radius, `4X R2.0 ↧0.8`, or alone when its corners are sharp, `↧0.8`.
+- Cut from the other face: a second view, `FLAT PATTERN, OTHER FACE`, shows the blank turned over left to right and sizes only what is cut from that face. Its places run from the flat pattern's own 0,0 corner. It stands beside the flat pattern when both fit at one scale; the bend table then goes under it. With no room it gets a sheet of its own, and a note on each sheet points to the other.
+- The engineer can put that view on any sheet: `other_face_sheet` and `other_face_at` in the drawing's sheet metal settings.
+- The folded views no longer size these holes, and no view from below is added for one under the base. A blind hole made after bending stays on the folded views.
+- A pocket with no flat floor, one round an island or one with a through hole at its edge is still listed and holds the drawing.
 
 ## 2026-12-26: A through hole stepped on a far face is sized from the face shown, ending in FAR SIDE; the wall between two facing holes gets a section and a detail when the engineer asks
 

@@ -99,6 +99,7 @@ SHEET_METAL = {
     'stock_warnings': ('75', 'stock', 'use standard stock', REVIEW),
     'holes_see_sheet': ('81', 'flat pattern cannot tell these holes apart', "say which is which in 'flat_notes_add'", REVIEW),
     'cutouts_not_sized': ('81a', 'cutout has no full size on the flat pattern', 'draw its curve as arcs, or accept that the 3D model gives it', REVIEW),
+    'pockets_not_sized': ('81b', 'blind hole or pocket has no depth on the flat pattern', "give it a flat floor in the model, or say its depth in 'flat_notes_add'", REVIEW),
 }
 NOT_GATED = {
     'head_first_screws': "rows whose 'head_first' says the screw is dropped in head first; each was checked to back out point first (25b)",
@@ -122,6 +123,8 @@ NOT_GATED = {
     'dims_made_ordinate': "counted below when a typed text was dropped",
     'typed_hidden_warnings': 'a typed size that runs to a point where its view draws no line: an engineer typed it, so it is printed as a warning and listed, never held (49)',
     'process_confirmed': 'a later drawing may go on with the last answer (58a)',
+    'other_face': "where the view of the blank's other face went and what it sizes; a pocket with no depth is in pockets_not_sized (81b)",
+    'pockets': 'how many blind holes and pockets the blank has in each face (81b)',
 }
 
 

@@ -121,15 +121,17 @@ def test_corner_radii_stay_arcs_and_a_countersink_keeps_the_small_hole():
     assert hole.length == pytest.approx(4 * math.pi, rel=1e-3) and r.warnings == []
 
 
-def test_a_countersink_or_counterbore_is_no_mismatch_but_a_pocket_is():
+def test_a_countersink_or_counterbore_is_no_mismatch_and_a_plain_pocket_is_carried():
     """a hole stepped on one face is how the part is meant: the blank keeps the small hole and the drawing sizes the step. It
     used to be listed as "one face is cut back more than the other", which held every bent part with a countersink (rule 111).
-    Metal taken off one face anywhere else still is listed."""
+    A pocket with a flat floor and full metal round it is on the blank (rule 81b, tests/test_flat_pockets.py). Metal taken off
+    one face any other way still is listed."""
     s = strip([60, 90, 30]); hole = Pos(20, 20, 0) * Cylinder(2, 10)
     assert U.unfold(s - hole - Pos(20, 20, T - .5) * Cylinder(4, 1), K).warnings == []                   # a counterbore
     assert U.unfold(s - hole - Pos(20, 20, .5) * Cone(4, 2, 1), K).warnings == []                        # a countersink on the other face
-    for cut in (Pos(20, 20, T - .5) * Cylinder(4, 1),                                                    # a round pocket, no hole in it
-                hole + Pos(23, 20, T - .5) * Cylinder(4, 1),                                             # a pocket beside a hole, not round it
+    r = U.unfold(s - Pos(20, 20, T - .5) * Cylinder(4, 1), K)                                             # a round pocket, no hole in it
+    assert r.warnings == [] and r.flat.volume == pytest.approx(U.unfold(s, K).flat.volume - math.pi * 16, abs=.05)
+    for cut in (hole + Pos(23, 20, T - .5) * Cylinder(4, 1),                                             # a pocket beside a hole, not round it
                 Pos(20, 20, T - .5) * (Cylinder(5, 1) - Cylinder(3, 1))):                                # a ring groove round solid metal
         w = U.unfold(s - cut, K).warnings
         assert len(w) == 1 and 'cut back more than the other' in w[0], cut
@@ -150,7 +152,7 @@ def _rounded():
 
 REFUSED = [
     ('sharp corner', lambda: Box(60, 40, T, align=(Align.MIN,) * 3) + Box(T, 40, 30, align=(Align.MIN,) * 3), 'sharp corner'),
-    ('machined block', lambda: Box(60, 40, 20) - Pos(0, 0, 5) * Cylinder(8, 20), 'not reached'),
+    ('machined block', lambda: Box(60, 40, 20) - Pos(0, 0, 5) * Cylinder(8, 20) - Pos(0, 0, 8) * Cylinder(12, 20), 'not reached'),      # a stepped bore: no pocket a blank carries (rule 81b)
     ('fused stud', lambda: strip([60, 90, 30]) + Pos(20, 20, T) * Cylinder(3, 12, align=UPZ), 'added feature'),
     ('round tube', lambda: fillet(Box(60, 40, 40).edges().filter_by(Axis.X), 4) - fillet(Box(60, 37, 37).edges().filter_by(Axis.X), 2.5), 'closes on itself'),
     ('slanted hole through a bend', lambda: strip([60, 90, 30]) - Pos(61, 20, 0) * Rot(0, -45, 0) * Cylinder(4, 30), 'cut through the bend'),
@@ -260,14 +262,15 @@ def _other_face(r, q=0):
 
 
 def test_flat_pattern_sheet_of_a_slanted_flange(tmp_path):
-    """rules 50a, 81, 83: 0,0 off the metal is said, with a corner to zero on; bend ordinates are values alone (51), a slanted
+    """rules 50a, 81, 83: 0,0 off the metal gets no words: none at the corner, none under the title, no sheet note (the owner,
+    2027-01-01: "Remove the text notes"); bend ordinates are values alone (51), a slanted
     line by both of its ends; its angle is a reference; sizes print as modeled."""
     (t,), ck = _texts(tmp_path, tray(), units='mm', model_units='mm')
-    for want in ('0,0 (OFF PART)', 'ZERO ON METAL USE THE CORNER AT X 22.1, Y 0', '20.0', '27.0', '113.0',
+    for want in ('20.0', '27.0', '113.0',
                  '143.0', '110.0', '80.0', 'B3 LINE RUNS (45°) FROM HORIZONTAL', '3X ⌀6 THRU', 'R2',
-                 'FORMED DIMENSIONS ON SHEET 1 GOVERN', 'SAME SIDE AS TOP VIEW, SHEET 1'):
+                 'FORMED DIMENSIONS ON SHEET 1 GOVERN'):
         assert want in t, want
-    assert not any(w in t for w in ('B3 LEFT', 'B3 RIGHT', '20.0 B1'))
+    assert not any(w in t for w in ('B3 LEFT', 'B3 RIGHT', '20.0 B1', '(OFF PART)', 'SAME SIDE', 'BLANK 1', 'OFF THE PART', 'ZERO ON METAL'))
     assert ck['origin_on_part'] is False and ck['side'] == 'same' and ck['formed_sheets'] == [1]
 
 
@@ -286,7 +289,7 @@ def test_the_note_names_every_sheet_with_formed_sizes(tmp_path):
 def test_a_flat_pattern_of_the_other_face_says_so(tmp_path):
     flat, bends = _other_face(U.unfold(tray(), SM.gauge('steel', 16)['k']))
     (t,), ck = _texts(tmp_path, tray(), sheet_metal=dict(flat=flat, bends=bends))
-    assert 'OPPOSITE SIDE TO TOP VIEW, SHEET 1' in t and ck['side'] == 'opposite' and ck['unfold']['differences'] == []
+    assert 'OPPOSITE SIDE' not in t and ck['side'] == 'opposite' and ck['unfold']['differences'] == []
     wrong = [dict(b, dir='DOWN' if b['dir'] == 'UP' else 'UP') for b in bends]  # UP and DOWN left as on the top view: the wrong hand
     sp = _spec(tmp_path, tray(), flat=flat, bends=wrong, nonstandard=dict(tol_in=.005), mode='draft'); SM.part_setup(sp)
     assert any('seen from the side the flat pattern shows' in d for d in sp['sheet_metal']['_unfold']['differences'])
@@ -334,7 +337,7 @@ def test_an_unknown_side_is_never_printed_as_known(tmp_path):
         assert want in t, want
     assert ck['side'] == 'unknown' and any('flat_side' in w for w in ck['unfold']['warnings'])
     (t,), ck = _texts(tmp_path, solid, sheet_metal=dict(kw, flat_side='opposite'))
-    assert 'OPPOSITE SIDE TO TOP VIEW, SHEET 1' in t and 'B1 UP 90°' in t and 'NOT CONFIRMED' not in t
+    assert 'OPPOSITE SIDE' not in t and 'B1 UP 90°' in t and 'NOT CONFIRMED' not in t
     assert ck['side'] == 'opposite' and ck['unfold']['warnings'] == []
 
 

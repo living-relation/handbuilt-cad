@@ -26,13 +26,14 @@ plt.rcParams['pdf.fonttype']=42
 PW,PH=431.8,279.4
 MM2PT=72/25.4
 STY={'vis':(0.50,None),'hid':(0.25,(3.0,1.5)),'ctr':(0.18,(8,1.5,1.5,1.5)),'thin':(0.18,None),
-     'dim':(0.18,None),'border':(0.7,None),'tb':(0.35,None),'phantom':(0.25,(8,1.5,1.5,1.5,1.5,1.5)),
-     'expl':(0.30,(0.4,1.4)),'cut':(0.6,(10,2,2,2)),'detail':(0.5,(7,1.8)),'tan':(0.18,(1.2,0.9))}
+     'dim':(0.18,None),'border':(0.7,None),'tb':(0.35,None),
+     'expl':(0.30,(0.4,1.4)),'cut':(0.6,(10,2,2,2)),'detail':(0.5,(7,1.8)),'tan':(0.18,(1.2,0.9)),'bend':(0.25,(4.0,2.0))}
+# 'bend' = a flat pattern's bend lines: thin dashed (DRAWING-RULES 82)
 # 'expl' = dotted assembly lines in exploded views; 'tan' = tangent edges, in every view and every line mode: thinner and
 # with shorter dashes than hidden lines ('hid') so the two read apart (DRAWING-RULES 14)
 DXF_LAYER={'vis':('VISIBLE','CONTINUOUS',7),'hid':('HIDDEN','HIDDEN',8),'ctr':('CENTER','CENTER',1),'thin':('THIN','CONTINUOUS',7),
-     'dim':('DIM','CONTINUOUS',3),'border':('BORDER','CONTINUOUS',7),'tb':('TITLE','CONTINUOUS',7),'phantom':('PHANTOM','PHANTOM',6),
-     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'detail':('DETAIL','DASHED',5),'tan':('TANGENT','DOT',7)}
+     'dim':('DIM','CONTINUOUS',3),'border':('BORDER','CONTINUOUS',7),'tb':('TITLE','CONTINUOUS',7),
+     'expl':('EXPLODE','DOT',6),'cut':('CUTPLANE','DASHDOT',1),'detail':('DETAIL','DASHED',5),'tan':('TANGENT','DOT',7),'bend':('BEND','DASHED',6)}
 TH=3.0  # standard text height mm
 # ---------------- units and the "unless otherwise specified" block ----------------
 # Units follow the model (DRAWING-RULES 43; the owner 2026-12-21): the STEP file's length unit (or the Fusion design
@@ -2164,24 +2165,51 @@ def counted(n,text):
     """a size or a place that n equal features share: the count goes first ('2X 60', '4X ⌀5 THRU'), as SolidWorks prints it."""
     return f"{n}X {text}" if n>1 else text
 
-def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8,lines=(),centers=()):
+def spread(cs,near,apart):
+    """where values wanted at cs stand: one closer than near to its neighbour is jogged, and the values of such a group stand
+    apart from each other, the group centred on where its values belong (the owner, 2027-01-01: "Use additional jog in the
+    jogged dim lines"). The lowest value of all never goes below its own place (the 0 at the datum). Returns places in cs's order."""
+    cs=[float(c) for c in cs]; groups=[[i] for i in np.argsort(cs,kind='stable')]
+    def places(n,g):
+        if len(g)==1: return [cs[g[0]]]
+        mid=sum(cs[i] for i in g)/len(g); half=(len(g)-1)/2*apart
+        if n==0: mid=max(mid,cs[g[0]]+half)
+        return [mid+j*apart-half for j in range(len(g))]
+    while True:
+        at=[places(n,g) for n,g in enumerate(groups)]
+        n=next((n for n in range(len(groups)-1) if at[n][-1]+near>at[n+1][0]+1e-9),None)
+        if n is None: break
+        groups[n:n+2]=[groups[n]+groups[n+1]]
+    out=[0.]*len(cs)
+    for g,ps in zip(groups,at):
+        for i,q in zip(g,ps): out[i]=q
+    return out
+
+def jog_end(c,pos):
+    """how far before its value a jogged ordinate's straight line stops: a short level end at the value, then a slope no steeper
+    than 45 degrees up to 6 mm of jog; 3 mm when the value stands in line."""
+    return 3. if abs(pos-c)<1e-6 else 2.+min(max(abs(pos-c),3.),6.)
+
+def ordinate(sh,pts,axis,base_pg,at,vals,h=2.8,lines=(),centers=(),pitch=1.25,jog=None):
     """ordinate dims: pts page points, axis 'x' (vertical ext lines to y=at) or 'y'; a value may be given already
     printed (a string). Each line runs from its point, on the feature, out to its value (DRAWING-RULES 62a): from the centre
     mark itself for a point listed in centers (its index), EXT_GAP off an edge. Its point is the first feature at that place,
     the one nearest the value: the line never runs on to the next one or across the view, and the value carries the count of
     the features that share the place (`counted`, DRAWING-RULES 62b). lines: the view's drawn lines, so an extension line
-    breaks where an edge runs along it."""
+    breaks where an edge runs along it. pitch: values that would stand closer than pitch x h are moved apart, each on a jogged line.
+    jog (near, apart), in text heights: the values of a group closer than near stand apart from each other, centred (spread),
+    each on a line with two bends: straight from the feature, a slope, and a short straight end at the value."""
     # base_pg: page coordinate of datum, vals: values
     k=0 if axis=='x' else 1; j=1-k
     order=np.argsort([p[k] for p in pts])
-    last=-1e9
+    last=-1e9; put=spread([p[k] for p in pts],h*jog[0],h*jog[1]) if jog else None
     for i in order:
         p=pts[i]; v=vals[i]; c=p[k]
-        pos=max(c,last+h*1.25); last=pos
-        sgn=1 if at>p[j] else -1
-        runs=ext_runs(lines,k,c,p[j]+(0 if i in centers else sgn*EXT_GAP),at-sgn*3)
+        pos=put[i] if jog else max(c,last+h*pitch); last=pos
+        sgn=1 if at>p[j] else -1; bent=bool(jog) and abs(pos-c)>1e-6
+        runs=ext_runs(lines,k,c,p[j]+(0 if i in centers else sgn*EXT_GAP),at-sgn*(jog_end(c,pos) if bent else 3))
         for n,(a,e) in enumerate(runs):
-            q=[(c,a),(c,e)]+([(pos,at-sgn*0.5)] if n==len(runs)-1 else [])
+            q=[(c,a),(c,e)]+(([(pos,at-sgn*2.)] if bent else [])+[(pos,at-sgn*0.5)] if n==len(runs)-1 else [])
             sh.pl([z if k==0 else z[::-1] for z in q],'dim'); sh.ord_runs.append(sh.items[-1])
         t=v if isinstance(v,str) else dlen(v)
         if k==0: sh.txt(pos,at,t,h=h,rot=90,ha='center',va='bottom' if sgn>0 else 'top')
