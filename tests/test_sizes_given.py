@@ -1,5 +1,6 @@
 """Sizes a drawing gives without an ordinate: in a hole table's SIZE column (DRAWING-RULES 50b, 52) or by the note that the 3D
-model gives the rest (64); grooves in line are no hole (21d); `hole_callouts: False` says which radii it leaves out (54)."""
+model gives the rest (64); grooves in line are no hole (21d); `hole_callouts: False` says which radii it leaves out (54);
+a round-bottom groove no view shows from its end is sized by the engine (54c)."""
 import json
 import math
 import os
@@ -30,6 +31,7 @@ def draw(tmp_path, monkeypatch):
         f = str(tmp_path / 'p.step'); export_step(solid.solids()[0], f)
         part.make_part({**dict(file=f, pn='P-1', title='PLATE', material='6061', process='milled', process_confirmed=True, units='mm'), **kw}, str(tmp_path / 'p.pdf'))
         return json.load(open(tmp_path / 'p.checks.json'))
+    go.pdf = str(tmp_path / 'p.pdf')
     return go
 
 
@@ -92,14 +94,58 @@ def test_a_hole_cut_in_two_by_a_slot_is_still_a_hole():
     assert h['through'] and len(h['walls']) == 2 and radii == []
 
 
-def test_grooves_add_no_sheet_and_stay_listed(draw):
-    ck = draw(BLOCK - groove(-20) - groove(20))
-    assert ck['radii_not_shown'] and ('Y', '30') in missing(ck) and not ck['ready'] and not ck.get('aux_views')
+@pytest.fixture
+def words(draw):
+    """build it: (checks, [the words of each sheet])."""
+    import pymupdf
+
+    def go(solid, **kw):
+        ck = draw(solid, **kw); doc = pymupdf.open(draw.pdf)
+        return ck, [[w.strip() for w in p.get_text().split('\n') if w.strip()] for p in doc]
+    return go
 
 
-def test_a_groove_radius_typed_on_the_drawing_is_given(draw):
-    ck = draw(BLOCK - groove(-20) - groove(20), dims=[('note', 'top', (-20, 0, 18.7), 'R1.3 X 13 LONG, 2 PLACES', 20, 20)])
-    assert ck['radii_not_shown'] == []
+def test_a_groove_is_placed_and_its_radius_goes_in_a_section_enlarged(words):      # DRAWING-RULES 54c
+    ck, (one, two) = words(BLOCK - groove(-20))
+    assert {'23.5', '36.5', '30'} <= set(one) and 'R1.3' not in one
+    assert {'SECTION A-A', 'DETAIL B', 'SCALE 8:1', 'R1.3'} <= set(two)
+    assert missing(ck) == [] and ck['radii_not_shown'] == [] and ck['ready']
+
+
+def test_grooves_in_line_get_a_section_each(words):
+    ck, pages = words(BLOCK - groove(-20) - groove(20))
+    assert {'23.5', '36.5', '63.5', '76.5'} <= set(pages[0]) and [p.count('R1.3') for p in pages] == [0, 1, 1] and ck['ready']
+
+
+def test_grooves_side_by_side_share_a_section_and_a_count(words):
+    ck, (one, two) = words(BLOCK - groove(-20) - Pos(0, 12, 0) * groove(-20) - Pos(0, -12, 0) * groove(-20))
+    assert {'18', '30', '42'} <= set(one) and '3X R1.3' in two and not any(w.startswith('DETAIL') for w in two) and ck['ready']
+
+
+def test_a_deep_groove_gets_the_height_of_its_centre(words):
+    s = BLOCK - Pos(-20, 0, 17) * Rot(0, 90, 0) * Cylinder(3, 13) - Pos(-20, 0, 18.5) * Box(13, 6, 3)
+    ck, (_, two) = words(s)
+    assert {'17', 'R3'} <= set(two) and not any(w.startswith('DETAIL') for w in two) and missing(ck) == [] and ck['ready']
+
+
+def test_a_groove_in_the_bottom_gets_a_view_of_that_face(words):
+    ck, pages = words(BLOCK - Pos(0, 0, -20) * groove(-20))
+    assert len(pages) == 3 and {'23.5', '36.5', '30'} <= set(pages[1]) and 'R1.3' in pages[2] and ck['ready']
+
+
+def test_what_the_engineer_says_about_a_groove_wins(words):
+    for kw in (dict(dims=[('note', 'top', (-20, 0, 18.7), 'R1.3 X 13 LONG', 20, 20)]), dict(radii=False), dict(hole_callouts=False), dict(skip_radii=[1.3])):
+        assert len(words(BLOCK - groove(-20), **kw)[1]) == 1, kw
+
+
+def test_a_groove_cut_to_the_edge_keeps_its_callout_in_the_end_view(words):
+    ck, pages = words(BLOCK - groove(50))
+    assert len(pages) == 1 and 'R1.3' in pages[0]
+
+
+def test_an_equal_radius_that_shows_does_not_clear_a_hidden_one():
+    assert part.typed_radii(dict(dims=[('note', 'top', (0, 0, 0), '4X R5', 1, 1)], notes=['BREAK EDGES R.3'])) == {5.0, .3}
+    assert part.typed_radii(dict(pn='R7')) == set()
 
 
 def test_radii_left_out_with_the_hole_callouts_are_recorded_and_hold_nothing(draw):

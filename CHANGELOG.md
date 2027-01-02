@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-02: A round-bottom groove cut in a face is sized by itself
+
+- Both ends and the center are placed in the view that faces the groove. The radius goes in a section across it on an added sheet, enlarged when it is under 2 mm on paper.
+- Before, nothing about such a groove printed and the drawing was held.
+- A radius the engineer types, or turning the radii or hole callouts off, leaves the section out.
+
 ## 2027-01-01: Sizes in a hole table count, and open grooves are no longer called holes
 
 - The missing size check now counts what a hole table gives: the flats of a hex, the width of a cutout and a depth.

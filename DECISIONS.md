@@ -365,3 +365,6 @@ One dated line per decision, newest last. CAD rules live in `CAD-RULES.md` and p
   - P2, lines left out on a part with many small slopes: "No warnings. It must not be possible for the drawing to show anything but the model as it's designed, accurately" (23:42 ET, on the model rule checks; the main chat reads it as the answer here too). So the lines are drawn.
   - How he wants questions: "Show me. Always." and, 23:33 ET, "Show me every q, one at a time with examples".
   - **No test:** it records answers and changes no code; each gets its test when it is built.
+- 2027-01-02: A round-bottom groove no view shows from its end is placed in the view that faces it, and its radius is called out in a section across it (DRAWING-RULES 54c; answers question N2). Side by side they share a section and a count, in line each gets its own: agent's picks, from his rule that a count covers only what its view shows.
+  - Drawing look: a part with such a groove gets three location lines and an added sheet with a section and, for a small radius, an enlarged view. The owner, 2027-01-02 00:11 ET, picked the card option "a) ⭐ As pictured" on "N2: Size round-bottom grooves automatically, as in the picture?"
+  - **Tests:** `tests/test_sizes_given.py`
