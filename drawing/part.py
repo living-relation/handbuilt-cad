@@ -56,7 +56,7 @@ def text_notes(sh,V,solid,spec,skip=None):
     out=[]
     for row in lettering.rows(spec):
         got=feat.text_faces(solid,row['box'])
-        if got is None: continue
+        if got is None or got['axis'] is None: continue      # in an angled face: auxview draws the view square to it
         vn=TEXT_VIEW[got['axis'],got['side']]; v=V.get(vn)
         if v is None or vn==skip: continue
         uv=np.sort(np.array([v.uv(b) for b in row['box']]),axis=0); q=[p for l in v.vis for p in np.asarray(l) if (p>=uv[0]-.01).all() and (p<=uv[1]+.01).all()]
@@ -78,7 +78,7 @@ def text_problems(spec,shown):
         t=next((t for t in shown if t['text']==row['text']),None)
         if t is None:
             got=feat.text_faces(solid,row['box'])
-            say('no letter faces of the model lie in its box' if got is None else f"no sheet shows the {TEXT_VIEW[got['axis'],got['side']]} view that faces it"); continue
+            say('no letter faces of the model lie in its box' if got is None else "no sheet has room for the view square to its angled face, or something hides it there" if got['axis'] is None else f"no sheet shows the {TEXT_VIEW[got['axis'],got['side']]} view that faces it"); continue
         for why in t['missing']: say(why)
         for why in t['unsaid']: print(f"NOTE: {spec.get('pn')}: text \"{row['text']}\": {why} (DRAWING-RULES 50d)")
         fl=(spec.get('sheet_metal') or {}).get('_flat_texts')
@@ -759,7 +759,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     while True:      # auxiliary views that found no room: a sheet with just the view they are projected from
         left=set().union(*[t['ids'] for t in aux_todo(sheets) if not t['hidden']]); best=None
         if not left: break
-        lean=auxview.lean_views(V1,_load_solid(dict(spec)),left)
+        lean=auxview.lean_views(V1,_load_solid(dict(spec)),left,spec)
         for sc in [None]+[q for q in STD_SCALES if q<s1-1e-9][:3]:
             got=more(dict(aux_views=True,chamfers=False,hide_views=[k for k in ('front','top','right') if lean and k not in lean],**({'scale':sc} if sc else {})),'auxiliary views that had no room',_aux_only=left)
             if best is None or len(got[0].aux_done)>len(best[0].aux_done): best=got
@@ -1250,7 +1250,7 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
     cuts=(spec.get('sheet_metal') or {}).get('_cuts'); moved=(spec.get('sheet_metal') or {}).get('_cut_moved') or ()      # slots and cut-outs: the same
     vn_ok=lambda d:d[1] in V and d[1]!=secslot
     if ord_on and spec.get('hole_callouts',True) and spec.get('aux_views') is not False and not spec.get('_aux_only') and not spec.get('_far_only'):      # where an angled face starts: its angle alone does not place it
-        for vn,q in auxview.face_ends(solid,{k:q for k,q in V.items() if k!=secslot},told,spec.get('dims',[])): ord_uv[vn].append(q)
+        for vn,q in auxview.face_ends(solid,{k:q for k,q in V.items() if k!=secslot},told,spec.get('dims',[]),spec): ord_uv[vn].append(q)
     dl=snapped(solid,spec.get('dims'))      # a hand-typed point goes to the model's own (DRAWING-RULES 50a)
     for d in dl:
         kind=d[0]

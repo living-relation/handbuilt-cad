@@ -26,16 +26,23 @@ def in_box(f,box):
 
 def text_faces(solid,box):
     """the text in a box, from the model: its axis, the way the letters face (+1 or -1), its depth in mm, raised or not, how many faces, and
-    the flat faces that make the letters. None when no flat letter face lies in it."""
-    fs=[]; flat=defaultdict(float); on=defaultdict(list)
+    the flat faces that make the letters. In a face not square to X, Y or Z axis and side are None and 'n' is the way it faces. None when
+    no flat letter face lies in the box."""
+    fs=[]; flat=defaultdict(float); on=defaultdict(list); mine=[]
     for f in solid.faces():
         if not in_box(f,box): continue
-        bb=f.bounding_box(); lo,hi=(np.array([p.X,p.Y,p.Z]) for p in (bb.min,bb.max)); fs.append((lo,hi))
+        bb=f.bounding_box(); lo,hi=(np.array([p.X,p.Y,p.Z]) for p in (bb.min,bb.max)); fs.append((lo,hi)); mine.append(f)
         k=int(np.argmin(hi-lo))
         if hi[k]-lo[k]<1e-4 and f.geom_type==GeomType.PLANE:
             n=float(np.array(tuple(f.normal_at(f.position_at(.5,.5))))[k]); key=(k,1 if n>0 else -1,round(float(lo[k]),3)); flat[key]+=f.area; on[key].append(f)
+        elif f.geom_type==GeomType.PLANE:
+            n=np.array(tuple(f.normal_at(f.position_at(.5,.5)))); key=(tuple((n+0.).round(4)),None,round(float(np.array(tuple(f.position_at(.5,.5)))@n),3)); flat[key]+=f.area; on[key].append(f)
     if not flat: return None
-    k,s,at=key=max(flat,key=flat.get); lo=min(q[0][k] for q in fs); hi=max(q[1][k] for q in fs)
+    k,s,at=key=max(flat,key=flat.get)
+    if s is None:      # an angled face: measured along the way it looks
+        n=np.array(tuple(on[key][0].normal_at(on[key][0].position_at(.5,.5)))); d=[np.array(tuple(v.center()))@n for f in mine for v in f.vertices()]; lo,hi=min(d),max(d)
+        return dict(axis=None,side=None,n=n,depth=float(hi-lo),raised=bool(hi-at<at-lo),faces=len(mine),flats=on[key],lo=lo,hi=hi) if hi-lo>=1e-3 else None
+    lo=min(q[0][k] for q in fs); hi=max(q[1][k] for q in fs)
     if hi-lo<1e-3: return None
     return dict(axis='XYZ'[k],side=s,depth=float(hi-lo),raised=bool(abs(at-(hi if s>0 else lo))<abs(at-(lo if s>0 else hi))),faces=len(fs),flats=on[key])
 
