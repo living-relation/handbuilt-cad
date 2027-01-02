@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: 86fcd7a
-Updated: 2027-01-02 -- Claude (the owner's answered drawing rules are built: a drawing shows the model and judges nothing about it; question V1 is open)
+Last_Verified_SHA: a1f6c01
+Updated: 2027-01-02 -- Claude (engraved text in an angled face has its callout and its right depth; question V1 is open)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -19,6 +19,6 @@ Updated: 2027-01-02 -- Claude (the owner's answered drawing rules are built: a d
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-02 The drawing shows the model and judges nothing about it; 2027-01-02 A flat pattern is drawn only when it is proven to be the model's; 2027-01-02 K is not on the drawing (DECISIONS.md)
+- Latest_ADR: 2027-01-02 Engraved text in an angled face gets the auxiliary view; 2027-01-02 The drawing shows the model and judges nothing about it; 2027-01-02 A flat pattern is drawn only when it is proven to be the model's (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
