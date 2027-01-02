@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-01: An assembly is never tighter than a part in it, and bent bar is bent sheet metal
+
+- An assembly's tolerance block takes the loosest number of its parts in every row. Only machined parts: ±0.5 / ±0.25 / ±0.13 mm as before; with a bent part ±1 / ±0.5 / ±0.25; with welded sheet metal ±2 / ±1.5 / ±0.76.
+- Each parts list row says how its part is made, or carries the engineer's own block when the part has one. A part nobody gave a process counts as bent sheet metal and stays an open item before release.
+- The separate sawn numbers are gone: a bar sawn and then bent prints the bent sheet metal numbers, ±1 / ±0.5 / ±0.25 mm (inch .1 / .02 / .010; was ±1 / ±0.8 / ±0.38). Sawn only: the same.
+
 ## 2027-01-01: One parts list row can hold bolts that go in both ways
 
 - The note that a bolt is dropped in head first can name single bolts of a row by their place; the others are still checked to back out head side first.

@@ -23,6 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
+- da2e667862e9 2027-01-01: An assembly's tolerance block takes the loosest row of its parts, never the machined numbers by default: each BOM row names its part's process, or carries the part's own block; no process given counts as bent sheet metal and is open before release (DRAWING-RULES 58d). The SAWN row is gone: sawn, or sawn and bent, bar prints ±1 / ±0.5 / ±0.25 (inch .1 / .02 / .010) like bent sheet metal (DRAWING-RULES 58, 77)
 - ebe7b14cca00 2027-01-01: A parts list row's head_first can name single bolts by their place (DRAWING-RULES 25b) (no copy change)
 - 64727bc798f2 2027-01-01: The engine holds a drawing when a screw drawn in place in an install step has no clear way in (DRAWING-RULES 25b) (no copy change)
 - 6c8656f46612 2027-01-01: A bolt dropped in head first backs out point first on an exploded view when its BOM row says why (head_first); every copy of a screw is checked (DRAWING-RULES 25b) (no copy change)

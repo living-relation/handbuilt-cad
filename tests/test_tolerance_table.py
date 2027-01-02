@@ -25,12 +25,12 @@ NOT_PRINTED = ['machined', 'CNC 6061-T6', 'milled', None, '', 'assembly', 'purch
 # A value here changes ONLY with a named source and the owner's yes, in a DECISIONS.md line.
 LOCKED_STD = {
     'CAD': (0.5, 0.25, 0.13), 'CUT .010': (1.0, 0.5, 0.25), 'PUNCH .015': (1.0, 0.5, 0.38),
-    'SAWN': (1.0, 0.8, 0.38), 'NYLON XY': (0.5, 0.4, 0.3), 'NYLON Z': (1.0, 0.6, 0.42), 'BENT': (1.0, 0.5, 0.25), 'ROUGH': (2.0, 1.5, 0.76), 'LARGE WELDMENT': (5.0, 3.2, 1.6),
+    'NYLON XY': (0.5, 0.4, 0.3), 'NYLON Z': (1.0, 0.6, 0.42), 'BENT': (1.0, 0.5, 0.25), 'ROUGH': (2.0, 1.5, 0.76), 'LARGE WELDMENT': (5.0, 3.2, 1.6),
     'PRINT XY': (2.0, 0.8, 0.5), 'FDM XY': (2.0, 0.8, 0.64), 'SLA Z': (2.0, 0.8, 0.64), 'MJF Z': (2.0, 1.0, 0.76), 'LAYER Z': (2.0, 1.0, 0.89),
 }
 LOCKED_CLASS = {
     'generic': 'CAD', 'mill': 'CAD', 'turn': 'CAD', 'router': 'CAD', 'laser': 'CAD', 'co2_laser': 'CAD', 'punch': 'CAD',
-    'pcb': 'CAD', 'waterjet': 'CUT .010', 'press_brake': 'BENT', 'welded_sheet': 'ROUGH', 'plasma': 'ROUGH', 'saw': 'SAWN',
+    'pcb': 'CAD', 'waterjet': 'CUT .010', 'press_brake': 'BENT', 'welded_sheet': 'ROUGH', 'plasma': 'ROUGH', 'saw': 'CUT .010',
     'large_weldment': 'LARGE WELDMENT',
     'mjf': 'PRINT XY', 'sls': 'PRINT XY', 'sla': 'PRINT XY', 'fdm': 'FDM XY', 'printed': 'FDM XY',
 }
@@ -38,7 +38,7 @@ LOCKED_PRINT_Z = {'mjf': 'MJF Z', 'sls': 'LAYER Z', 'sla': 'SLA Z', 'fdm': 'LAYE
 LOCKED_THICK = {'laser': (0.25, True, 'CUT .010'), 'co2_laser': (0.25, True, 'CUT .010'), 'punch': (0.13, False, 'PUNCH .015')}
 # row -> inch (.X, .XX, .XXX) and mm (X, X.X, X.XX) as printed
 PRINTED_ROWS = {
-    'SAWN': (('.1', '.03', '.015'), ('1', '0.8', '0.38')), 'NYLON XY': (('.1', '.02', '.012'), ('0.5', '0.4', '0.30')), 'NYLON Z': (('.1', '.02', '.017'), ('1', '0.6', '0.42')),
+    'NYLON XY': (('.1', '.02', '.012'), ('0.5', '0.4', '0.30')), 'NYLON Z': (('.1', '.02', '.017'), ('1', '0.6', '0.42')),
     'CAD': (('.1', '.01', '.005'), ('0.5', '0.25', '0.13')),
     'CUT .010': (('.1', '.02', '.010'), ('1', '0.5', '0.25')), 'PUNCH .015': (('.1', '.02', '.015'), ('1', '0.5', '0.38')),
     'BENT': (('.1', '.02', '.010'), ('1', '0.5', '0.25')), 'ROUGH': (('.1', '.06', '.030'), ('2', '1.5', '0.76')),
@@ -69,7 +69,7 @@ def rows(t):
     return [l.split('±')[1] for l in t.split('\n') if l.strip().startswith(('.X', 'X ', 'X.X'))]
 
 
-def test_assemblies_and_machined_metal_get_the_generic_block():
+def test_unnamed_and_machined_metal_get_the_generic_block():
     for p in ('assembly', 'generic', 'mill', 'machined', 'turned', None, '', 'purchased'):
         assert dwg.tol_block('in', p) == GENERIC_IN, p
 
@@ -95,7 +95,7 @@ def test_shared_processes_combine_to_the_loosest_row(u):
     assert rows(dwg.tol_block(u, 'laser cut, machined')) == rows(dwg.tol_block(u, 'laser')) == rows(dwg.tol_block(u, 'mill'))
     assert rows(dwg.tol_block(u, 'waterjet, press_brake')) == list(
         ('.1', '.02', '.010') if u == 'in' else ('1', '0.5', '0.25'))
-    assert rows(dwg.tol_block(u, 'saw, drilled')) == rows(dwg.tol_block(u, 'saw, press_brake')) != rows(dwg.tol_block(u, 'press_brake'))   # sawn is the looser
+    assert rows(dwg.tol_block(u, 'saw, drilled')) == rows(dwg.tol_block(u, 'saw, press_brake')) == rows(dwg.tol_block(u, 'press_brake'))   # bent bar is bent metal (the owner, 2027-01-01)
 
 
 @pytest.mark.parametrize('u', [0, 1])
