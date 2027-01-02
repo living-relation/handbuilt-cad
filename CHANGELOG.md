@@ -13,6 +13,12 @@
 - The check names a detail circle that holds nothing small to enlarge. A snap ring groove in a bore is no longer called out as a counterbore: its diameter stands in the section, and its width where you put it, in the detail or the section.
 - Kept, against ISO: the decimal point, the value in the middle of its dimension line, dashed bend lines, dashed lines where a round starts. Also kept: 11 x 17 sheets, third angle, and assemblies that refer to their component drawings.
 
+## 2027-01-02: Pick how the balloons stand on a drawing
+
+- You can ask for a balloon layout: frame, circle, above, below, left, right, above and below, or left and right. Each comes tight, normal or loose. One choice can cover the whole drawing, or each view can have its own.
+- Say nothing and drawings look as they did (best fit).
+- When the paper has no room for your choice, the balloons move closer together first. If that isn't enough, best fit is used and you are told.
+
 ## 2027-01-02: Hole table tags that already stand beside their hole stay put
 
 - A tag right beside its own hole was moved when another slot happened to be a little nearer off its corner. It now stays where it was put.

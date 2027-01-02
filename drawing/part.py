@@ -919,7 +919,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         for w in sm_ck['radius_not_read']: print(f"WARNING: {spec['pn']}: {w} (DRAWING-RULES 78)")
     log=None
     if groups:
-        import asm as _A, explode as _EX
+        import asm as _A, balloonlayout as _BL, explode as _EX
         import threads as _TH
         import boards as _BD
         stg,bds=_BD.swapped(spec,'stage_items'); _BD.say(spec['pn'],bds)      # circuit boards on install steps too (DRAWING-RULES 16f)
@@ -928,7 +928,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         log=_A.BalloonLog()
         info_s=dict(info,scale=scale_str(s1))
         _A.add_stage_sheets(sheets,stg['stage_items'],groups,stg.get('stage_context',[]),info_s,n,log,
-                            iso=spec.get('iso','iso'),notes=spec.get('stage_notes'),scale=spec.get('step_scale'))
+                            iso=spec.get('iso','iso'),notes=spec.get('stage_notes'),scale=spec.get('step_scale'),lay=_BL.load(spec.get('balloon_layout'))['steps'])
     import noteflags as _NF
     nf=_NF.apply(spec,sheets)          # numbered note flags, before the triangles so those keep clear (DRAWING-RULES 101)
     import revmarks as _RM

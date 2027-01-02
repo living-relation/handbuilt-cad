@@ -2024,8 +2024,11 @@ def _circle_lead(tip, c, r):
     return dwg.bent(tip, (c[0] - s * r, c[1]), s)
 
 
+BALLOON_R = 3.6
+
+
 def _balloon(sh, n, c, tip):
-    c = np.asarray(c, float); r = 3.6
+    c = np.asarray(c, float); r = BALLOON_R
     sh.circle(c, r, 'vis'); sh.leader(_circle_lead(tip, c, r), name=f'balloon {n}')       # arrowhead on the item, never a dot (DRAWING-RULES 108)
     sh.txt(c[0], c[1], str(n), h=3.0, bold=True)
 
@@ -2115,13 +2118,16 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     """Weldment drawing (rules 87-97, CAD-RULES 31): front, top, right and a trimetric of the welded pieces, weld symbols
     (ISO 2553 system B), balloons, cut list, weld symbol key, weld notes and the weldment tolerance block.
     spec: pn, title, file (source model name), units, weld_process and weld_quality (the engineer's, e.g. '135' and 'ISO 5817-C'; left out, neither prints),
-    items [{item, qty, desc, stock, length (mm), angles (a1, a2), shapes [solids], balloon (x, y, z), balloon_off (dx, dy)}],
+    items [{item, qty, desc, stock, length (mm), angles (a1, a2), shapes [solids], balloon (x, y, z), balloon_off (dx, dy)}], balloon_layout (rule 27c: a picked layout
+    places every balloon without a balloon_off),
     welds [{view, at (x, y, z), ref (dx, dy) page offset of the reference line start from the tip, kind, side, size (('z', mm)),
     other_size, length, all_around, field, places, process, contour, angle (groove, deg), gap (root, mm) and other_angle (the other
     side's, a weld on both sides with two angles): on the symbol itself, rule 90a}],
     weld_table (True: number the welds W1 ... in the symbol tails and list them in a weld table, rule 103),
     dims [(orient, view, p1, p2, offset_mm, text?)], notes."""
     from build123d import Compound
+    import balloonlayout, balloonroom
+    lay_b = balloonlayout.load(spec.get('balloon_layout'))['assembled']      # refused before the work starts when it is no choice (DRAWING-RULES 27c)
     dwg.scales.load(spec)      # scales a person typed, '1:12' (DRAWING-RULES 44b)
     units = dwg.apply_units(spec, spec.get('file'))   # follows the model's STEP file, else spec 'units' (DRAWING-RULES 43)
     if units is None:
@@ -2203,9 +2209,10 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
                                  w.get('length', ''), w.get('all_around', False), w.get('field', False), tail,
                                  w.get('contour'), w.get('ref_len', 28.0), w.get('direction', 1), w.get('other_size'), units,
                                  tail_box=wt, angle=w.get('angle'), gap=w.get('gap'), other_angle=w.get('other_angle')))
-    nb = 0
+    nb = 0; laid = []
     for it in items:
         if it.get('balloon') is not None:
+            if not lay_b.usual and 'balloon_off' not in it: laid.append((it['item'], V['iso'].P(it['balloon']))); nb += 1; continue
             tip = V['iso'].P(it['balloon']); _balloon(sh, it['item'], tip + np.asarray(it.get('balloon_off', (20, 10)), float), tip); nb += 1
     cut_list(sh, *place['cut'], items, units, reads)
     if wt:
@@ -2218,6 +2225,14 @@ def _make_weldment(spec, out_pdf, png_prefix=None):
     notes = dwg.finish_note(dict(spec, notes=notes))      # the finish is a note (DRAWING-RULES 43)
     notes_block(sh, 14, 98, notes, h=2.3, width=place['notes_w'])
     weld_key(sh, 15, 45, units)
+    if laid:      # a picked layout, once all that stands on the sheet is known (DRAWING-RULES 27c)
+        box = V['iso'].bbox(); room = balloonroom.around(sh, V['iso'], (dwg.FRAME_M + 3, dwg.FRAME_M + 3, PW - dwg.FRAME_M - 3, PH - dwg.FRAME_M - 3))
+        lead = lambda c, a, r: _circle_lead(a, c, r); none = lambda num, paths: np.zeros(len(paths))
+        got = None if lay_b.best else balloonlayout.arrange(lay_b, laid, box, 9, BALLOON_R, 2.0, room, lead)
+        if not got:
+            if not lay_b.best: print(f"NOTE: {spec['pn']}: TRIMETRIC: no room for the balloon layout '{lay_b}': best fit is used (DRAWING-RULES 27c)")
+            got = balloonroom.arrange(laid, box, 9 + lay_b.out * lay_b.best, BALLOON_R, lay_b.gap, room, lead, none)
+        for num, c, tip in got[0]: _balloon(sh, num, c, tip)
     lay = layout_problems(sh, 1); tsc = dwg.typed_scales([sh], lay)
     dwg.check_typed(spec['pn'], [sh])
     render([sh], out_pdf, None, png_prefix)

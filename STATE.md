@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
 Branch: main
-Last_Verified_SHA: c933237
+Last_Verified_SHA: 24d56c4
 Updated: 2027-01-02 -- Claude (drawings and tolerance blocks follow a modified ISO; M4 to M7 answered)
 
 ## Current Goal
