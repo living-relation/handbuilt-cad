@@ -372,6 +372,7 @@ class BalloonLog:
 # BOM columns (DRAWING-RULES 102; the owner 2026-12-21): MFR P/N is the maker's part number of a bought item (item key
 # 'mfr'); blank for made parts, assemblies and SR Fasteners parts (their own part number says the size)
 BOM_COLS=(9,9,36,74,28,32)
+BOM_PN_COLS=(2,4)            # the two part number columns
 BOM_HEADS=['ITEM','QTY','PART NUMBER','DESCRIPTION','MFR P/N','MATERIAL / FINISH']
 BOM_NOTE_H=2.6               # "BOM CONTINUED ON SHEET N" text height
 BOM_COL_GAP=12.0             # between BOM columns on a continuation sheet: room for a revision triangle left of a row
@@ -418,6 +419,7 @@ def bom_draw(sh,rows,rh,x1,ybase,colw=BOM_COLS,h=2.0,note=None):
         sh.pl([(x0,y),(x1,y),(x1,y+hh),(x0,y+hh)],'thin',closed=True)
         for i,w in enumerate(wrapped):
             t='\n'.join(w)
+            if i in BOM_PN_COLS: sh.pn_cells.add(len(sh.items))      # a part number is no size with a tolerance (AB-115/-116)
             if i<2: sh.txt((xs[i]+xs[i+1])/2,y+hh/2,t,h=h)
             else: sh.txt(xs[i]+1,y+hh/2,t,h=h,ha='left')
         sh.anch['bom'][it['item']]=(x0,y,x1,y+hh)
@@ -1055,7 +1057,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
                          ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**szc,**rc,
                          asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,
-                         **gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets'),spec.get('items')),**_EX.report(spec['pn'],exp,exb),circuit_boards=bds,threads=[t.row() for t in thr],thread_warnings=thr_left,
+                         **gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets'),spec.get('items')),**_EX.report(spec['pn'],exp,exb,items,exv),circuit_boards=bds,threads=[t.row() for t in thr],thread_warnings=thr_left,
                          view_follow_warnings=view_follow_warnings(spec),mesh_body_warnings=mesh_warnings(spec['pn'],[(f"item {it['item']}",it.get('shapes') or []) for it in items]),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
     if lay:
         raise LayoutOverlap(f"{spec['pn']}: {len(lay)} item(s) touch the title block, tolerance block, rev log or border "

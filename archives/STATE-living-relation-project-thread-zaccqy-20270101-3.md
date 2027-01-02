@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: handbuilt-cad
-Branch: living-relation/project-thread-jpxlgv
-Last_Verified_SHA: 1281a07
-Updated: 2026-12-30 -- Claude (Hubs' 3D print numbers built; question I8 in BACKLOG)
+Branch: living-relation/project-thread-zaccqy
+Last_Verified_SHA: 2d63d5a
+Updated: 2027-01-01 -- Claude (one parts list row can hold bolts that go in both ways)
 
 ## Current Goal
 - Objective: Keep the toolkit current and ship it as the handbuilt-cad plugin. Rules: CAD-RULES.md, drawing/DRAWING-RULES.md, CONTRIBUTING.md; decisions: DECISIONS.md; history: CHANGELOG.md; what the toolkit does today: archives/STATE-goal-detail-20261222.md.
@@ -19,6 +19,6 @@ Updated: 2026-12-30 -- Claude (Hubs' 3D print numbers built; question I8 in BACK
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2026-12-29 The mm tolerance rows match what other shops publish; 2026-12-26 A through hole stepped on a face the sheet does not show is sized from the face shown; 2026-12-28 A part is dimensioned the same however it is made (DECISIONS.md)
+- Latest_ADR: 2027-01-01 head_first can name single bolts of a parts list row by their place; 2027-01-01 A screw that an install step draws in its place is checked for a way in; 2027-01-01 The drawing check reads names as names and checks every copy of a screw (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)

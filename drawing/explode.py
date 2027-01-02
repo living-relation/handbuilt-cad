@@ -4,13 +4,17 @@
      vec)]` moves chosen solids of a row: right for one of four screws (a whole copy of its row), wrong for one bracket out of
      a sub-assembly. A row's copies come from its `qty`.
 25b. A part moves in straight steps along its axes. vec is (dx, dy, dz), or a list of them for a path with corners:
-     `[(0, 0, 40), (60, 0, 0)]` lifts a part and then takes it aside. A screw backs out along its own axis, head first.
+     `[(0, 0, 40), (60, 0, 0)]` lifts a part and then takes it aside. A screw backs out along its own axis, head first. A bolt
+     dropped in head first (its head in a pocket, its nut on the other end) backs out point first: its BOM row says so and why,
+     `head_first: 'head sits in the pocket, nut on top'`, or for some copies only
+     `head_first: dict(why='...', at=[(20, -144)])`, the middle of each in model mm. Every copy is checked, also one that moves with another part.
 25c. Every assembly drawing has an exploded view (sheet 1 `exploded`, or an install step that moves a part).
 102b. A sub-assembly is one BOM row; the assembly STEP's own tree shows which parts belong to one.
 
 `<pdf>.checks.json` `explode_problems` and `bom_row_problems`; each entry refuses the drawing after its sheets are written.
 An item number with no BOM row stops the build at once: there is nothing to draw.
 """
+import functools
 import math
 import os
 import re
@@ -27,7 +31,10 @@ WHY = {
     'diagonal': "it moves on a diagonal, along none of its own axes. Move it the way it installs, or give the path in straight steps: "
                 "[(0, 0, 40), (60, 0, 0)] (DRAWING-RULES 25b)",
     'not_along_axis': 'a fastener backs out along its own axis first (DRAWING-RULES 25b)',
-    'wrong_way': 'the screw moves point first, through what it clamps. It backs out on its head side (DRAWING-RULES 25b)',
+    'wrong_way': "the screw moves point first, through what it clamps. It backs out on its head side. One that is dropped in head first says why in its BOM row's "
+                 "'head_first' (DRAWING-RULES 25b)",
+    'wrong_way_head_first': "the row's 'head_first' says this screw is dropped in head first, but it moves head side first. It backs out on its "
+                            'point side (DRAWING-RULES 25b)',
     'no_exploded_view': "the drawing has no exploded view. Give it spec 'exploded', or install steps that move the parts (DRAWING-RULES 25c)",
 }
 
@@ -38,7 +45,8 @@ FIX = {     # for the drawing gate (DRAWING-RULES 111): what clears each problem
     'turned': 'slide the part, never turn it',
     'diagonal': 'move it along its own axis, or give the path in straight steps',
     'not_along_axis': 'back the fastener out along its own axis first',
-    'wrong_way': 'back the screw out on its head side',
+    'wrong_way': "back the screw out on its head side; one dropped in head first says why in its row's 'head_first'",
+    'wrong_way_head_first': 'back it out on its point side',
     'no_exploded_view': "give spec 'exploded', or install steps that move the parts",
 }
 
@@ -197,26 +205,202 @@ def _is_screw(it):
     return bool(re.search(r'\b(?:screws?|bolts?)\b', words, re.I) or re.match(r'S[A-Z]{2}-\S+ x ', str(it.get('pn') or '')))
 
 
-def _path_problem(it, solids, path, with_others):
-    """how a move breaks 25b, or None. with_others: a row that is no fastener makes the same move, so a screw in it rides along."""
+def head_first(it):
+    """(why, [places]) of this row's screws that are dropped in head first, ('', []) when none is. Spec key `head_first` on the BOM
+    row: the reason in words for the whole row, or dict(why='...', at=[(x, y), ...]) when only some copies go in that way. A place
+    is the middle of the copy where it sits, x, y or x, y, z in model mm, as `where` in the check report gives it."""
+    v = it.get('head_first')
+    why, at = (v.get('why'), v.get('at')) if isinstance(v, dict) else (v, None)
+    if not (isinstance(why, str) and why.strip() and _is_screw(it)):
+        return '', []
+    at = [] if at is None else list(at)
+    if isinstance(v, dict) and 'at' in v and not at:
+        return '', []           # no place given: it covers no copy, not all of them
+    at = [at] if at and np.isscalar(at[0]) else at
+    return why.strip(), [tuple(float(x) for x in p) for p in at]
+
+
+def _is_at(solids, place):
+    """is this copy's middle at the place, within 1 mm?"""
+    return bool(np.abs(np.mean(_box(solids), axis=0)[:len(place)] - np.array(place)).max() <= 1.0)
+
+
+def _goes_head_first(it, solids):
+    """is this copy of the row dropped in head first?"""
+    why, at = head_first(it)
+    return bool(why) and (not at or any(_is_at(solids, p) for p in at))
+
+
+class _Screw:
+    """the axis of one screw and where its head and shank are on it. up: +1 when the head is at the high end, -1 at the low one,
+    0 when neither end is wider. bear: the head's edge toward the point. top: the head's radius."""
+    def __init__(self, sols, ax):
+        self.a, self.p0 = ax[0] / np.linalg.norm(ax[0]), ax[1]
+        P = np.array([tuple(e.position_at(t)) for s in sols for e in s.edges() for t in (0, .25, .5, .75)], float) - self.p0
+        z = P @ self.a
+        r = np.linalg.norm(P - np.outer(z, self.a), axis=1)
+        self.lo, self.hi, self.top = z.min(), z.max(), r.max()
+        head = _head_side(sols, *ax)
+        self.up = 0 if head is None else int(np.sign(head @ self.a))
+        if self.up:
+            self.bear = self.up * (z[r > 0.9 * self.top] * self.up).min()
+            under = r[z * self.up < self.bear * self.up - 1e-3]
+            self.shank = under.max() if len(under) else self.top / 2
+        u = np.cross(self.a, np.eye(3)[np.argmin(np.abs(self.a))])
+        u /= np.linalg.norm(u)
+        w = np.cross(self.a, u)
+        self.ring = [math.cos(t) * u + math.sin(t) * w for t in np.arange(8) * math.pi / 4]
+
+    def hit(self, solids, radius, z0, z1, sides):
+        """do the solids stand on `sides` of the 8 sides of the axis, at this radius, somewhere between z0 and z1?"""
+        z0, z1 = sorted((z0, z1))
+        n = min(80, max(4, int((z1 - z0) / 0.5)))
+        return any(sum(any(s.is_inside(tuple(self.p0 + self.a * h + radius * q)) for s in solids) for q in self.ring) >= sides
+                   for h in z0 + (np.arange(n) + 0.5) * (z1 - z0) / n)
+
+
+def _meets(s, lo, hi, gap=0.0):
+    b = _box([s])
+    return bool(np.all(b[0] <= hi + gap) and np.all(b[1] >= lo - gap))
+
+
+def _rides(sols, mates, stay):
+    """does a screw go along with a part that takes the same path (mates), held by nothing that does not (stay)? A solid holds it
+    when it stands around the shank, under the head, on 7 of 8 sides: an open slot lets a screw out sideways."""
+    lo, hi = _box(sols)
+    if not any(_meets(s, lo, hi, 0.1) for s in mates):
+        return False
+    stay = [s for s in stay if _meets(s, lo, hi)]
+    ax = _screw_axis(sols) if stay else None
+    if ax is None:
+        return True
+    k = _Screw(sols, ax)
+    if not k.up:
+        return not k.hit(stay, k.top * 1.15, k.lo, k.hi, 7)
+    return not k.hit(stay, (k.top + k.shank) / 2, k.bear, k.lo if k.up > 0 else k.hi, 7)      # halfway between shank and head
+
+
+def _blocked(k, parts, way):
+    """do the parts stand in the way of the head when the screw leaves its place toward its head (way 1) or its point (-1)? It has to
+    go its own shank's length to be out."""
+    end, point = (k.hi, k.lo) if k.up > 0 else (k.lo, k.hi)
+    start = end if way > 0 else k.bear
+    d = k.up * way
+    far = start + d * (abs(k.bear - point) + (0 if way > 0 else abs(end - k.bear)))
+    Q = np.array([k.p0 + k.a * h + k.top * q for h in (start, far) for q in k.ring])
+    return k.hit([s for s in parts if _meets(s, Q.min(0), Q.max(0))], 0.85 * k.top, start + d * 0.1, far, 5)
+
+
+SEATED = {
+    'no_way_in_head_side': ("drawn in place, and a part behind its head leaves no way in from that side",
+                            "if it is dropped in head first, say why in its row's 'head_first' (with 'at' when only some copies are); else fit it in an earlier step"),
+    'no_way_in_point_side': ("its row says 'head_first', but it is drawn in place and a part on its point side leaves no way in from there",
+                             "take 'head_first' off, or fit it in an earlier step"),
+    'head_first_at_no_copy': ("its 'head_first' names a place where the row has no copy",
+                              "give the middle of the copy in model mm, as 'where' gives it"),
+}
+
+
+def lost_places(items):
+    """a place in `head_first` with no copy of the row at it: a typing mistake, or a bolt that has moved since."""
+    out = []
+    for it in items:
+        why, at = head_first(it)
+        lost = [list(p) for p in at if not any(_is_at(c, p) for c in _row_copies(it) if c)]
+        if lost:
+            out.append(dict(problem='head_first_at_no_copy', view=None, item=it['item'], where=lost, fix=SEATED['head_first_at_no_copy'][1]))
+    return out
+
+
+def seated(items, vs):
+    """seated_screw_problems: the screws an install step draws in their place, in `base` of the first step or with a move of nothing,
+    that no view pulls out. There is no drawn direction to check, so the way in is: the parts in place when the screw goes in may not
+    close off the side it comes from (DRAWING-RULES 25b)."""
+    rows = {it['item']: it for it in items}
+    screws = {i: [(c, [_sig(s) for s in c]) for c in _row_copies(it)] for i, it in rows.items() if it.get('shapes') and _is_screw(it)}
+    if not screws:
+        return []
+    same = lambda sigs, other: bool(_known(sigs[0], other))
+    done = {i: [] for i in screws}      # solids of copies that a view pulls out, or that are judged already
+    for _, st in vs:
+        for i, v in st.get('move', []):
+            if i in screws and legs(v):
+                done[i] += [q for _, g in screws[i] for q in g]
+        for i, s, v in st.get('custom', []):
+            if i in screws and legs(v):
+                done[i] += [_sig(x) for x in _solids(s)]
+    out, first = [], True
+    for name, st in vs:
+        if not name.startswith('STEP'):
+            continue
+        first = first or bool(st.get('restart'))
+        here = {i: [q for _, g in screws[i] for q in g] for i, v in st.get('move', []) if i in screws and not legs(v)}
+        for i, s, v in st.get('custom', []):
+            if i in screws and not legs(v):
+                here.setdefault(i, []).extend(_sig(x) for x in _solids(s))
+        going = {i for i, _ in st.get('move', [])}
+        taken = [_sig(x) for _, s, _ in st.get('custom', []) for x in _solids(s)]
+        fitted = None
+        for i in dict.fromkeys([*here, *(st.get('base', []) if first else [])]):
+            for c, g in screws.get(i, []):
+                if same(g, done[i]) or not (same(g, here.get(i, [])) or (first and i in st.get('base', []))):
+                    continue
+                done[i] += g
+                ax = _screw_axis(c)
+                k = _Screw(c, ax) if ax is not None else None
+                if k is None or not k.up:
+                    continue
+                if fitted is None:
+                    fitted = [(j, s) for j in st.get('base', []) if j in rows and j not in going for sh in rows[j].get('shapes') or []
+                              for s in _solids(sh) if not (taken and _known(_sig(s), taken))]
+                own = {id(s) for s in c}
+                way = -1 if _goes_head_first(rows[i], c) else 1
+                if _blocked(k, [s for _, s in fitted if id(s) not in own], way):
+                    p = dict(problem='no_way_in_head_side' if way > 0 else 'no_way_in_point_side', view=name, item=i)
+                    hit = next((q for q in out if all(q[x] == p[x] for x in p)), None)
+                    if not hit:
+                        out.append(hit := dict(p, where=[], fix=SEATED[p['problem']][1]))
+                    hit['where'].append([round(float(x), 1) for x in np.mean(_box(c), axis=0)])
+        first = False
+    return out
+
+
+def _box(solids):
+    b = [s.bounding_box() for s in solids]
+    return np.min([tuple(x.min) for x in b], axis=0), np.max([tuple(x.max) for x in b], axis=0)
+
+
+def _path_problem(it, solids, path, rides):
+    """how the move of one copy breaks 25b, or None. rides(): does this fastener go along in a part that takes the same path?"""
     if not path:
         return None
-    if fasteners.is_fastener(it) and not with_others:
+    if fasteners.is_fastener(it):
         ax = _screw_axis(solids)
+        kind = None
         if ax is not None:
             if not _along(ax[0], path[0]):
-                return 'not_along_axis'
-            head = _head_side(solids, *ax) if _is_screw(it) else None
-            if head is not None and head @ path[0] < 0:
-                return 'wrong_way'
+                kind = 'not_along_axis'
+            else:
+                head = _head_side(solids, *ax) if _is_screw(it) else None
+                first = head is not None and _goes_head_first(it, solids)
+                if head is not None and (head @ path[0] < 0) != first:
+                    kind = 'wrong_way_head_first' if first else 'wrong_way'
+        if kind and not rides():
+            return kind
     if all(sum(abs(v) > 1e-6) == 1 for v in path):
         return None
     dirs = [np.eye(3)[k] for k in range(3)] + [d for d, *_ in _face_axes(solids)]
     return None if all(any(_along(d, v) for d in dirs) for v in path) else 'diagonal'
 
 
+def _row_copies(it):
+    """[[solids]] of one BOM row, a list per copy, in the order of its shapes."""
+    return [[s for sh in c for s in _solids(sh)] for c in line_shapes(it)]
+
+
 def check(items, vs):
-    """explode_problems of the views; raises when a view moves an item number that has no BOM row."""
+    """explode_problems of the views; raises when a view moves an item number that has no BOM row. Every copy of a row is checked;
+    `where` gives the middle of each copy that is wrong when the others are right."""
     rows = {it['item']: it for it in items}
     out = []
     for name, st in vs:
@@ -228,17 +412,34 @@ def check(items, vs):
         by_item = {}
         for i, s, vec in st.get('custom', []):
             by_item.setdefault(i, {}).setdefault(_key(vec), []).extend(_solids(s))
-        paths = {}      # path -> the rows that take it
-        for i, k in [(i, _key(v)) for i, v in moves] + [(i, k) for i, g in by_item.items() for k in g]:
-            paths.setdefault(k, []).append(rows[i])
-        company = lambda k: any(not fasteners.is_fastener(it) for it in paths[k])
+        copies = {i: _row_copies(rows[i]) for i in dict.fromkeys([m[0] for m in moves] + list(by_item))}
+        going = [(i, _key(v), [s for c in copies[i] for s in c]) for i, v in moves] + [(i, k, s) for i, g in by_item.items() for k, s in g.items()]
+
+        @functools.cache
+        def still():
+            """the solids the view leaves in place: worked out only for a screw that may ride along."""
+            singly = [_sig(s) for g in by_item.values() for sols in g.values() for s in sols]      # moved one by one: not in place as well
+            sols = [s for i in st.get('base', []) if i in rows and i not in {m[0] for m in moves} for sh in rows[i].get('shapes') or [] for s in _solids(sh)]
+            return [s for s in sols if not (singly and _known(_sig(s), singly))]
+
+        def paths(i, key, groups):
+            """the 25b problems of these copies of row i, which all take the path key."""
+            mates = [s for j, k, sols in going if k == key and not fasteners.is_fastener(rows[j]) for s in sols]
+            go = (lambda g: _rides(g, mates, still() + [s for _, k, sols in going if k != key for s in sols])) if _is_screw(rows[i]) else (lambda g: bool(mates))
+            bad = {}
+            for g in groups:
+                kind = _path_problem(rows[i], g, legs(key), lambda: go(g)) if g else None
+                if kind:
+                    bad.setdefault(kind, []).append(g)
+            for kind, gs in bad.items():
+                some = dict(where=[[round(float(x), 1) for x in np.mean(_box(g), axis=0)] for g in gs]) if len(gs) < len(groups) else {}
+                out.append(dict(view=name, item=i, problem=kind, **some))
+
         for i, vec in moves:
-            sols = [s for sh in (line_shapes(rows[i]) or [[]])[0] for s in _solids(sh)]
-            kind = _path_problem(rows[i], sols, legs(vec), company(_key(vec))) if sols else None
-            if kind:
-                out.append(dict(view=name, item=i, problem=kind))
+            paths(i, _key(vec), copies[i])
         for i, groups in by_item.items():
-            own = [s for sh in rows[i].get('shapes') or [] for s in _solids(sh)]
+            own = [s for c in copies[i] for s in c]
+            copy_of = [n for n, c in enumerate(copies[i]) for _ in c]
             row = [_sig(s) for s in own]
             vols = [v for v, _ in row]
             n = _copies(rows[i].get('qty'), vols) if row else 0
@@ -252,9 +453,12 @@ def check(items, vs):
                 elif not all(any(s is own[k] or np.abs(_size(s) - _size(own[k])).max() < 0.05 for k in h) for s, h in zip(sols, hits)):
                     kind = 'turned'
                 else:
-                    kind = _path_problem(rows[i], sols, legs(key), company(key))
-                if kind:
-                    out.append(dict(view=name, item=i, problem=kind, **(dict(moved=len(got), row_solids=len(row), copies=n) if kind == 'split' else {})))
+                    each = {}
+                    for s, h in zip(sols, hits):
+                        each.setdefault(copy_of[h[0]], []).append(s)
+                    paths(i, key, list(each.values()))
+                    continue
+                out.append(dict(view=name, item=i, problem=kind, **(dict(moved=len(got), row_solids=len(row), copies=n) if kind == 'split' else {})))
     return out
 
 
@@ -317,15 +521,21 @@ def bom_rows(items, path=None):
                 f'{len(subs) - seen} of {len(subs)} sub-assemblies in the STEP not found among the BOM rows')
 
 
-def report(pn, probs, bom=None):
+def report(pn, probs, bom=None, items=(), vs=()):
     """the check-report fields, with a WARNING line for each problem."""
+    first = [dict(item=it['item'], why=w, **(dict(at=[list(p) for p in at]) if at else {})) for it in items for w, at in [head_first(it)] if w]
+    for f in first:
+        print(f"NOTE: {pn}: item {f['item']} is dropped in head first{' at ' + str(f['at']) if f.get('at') else ''}: {f['why']} (DRAWING-RULES 25b)")
+    sat = seated(items, vs) + lost_places(items)
+    for p in sat:
+        print(f"WARNING: {pn}: " + (f"{p['view']}: " if p['view'] else '') + f"item {p['item']}: {SEATED[p['problem']][0]}: at {p['where']} (DRAWING-RULES 25b)")
     for p in probs:
-        print(f"WARNING: {pn}: " + (f"{p['view']}: item {p['item']}: " if p['view'] else '') + WHY[p['problem']])
+        print(f"WARNING: {pn}: " + (f"{p['view']}: item {p['item']}: " if p['view'] else '') + WHY[p['problem']] + (f" Copies at {p['where']}." if p.get('where') else ''))
     for p in (bom or {}).get('bom_row_problems', []):
         print(f"WARNING: {pn}: {_bom_words(p)} (DRAWING-RULES 102b)")
     if bom and bom['bom_tree'].startswith('not checked'):
         print(f"NOTE: {pn}: sub-assemblies listed as loose BOM rows: {bom['bom_tree']} (DRAWING-RULES 102b)")
-    return dict(explode_problems=[_gated(p) for p in probs], **(bom or {}))
+    return dict(explode_problems=[_gated(p) for p in probs], head_first_screws=first, seated_screw_problems=sat, **(bom or {}))
 
 
 def _bom_words(p):

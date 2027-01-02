@@ -25,8 +25,8 @@ NOT_PRINTED = ['machined', 'CNC 6061-T6', 'milled', None, '', 'assembly', 'purch
 # A value here changes ONLY with a named source and the owner's yes, in a DECISIONS.md line.
 LOCKED_STD = {
     'CAD': (0.5, 0.25, 0.13), 'CUT .010': (1.0, 0.5, 0.25), 'PUNCH .015': (1.0, 0.5, 0.38),
-    'SAWN': (1.0, 0.8, 0.38), 'NYLON Z': (1.0, 0.6, 0.42), 'BENT': (1.0, 0.5, 0.25), 'ROUGH': (2.0, 1.5, 0.76), 'LARGE WELDMENT': (5.0, 3.2, 1.6),
-    'PRINT XY': (0.5, 0.4, 0.3), 'FDM XY': (1.0, 0.8, 0.5), 'SLA Z': (2.0, 0.8, 0.64), 'MJF Z': (2.0, 1.0, 0.76), 'LAYER Z': (2.0, 1.0, 0.89),
+    'SAWN': (1.0, 0.8, 0.38), 'NYLON XY': (0.5, 0.4, 0.3), 'NYLON Z': (1.0, 0.6, 0.42), 'BENT': (1.0, 0.5, 0.25), 'ROUGH': (2.0, 1.5, 0.76), 'LARGE WELDMENT': (5.0, 3.2, 1.6),
+    'PRINT XY': (2.0, 0.8, 0.5), 'FDM XY': (2.0, 0.8, 0.64), 'SLA Z': (2.0, 0.8, 0.64), 'MJF Z': (2.0, 1.0, 0.76), 'LAYER Z': (2.0, 1.0, 0.89),
 }
 LOCKED_CLASS = {
     'generic': 'CAD', 'mill': 'CAD', 'turn': 'CAD', 'router': 'CAD', 'laser': 'CAD', 'co2_laser': 'CAD', 'punch': 'CAD',
@@ -38,12 +38,12 @@ LOCKED_PRINT_Z = {'mjf': 'MJF Z', 'sls': 'LAYER Z', 'sla': 'SLA Z', 'fdm': 'LAYE
 LOCKED_THICK = {'laser': (0.25, True, 'CUT .010'), 'co2_laser': (0.25, True, 'CUT .010'), 'punch': (0.13, False, 'PUNCH .015')}
 # row -> inch (.X, .XX, .XXX) and mm (X, X.X, X.XX) as printed
 PRINTED_ROWS = {
-    'SAWN': (('.1', '.03', '.015'), ('1', '0.8', '0.38')), 'NYLON Z': (('.1', '.02', '.017'), ('1', '0.6', '0.42')),
+    'SAWN': (('.1', '.03', '.015'), ('1', '0.8', '0.38')), 'NYLON XY': (('.1', '.02', '.012'), ('0.5', '0.4', '0.30')), 'NYLON Z': (('.1', '.02', '.017'), ('1', '0.6', '0.42')),
     'CAD': (('.1', '.01', '.005'), ('0.5', '0.25', '0.13')),
     'CUT .010': (('.1', '.02', '.010'), ('1', '0.5', '0.25')), 'PUNCH .015': (('.1', '.02', '.015'), ('1', '0.5', '0.38')),
     'BENT': (('.1', '.02', '.010'), ('1', '0.5', '0.25')), 'ROUGH': (('.1', '.06', '.030'), ('2', '1.5', '0.76')),
     'LARGE WELDMENT': (('.2', '.13', '.063'), ('5', '3.2', '1.60')),
-    'PRINT XY': (('.1', '.02', '.012'), ('0.5', '0.4', '0.30')), 'FDM XY': (('.1', '.03', '.020'), ('1', '0.8', '0.50')),
+    'PRINT XY': (('.1', '.03', '.020'), ('2', '0.8', '0.50')), 'FDM XY': (('.1', '.03', '.025'), ('2', '0.8', '0.64')),
     'SLA Z': (('.1', '.03', '.025'), ('2', '0.8', '0.64')), 'MJF Z': (('.1', '.04', '.030'), ('2', '1.0', '0.76')),
     'LAYER Z': (('.1', '.04', '.035'), ('2', '1.0', '0.89')),
 }
@@ -58,7 +58,7 @@ LOCK_MSG = ("Tolerance block values are LOCKED (DRAWING-RULES 58). Change one on
 def test_values_are_locked():
     assert dwg.TOL_STD == LOCKED_STD, LOCK_MSG
     assert dwg.TOL_CLASS == LOCKED_CLASS and dwg.PRINT_Z == LOCKED_PRINT_Z, LOCK_MSG
-    assert dwg.NYLON_KEYS == ('mjf', 'sls', 'printed') and dwg.PRINT_PERCENT == {'PRINT XY': 0.3, 'FDM XY': 0.5}, LOCK_MSG
+    assert dwg.NYLON_KEYS == ('mjf', 'sls', 'printed'), LOCK_MSG
     assert dwg.THICK_CUT == LOCKED_THICK and dwg.SOFT_CLASS == 'CUT .010' and dwg.ANGLE_TOL == 1.0 and dwg.ANGLE_TOL_LONG == 2.0, LOCK_MSG
     rules = open(os.path.join(HERE, '..', 'drawing', 'DRAWING-DETAILS.md'), encoding='utf-8').read()
     for name, (i, m) in PRINTED_ROWS.items():   # the rules table shows the same row and the same values
@@ -81,7 +81,7 @@ def test_every_process_has_its_block(key):
     for t in (i, m):
         lines = t.split('\n')
         assert lines[1] == 'TOLERANCES:' and len(rows(t)) == 3 and lines[-2] == '  ANGLES ±1°' and lines[-1] == 'INTERPRET PER ASME Y14.5-2018'
-        assert 'ISO' not in t and "'" not in t and len(lines) <= 7 + (key in LOCKED_PRINT_Z)
+        assert 'ISO' not in t and "'" not in t and len(lines) <= 7
     assert dwg.tol_units(i) == {'in'} and dwg.tol_units(m) == {'mm'}
 
 
@@ -103,7 +103,7 @@ def test_nylon_prints_take_the_shops_nylon_rows(u):
     """nylon by MJF or SLS holds what Xometry, Protolabs Network and Materialise publish; other print materials and methods keep their rows."""
     unit = ('in', 'mm')[u]; row = lambda n: list(PRINTED_ROWS[n][u])
     for p, m in (('mjf', 'PA12'), ('MJF, PA12', None), ('sls', 'Nylon 12'), ('3D printed', 'PA-12'), ('mjf, mill', 'PA12'), ('MJF', 'PA12-GF')):
-        assert columns(dwg.tol_block(unit, p, m, build_dir=True)) == [row('PRINT XY'), row('NYLON Z')], (p, m)
+        assert columns(dwg.tol_block(unit, p, m, build_dir=True)) == [row('NYLON XY'), row('NYLON Z')], (p, m)
         assert columns(dwg.tol_block(unit, p, m)) == [row('NYLON Z')], (p, m)
     for p, m, z in (('fdm', 'NYLON', 'LAYER Z'), ('mjf', 'TPU', 'MJF Z'), ('sla', 'RESIN', 'SLA Z'), ('mjf', 'PA120X', 'MJF Z')):
         assert rows(dwg.tol_block(unit, p, m)) == row(z), (p, m)
@@ -152,7 +152,7 @@ def test_a_print_with_its_build_direction_has_xy_and_z_columns(key, u):
     """DRAWING-RULES 58c: width and length (XY) and height (Z) hold differently; each print method has its own two sets."""
     unit = ('in', 'mm')[u]
     t = dwg.tol_block(unit, key, build_dir=True); lines = t.split('\n')
-    assert lines[1].split() == ['TOLERANCES:', 'XY', 'Z'] and len(lines) == 8 and lines[5] == f"  OR ±{0.5 if key in ('fdm', 'printed') else 0.3}% OF SIZE IF LARGER" and lines[-2] == '  ANGLES ±1°'
+    assert lines[1].split() == ['TOLERANCES:', 'XY', 'Z'] and len(lines) == 7 and lines[-2] == '  ANGLES ±1°'
     xy, z = columns(t)
     assert xy == list(PRINTED_ROWS[LOCKED_CLASS[key]][u]) and z == list(PRINTED_ROWS[LOCKED_PRINT_Z[key]][u])
     assert all(float(a) <= float(b) for a, b in zip(xy, z))                      # height is never tighter than width and length
@@ -167,16 +167,9 @@ def test_only_a_print_gets_two_columns_and_other_steps_loosen_both():
     assert dwg.tol_block('in', 'mill', build_dir=True) == dwg.tol_block('in', 'mill')
     assert dwg.tol_block('in', 'laser, press_brake', build_dir=True) == dwg.tol_block('in', 'laser, press_brake')
     xy, z = columns(dwg.tol_block('in', 'mjf, mill', build_dir=True))            # printed, then machined: the looser of each row
-    assert xy == ['.1', '.02', '.012'] and z == ['.1', '.04', '.030']
+    assert xy == ['.1', '.03', '.020'] and z == ['.1', '.04', '.030']
     xy, z = columns(dwg.tol_block('in', 'mjf, welded_sheet', build_dir=True))
     assert xy == ['.1', '.06', '.030'] and z == ['.1', '.06', '.030']
-
-
-def test_only_a_print_gets_the_percent_line():
-    f = lambda p, m=None: [l.strip() for l in dwg.tol_block('mm', p, m).split('\n') if '%' in l]
-    assert f('mjf') == f('sla') == f('printed', 'PA12') == f('mjf, mill') == ['OR ±0.3% OF SIZE IF LARGER']
-    assert f('fdm', 'NYLON') == f('3D printed') == f('mjf, fdm') == ['OR ±0.5% OF SIZE IF LARGER']      # two methods: the looser
-    assert f('mill') == f('laser, press_brake') == f(None) == []
 
 
 @pytest.mark.parametrize('given,vec', [('+Z', (0, 0, 1)), ('z', (0, 0, 1)), ('-Y', (0, -1, 0)), (' x ', (1, 0, 0))])

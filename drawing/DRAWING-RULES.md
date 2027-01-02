@@ -74,7 +74,7 @@ A change to the template updates the rule here, its entry in the details, the en
 24. **A balloon only where its part is clearly visible,** its leader ending on that part and on no other. [build: test_drawing_rules] [look]
 25. **Hidden parts are ballooned in an exploded or alternate view,** joined to their place by a dotted line. Every BOM item with a model has a balloon somewhere. [gate: not_ballooned]
 25a. **An exploded view moves the rows of its own BOM, never pieces of a row.** A sub-assembly moves as one piece; its own drawing explodes it. Screws of one row may move apart, each whole. [gate: explode_problems]
-25b. **Parts move the way they install:** straight steps along their own axes, never diagonal, turned or through another part. A screw backs out head first; an O-ring comes out last. One dotted line for each copy of a row. [gate: explode_problems] [look]
+25b. **Parts move the way they install:** straight steps along their own axes, never diagonal, turned or through another part. A screw backs out head first (one dropped in head first backs out point first: its BOM row says why in `head_first`); an O-ring comes out last. One dotted line for each copy of a row. A screw drawn in its place needs a clear way in. [gate: explode_problems] [gate: seated_screw_problems] [look]
 25c. **Every assembly drawing has an exploded view,** as many as it takes to balloon every BOM item and no more; an install step that moves a part counts. Weldments: 97. [gate: explode_problems]
 26. **No balloons on the first (assembled) 3D view when another view can show them.** Order: exploded view or step, then front / top / right, then the assembled view. Weldments: 97. [build: test_dim_style]
 27. **Balloons never overlap or crowd:** 2 mm between circles, 4 mm between tips. [gate: balloon_views] [build: test_open_bores_text_balloons]
@@ -170,7 +170,7 @@ These are about the model; the full rule is in CAD-RULES.md.
 58. **One simple tolerance block:** `.X / .XX / .XXX` and `ANGLES ±1°`, from the locked table in the details, by process (metal and assemblies: ±.1 / ±.01 / ±.005; mm ±0.5 / ±0.25 / ±0.13). It is the loose, general tolerance. A tolerance beside a dimension is only ever the engineer's own. The engineer's own block (`tol`) wins. [build: test_tolerance_table] [gate: added_tolerances]
 58a. **Ask how a part is made before its first drawing,** once, on a card; assemblies are never asked. [build: test_process_question]
 58b. **A part made by more than one process: one set of tolerances, each row the looser of its processes.** No second column and no mark after a size. A size that must be tighter gets the engineer's own tolerance beside it. [build: test_one_tolerance_set, test_tolerance_table]
-58c. **A 3D print has one block per print method, width and length (XY) apart from height (Z).** With the engineer's build direction: `XY` and `Z` columns and one arrow marked `Z`, `BUILD DIRECTION`, on sheet 1. Without it: one column, the height rows. Under the rows: `OR ±0.3% OF SIZE IF LARGER` (FDM ±0.5%). The program never picks the direction. [build: test_tolerance_table]
+58c. **A 3D print has one block per print method, width and length (XY) apart from height (Z).** With the engineer's build direction: `XY` and `Z` columns and one arrow marked `Z`, `BUILD DIRECTION`, on sheet 1. Without it: one column, the height rows. The program never picks the direction. [build: test_tolerance_table]
 59. **Title block SOURCE shows only the model file name:** see 43. [build: test_title_block]
 
 ### Revisions
