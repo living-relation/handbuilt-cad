@@ -160,7 +160,7 @@ def chamfers(solid,max_w=6.0,facets=None):
 
 def steps(solid,min_area=0.5):
     """flat faces square to a principal axis: every face position a drawing has to give a size for (the ends, a step, a
-    pocket floor). Each: axis, coord (mm along it), area. Faces bounded only by circles (a hole or counterbore floor,
+    pocket floor). Each: axis, coord (mm along it), area, face. Faces bounded only by circles (a hole or counterbore floor,
     a boss end ring) are left out: the hole callout gives those."""
     from OCP.GeomAbs import GeomAbs_Plane
     out=[]; letter=in_text(solid)
@@ -173,7 +173,7 @@ def steps(solid,min_area=0.5):
         try:
             if all(e.geom_type in (GeomType.CIRCLE,'CIRCLE') for e in f.edges()): continue
         except Exception: pass
-        c=f.center(); out.append(dict(axis=ax[0],coord=float(np.array([c.X,c.Y,c.Z])@AX[ax[0]]),area=float(f.area)))
+        c=f.center(); out.append(dict(axis=ax[0],coord=float(np.array([c.X,c.Y,c.Z])@AX[ax[0]]),area=float(f.area),face=f))
     return out
 
 def inside(solid,p):
@@ -373,6 +373,12 @@ def _walls(line,h):
         else: out[-1][1]=max(top,b)
     return [tuple(q) for q in out]
 
+def _round_at_once(cyls,r):
+    """the widest arc this radius makes round its axis at any one place along it (radians). Two half-round grooves in line, one
+    behind the other, are half a circle each and never a full one."""
+    c=[q for q in cyls if abs(q['r']-r)<1e-3]; cut=sorted({t for q in c for t in (q['t0'],q['t1'])})
+    return max((sum(q['span'] for q in c if q['t0']<(a+b)/2<q['t1']) for a,b in zip(cut,cut[1:]) if b-a>EPS),default=0.0)
+
 def analyze(solid,broken=False):
     """(holes, radii, bosses). broken: a hole stays a hole when a wider step of it runs off an edge or an angled face; that step
     is left out of 'segs' and listed in 'broken' {r: (t0, t1)} (holes in angled faces, DRAWING-RULES 21c)."""
@@ -405,7 +411,8 @@ def analyze(solid,broken=False):
         # merge cylinders with same radius & overlapping t
         segs={}
         for c in cyls:
-            k=next((q for q in segs if abs(q-c['r'])<1e-3),float(c['r'])); s=segs.setdefault(k,[c['t0'],c['t1'],0.0]); s[0]=min(s[0],c['t0']); s[1]=max(s[1],c['t1']); s[2]+=c['span']
+            k=next((q for q in segs if abs(q-c['r'])<1e-3),float(c['r'])); s=segs.setdefault(k,[c['t0'],c['t1'],0.0]); s[0]=min(s[0],c['t0']); s[1]=max(s[1],c['t1'])
+        for k,s in segs.items(): s[2]=_round_at_once(cyls,k)
         runs={k:[(c['t0'],c['t1']) for c in cyls if abs(c['r']-k)<1e-3] for k in segs}      # each face's own run: equal counterbores on both ends are two
         part={k:v[:2] for k,v in segs.items() if v[2]<=2*math.pi-0.05}
         if broken and concave and len(part)<len(segs): segs={k:v for k,v in segs.items() if k not in part}

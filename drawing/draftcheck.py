@@ -55,6 +55,10 @@ SNAP = re.compile(r"(?<![A-Z])(SNAPS?|CATCH(?:ES)?|LATCH(?:ES)?|BARBS?|BUMPS?)(?
 OVER_BUMPS = re.compile(r"\bOVER\s+(?:THE\s+)?(?:\w+\s+)?BUMPS?\b", re.I)
 SIZE = re.compile(r"(?<![A-Z0-9])(⌀|Ø|R)\s*(\d*\.?\d+)", re.I)
 MODEL_NOTE = re.compile(r"\bMODEL\b", re.I)
+# a note that the 3D model gives every size the drawing does not (DRAWING-RULES 64), however it is worded; "print from the 3D model",
+# "not in the 3D model" and a model number say nothing about the rest
+_REST = re.compile(r"\b(REST|REMAINING|UNDIMENSIONED|(ALL|EVERY|ANY) OTHER|EVERYTHING ELSE|(NOT|WITHOUT|NO)( A| ANY)? DIMENSION(ED|S)?)\b", re.I)
+_GIVES = re.compile(r"\bMODEL\b(?!\s*(NO\b|NUMBER|#))[^.]*\b(DEFINE|GIVE|CONTROL|GOVERN|HAS|HOLD)|\b(DEFINED|GIVEN|CONTROLLED|GOVERNED|PER|FROM|BY|IN|SEE)\b[^.]*\bMODEL\b(?!\s*(NO\b|NUMBER|#))", re.I)
 WHERE = {'below': 'below', 'above': 'above', 'left': 'left of', 'right': 'right of'}
 OPPOSITE = {'below': 'above', 'above': 'below', 'left': 'right', 'right': 'left'}
 
@@ -468,6 +472,11 @@ def _duplicates(sheets):
             else:
                 seen[key] = (no, r['view'])
     return out
+
+
+def model_gives_rest(spec):
+    """does a note say that the 3D model gives the sizes that are not on the drawing (DRAWING-RULES 64)?"""
+    return any(_REST.search(str(n)) and _GIVES.search(str(n)) for sp in [spec] + list(spec.get('extra_sheets') or []) for n in sp.get('notes') or [])
 
 
 def drawing(spec, solid, sheets, left_to_model=()):

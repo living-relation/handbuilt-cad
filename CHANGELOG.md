@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-01: Sizes in a hole table count, and open grooves are no longer called holes
+
+- The missing size check now counts what a hole table gives: the flats of a hex, the width of a cutout and a depth.
+- A note that the 3D model gives the rest clears the missing sizes and radii. Before, each one still held the drawing.
+- Two round-bottom grooves in line, or one cut in two by a slot, printed as a through hole on an added sheet. They no longer do.
+- A radius typed on the drawing counts as given. When hole callouts are turned off, the report says which radii went with them; nothing is held for it.
+
 ## 2027-01-01: Round posts, outside diameters and the chamfer round their end are sized on every part drawing
 
 - A round post, boss, disc or shaft gets its diameter on a leader to its circle, only in the view that shows the full circle. Its two ends and the chamfer round its end are sized in the side view. Before, none of these printed.
