@@ -25,8 +25,9 @@ def test_the_list_never_ends_and_keeps_its_steps():
         '1:200', '1:500', '1:1000', '1:10000', '1:10000', '1:20000', '1:50000', '1:100000', '1:10000000']
 
 
-def test_what_fitted_before_keeps_its_scale():
-    old = [10, 8, 5, 4, 3, 2, 1.5, 1, 2/3, 0.5, 0.4, 1/3, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005]
+def test_only_iso_5455_scales_are_picked():
+    """the steps between (1:2.5, 1:3, 1:4) are for exceptional cases in ISO 5455, so only a person types them (DRAWING-RULES 44a)."""
+    old = [10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005]
     for room in (12, 9.9, 1.49, .7, .34, .21, .19, .07, .0101, .005):
         assert scales.pick_scale(room) == next(s for s in old if s <= room + 1e-9)
 
@@ -153,7 +154,7 @@ def test_a_part_at_a_typed_scale_with_a_view_at_another(tmp_path, monkeypatch):
     ck, sheets = _part(tmp_path, monkeypatch, scale='3:4', iso_scale='1:3', extra_sheets=[dict(views=['front', 'top', 'right'], hide_views=['right'], scale='7:8')],
                        details=[dict(parent='front', center=(20, 0, 16), radius=6, scale='7:2', label='B')])
     assert [_box(s) for s in sheets] == ['3:4', '7:8'] and sheets[0].anch['view']['front'].w == pytest.approx(90)
-    assert 'SCALE 1:3' in _texts(sheets[0]) and any('DETAIL B\nSCALE 7:2' in t for t in _texts(sheets[0]))
+    assert 'SCALE 1:3' in _texts(sheets[0]) and any('B (7:2)' in t for t in _texts(sheets[0]))
     assert ck['typed_scale_problems'] == [] and len(ck['typed_scales']) == 4
 
 

@@ -223,7 +223,7 @@ def test_assembly_balloons_and_labels_all_end_in_arrowheads(tmp_path, capture):
     base = Box(80, 60, 4).moved(Location((0, 0, 2)))
     cover = fillet(Box(80, 60, 20).edges().filter_by(Axis.Z), 4).moved(Location((0, 0, 14)))
     cover = cover - Box(74, 54, 18).moved(Location((0, 0, 13)))
-    scr = [Cylinder(1.5, 10).moved(Location((x, y, 26))) for x in (-34, 34) for y in (-24, 24)]
+    scr = [Cylinder(2.5, 10).moved(Location((x, y, 26))) for x in (-34, 34) for y in (-24, 24)]
     relay = Box(12, 12, 12).moved(Location((20, 10, 10)))
     items = [dict(item=1, qty=1, pn='P-1', desc='BASE', shapes=[base], primary=True),
              dict(item=2, qty=1, pn='P-2', desc='COVER', shapes=[cover], primary=True),
@@ -312,7 +312,7 @@ def test_weldment_balloons_and_weld_arrows_all_end_in_arrowheads(tmp_path, captu
 # ---------- no leader can skip the shared arrowhead ----------
 # Arrowheads and filled triangles that are NOT annotation leaders: dimension and angle arrows, section view arrows,
 # hole table origin arrows, the grain arrow, a 3D print's build direction arrow, the weld field flag. Anything else must draw its leader with Sheet.leader.
-NOT_LEADERS = {('dwg.py', 'Sheet.arrow', 'tri'): 1, ('dwg.py', 'Sheet.leader', 'arrow'): 1, ('dwg.py', 'dim_lin', 'arrow'): 4, ('dwg.py', 'dim_aligned', 'arrow'): 4,
+NOT_LEADERS = {('dwg.py', 'Sheet.arrow', 'tri'): 1, ('dwg.py', 'Sheet.leader', 'arrow'): 1, ('dwg.py', 'dim_lin', 'arrow'): 6, ('dwg.py', 'dim_aligned', 'arrow'): 4,
                ('part.py', '_part_sheet', 'arrow'): 1, ('partdims.py', 'ang', 'arrow'): 1, ('auxview.py', '_arrow', 'arrow'): 1,
                ('partdims.py', 'htable', 'arrow'): 1, ('sheetmetal.py', 'grain_arrow', 'arrow'): 2, ('part.py', 'build_mark', 'arrow'): 2,
                ('sheetmetal.py', 'weld_symbol', 'tri'): 1}

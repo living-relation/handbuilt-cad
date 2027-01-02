@@ -33,7 +33,7 @@ def test_what_is_not(solid):      # a pocket, a step, a hole, a slot with round 
 
 def test_a_flat_groove_is_sized_in_its_section(words):
     ck, (one, two) = words(FLAT)
-    assert 'SECTION A-A' in two and {'34', '40', '16'} <= set(two) and not {'34', '40', '16'} & set(one) and missing(ck) == [] and ck['ready']
+    assert 'A-A' in two and {'34', '40', '16'} <= set(two) and not {'34', '40', '16'} & set(one) and missing(ck) == [] and ck['ready']
 
 
 def test_one_section_cuts_all_it_can_and_a_size_is_given_once(words):
@@ -44,7 +44,7 @@ def test_one_section_cuts_all_it_can_and_a_size_is_given_once(words):
 
 def test_a_v_groove_called_out_in_the_end_view_gets_its_place_only(words):
     _, (one, two) = words(BLOCK - Pos(0, 0, 20) * Rot(45, 0, 0) * Box(120, 6, 6))
-    assert '2X 4.2 X 45°' in one and '30' in two and '15.8' not in two
+    assert '2× 4.2 × 45°' in one and '30' in two and '15.8' not in two
     assert {'22.9', '30', '37.1', '12.9'} <= set(words(VEE)[1][1])      # too wide for a chamfer's callout: all of it
 
 
@@ -55,4 +55,4 @@ def test_a_round_ring_gets_its_radius_and_a_v_ring_its_depth(words):
 
 
 def test_a_neck_gets_one_section_not_two(words):
-    _, pages = words(SHAFT - (Pos(0, 0, 10) * Cylinder(20, 3) - Pos(0, 0, 10) * Cylinder(13, 3))); assert len(pages) == 2 and 'SECTION A-A' in pages[1]
+    _, pages = words(SHAFT - (Pos(0, 0, 10) * Cylinder(20, 3) - Pos(0, 0, 10) * Cylinder(13, 3))); assert len(pages) == 2 and 'A-A' in pages[1]

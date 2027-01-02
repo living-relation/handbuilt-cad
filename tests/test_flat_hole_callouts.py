@@ -54,7 +54,7 @@ def test_a_holes_own_tolerance_is_on_the_flat_pattern_and_only_on_that_hole(tmp_
     """the reported case; the plain hole of the same size in the flange keeps its plain callout."""
     got, ck, words = draw(tmp_path, angle(hole(40, 35, 8), in_flange(8), hole(10, 10, 5), hole(10, 60, 5)), hole_text={('Z', 8.0): FIT})
     assert got == {FIT: 1, '⌀8.0 THRU': 1, '⌀5.0 THRU': 2} and ck['holes_see_sheet'] == []
-    assert FIT in words and '2X ⌀5.0 THRU' in words
+    assert FIT in words and '2× ⌀5.0 THRU' in words
 
 
 def test_the_notes_and_columns_the_program_writes_itself_stay(tmp_path):
@@ -86,7 +86,7 @@ def test_a_supplied_blank_never_guesses_between_two_callouts(tmp_path, capsys):
     got, ck, _ = draw(tmp_path, solid, sm=dict(flat=r.flat, bends=r.bends), hole_text={('Z', 8.0): FIT})
     assert got == {'⌀8.0 THRU, SEE SHEET 1': 2, '⌀5.0 THRU': 1} and ck['holes_see_sheet'] == ['8.0']
     assert 'could not be told apart' in capsys.readouterr().out
-    got, ck, _ = draw(tmp_path, angle(hole(40, 35, 8)), sm=dict(flat=U.unfold(angle(hole(40, 35, 8)), .42).flat, bends=r.bends), hole_text={('Z', 8.0): FIT})
+    got, ck, _ = draw(tmp_path, angle(hole(40, 35, 8)), sm=dict(flat=U.unfold(angle(hole(40, 35, 8)), 0.42).flat, bends=r.bends), hole_text={('Z', 8.0): FIT})
     assert got == {FIT: 1} and ck['holes_see_sheet'] == []
 
 
@@ -139,7 +139,7 @@ def slanted(d, *more):
 
 
 def test_the_formed_sheets_carry_no_hole_sizes_or_places(tmp_path):
-    draw(tmp_path, angle(hole(31, 27, 8), in_flange(5), hole(10, 12, 3.3)), threads={3.3: ('M4X0.7', .7)}, hole_text={('Z', 8.0): FIT})
+    draw(tmp_path, angle(hole(31, 27, 8), in_flange(5), hole(10, 12, 3.3)), threads={3.3: ('M4X0.7', 0.7)}, hole_text={('Z', 8.0): FIT})
     formed, flat = sheets(tmp_path)
     assert '⌀' not in formed and 'M4' not in formed
     for place in ('31.0', '27.0', '12.0'):
@@ -207,6 +207,9 @@ def test_callout_text_keeps_off_the_blanks_edge_and_leaders_do_not_cross():
 
 # --- the formed part's sheets give every bent size (rule 80) ------------------------------------------------------------
 
+BLOCK = {'0.5', '0.2', '0.3', '0.8', '1.2', '1.5'}      # the numbers of ISO 2768-c with one decimal, and the scale 1:1.5
+
+
 @pytest.mark.parametrize('segs, want', [
     ([40, 90, 35, -90, 30], {'43.0', '44.0', '76.0'}),                                   # a zee: its web too
     ([25, 90, 30, -90, 50, -90, 30, 90, 25], {'38.0', '27.0', '85.0', '112.0'}),         # a hat: both webs, on their outside
@@ -216,7 +219,7 @@ def test_every_bent_flange_gets_its_reach_and_place(tmp_path, segs, want):
     draw(tmp_path, TU.strip(segs, w=61, t=TT, r=2.0), radii=False)
     import re
     ck = json.load(open(tmp_path / 'p.checks.json')); got = set(re.findall(r'(?<![\d.])\d+\.\d(?!\d)', sheets(tmp_path)[0]))
-    assert ck['sizes_missing'] == [] and got - {'0.0', '61.0', '0.5', '1.5', '14.5', '2.0'} == want       # not the width, the tolerance row, a scale, Y14.5, the bend radius
+    assert ck['sizes_missing'] == [] and got - {'0.0', '61.0', '2.0'} - BLOCK == want       # not the width, the bend radius, the tolerance block's own numbers
 
 
 def test_a_missing_bent_height_is_a_warning(tmp_path, monkeypatch):

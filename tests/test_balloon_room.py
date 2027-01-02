@@ -154,7 +154,7 @@ def test_a_crowded_view_leaves_items_to_a_view_with_more_room(tmp_path, monkeypa
 
 
 def test_a_view_whose_balloons_the_spec_lists_keeps_them_all(tmp_path, monkeypatch):
-    spec = _crowd(25, 5, 22); spec['iso_balloons'] = dict(exploded=list(range(2, 27)))
+    spec = _crowd(25, 5, 22); spec.update(iso_balloons=dict(exploded=list(range(2, 27))), exploded={**spec['exploded'], 'scale': '1:2.5'})
     ck, views = _draw(spec, tmp_path, monkeypatch)
     assert views['EXPLODED VIEW']['placed'] == 25 and ck['not_ballooned'] == []
     assert views['EXPLODED VIEW']['crossings'] <= 1 and views['EXPLODED VIEW']['leaders_over'] == 0      # 12 with the usual places; touching leaders count too

@@ -11,7 +11,7 @@ from build123d import Box, Pos  # noqa: E402
 import asm  # noqa: E402
 import dwg  # noqa: E402
 
-BLOCK = "DIMENSIONS ARE IN {}\nTOLERANCES:\n  REFER TO COMPONENT DRAWINGS\nINTERPRET PER ASME Y14.5-2018"
+BLOCK = "DIMENSIONS ARE IN {}\nTOLERANCES:\n  REFER TO COMPONENT DRAWINGS\nTOLERANCING ISO 8015"
 
 
 @pytest.mark.parametrize('u,name', [('in', 'INCHES'), ('mm', 'MILLIMETERS')])
