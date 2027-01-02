@@ -45,7 +45,7 @@ A finished, checked STEP, using the handbuilt-cad drawing engine (`$CAD_HOME/dra
 Hole and thread callouts go on the part drawing, and in capped assembly sections/details where they matter at assembly (`$CAD_HOME/drawing/part.py` `hole_callouts`, DRAWING-RULES 21a, `$CAD_HOME/docs/CNC-MACHINING-RULES.md` CNC-THREAD-DEPTH):
 - Through holes (plain or tapped) are `THRU`; depth only on blind ones.
 - Threads only as the engineer gives them (spec `threads`); never say what goes in a hole. A size prints the decimals its source gives (`typed_sizes`, `shown_decimals`), never more; a tolerance only as the engineer typed it (50a, 58, 86b).
-- One size tighter: only the engineer's own tolerance beside it, as typed. Zeros (`add_zeros`, 50c) print on their word only and change no tolerance; any change but zeros stops the drawing.
+- One size tighter: the engineer's own typed tolerance beside it. Zeros they add (`add_zeros`, 50c) tighten nothing; any other digit stops the drawing.
 - Blind taps use the actual `spec['thread_depth']` (or a modeled thread). A hole deeper than its thread gets both, e.g. `M4x0.7 ↧6` and `⌀3.3 ↧8`.
 - If thread depth is unknown, flag it; never invent one from 1.5×D. Only under-1.5×D engagement is a model-check flag, and it must not change the drawing text. Deeper than 2×D is never flagged (DRAWING-RULES 21a).
 - One leader per hole, only in a view that shows it (DRAWING-RULES 21d); one in an angled face in an auxiliary view square to it, never on a trimetric or an oval (21c, 49). The engine adds the views and sections. Bent sheet metal: holes and cut-outs are sized on the flat pattern only (81, 81a); a hole made after bending (only if the job says so) goes in `sheet_metal.after_bend`.
@@ -65,7 +65,7 @@ Hole and thread callouts go on the part drawing, and in capped assembly sections
    - groove and hole details carry verified sizes (THRU with no depth; real thread and hole depths on blind holes);
    - no construction sketches, planes, stale circles, old hole marks, dangling notes or obsolete views (17a);
    - quantities and balloons agree with the real assembly on every sheet; each sheet reference points at the right sheet;
-   - each section is in line with the view that carries its cutting line, its letters stand right above it, clear of all dimensions, and a view repeats (`repeated_views`) only for a section, a detail or room;
+   - each section is in line with the view that carries its cutting line, its letters right above it, and a view repeats (`repeated_views`) only for a section, a detail or room;
    - the printed parts list is one page with a readable thumbnail for every printed part;
    - skipped fillets have their note; a note listed under `notes_trimmed` still reads right without its edge sentence.
 6. Fix problems in the spec (or the model, via the redline order), regenerate and recheck every sheet. A design change you PROPOSE is shown before it is made as a light redline of the old drawing: `$CAD_PY $CAD_HOME/drawing/redline.py OLD.pdf OUT.pdf --item "OLD=>NEW" [--at "SHEET:X:Y:NOTE"]` (DRAWING-RULES 61). To check yourself that a regenerated drawing changed only what you meant, use `redline.py --compare OLD.pdf NEW.pdf OUT.pdf`; that overlay is never sent to the owner. Never hand-edit PDFs or DXFs. Log the problem/reason, source revision and output revision; review dependency changes model, then assembly, then drawing, then PDF.
