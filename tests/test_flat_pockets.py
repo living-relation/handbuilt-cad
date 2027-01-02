@@ -68,8 +68,8 @@ def test_it_stands_in_line_beside_the_flat_pattern_when_both_fit_and_the_bend_ta
     assert of['sheet'] == 2 and 'own' not in of and all(w in flat for w in ('FLAT PATTERN, OTHER FACE', POCKET, '105.5', '4X ⌀5.0 THRU', 'BEND TABLE')) and 'CUT FROM THE OTHER FACE' not in flat
     assert ck['layout_overlaps'] == [] if 'layout_overlaps' in ck else True
     with pymupdf.open(str(tmp_path / 'p.pdf')) as d:
-        at = {w: d[1].search_for(w)[0] for w in ('BLANK 124.5', 'BLANK TURNED OVER', 'BEND TABLE')}
-    assert at['BLANK TURNED OVER'].x0 > at['BLANK 124.5'].x1 and at['BEND TABLE'].y0 > at['BLANK TURNED OVER'].y1 + 100      # right of it; the table went under it
+        at = {w: d[1].search_for(w)[0] for w in ('FLAT PATTERN', 'BLANK TURNED OVER', 'BEND TABLE')}
+    assert at['BLANK TURNED OVER'].x0 > at['FLAT PATTERN'].x1 and at['BEND TABLE'].y0 > at['BLANK TURNED OVER'].y1 + 100      # right of it; the table went under it
 
 
 def test_a_formed_view_from_below_is_not_added_for_a_blind_hole_under_the_base(tmp_path):

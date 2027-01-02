@@ -5,8 +5,10 @@
 - Every bend line on a flat pattern is a thin dashed line, on inch and metric sheets. Before: a long-short-short line on inch sheets and a plain thin line on metric. Note 2 on the sheet says so.
 - Every position value reads below or left of the blank, beside the 0,0 corner: a bend line's value too (it stood above or right), and a hole near the far edge (its value stood on that side for a shorter line). Only a value whose line would run through another hole or cut-out goes to the other side.
 - A bend's tag (B1) moved to the other end of its line, top or right, so it does not stand among the values.
+- Position values that would stand too close are jogged further apart than before, the group centred on where its values belong, and each jogged line ends straight at its value.
 - On the view of a blank's other face every value reads below or right, beside its 0,0 corner, and the view keeps clear of the flat pattern.
-- The owner's words, 2027-01-01: "Bend lines must be dashed"; "All position dims should be on the same side of the view where possible."
+- A flat pattern has no line of words under its title any more (blank size, same or opposite side), and nothing is written at a 0,0 corner that lies off the metal. The owner, 2027-01-01: "Remove the text notes".
+- The owner's words, 2027-01-01: "Bend lines must be dashed"; "All position dims should be on the same side of the view where possible." On the result: "Either is fine. Be flexible when things on all sides get dimensioned"; "Use additional jog in the jogged dim lines".
 
 ## 2027-01-01: Round posts, outside diameters and the chamfer round their end are sized on every part drawing
 

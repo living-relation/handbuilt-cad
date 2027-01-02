@@ -967,7 +967,7 @@ def flat_ordinates(face, bb, bends, V, s, across=None):
         spots += [(p - low[k], q - low[1 - k], m, id(c)) for c in cuts for p, q, m in c.anchors(k)]
         spots += [(h['c'][k] - low[k], h['c'][1 - k] - low[1 - k], True, i) for i, h in enumerate(holes) if h['round'] and not any(h['poly'].centroid.distance(c.poly.centroid) < .05 for c in cuts)]
         bent = [sp[0] for sp in spots if across and across((sp[0], sp[1]) if k == 0 else (sp[1], sp[0]))[k]]
-        say = lambda v: dwg.size_at('flat pattern', 'XY'[k], v, exact=not any(abs(v - q) <= .05 for q in bent))
+        say = lambda v: dwg.size_at('flat pattern', 'XY'[k], v, 'blank' if v >= size[k] - .05 else None, exact=not any(abs(v - q) <= .05 for q in bent))      # the blank's size is its last place each way: no line of words repeats it (2027-01-01)
         rows = []                                              # [place, text, its spots]
         for sp in sorted(spots):
             t = say(sp[0])
@@ -1041,7 +1041,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     face = cutouts.top(flat); plan = flat_ordinates(face, bb, bends, V, s, across)
     top_h, right_w = (max([_tw(r['text'], 2.4) for r in plan[k] if r['far']] or [0]) for k in (0, 1))      # how far the text above and right reaches
     head = max(28, 10 + top_h + 4)                        # the title goes over the ordinates above the blank, and stays inside the frame
-    off0 = origin_on_part(face, bb); zero = '0,0 (OFF PART)' if off0 else '0,0'
+    off0 = origin_on_part(face, bb); zero = '' if off0 else '0,0'      # off the metal nothing is written at the corner: the two 0 places show it (the owner, 2027-01-01: "Remove the text notes")
     left_w = max(_tw(zero, 2.2) - 12, *(_tw(r['text'], 2.4) for r in plan[1] if not r['far']))      # the text on the left stays inside the frame
     cx, cy = sm.get('flat_at', (max(30 + 100, dwg.FRAME_M + left_w + 16 + W * s / 2), min(160, PH - dwg.FRAME_M - 8 - head - H * s / 2)))
     V.place(cx, cy); V.draw(sh); dwg.scales.note(sh, 'FLAT PATTERN', s, [V.bbox()], room)
@@ -1050,11 +1050,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     org = P(bb.min.X, bb.min.Y)
     ty = y1 + head
     sh.txt((x0 + x1) / 2, ty + 5, 'FLAT PATTERN', h=3.8, bold=True)
-    seen = sm.get('_flat_side')                           # None: nobody can tell, so nothing on the sheet says it (rule 80)
-    sub = 'BLANK ' + ' x '.join(dwg.size_at('flat pattern', 'XY'[k], v, 'blank', exact=not plan[k][-1 - len(bend_ordinates(bends)[k])]['bent']) for k, v in ((0, W), (1, H)))
-    if seen:
-        sub += f"  ({'OPPOSITE SIDE TO' if seen == 'opposite' else 'SAME SIDE AS'} TOP VIEW, SHEET {top_sheet})"
-    sh.txt((x0 + x1) / 2, ty, sub, h=2.4); title_y = ty
+    seen = sm.get('_flat_side')                           # the face shown: UP and DOWN in the bend table say it; no words under the title (the owner, 2027-01-01: "Remove the text notes")
+    title_y = ty + 3
     sty = bend_style(units)
     for b in bends:
         p, q = P(*b['p0']), P(*b['p1'])
@@ -1141,7 +1138,7 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
     if of_box is not None:
         taken.append(of_box)
     yb = bend_table(sh, tx, ty, bends, g, r_mm, sm.get('order'), bool(seen), top_sheet)
-    half = max(_tw(sub, 2.4), 40) / 2 + 2; taken.append(_sbox((x0 + x1) / 2 - half, title_y - 2, (x0 + x1) / 2 + half, title_y + 10))      # the title
+    half = 40 / 2 + 2; taken.append(_sbox((x0 + x1) / 2 - half, title_y - 2, (x0 + x1) / 2 + half, title_y + 10))      # the title
     if bends:
         taken.append(_sbox(tx - 1, yb, dwg.PW, ty + 3))
 
@@ -1226,7 +1223,8 @@ def flat_pattern_sheet(sh, flat, bends, g, r_mm, info, sheet_no, n_sheets, sm, u
             if rr:
                 ordinate(sh, [r['pt'] for r in rr], axis, org, at[far], [dwg.counted(r['n'], r['text']) for r in rr], h=2.4, lines=edges, centers={i for i, r in enumerate(rr) if r['centre']}, jog=VALUE_JOG)
     dwg.break_at_text(sh)
-    sh.txt(x0 - 3, y0 - 3, zero, h=2.2, ha='right', va='top')
+    if zero:
+        sh.txt(x0 - 3, y0 - 3, zero, h=2.2, ha='right', va='top')
     if sm.get('grain'):                                    # only a direction the engineer set (rule 85)
         grain_arrow(sh, x0 + 10, y0 - 36, sm['grain'])
     for dt in sm.get('details', []):
@@ -1418,7 +1416,8 @@ def other_face(sh, flat, bends, s, at, far, words_of, units=None, across=None, z
         if rr := rows[k]:
             ordinate(sh, [r_['pt'] for r_ in rr], axis, org, where, [dwg.counted(r_['n'], r_['text']) for r_ in rr], h=2.4, lines=edges, centers={i for i, r_ in enumerate(rr) if r_['centre']}, jog=VALUE_JOG)
     dwg.break_at_text(sh)
-    sh.txt(x1 + 3, y0 - 3, zero, h=2.2, ha='left', va='top')
+    if zero:
+        sh.txt(x1 + 3, y0 - 3, zero, h=2.2, ha='left', va='top')
     return dict(callouts=said, not_sized=not_sized, at=tuple(map(float, at)), features=len(far))
 
 
