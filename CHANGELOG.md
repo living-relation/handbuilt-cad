@@ -3,6 +3,7 @@
 ## 2027-01-02: A shape with many straight sides is drawn as it was modeled
 
 - A post, hole or outline drawn with straight sides shows the edges between its sides in every view, however many sides it has. Before, 12 or more sides were drawn as if the shape were round. Nothing has to be switched on for it any more.
+- An edge no longer disappears from a view because a round part behind it happens to line up with it.
 - A circle is drawn as a circle when it was modeled as one, as before. A body made from a scan or mesh still shows only its outline.
 - A pyramid with many sides is no longer mistaken for a scan and refused.
 

@@ -1412,22 +1412,65 @@ def view_follow_warnings(spec,sheet=1):
                         "set the front view's mode (DRAWING-RULES 14)")
     return out
 
-def _soft_split(lines,tree,buf,kind):
+def _soft_split(lines,tree,buf,kind,other=None):
     """split projected lines into (kept hard lines, tangent lines, n dropped): a line covered by seam or facet edges is
-    never drawn; a line covered only by tangent edges is a tangent line (always kept, DRAWING-RULES 14)."""
+    never drawn; a line covered only by tangent edges is a tangent line (always kept, DRAWING-RULES 14). other(line, ks): True when the line is another edge that only lines up
+    with the soft edges ks in this view; it stays."""
     from shapely.geometry import LineString as _L
     from shapely.ops import unary_union
     keep=[]; tan=[]; dropped=0
     for p in lines:
         if len(p)<2 or tree is None: keep.append(p); continue
         ln=_L(p); ks=list(tree.query(ln))
-        if ks and unary_union([buf[k] for k in ks]).covers(ln):
+        if ks and unary_union([buf[k] for k in ks]).covers(ln) and not (other and other(ln,ks)):
             hard=[buf[k] for k in ks if kind[k]!='tangent']   # seams and facets: never drawn
             if not (hard and unary_union(hard).covers(ln)): tan.append(p)
             else: dropped+=1
             continue
         keep.append(p)
     return keep,tan,dropped
+
+def _depth_on(ln,ps,c,r,u):
+    """how far toward the viewer a 3D edge (points ps) is where it passes the middle of the projected line ln."""
+    from shapely.geometry import LineString as _L
+    m=ln.interpolate(.5,normalized=True); q=np.c_[ps@r,ps@u]; at=np.r_[0,np.cumsum(np.linalg.norm(np.diff(q,axis=0),axis=1))]
+    return float(np.interp(_L(q).project(m),at,ps@c))
+
+def _nearer_edge(shape,soft,c,r,u):
+    """for visible lines: is the line another edge, nearer the viewer than every soft edge that lines up with it? (The seam of a
+    round post behind a many-sided one took the post's own middle edge out of the view, 2027-01-02.) The face seen just beside
+    the line tells: on a side where it is neither next to the soft edge nor level with it, something nearer makes the line."""
+    near=[]
+    def other(ln,ks):
+        if not near: near.append(_NearestFace(shape,c,r,u))
+        a0,a,a1=(np.array(ln.interpolate(t,normalized=True).coords[0]) for t in (.49,.5,.51)); t=a1-a0; n=np.linalg.norm(t)
+        if n<1e-12: return False
+        side=np.array([-t[1],t[0]])/n*.005; ks=[k for k in ks if soft[k][2].distance(ln.interpolate(.5,normalized=True))<1e-9]
+        for q in (a+side,a-side):
+            f=near[0](*q)
+            if near[0].unsure or f is None: continue
+            h=near[0].height(*q)
+            if ks and all(not any(_same_face(f,x) for x in soft[k][1]) and h>_depth_on(ln,soft[k][0],c,r,u)+.2 for k in ks): return True
+        return False
+    return other
+
+def _hidden_edge(shape,soft,c,r,u,defl):
+    """for hidden lines: is there an edge that is drawn (not soft) all along this line?"""
+    got=[]
+    def other(ln,ks):
+        from shapely.geometry import LineString as _L
+        from shapely.strtree import STRtree
+        if not got:
+            out=_ByShape(); B=[]
+            for e in soft: out.put(e,True)
+            for e,_ in _edge_face_map(shape):
+                p=None if out.get(e) else _edge_pts3d(e,defl)
+                if p is None or len(p)<2: continue
+                q=np.c_[p@r,p@u]
+                if np.ptp(q,axis=0).max()>1e-6: B.append(_L(q).buffer(1e-4 if len(p)==2 else 1.5*defl))
+            got.append((STRtree(B),B))
+        return any(got[0][1][k].covers(ln) for k in got[0][0].query(ln))
+    return other
 
 class _NearestFace:
     """the nearest face of `shape` along the view direction through a view-plane point (exact B-rep ray casts). Only the
@@ -1657,7 +1700,8 @@ def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,return_tang
         from shapely.strtree import STRtree
         se,nfacet=soft_edges(shape,c,soft_deg,kinds=True); nsoft=len(se)
         from OCP.GeomAbs import GeomAbs_Line
-        buf=[]; kind=[]
+        buf=[]; kind=[]; soft=[]; sides=_ByShape()
+        for e,fl in _edge_face_map(shape): sides.put(e,fl)
         for e,k in se:
             p=_edge_pts3d(e,defl)
             if p is None or len(p)<2: continue
@@ -1666,10 +1710,10 @@ def project(shape,view,hidden=False,defl=0.02,soft_deg=SOFT_EDGE_DEG,return_tang
             # straight edges project exactly: tiny tolerance so a real silhouette 0.002 mm from a facet line survives;
             # curved soft edges are matched against our own polyline, so allow the sampling deflection
             tol=1e-4 if BRepAdaptor_Curve(e).GetType()==GeomAbs_Line else 1.5*defl
-            buf.append(_L(q).buffer(tol)); kind.append(k)
+            buf.append(_L(q).buffer(tol)); kind.append(k); soft.append((p,sides.get(e)[1],buf[-1]))
         tree=STRtree(buf) if buf else None
-        vis,tan,d1=_soft_split(vis,tree,buf,kind)
-        hid,htan,d2=_soft_split(hid,tree,buf,kind)
+        vis,tan,d1=_soft_split(vis,tree,buf,kind,_nearer_edge(shape,soft,c,r,u))
+        hid,htan,d2=_soft_split(hid,tree,buf,kind,_hidden_edge(shape,[e for e,_ in se],c,r,u,defl))
         tan+=htan; dropped=d1+d2
     vis,out_v=lines_in_box(vis,shape,r,u); tan,out_t=lines_in_box(tan,shape,r,u); hid,out_h=lines_in_box(hid,shape,r,u)
     unread={}

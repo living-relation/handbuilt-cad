@@ -241,6 +241,32 @@ def test_a_many_sided_solid_draws_every_edge(n):
     assert sides(Cylinder(20, 6)) == {-20.0, 20.0}
 
 
+def _upright(s, view, mode=None, hidden=False):
+    """where the upright lines of a view stand, left to right."""
+    v = dwg.View(s, view, 1.0, mode=mode)
+    return {round(float(q[0][0]), 1) + 0. for q in (v.hid if hidden else v.vis) if np.ptp(np.asarray(q)[:, 0]) < 1e-6 and np.ptp(np.asarray(q)[:, 1]) > 5}
+
+
+@pytest.mark.parametrize('n', [6, 12, 20])
+@pytest.mark.parametrize('view', ['front', 'right', 'left', 'back'])
+def test_every_side_view_has_every_edge_with_a_round_post_behind(n, view):
+    """the line down the back of a round post (never drawn) lines up with an edge of the post in front of it, in the right view: that
+    edge still shows (2027-01-02)."""
+    post = extrude(RegularPolygon(20, n), 40).solids()[0]; rod = Pos(-60, 0, 0) * Cylinder(20, 40, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    two = Compound([post, rod.solids()[0]])
+    x = {'front': lambda p: p.X, 'back': lambda p: -p.X, 'right': lambda p: p.Y, 'left': lambda p: -p.Y}[view]
+    seen = {'front': lambda p: p.Y < 1e-6, 'back': lambda p: p.Y > -1e-6, 'right': lambda p: p.X > -1e-6, 'left': lambda p: p.X < 1e-6}[view]
+    want = {round(x(p), 1) + 0. for p in post.vertices() if seen(p)}
+    assert _upright(post, view) == want
+    got = _upright(two, view)
+    if view == 'left':
+        assert got == {-20., 20.}                                          # the round post is in front: plain
+        assert want - got <= _upright(two, view, 'hlv', True)              # its edges behind it are hidden lines
+    else:
+        assert got == want | {'front': {-80., -40.}, 'back': {40., 80.}, 'right': {-20., 20.}}[view]      # and the round post's own two sides
+    assert 0. not in _upright(Compound([rod.solids()[0]]), 'right')        # a round post alone keeps its plain side
+
+
 def test_a_very_small_part_is_an_outline():
     nub = (Box(4, 4, 2) + Pos(0, 0, 1.5) * Box(2, 2, 1)).solids()[0].moved(Location((0, 0, 6)))
     big = Compound([Box(400, 200, 10).solids()[0], nub]); small = Compound([Box(100, 60, 10).solids()[0], nub])
