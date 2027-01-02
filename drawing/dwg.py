@@ -1021,11 +1021,11 @@ def _tw(t,h,bold=False):
     ('AS SHOWN' left the SCALE box of the sheet 2+ strip)."""
     return max(sum(_adv(c,bold) for c in l) for l in shown(t).split('\n'))*h/0.72
 
-_TIMES=re.compile(r'(?<![\w.,-])(\d+)X(?=\s)|(?<=[\d°)])( X )(?=[⌀R(]?[.\d])')
+_TIMES=re.compile(r'(?<![\w.,-])(\d+)X(?=\s)|(?:(?<=[\d°)])( )|(?<![^\n]))X(?= [⌀R(]?[.\d])')      # the second X also starts a wrapped line
 def shown(t):
     """text as the sheet prints it: the multiplication sign for a count and between two sizes (`2× ⌀18`, `1 × 45°`), ISO 129-1
     4.1.2. Inside, and in the check report, both stay the letter X."""
-    return _TIMES.sub(lambda m:m[1]+'×' if m[1] else ' × ',str(t))
+    return _TIMES.sub(lambda m:(m[1] or m[2] or '')+'×',str(t))
 
 def _cell_fit(v,w,h,bold=False):
     """height h, shrunk only when text v would not fit a box w mm wide less CELL_PAD (the font's own widths)."""
@@ -2072,7 +2072,7 @@ def slot_dims(sh,a,b,r,width,length,avoid=(),h=TH,inside=None):
         out_=inside is not None and not B(*inside).contains(t)
         return 20*sum(t.intersects(q) for q in texts)+8*hit(t)+3*sum(l.intersects(q) for q in texts)+hit(l)+4*out_
     plans=[(length,[((a,b),n*sg*(r+k),4.0) for k in (7,11,15) for sg in (1,-1)],r+EXT_GAP),               # beside it, either side
-           (width,[(p,w*(r+k),t) for t in (4.0,10.0) for e,w in ((b,d),(a,-d)) for k in (6,10) for p in ((e-n*r,e+n*r),(e+n*r,e-n*r))],EXT_GAP)]      # across it, past either end
+           (width,[(p,w*(r+k),t) for t in (4.0,10.0) for e,w in ((b,d),(a,-d)) for k in (6,10,14,18,26,34) for p in ((e-n*r,e+n*r),(e+n*r,e-n*r))],EXT_GAP)]      # across it, past either end
     for text,tries,start in plans:
         p,w,t=min(tries,key=lambda t:cost(dim_aligned(sh,*t[0],t[1],text,start=start,h=h,draw=False,tail=t[2])))
         out+=dim_aligned(sh,*p,w,text,start=start,h=h,tail=t); lines+=[LS([(q[0],q[1]),(q[2],q[3])]) for q in out[-1:]]
