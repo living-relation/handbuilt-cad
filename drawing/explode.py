@@ -6,7 +6,8 @@
 25b. A part moves in straight steps along its axes. vec is (dx, dy, dz), or a list of them for a path with corners:
      `[(0, 0, 40), (60, 0, 0)]` lifts a part and then takes it aside. A screw backs out along its own axis, head first. A bolt
      dropped in head first (its head in a pocket, its nut on the other end) backs out point first: its BOM row says so and why,
-     `head_first: 'head sits in the pocket, nut on top'`. Every copy is checked, also one that moves with another part.
+     `head_first: 'head sits in the pocket, nut on top'`, or for some copies only
+     `head_first: dict(why='...', at=[(20, -144)])`, the middle of each in model mm. Every copy is checked, also one that moves with another part.
 25c. Every assembly drawing has an exploded view (sheet 1 `exploded`, or an install step that moves a part).
 102b. A sub-assembly is one BOM row; the assembly STEP's own tree shows which parts belong to one.
 
@@ -205,9 +206,29 @@ def _is_screw(it):
 
 
 def head_first(it):
-    """why this row's screws are dropped in head first, '' when they are not. Spec key `head_first` on the BOM row, in words."""
+    """(why, [places]) of this row's screws that are dropped in head first, ('', []) when none is. Spec key `head_first` on the BOM
+    row: the reason in words for the whole row, or dict(why='...', at=[(x, y), ...]) when only some copies go in that way. A place
+    is the middle of the copy where it sits, x, y or x, y, z in model mm, as `where` in the check report gives it."""
     v = it.get('head_first')
-    return v.strip() if isinstance(v, str) and _is_screw(it) else ''
+    why, at = (v.get('why'), v.get('at')) if isinstance(v, dict) else (v, None)
+    if not (isinstance(why, str) and why.strip() and _is_screw(it)):
+        return '', []
+    at = [] if at is None else list(at)
+    if isinstance(v, dict) and 'at' in v and not at:
+        return '', []           # no place given: it covers no copy, not all of them
+    at = [at] if at and np.isscalar(at[0]) else at
+    return why.strip(), [tuple(float(x) for x in p) for p in at]
+
+
+def _is_at(solids, place):
+    """is this copy's middle at the place, within 1 mm?"""
+    return bool(np.abs(np.mean(_box(solids), axis=0)[:len(place)] - np.array(place)).max() <= 1.0)
+
+
+def _goes_head_first(it, solids):
+    """is this copy of the row dropped in head first?"""
+    why, at = head_first(it)
+    return bool(why) and (not at or any(_is_at(solids, p) for p in at))
 
 
 class _Screw:
@@ -272,10 +293,23 @@ def _blocked(k, parts, way):
 
 SEATED = {
     'no_way_in_head_side': ("drawn in place, and a part behind its head leaves no way in from that side",
-                            "if it is dropped in head first, say why in its row's 'head_first'; else fit it in an earlier step"),
+                            "if it is dropped in head first, say why in its row's 'head_first' (with 'at' when only some copies are); else fit it in an earlier step"),
     'no_way_in_point_side': ("its row says 'head_first', but it is drawn in place and a part on its point side leaves no way in from there",
                              "take 'head_first' off, or fit it in an earlier step"),
+    'head_first_at_no_copy': ("its 'head_first' names a place where the row has no copy",
+                              "give the middle of the copy in model mm, as 'where' gives it"),
 }
+
+
+def lost_places(items):
+    """a place in `head_first` with no copy of the row at it: a typing mistake, or a bolt that has moved since."""
+    out = []
+    for it in items:
+        why, at = head_first(it)
+        lost = [list(p) for p in at if not any(_is_at(c, p) for c in _row_copies(it) if c)]
+        if lost:
+            out.append(dict(problem='head_first_at_no_copy', view=None, item=it['item'], where=lost, fix=SEATED['head_first_at_no_copy'][1]))
+    return out
 
 
 def seated(items, vs):
@@ -320,7 +354,7 @@ def seated(items, vs):
                     fitted = [(j, s) for j in st.get('base', []) if j in rows and j not in going for sh in rows[j].get('shapes') or []
                               for s in _solids(sh) if not (taken and _known(_sig(s), taken))]
                 own = {id(s) for s in c}
-                way = -1 if head_first(rows[i]) else 1
+                way = -1 if _goes_head_first(rows[i], c) else 1
                 if _blocked(k, [s for _, s in fitted if id(s) not in own], way):
                     p = dict(problem='no_way_in_head_side' if way > 0 else 'no_way_in_point_side', view=name, item=i)
                     hit = next((q for q in out if all(q[x] == p[x] for x in p)), None)
@@ -348,8 +382,9 @@ def _path_problem(it, solids, path, rides):
                 kind = 'not_along_axis'
             else:
                 head = _head_side(solids, *ax) if _is_screw(it) else None
-                if head is not None and (head @ path[0] < 0) != bool(head_first(it)):
-                    kind = 'wrong_way_head_first' if head_first(it) else 'wrong_way'
+                first = head is not None and _goes_head_first(it, solids)
+                if head is not None and (head @ path[0] < 0) != first:
+                    kind = 'wrong_way_head_first' if first else 'wrong_way'
         if kind and not rides():
             return kind
     if all(sum(abs(v) > 1e-6) == 1 for v in path):
@@ -488,12 +523,12 @@ def bom_rows(items, path=None):
 
 def report(pn, probs, bom=None, items=(), vs=()):
     """the check-report fields, with a WARNING line for each problem."""
-    first = [dict(item=it['item'], why=head_first(it)) for it in items if head_first(it)]
+    first = [dict(item=it['item'], why=w, **(dict(at=[list(p) for p in at]) if at else {})) for it in items for w, at in [head_first(it)] if w]
     for f in first:
-        print(f"NOTE: {pn}: item {f['item']} is dropped in head first: {f['why']} (DRAWING-RULES 25b)")
-    sat = seated(items, vs)
+        print(f"NOTE: {pn}: item {f['item']} is dropped in head first{' at ' + str(f['at']) if f.get('at') else ''}: {f['why']} (DRAWING-RULES 25b)")
+    sat = seated(items, vs) + lost_places(items)
     for p in sat:
-        print(f"WARNING: {pn}: {p['view']}: item {p['item']}: {SEATED[p['problem']][0]}. Copies at {p['where']} (DRAWING-RULES 25b)")
+        print(f"WARNING: {pn}: " + (f"{p['view']}: " if p['view'] else '') + f"item {p['item']}: {SEATED[p['problem']][0]}: at {p['where']} (DRAWING-RULES 25b)")
     for p in probs:
         print(f"WARNING: {pn}: " + (f"{p['view']}: item {p['item']}: " if p['view'] else '') + WHY[p['problem']] + (f" Copies at {p['where']}." if p.get('where') else ''))
     for p in (bom or {}).get('bom_row_problems', []):

@@ -59,7 +59,7 @@ GATED = {
     'hole_flags': ('21a', 'thread or hole callout is not complete', "give what is missing in spec 'holes' or 'threads'", REVIEW),
     'not_ballooned': ('25', 'part has no balloon in any view', 'show it in an exploded or label view', REVIEW),
     'explode_problems': ('25a', 'exploded view does not follow the parts list', 'explode the rows of the BOM, not their pieces', REVIEW),
-    'seated_screw_problems': ('25b', 'screw drawn in place has no way in', None, REVIEW),
+    'seated_screw_problems': ('25b', 'which way a screw goes in', None, REVIEW),
     'bom_order_problems': ('102a', 'parts list does not read from the bottom up, or is not snapped to a corner', 'give the items in number order, lowest first', REVIEW),
     'cut_list_order_problems': ('93', 'cut list does not read the way it is set to', "it reads from the bottom up; only spec 'cut_list_reads': 'down' turns one drawing's list around", REVIEW),
     'bom_row_problems': ('102b', 'sub-assembly is not one BOM row', 'list the sub-assembly as one row', REVIEW),

@@ -229,6 +229,30 @@ def test_a_bolt_that_a_view_pulls_out_is_checked_there_only():
     assert i['rule'] == '25b' and 'head_first' in i['fix'] and 'item 1' in i['text']
 
 
+def _mixed(at=None, vec=(0, 0, 75), why='head down in the pocket'):
+    """a row of three bolts: one seated head down in a closed pocket, two flange bolts that step 2 pulls out. (refused, held)"""
+    pocket = Pos(20, 0, -10) * Box(30, 30, 12) - Pos(20, 0, -5) * Cylinder(3.8, 10)
+    s = [_screw(x=20, up=False), _screw(x=84.5), _screw(x=168.5)]
+    row = dict(item=1, qty=3, pn='P-1', desc=SCREW, shapes=s)
+    if at is not None:
+        row['head_first'] = dict(why=why, at=at) if at != 'row' else why
+    its = [row, dict(item=2, qty=1, desc='DECK', shapes=[pocket])]
+    vs = [('STEP 1', dict(no=1, base=[2], custom=[(1, s[0], (0, 0, 0))])), ('STEP 2', dict(no=2, base=[2, 1], custom=[(1, x, vec) for x in s[1:]]))]
+    rep = explode.report('T-1', explode.check(its, vs), items=its, vs=vs)
+    return [p['problem'] for p in rep['explode_problems']], [p['problem'] for p in rep['seated_screw_problems']]
+
+
+def test_one_row_may_hold_bolts_that_go_in_both_ways():
+    """ST185-FB-100B item 15: one bolt head down in a hex pocket, two flange bolts pulled out on their head side."""
+    assert _mixed() == ([], ['no_way_in_head_side'])
+    assert _mixed('row') == (['wrong_way_head_first'], [])                                   # in words alone it is for the whole row
+    assert _mixed([(20, 0)]) == _mixed((20, 0)) == _mixed([[20.3, 0, -2]]) == ([], [])
+    assert _mixed([(20, 0)], vec=(0, 0, -75)) == (['wrong_way'], [])                         # a flange bolt moved point first
+    assert _mixed([(20, 0), (84.5, 0)]) == (['wrong_way_head_first'], [])
+    assert _mixed([(30, 0)]) == ([], ['no_way_in_head_side', 'head_first_at_no_copy'])       # a place with no bolt
+    assert _mixed([]) == _mixed([(20, 0)], why=' ') == ([], ['no_way_in_head_side'])         # no place, or no reason
+
+
 def test_a_turned_part_is_refused():
     b = Box(30, 10, 4); turned = Rotation(0, 0, 90) * b
     assert [(p['item'], p['problem']) for p in explode.check([_row(b)], [('V', dict(custom=[(1, turned, UP)]))])] == [(1, 'turned')]
