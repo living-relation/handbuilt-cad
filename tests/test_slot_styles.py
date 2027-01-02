@@ -81,11 +81,11 @@ def test_a_typed_overall_length_that_says_so_is_not_listed(draw):  # noqa: F811
 
 
 @pytest.mark.parametrize('style, has, hasnt', [
-    ('overall', ['6.0 X 20.0 OVERALL THRU'], ['CENTER TO CENTER']),
-    (None, ['2X R3.0'], ['6.0 X 14', 'CENTER TO CENTER', 'LOCATED BY THEIR CENTERS']),      # the default, as on a machined part
-    ('radius', ['2X R3.0'], ['6.0 X 14', 'CENTER TO CENTER']),
-    ('center_to_center', ['6.0 X 14.0', 'CENTER TO CENTER', 'LOCATED BY THEIR CENTERS'], ['R3.0']),
-    ('separate', ['6.0 THRU', '14.0'], ['6.0 X 14', 'CENTER TO CENTER']),
+    ('overall', ['6.0 × 20.0 OVERALL THRU'], ['CENTER TO CENTER']),
+    (None, ['2× R3.0'], ['6.0 × 14', 'CENTER TO CENTER', 'LOCATED BY THEIR CENTERS']),      # the default, as on a machined part
+    ('radius', ['2× R3.0'], ['6.0 × 14', 'CENTER TO CENTER']),
+    ('center_to_center', ['6.0 × 14.0', 'CENTER TO CENTER', 'LOCATED BY THEIR CENTERS'], ['R3.0']),
+    ('separate', ['6.0 THRU', '14.0'], ['6.0 × 14', 'CENTER TO CENTER']),
 ])
 def test_a_flat_pattern_slot_in_each_style(tmp_path, style, has, hasnt):
     F.SM.set_units('mm'); _, ck, _ = draw_bent(tmp_path, F.angle(F.cut(20, 18, SlotOverall(20, 6))), **({'slot_style': style} if style else {})); *formed, flat = sheets(tmp_path)

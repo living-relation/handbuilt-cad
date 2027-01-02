@@ -10,7 +10,7 @@ sys.path[:0] = [os.path.join(HERE, '..', 'drawing'), os.path.join(HERE, 'look')]
 import dwg  # noqa: E402
 import gate  # noqa: E402
 
-LINE = {'in': '  GROUND SURFACES ±.0008', 'mm': '  GROUND SURFACES ±0.02'}
+LINE = {'in': 'GROUND SURFACES ±0.0008', 'mm': 'GROUND SURFACES ±0.02'}
 
 
 @pytest.mark.parametrize('note', ['brake_die', 'press brake die', 'PRESS BRAKE PUNCH, 4140, milled and ground', 'press_brake_punch', 'Press-brake tooling', 'brake_die, mill'])

@@ -42,7 +42,7 @@ def test_the_die_drawing(tmp_path, sheets):
     dims = [t for t in texts(two) if any(c.isdigit() for c in t)]
     assert not [t for sh in (one, two) for t in texts(sh) if t.endswith(('LEFT', 'RIGHT', 'BOTTOM', 'BODY')) or 'TOP FACE ' in t or 'SEATING FACE ' in t]
     assert '3.044' in dims and '2.924' in dims                                     # where the V meets the slot, and the slot's floor
-    assert '2X R.060' in dims and '2X R.060' not in texts(one)                     # called out where the end profile is large
+    assert '2X R0.060' in dims and '2X R0.060' not in texts(one)                     # called out where the end profile is large
     v = V2['right']; c = [v.P((12 * 25.4, y * 25.4, 3.44 * 25.4)) for y in (-.5262, .5262)]
     marks = [len(crosses(two, q, .3)) for q in c]
     assert sorted(marks) == [0, 2]                                                 # the radius its leader points to, and only that one
@@ -55,7 +55,7 @@ def test_the_die_drawing(tmp_path, sheets):
 
 def test_a_radius_that_reads_well_stays_and_gets_its_mark(tmp_path, sheets):
     samples.inch_block(str(tmp_path)); one, V = sheets()[1]
-    assert '4X R.25' in texts(one); v = V['top']
+    assert '4X R0.25' in texts(one); v = V['top']
     assert sum(len(crosses(one, v.P((x * 1.25 * 25.4, y * .75 * 25.4, 12.7)))) for x in (-1, 1) for y in (-1, 1)) == 2
 
 

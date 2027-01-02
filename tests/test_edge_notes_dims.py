@@ -115,7 +115,7 @@ def test_modeled_chamfers_are_dimensioned_or_one_approved_note(tmp_path, capture
     part.make_part(_spec(f, pn='T-1', title='T-1 PLATE'), str(tmp_path / 'a.pdf'))
     ck = json.load(open(tmp_path / 'a.checks.json'))
     assert ck['chamfers'] and ck['chamfers'][0]['view'] == 'top' and ck['chamfers'][0]['count'] == 4
-    assert '4X .04 X 45°' in _texts(capture[0])
+    assert '4X 0.04 X 45°' in _texts(capture[0])
     capture.clear()
     part.make_part(_spec(f, pn='T-1', title='T-1 PLATE', break_edges='BREAK ALL EDGES .04 X 45°'), str(tmp_path / 'b.pdf'))
     t = _texts(capture[0])
@@ -138,7 +138,7 @@ def test_a_radius_count_goes_in_the_view_that_shows_them_all(tmp_path, capture):
     visible in that view normal to the screen. You can't do it for things that can't be seen in that view." The two left
     corners are under the square upright, so the top view shows two of four; the view from below shows all four."""
     part.make_part(_spec(_bracket(tmp_path)), str(tmp_path / 'a.pdf'))
-    assert len(capture) == 1 and _calls(capture[0], 'R.31') == {'bottom': '4X R.31'}
+    assert [_calls(sh, 'R0.31') for sh in capture] == [{}, {'bottom': '4X R0.31'}]      # 1:5 would fit it on sheet 1, too small to read
     assert json.load(open(tmp_path / 'a.checks.json'))['radii_not_shown'] == []
 
 
@@ -146,7 +146,7 @@ def test_radii_no_one_view_shows_are_counted_once_each_in_their_own_view(tmp_pat
     b = import_step(_bracket(tmp_path)) + Pos(44, 0, -12) * Box(12, 60, 12)          # a square foot under the two right corners
     f = str(tmp_path / 'HB-102.step'); export_step(b, f)
     part.make_part(_spec(f, pn='HB-102'), str(tmp_path / 'a.pdf'))
-    assert _calls(capture[0], 'R.31') == {'top': '2X R.31', 'bottom': '2X R.31'}
+    assert [_calls(sh, 'R0.31') for sh in capture] == [{'top': '2X R0.31'}, {'bottom': '2X R0.31'}]
     assert json.load(open(tmp_path / 'a.checks.json'))['radii_not_shown'] == []
 
 
@@ -158,7 +158,7 @@ def test_a_chamfer_count_goes_in_the_view_that_shows_them_all(tmp_path, capture)
             Box(12, 60, 50)
     f = str(tmp_path / 'HB-103.step'); export_step(bp.part, f)
     part.make_part(_spec(f, pn='HB-103'), str(tmp_path / 'a.pdf'))
-    assert _calls(capture[0], 'X 45°') == {'bottom': '4X .12 X 45°'}
+    assert [_calls(sh, 'X 45°') for sh in capture] == [{}, {'bottom': '4X 0.12 X 45°'}]
     ck = json.load(open(tmp_path / 'a.checks.json'))
     assert not [w for w in ck['drafting_warnings'] if w['problem'] == 'chamfer_not_shown']
 
@@ -171,9 +171,9 @@ def test_one_dimension_method_ordinates_along_the_bottom(tmp_path, capture):
     assert ck['dims_made_ordinate'] and ck['dims_made_ordinate'][0]['view'] == 'front'
     t = _texts(sh)
     # no linear overall dims: the sizes are ordinate values, 2 places in inches
-    for v in ('3.94', '2.44', '2.36', '.47'):
+    for v in ('3.94', '2.44', '2.36', '0.47'):
         assert v in t, v
-    assert '3.937' not in t and '.472' not in t
+    assert '3.937' not in t and '0.472' not in t
     # the width's ordinate value sits under the front view (x ordinates along the bottom)
     fv = sh.anch['view']['front']
     xs = [it for it in sh.items if it[0] == 'tx' and str(it[3]) == '3.94']
@@ -188,7 +188,7 @@ def test_a_metric_part_on_an_inch_sheet_keeps_its_row(tmp_path, capture):
     """rule 50a: whole mm sizes print 2 places in inches, never more to look exact."""
     part.make_part(_spec(_bracket(tmp_path)), str(tmp_path / 'a.pdf'))
     t = _texts(capture[0])
-    assert '4X ⌀.31 THRU' in t and '⌀.63 THRU' in t and '1.18' in t and '1.181' not in t
+    assert '4X ⌀0.31 THRU' in t and '⌀0.63 THRU' in t and '1.18' in t and '1.181' not in t
 
 
 def test_bom_sits_on_the_title_block_away_from_the_rev_log(tmp_path, capture):
@@ -216,7 +216,7 @@ def test_a_step_with_no_ordinate_is_listed(tmp_path):
     part.make_part(_spec(f), str(tmp_path / 'a.pdf'))
     miss = json.load(open(tmp_path / 'a.checks.json'))['sizes_missing']
     assert sorted((m['axis'], m['position_mm']) for m in miss) == [('X', -38.0), ('Z', 12.0)]
-    assert miss[1]['from_low_side'] == '.47'
+    assert miss[1]['from_low_side'] == '0.47'
     dims = [('lin', 'front', (-50, -30, 0), (-38, -30, 0), 'h', 'below'),
             ('lin', 'front', (50, -30, 0), (50, -30, 12), 'v', 'left')]
     part.make_part(_spec(f, dims=dims), str(tmp_path / 'b.pdf'))

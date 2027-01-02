@@ -85,7 +85,7 @@ def test_text_that_is_not_there_is_an_open_item(draw):
 
 def test_inches(draw):
     _, _, words, _ = draw(cut(), ROW, model_units='in')
-    assert next(w for w in words if w.startswith('TEXT "')).split('\n')[1] == 'FONT: ARIAL, SIZE .6299'
+    assert next(w for w in words if w.startswith('TEXT "')).split('\n')[1] == 'FONT: ARIAL, SIZE 0.6299'
 
 
 def _view(solid): return dwg.View(solid, 'top', 1.0, name='top')
@@ -116,7 +116,7 @@ def test_text_up_the_view_asks_which_way_it_reads():
 def test_words():
     say = lambda depth='0.5', up=False, units='mm', **kw: lettering.words(dict(text='A', **kw), depth, up, units).split('\n')[1:]
     assert say(font='Arial Bold', size='24 pt') == ['FONT: ARIAL BOLD, SIZE 24 PT'] and say(size=16) == ['FONT SIZE 16'] and say() == []
-    assert say(size=12.7, font='x', units='in') == ['FONT: X, SIZE .5']
+    assert say(size=12.7, font='x', units='in') == ['FONT: X, SIZE 0.5']
     assert say(color='BLACK', color_by='laser') == ['LASER MARK: BLACK'] and say(color='white, RAL 9003', color_by='powder', up=True) == ['POWDER COAT: WHITE, RAL 9003']
     assert say(color=False) == []
 

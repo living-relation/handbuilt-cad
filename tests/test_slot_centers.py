@@ -27,7 +27,7 @@ CC = dict(slot_style='center_to_center')
 
 
 def said(words):
-    return sorted(w for w in words if re.match(r'(\dX )?(SLOT|R\d|[\d.]+ (X|WIDE) )', w))
+    return sorted(w for w in words if re.match(r'(\d[X×] )?(SLOT|R\d|[\d.]+ ([X×]|WIDE) )', w))
 
 
 def test_a_slots_radius_is_counted_apart_from_equal_corners(draw):  # noqa: F811
@@ -125,7 +125,7 @@ def test_a_bent_part_keeps_its_slots_on_the_flat_pattern(tmp_path):
         with pytest.MonkeyPatch.context() as m:
             if not told: m.setattr(CO, 'told', lambda sm, flat: None)
             _, ck, _ = draw_bent(tmp_path, solid, sm=dict(flat=r.flat, bends=r.bends)); *formed, flat = sheets(tmp_path)
-        assert '2X R3.0' in ' '.join(flat.split()) and 'SLOT' not in ' '.join(formed) and 'R3.0' not in ' '.join(formed)
+        assert '2× R3.0' in ' '.join(flat.split()) and 'SLOT' not in ' '.join(formed) and 'R3.0' not in ' '.join(formed)
 
 
 def test_the_flat_pattern_marks_the_slots_radius_centres(monkeypatch, tmp_path):
