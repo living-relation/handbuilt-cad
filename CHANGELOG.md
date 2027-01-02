@@ -3,7 +3,9 @@
 ## 2027-01-01: Round posts, outside diameters and the chamfer round their end are sized on every part drawing
 
 - A round post, boss, disc or shaft gets its diameter on a leader to its circle, only in the view that shows the full circle. Its two ends and the chamfer round its end are sized in the side view. Before, none of these printed.
-- A circle that only shows from the other side gets that view. A neck that no end view shows holds the drawing until a section across it is added.
+- A circle that only shows from the other side gets that view. A neck or a groove inside a bore that no end view shows gets a lengthwise section, and its diameter goes there.
+- A diameter typed in a plain side view is listed and holds the drawing.
+- A hole on the centre of a round part no longer prints its distance from the rim.
 - A turned part says `⌀40` once instead of an overall width of 40.
 - The check that lists missing sizes now also lists an outside diameter or its chamfer.
 - The overall height no longer prints a loose number for the place where a chamfer ends.

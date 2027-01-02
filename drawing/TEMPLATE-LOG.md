@@ -23,7 +23,7 @@ Add a line after changing `DRAWING-RULES.md`: `python scripts/markers.py drawing
 `tests/test_drawing_template_log.py` fails when the rules changed without a new line. The first line below is PR 146,
 when HB became the one template (2026-12-21); older changes are in `DECISIONS.md`.
 
-- a90e35c1d5ee 2027-01-01: An outside diameter of a round post, boss or shaft is called out by a leader on its circle, only in the view that shows the full circle, never in a side view; both ends and the end chamfer's note go in the side view; a diameter that is the whole part replaces the overall size; the overall height prints no loose place (DRAWING-RULES 49a, 50b)
+- 9cd367455f1a 2027-01-01: A diameter, outside or inside, is called out only on its circle, in the view that shows it in full; a side view carries one only as a section along its axis, added when no end view shows the circle (a neck, a groove in a bore) or asked for; post ends and the end chamfer's note go in the side view; a diameter that is the whole part replaces the overall size; a hole on the centre of a round part gets no place; the overall height prints no loose place (DRAWING-RULES 49a, 50b)
 - ebe7b14cca00 2027-01-01: A parts list row's head_first can name single bolts by their place (DRAWING-RULES 25b) (no copy change)
 - 64727bc798f2 2027-01-01: The engine holds a drawing when a screw drawn in place in an install step has no clear way in (DRAWING-RULES 25b) (no copy change)
 - 6c8656f46612 2027-01-01: A bolt dropped in head first backs out point first on an exploded view when its BOM row says why (head_first); every copy of a screw is checked (DRAWING-RULES 25b) (no copy change)

@@ -87,7 +87,7 @@ def test_a_post_down_in_a_pocket_is_sized_where_it_shows(make):
 
 
 def test_a_size_the_engineer_typed_is_not_said_twice(make):
-    words, *_ = make(hub(), dims=[('note', 'front', (15, 0, 20), '⌀30 h7', 20, 10)])
+    words, *_ = make(hub(), dims=[('note', 'top', (0, 15, 20), '⌀30 h7', 20, 10)])
     assert '⌀30 h7' in words and '⌀30' not in words
 
 
@@ -102,11 +102,46 @@ def neck():
     return Cylinder(20, 20, align=UP) + Pos(0, 0, 20) * Cylinder(12, 20, align=UP) + Pos(0, 0, 40) * Cylinder(20, 20, align=UP)
 
 
-def test_two_lands_on_one_axis_are_one_circle_and_a_neck_no_end_view_shows_holds_the_drawing(make):
-    words, ck, _ = make(neck())
-    assert words.count('⌀40') == 1 and '2X ⌀40' not in words and '⌀24' not in words      # never in the side view instead
-    assert [m['text'] for m in ck['sizes_missing'] if 'diameter' in m['text']] == ['⌀24 outside diameter has no dimension: no view shows its full circle; add a section across it']
-    assert any('outside diameter' in i['text'] for i in ck['open_items'])
+def on_sections(seen, words):
+    """for each sheet that prints these words: does it hold a section?"""
+    return ['SECTION' in ' '.join(str(it[3]) for it in sh.items if it[0] == 'tx') for sh, *_ in seen if any(it[0] == 'tx' and str(it[3]) == words for it in sh.items)]
+
+
+def test_a_neck_no_end_view_shows_gets_its_diameter_in_a_section_along_it(make):
+    words, ck, seen = make(neck())      # two lands on one axis are one circle and one callout
+    assert words.count('⌀40') == 1 and '2X ⌀40' not in words and words.count('⌀24') == 1
+    assert on_sections(seen, '⌀24') == [True] and on_sections(seen, '⌀40') == [False]
+    assert ck['sizes_missing'] == [] and ck['drafting_warnings'] == []
+
+
+def test_a_part_whose_circles_all_show_gets_no_section(make):
+    words, *_ = make(shaft())
+    assert not any('SECTION' in w for w in words)      # only when necessary or requested
+
+
+def test_equal_ring_grooves_are_counted_in_one_section(make):
+    ring = lambda z: Pos(0, 0, z) * (Cylinder(12, 2, align=UP) - Cylinder(11, 2, align=UP))
+    words, ck, seen = make(Rot(0, 90, 0) * (Cylinder(12, 80, align=UP) - ring(6) - ring(72)))
+    assert words.count('2X ⌀22') == 1 and words.count('⌀24') == 1 and ck['sizes_missing'] == []
+
+
+def test_a_groove_inside_a_bore_gets_its_diameter_and_both_ends_in_a_section(make):
+    b = Cylinder(22, 60, align=UP) - Cylinder(10, 60, align=UP) - Pos(0, 0, 24) * Cylinder(14, 12, align=UP)
+    words, ck, seen = make(Rot(0, 90, 0) * b)
+    assert on_sections(seen, '⌀28') == [True] and {'24', '36', '⌀20 THRU', '⌀44'} <= set(words)
+    assert '22' not in words and '22.0' not in words      # the bore stands on the part's own axis
+    assert ck['sizes_missing'] == [] and ck['drafting_warnings'] == []
+
+
+def test_a_section_the_engineer_asked_for_takes_the_diameter_and_none_is_added(make):
+    words, ck, _ = make(neck(), section=dict(slot='front', origin=(0, 0, 30), label='A-A'))
+    assert words.count('⌀24') == 1 and words.count('SECTION A-A') == 1 and not any('SECTION B' in w for w in words)
+
+
+def test_a_diameter_typed_in_a_side_view_is_listed(make):
+    say = lambda vn, p, **o: make(hub(), dims=[('note', vn, p, '⌀30 h7', 20, 10, o)])[1]['unclear_dims']
+    assert [(u['view'], u['problem']) for u in say('front', (15, 0, 20))] == [('front', 'diameter_from_the_side')]
+    assert say('top', (0, 15, 20)) == [] and say('front', (15, 0, 20), clear_ok=True) == []
 
 
 def test_a_section_across_the_neck_gives_its_diameter(make):
