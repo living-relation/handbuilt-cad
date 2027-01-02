@@ -52,14 +52,15 @@ def over(paths, areas):
     return n, mm
 
 
-def settle(out, view, area, tips, r, margin, gap, room, lead, free=None):
-    """out: [(item, centre, tip)] as placed. Returns (the balloons, {item: how many other parts its leader still runs over})."""
+def settle(out, view, area, tips, r, margin, gap, room, lead, free=None, stay=False):
+    """out: [(item, centre, tip)] as placed. stay: the balloons keep their places, only the tips may change (a picked layout, rule 27c). Returns (the balloons, {item: how many other parts its leader still runs over})."""
     out = list(out); box = view.bbox(); q = None; left = {}
     for i, (n, c, a) in enumerate(out):
         had = int(over([lead(c, a, r)], area.get(n))[0][0])
         if not had:
             continue
-        if q is None:
+        if stay: q = np.asarray(c, float)[None]
+        elif q is None:
             q = np.vstack([BR._square(box, margin + m, r, room) for m in (0, 8, 16, 26, 38)])
             if free is not None:
                 q = q[[bool(free(p)) for p in q]] if len(q) else q
