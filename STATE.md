@@ -19,6 +19,6 @@ Updated: 2027-01-02 -- Claude (PR 305: pockets of a bent part are on the flat pa
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: 2027-01-01 A flat pattern carries no words under its title and none at its 0,0 corner; 2027-01-01 Bend lines are dashed and a flat pattern's places read on the same two sides; 2027-01-01 An outside diameter is called out only on its circle (DECISIONS.md)
+- Latest_ADR: 2027-01-01 A flat pattern carries no words under its title or at its zero corner; 2027-01-01 Bend lines are dashed and a flat pattern's places read on the same two sides; 2027-01-01 An outside diameter is called out only on its circle (DECISIONS.md)
 - Kept_Branches: none
 - Last_Cleanup: 2026-12-23 @ 6df327f (PR 179: stale install and wiki docs fixed; GitHub and both PCs: main only, no stray worktrees or stashes; PC leftovers listed on card P1)
