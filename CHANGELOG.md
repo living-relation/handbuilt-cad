@@ -1,5 +1,16 @@
 # Changelog
 
+## 2027-01-01: An assembly is never tighter than a part in it, and bent bar is bent sheet metal
+
+- An assembly's tolerance block takes the loosest number of its parts in every row. Only machined parts: ±0.5 / ±0.25 / ±0.13 mm as before; with a bent part ±1 / ±0.5 / ±0.25; with welded sheet metal ±2 / ±1.5 / ±0.76.
+- Each parts list row says how its part is made, or carries the engineer's own block when the part has one. A part nobody gave a process counts as bent sheet metal and stays an open item before release.
+- The separate sawn numbers are gone: a bar sawn and then bent prints the bent sheet metal numbers, ±1 / ±0.5 / ±0.25 mm (inch .1 / .02 / .010; was ±1 / ±0.8 / ±0.38). Sawn only: the same.
+
+## 2027-01-01: MJF prints have one number in every direction
+
+- MJF prints of any material: ±0.5 / ±0.4 / ±0.30 mm (inch .1 / .02 / .012) in width, length and height, plus the line OR ±0.3% OF SIZE IF LARGER. No XY and Z columns and no build direction arrow.
+- SLS, SLA and FDM prints do not change.
+
 ## 2027-01-01: Round posts, outside diameters and the chamfer round their end are sized on every part drawing
 
 - A round post, boss, disc or shaft gets its diameter on a leader to its circle, only in the view that shows the full circle. Its two ends and the chamfer round its end are sized in the side view. Before, none of these printed.

@@ -778,12 +778,16 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     spec,thr,thr_left=_TH.swapped(spec)      # modeled threads draw as the thread symbol (DRAWING-RULES 16b)
     apply_units(spec,spec.get('file'))   # units follow the model (DRAWING-RULES 43): the assembly STEP, else spec 'units', else blank
     projection_key(spec.get('projection')); [view_mode(k) for k in list((spec.get('view_modes') or {}).values())+[spec.get('view_mode')]]
-    # assemblies mix part types, so every assembly gets the same generic block and is never asked its process; a spec
-    # 'tol' or 'process' on an assembly is not used (DRAWING-RULES 58, the owner 2026-12-22)
+    # an assembly is never asked its process: its block takes the loosest rows of the parts in it, from each BOM row's
+    # 'process' (DRAWING-RULES 58e, the owner 2027-01-01); a spec 'tol' or 'process' on an assembly is not used
     asm_tol_ignored=bool(spec.get('tol'))
     if asm_tol_ignored:
-        print(f"WARNING: {spec.get('pn')}: spec 'tol' is not used on an assembly; assemblies always get the generic "
-              "tolerance block (DRAWING-RULES 58)")
+        print(f"WARNING: {spec.get('pn')}: spec 'tol' is not used on an assembly; an assembly always gets the "
+              "loosest tolerances of the parts in it (DRAWING-RULES 58e)")
+    tol_unknown=asm_unknown(as_modeled)
+    if tol_unknown:
+        print(f"WARNING: {spec.get('pn')}: nobody said how {len(tol_unknown)} part(s) are made: item(s) {', '.join(str(u['item']) for u in tol_unknown)}; they "
+              "count as bent sheet metal in the tolerance block. Give each BOM row its 'process' (DRAWING-RULES 58e)")
     import fasteners as _FA, bomcheck as _BC
     _BC.check_own(spec)
     _FA.check(spec['pn'],spec['items'])   # fastener rows carry SR Fasteners smart part numbers (DRAWING-RULES 104), before the heavy work
@@ -806,7 +810,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
     cr=company_row(spec)   # whose design: locked to this PC's company and logo unless the spec names a customer (DRAWING-RULES 43)
     info=dict(title=spec['title'],pn=spec['pn'],material='SEE BOM',units=spec.get('units'),source=src,company=cr['company'],
               logo=cr['logo'],projection=spec.get('projection'),drawn=spec.get('drawn'),approved=spec.get('approved'))
-    info['tol']=tol_block(info['units'],'assembly')   # the generic block, always (DRAWING-RULES 58)
+    info['tol']=tol_block(info['units'],'assembly',items=as_modeled)   # never tighter than a part in it (DRAWING-RULES 58e)
     # ---- sheet 1
     revrows,rev,revsrc=resolve_revlog(spec,spec.get('file'))
     info.update(rev=rev_box(spec,rev),revlog=revrows,drawn=spec['_drawn'],date=spec['_approval']['date'])
@@ -1056,7 +1060,7 @@ def _make_assembly(spec,out_pdf,png_prefix=None):
                          units_warnings=spec.get('_units_warn') or [],projection=projection_key(spec.get('projection')),
                          view_modes=dict({k:v.mode for k,v in V.items()},iso=iso.mode),
                          ortho_sheet=ortho_no,ortho_scale=scale_str(V['front'].scale),ortho_warnings=ortho_warn,**szc,**rc,
-                         asm_tol_ignored=asm_tol_ignored,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,
+                         asm_tol_ignored=asm_tol_ignored,asm_process_missing=tol_unknown,notes_refused=refused,notes_trimmed=trimmed,fastener_finish_warnings=fin,
                          **gate.from_spec(spec,'assembly',len(sheets)),**_ST.report(spec['pn'],spec.get('stage_sheets'),spec.get('items')),**_EX.report(spec['pn'],exp,exb,items,exv),circuit_boards=bds,threads=[t.row() for t in thr],thread_warnings=thr_left,
                          view_follow_warnings=view_follow_warnings(spec),mesh_body_warnings=mesh_warnings(spec['pn'],[(f"item {it['item']}",it.get('shapes') or []) for it in items]),**_asm_draft(spec,sheets,lviews,ortho_no),**rm,**nf))
     if lay:

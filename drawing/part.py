@@ -706,6 +706,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
     bdir=build_direction(spec)      # a 3D print's build direction, the engineer's word: two columns in the block and a mark on sheet 1 (DRAWING-RULES 58c)
     if bdir is not None and not print_keys(spec.get('process')):
         print(f"WARNING: {spec.get('pn')}: spec 'build_direction' is set but the process note names no 3D print; not shown (DRAWING-RULES 58c)"); bdir=None
+    if bdir is not None and not print_columns(spec.get('process'),True): bdir=None      # MJF: one number in every direction, so no Z to mark
     spec['_build_dir']=None if info['tol'] else bdir      # the engineer's own block: nothing of ours is added to the sheet
     if not info['tol'] and pkind=='cut' and not sm:   # flat part, only cut: its cut process, by thickness (rule 58)
         bb=_load_solid(dict(spec)).bounding_box(); t_mm=min(bb.size.X,bb.size.Y,bb.size.Z)
