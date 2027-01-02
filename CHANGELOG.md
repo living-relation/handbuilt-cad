@@ -6,6 +6,11 @@
 - `engraved_note: True` prints one note, `ALL ENGRAVED TEXT: FONT ARIAL, SIZE 16, 0.5 DEEP.`, and each text it covers is called out by its letters only. A text that differs keeps its full callout. Without it nothing changes.
 - The label of a section view no longer touches long values under a small view.
 
+## 2027-01-02: Every hole table tag stands at its own hole
+
+- A tag that was put nearer to another hole or slot than to its own now goes into its own hole or right beside it. Where the letters don't fit, the tags of that table get a little smaller, or the tag gets a leader to its hole. Tags that already read right stay where they were.
+- The drawing check reads the finished sheet and holds the drawing when a tag still reads as another hole's. Before, it passed seven such tags on a fuse box drawing.
+
 ## 2027-01-02: Assemblies get no tolerances, and drawings get fewer notes and checks
 
 - The tolerance block of every assembly and sub-assembly, and of an assembled circuit board, says REFER TO COMPONENT DRAWINGS. Cables and harnesses keep their own block. Nobody is asked any more how an assembly's parts are made.
