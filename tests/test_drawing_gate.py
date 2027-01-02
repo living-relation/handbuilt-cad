@@ -120,6 +120,14 @@ def test_a_standard_needs_a_link_to_the_text_that_was_read():
     assert textcheck.standards_not_read(dict(notes=["BREAK 3 TABS.", "SAND TO 220 GRIT", "M4 X 0.7", "END 2 UP", "BEND 90"])) == []
 
 
+def test_a_name_that_ends_like_a_standard_is_none():
+    """ST185-FB-100L: relay K-EPS-EN, terminals 30, 85, 86 and 87, and the template's view iso2 were each held as a standard."""
+    names = lambda *t, **k: [x["standard"] for x in textcheck.standards_not_read(dict(k, notes=list(t)))]
+    assert names("K-EPS-EN 30", "K-EPS-EN 85 - PINK", "K_EPS_EN 86", "K-EPS-EN 87", "PIN EN1", iso="iso2") == []
+    assert names("PER EN 10025-2", "PER DIN EN 10025", "PER BS-EN 10025", "PER NF-EN 10025", "ISO2768-mK", "DIN912", "UL94 V-0", "AWS D1.1", "ISO-2768", "(EN 485-4)") == [
+        "EN 10025-2", "DIN EN 10025", "BS-EN 10025", "EN 10025", "ISO2768-mK", "DIN912", "UL94", "AWS D1.1", "ISO-2768", "EN 485-4"]
+
+
 def test_a_typed_sheet_number_must_exist():
     assert textcheck.typed_sheet_numbers(dict(notes=["SEE SHEET 3."]), 2) and not textcheck.typed_sheet_numbers(dict(notes=["SEE SHEET 2."]), 2)
 

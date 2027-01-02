@@ -360,3 +360,15 @@ def test_a_supplied_blank_keeps_its_own_numbers(tmp_path):
 def test_decimals_added_across_a_bend_are_the_blanks_own(tmp_path):
     t = _flat_words(tmp_path, 'in', add_zeros=[{'size': '2.138', 'axis': 'X'}])
     assert '2.138' in t and '4.64' in t
+
+
+def test_a_part_number_in_the_bom_is_no_tolerance():
+    """ST185-FB-100L: the row of ST185-FB-115/-116 was held as 115 with a tolerance. A tolerance in the row's other words still is one."""
+    import asm
+    sh = dwg.Sheet()
+    its = [dict(item=1, qty=1, pn='ST185-FB-115/-116', desc='STRIPS', mfr='X-20/-21', mat=''), dict(item=2, qty=1, pn='P-2', desc='PIN ⌀5 ±.1', mat='')]
+    asm.bom_table(sh, its, 400, 250)
+    words = [str(it[3]) for it in sh.items if it[0] == 'tx']
+    assert any('/-116' in w for w in words) and [x['text'] for x in dwg.size_checks([sh])['added_tolerances']] == ['PIN ⌀5 ±.1 (NOT SHOWN)']
+    sh.txt(50, 50, '5 0/-.1')
+    assert len(dwg.size_checks([sh])['added_tolerances']) == 2

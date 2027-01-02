@@ -1,12 +1,11 @@
 """Outside diameters: a round post, boss, disc or shaft, and the chamfer round its end (DRAWING-RULES 49a).
 
-A cylinder's diameter and length go in the view that shows it from the side, as a rectangle; only a hole is sized where it is round.
-The chamfer round its end gets its note on the slanted edge of the same view."""
+A diameter is called out only in the view that shows the full circle, never in a side view (the owner, 2027-01-01). Where the post
+starts and ends, and the chamfer round its end, are sized in a view that shows it from the side."""
 import math
 import numpy as np
 import feat
-from shapely.geometry import LineString, box
-from dwg import ARROW_L, TEXT_GAP, TH, dang, dim_lin, dim_text_box, dlen, ext_lines_score, on_visible, placed, text_shape
+from dwg import dang, dlen, on_visible, placed
 
 SIDE_VIEWS = {'Z': ('front', 'right', 'back', 'left'), 'X': ('front', 'top', 'back', 'bottom'), 'Y': ('right', 'top', 'left', 'bottom')}
 ROUND_VIEWS = {'Z': ('top', 'bottom'), 'X': ('right', 'left'), 'Y': ('front', 'back')}
@@ -58,83 +57,81 @@ def _runs(v, q):
     e = .02 * (q['t1'] - q['t0']); return [t for t in np.linspace(q['t0'] + e, q['t1'] - e, 7) if _seen(v, q, t, q['r'])]
 
 
-def _clash(sh, V, v, occ, p1, p2, o, at, words):
-    """how much a diameter placed here would run into: other views with the room their own ordinate values take, other dimension
-    lines, and words (its own over a line, its extension lines through another's)."""
-    k = 0 if o == 'h' else 1; lo, hi = sorted((p1[k], p2[k])); tw, th = dim_text_box(words, TH); w_ = tw if k == 0 else th
-    inside = hi - lo >= w_ + 2 * TEXT_GAP + 2 * ARROW_L + 1; m = (lo + hi) / 2      # where dim_lin puts the value
-    a, b = (m - w_ / 2, m + w_ / 2) if inside else (hi + 4 + 2 * TEXT_GAP, hi + 4 + 2 * TEXT_GAP + w_)
-    half = (th if k == 0 else tw) / 2; word = box(a, at - half, b, at + half) if k == 0 else box(at - half, a, at + half, b)
-    span = box(min(lo, a), at - 1, max(hi, b), at + 1) if k == 0 else box(at - 1, min(lo, a), at + 1, max(hi, b))
-    ext = [LineString([p, (p[0], at) if k == 0 else (at, p[1])]) for p in (p1, p2)]
-    rooms = [box(x0 - 17, y0 - 16, x1 + 1, y1 + 1) for q in V.values() if q is not v for x0, y0, x1, y1 in [q.bbox()]]; own = v.bbox()
-    n = sum(r.intersects(word) or r.intersects(span) for r in rooms) + sum(box(*r).intersects(span) for r in occ.rects if tuple(r) != tuple(own) and all(tuple(r) != tuple(q.bbox()) for q in V.values()))
-    for it in sh.items:
-        if it[0] == 'tx' and str(it[3]).strip():
-            g = text_shape(it).buffer(.5); n += g.intersects(word) + sum(g.intersects(e) for e in ext)
-        elif it[0] == 'pl' and len(it[1]) > 1 and it[2] != 'border': n += LineString(it[1]).intersects(word)
-    return n
+def _spot(q):
+    return tuple(round(float(x), 2) for x in q['base'])
 
 
-def draw(sh, V, solid, spec, occ, side_pos, given, skip=()):
-    """size every post on this sheet. given: words the sheet already prints (a size typed by the engineer is not said twice). Returns
+def _on_circle(v, q, covered=None):
+    """a page point on the post's circle where view v, looking along its axis, draws it in plain sight, or None."""
+    if np.linalg.norm(np.cross(v.c, q['d'])) > 1e-6: return None
+    near = q['t1'] if v.c @ q['d'] > 0 else q['t0']
+    for a in (.785, .4, 1.2, 2.36, 3.93, 5.5, 0, 1.57, 3.14, 4.71):
+        n = math.cos(a) * v.r + math.sin(a) * v.u; p = q['base'] + near * q['d'] + q['r'] * n
+        if on_visible(v, v.P(p), .15) and not (covered and covered(p + .02 * n, v.c)): return v.P(p)
+    return None
+
+
+def draw(sh, V, solid, spec, given, skip=(), probe=None, covered=None, section=None, only=None):
+    """size every post on this sheet. given: words the sheet already prints (a size typed by the engineer is not said twice);
+    probe(name): a view the sheet does not have; covered(point, toward the eye): is metal in the way; section: the name of a section
+    view, which shows a circle no outside view does; only: {(key, view)} on a sheet added for them. Returns
     dict(places=[(view, 0 across or 1 up, view point)] for the ordinate lines (the ends of each post along its axis, and its centre),
-    pending=[callouts], full={X, Y, Z where a diameter is the part's whole size}, chamfers=[...], done={keys}, all={key: words})."""
-    out = dict(places=[], pending=[], full=set(), chamfers=[], done=set(), all={}, on=set())
-    groups = {}
-    for q in posts(solid): groups.setdefault((q['axis'], round(q['r'], 3), round(q['t0'], 2), round(q['t1'], 2)), []).append(q)
+    pending=[callouts], full={X, Y, Z where a diameter is the part's whole size}, chamfers=[...], done={(key, spot)}, all={key: (words,
+    spots)}, far=[dict(want=view to add, key, text, count)])."""
+    out = dict(places=[], pending=[], full=set(), chamfers=[], done=set(), all={}, far=[])
+    qs_ = posts(solid); groups = {}; ends = {}
+    for q in qs_:
+        groups.setdefault((q['axis'], round(q['r'], 3)), []).append(q)
+        ends.setdefault((q['axis'], round(q['r'], 3), round(q['t0'], 2), round(q['t1'], 2)), []).append(q)
     bb = solid.bounding_box(); size_of = dict(X=bb.size.X, Y=bb.size.Y, Z=bb.size.Z); axes = []      # the axis lines of posts as wide as the part
-    for qs in groups.values():
-        k = {a for a in 'XYZ' if a != qs[0]['axis'] and abs(size_of[a] - 2 * qs[0]['r']) < .01}
-        if k: out['full'] |= k; axes.append((qs[0], k))
-    order = sorted(groups.items(), key=lambda kv: kv[0][1])      # the smaller size nearest the part
-    sh_tiers = {}
-    for key, qs in order:
-        ax, r = key[0], qs[0]['r']; n = len(qs)
-        with placed(view=SIDE_VIEWS[ax][0]): size = '⌀' + dlen(2 * r, kind='diameter')
-        words = (f"{n}X " if n > 1 else '') + size
-        out['all'][key] = f"{words} outside diameter"
+    wide = {key: {a for a in 'XYZ' if a != key[0] and abs(size_of[a] - 2 * qs[0]['r']) < .01} for key, qs in groups.items()}
+    for key, qs in groups.items():
+        if wide[key]: axes.append((qs[0], wide[key]))
+    for key, qs in groups.items():
+        ax, r = key[0], qs[0]['r']; main, other = ROUND_VIEWS[ax]; whole = wide[key]
+        with placed(view=main): size = '⌀' + dlen(2 * r, kind='diameter')
+        spots = {_spot(q) for q in qs}; out['all'][key] = (size, spots)
         typed = any(size in g for g in given)
-        best = None
-        for i, vn in enumerate(k for k in SIDE_VIEWS[ax] if k in V and k not in skip):
-            v = V[vn]; q = max(qs, key=lambda q: len(_runs(v, q))); tt = _runs(v, q)
-            if not tt: continue
-            n_ = _sides(v, q); a, b = (v.P(q['base'] + s * r * n_) for s in (-1, 1)); up = abs((v.P(q['base'] + q['d']) - v.P(q['base']))[1]) > 1e-6      # the axis stands up in this view
-            for j, side in enumerate(('above', 'below') if up else ('right', 'left')):
-                t = max(tt, key=lambda t: (v.P(q['base'] + t * q['d'])[1 if up else 0]) * (1 if side in ('above', 'right') else -1))
-                p1, p2 = (v.P(q['base'] + t * q['d'] + s * r * n_) for s in (-1, 1)); at = side_pos(v, side, probe=True); o = 'h' if up else 'v'
-                step = 0 if up else max(0.0, dim_text_box(words, TH)[0] + 2 - 8)      # values side by side need their own width
-                at += (1 if side == 'right' else -1) * step * (sh_tiers.get((vn, side), 0) + .5) if not up else 0
-                c, x, run = ext_lines_score(sh, v, p1, p2, o, at)
-                sc = (_clash(sh, V, v, occ, p1, p2, o, at, words), c, i, x, j, run)
-                if best is None or sc < best[0]: best = (sc, vn, side, p1, p2, o, q, at)
-        if best:
-            _, vn, side, p1, p2, o, q, at = best; v = V[vn]; k = 0 if o == 'h' else 1
-            if not typed:
-                side_pos(v, side); sh_tiers[vn, side] = sh_tiers.get((vn, side), 0) + 1; dim_lin(sh, p1, p2, o, at, words)
-            out['done'].add(key); out['on'].add(vn)
-            n_ = _sides(v, q)
-            for t in (q['t0'], q['t1']):
-                ch = next((c for c in q['chamfers'] if abs((c['t'] - c['along'] / 2 if c['hi'] else c['t'] + c['along'] / 2) - t) < .01), None)
-                te, re = (ch['end'], r - ch['across']) if ch else (t, r)
-                c = [q['base'] + te * q['d'] + s * re * n_ for s in (-1, 1)]; c = [p for p in c if on_visible(v, v.P(p), .15)]
-                if c: out['places'].append((vn, 1 - k, min((v.uv(p) for p in c), key=lambda u: u[k])))
-        else:      # seen from no side: a leader on the circle, where that is drawn
-            for vn in (k for k in ROUND_VIEWS[ax] if k in V and k not in skip):
-                v = V[vn]; pick = [q for q in qs if on_visible(v, v.P(q['base'] + q['t1'] * q['d']) + r * v.scale * np.array([.7071, .7071]), .15)]
-                if len(pick) < n: continue
-                q = pick[0]; c = v.P(q['base'])
-                if not typed: out['pending'].append((v, c + r * v.scale * np.array([.7071, .7071]), words, True, (c, r * v.scale)))
-                out['done'].add(key); out['on'].add(vn); break
-        for vn in ROUND_VIEWS[ax]:      # where it stands
-            if vn not in V or vn in skip: continue
+        if typed: out['done'] |= {(key, p) for p in spots}; out['full'] |= whole
+
+        def shows(vn):      # one tip for each circle the view shows; two lands on one axis are one circle
+            v = V[vn] if vn in V and (vn not in skip or vn == section) else probe(vn) if probe and vn in (main, other) else None; got = {}
+            for q in qs if v is not None else ():
+                tip = _on_circle(v, q, None if vn == section else covered)
+                if tip is not None: got.setdefault(_spot(q), tip)
+            return got
+        # a count is of what its view shows (rule 54): the usual view when it shows them all, else the one from the other side when that
+        # one does, else each its own; then a section across the axis
+        m = shows(main); plan = [(main, m)]
+        if len(m) < len(spots):
+            o = shows(other); plan = [(other, o)] if len(o) == len(spots) else [(main, m), (other, {p: t for p, t in o.items() if p not in m})]
+            if section in V and section not in (main, other) and only is None:
+                seen = {p for _, c in plan for p in c}; plan.append((section, {p: t for p, t in shows(section).items() if p not in seen}))
+        for vn, cand in plan:
+            if not cand or (only is not None and (key, vn) not in only): continue
+            words = (f"{len(cand)}X " if len(cand) > 1 else '') + size
+            if vn not in V or vn in skip and vn != section:
+                if not typed: out['far'].append(dict(want=vn, key=key, text=words, count=len(cand)))
+                continue
             v = V[vn]
-            for q in qs:
-                c = v.uv(q['base']); on = set().union(*(k for a, k in axes if a['axis'] == ax and np.linalg.norm(a['base'] - q['base']) < .01))      # on the axis of the whole round part: nothing to place
-                if not any(on_visible(v, v.P(q['base']) + r * v.scale * np.array([math.cos(a), math.sin(a)]), .15) for a in (.7, 2.3, 3.9, 5.5)): continue
-                out['places'] += [(vn, i, c) for i, w in enumerate((v.r, v.u)) if 'XYZ'[int(np.argmax(np.abs(w)))] not in on]
-            break
-    if spec.get('chamfers', True) is not False: _chamfers(V, spec, [q for qs in groups.values() for q in qs], out, given, skip)
+            if not typed:
+                p, tip = max(cand.items(), key=lambda pt: (pt[1] - [v.cx, v.cy]) @ np.array([1, 1.]))
+                out['pending'].append((v, tip, words, tip[0] >= v.P(np.array(p))[0], (v.P(np.array(p)), r * v.scale)))
+            out['done'] |= {(key, p) for p in cand}; out['full'] |= whole
+            for p in cand:      # where it stands; on the axis of the whole round part there is nothing to place
+                on = set().union(*(k for a, k in axes if a['axis'] == ax and np.linalg.norm(a['base'] - np.array(p)) < .02))
+                out['places'] += [(vn, i, v.uv(np.array(p))) for i, w in enumerate((v.r, v.u)) if 'XYZ'[int(np.argmax(np.abs(w)))] not in on]
+    if only is not None: return out
+    for (ax, *_), qs in ends.items():      # both ends, as ordinates in a view from the side
+        best = max((len(_runs(V[vn], q)), -i, vn, k) for i, vn in enumerate(SIDE_VIEWS[ax]) if vn in V and vn not in skip for k, q in enumerate(qs)) if any(vn in V and vn not in skip for vn in SIDE_VIEWS[ax]) else (0,)
+        if not best[0]: continue
+        v = V[best[2]]; q = qs[best[3]]; r = q['r']; n = _sides(v, q); k = 0 if abs((v.P(q['base'] + q['d']) - v.P(q['base']))[1]) > 1e-6 else 1
+        for t in (q['t0'], q['t1']):
+            ch = next((c for c in q['chamfers'] if abs((c['t'] - c['along'] / 2 if c['hi'] else c['t'] + c['along'] / 2) - t) < .01), None)
+            te, re = (ch['end'], r - ch['across']) if ch else (t, r)
+            c = [p for s in (-1, 1) if on_visible(v, v.P(p := q['base'] + te * q['d'] + s * re * n), .15)]
+            if c: out['places'].append((best[2], 1 - k, min((v.uv(p) for p in c), key=lambda u: u[k])))
+    if spec.get('chamfers', True) is not False: _chamfers(V, spec, qs_, out, given, skip)
     return out
 
 
@@ -150,8 +147,8 @@ def _chamfers(V, spec, qs, out, given, skip):
     for (ax, t), cc in sorted(cg.items(), key=lambda kv: kv[0]):
         key = ('chamfer', ax, t); words = (f"{len(cc)}X " if len(cc) > 1 else '') + t
         if spec.get('break_edges'): continue      # the engineer's own note covers it
-        out['all'][key] = f"{words} chamfer round an outside diameter"
-        if any(t in g for g in given): out['done'].add(key); continue
+        out['all'][key] = (f"{words} chamfer round an outside diameter", {0})
+        if any(t in g for g in given): out['done'].add((key, 0)); continue
         for vn in (k for k in SIDE_VIEWS[ax] if k in V and k not in skip):
             v = V[vn]; tips = []
             for q, c in cc:
@@ -159,7 +156,7 @@ def _chamfers(V, spec, qs, out, given, skip):
                 if pp: tips.append(max(pp, key=lambda p: (p[0], p[1])))
             if len(tips) < len(cc): continue      # a count is of what its view shows (rule 54)
             tip = max(tips, key=lambda p: (p - [v.cx, v.cy]) @ np.array([1, .6]))
-            out['pending'].append((v, tip, words, tip[0] >= v.cx, None)); out['chamfers'].append(dict(view=vn, text=t, count=len(cc))); out['done'].add(key); break
+            out['pending'].append((v, tip, words, tip[0] >= v.cx, None)); out['chamfers'].append(dict(view=vn, text=t, count=len(cc))); out['done'].add((key, 0)); break
 
 
 def missing(spec, sheets):
@@ -168,4 +165,9 @@ def missing(spec, sheets):
     for s in sheets:
         p = getattr(s, 'posts', None)
         if p: al.update(p['all']); done |= p['done']
-    return [dict(axis=k[1] if k[0] == 'chamfer' else k[0], position_mm=None, from_low_side='', text=f"{w} has no dimension") for k, w in al.items() if k not in done]
+    out = []
+    for k, (w, spots) in al.items():
+        left = len({p for p in spots if (k, p) not in done})
+        if left: out.append(dict(axis=k[1] if k[0] == 'chamfer' else k[0], position_mm=None, from_low_side='', text=f"{f'{left}X ' if left > 1 else ''}{w}{'' if k[0] == 'chamfer' else ' outside diameter'} has no dimension"
+                                 + ('' if k[0] == 'chamfer' else ': no view shows its full circle; add a section across it')))
+    return out

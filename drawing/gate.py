@@ -59,6 +59,7 @@ GATED = {
     'hole_flags': ('21a', 'thread or hole callout is not complete', "give what is missing in spec 'holes' or 'threads'", REVIEW),
     'not_ballooned': ('25', 'part has no balloon in any view', 'show it in an exploded or label view', REVIEW),
     'explode_problems': ('25a', 'exploded view does not follow the parts list', 'explode the rows of the BOM, not their pieces', REVIEW),
+    'seated_screw_problems': ('25b', 'which way a screw goes in', None, REVIEW),
     'bom_order_problems': ('102a', 'parts list does not read from the bottom up, or is not snapped to a corner', 'give the items in number order, lowest first', REVIEW),
     'cut_list_order_problems': ('93', 'cut list does not read the way it is set to', "it reads from the bottom up; only spec 'cut_list_reads': 'down' turns one drawing's list around", REVIEW),
     'bom_row_problems': ('102b', 'sub-assembly is not one BOM row', 'list the sub-assembly as one row', REVIEW),
@@ -99,6 +100,7 @@ SHEET_METAL = {
     'cutouts_not_sized': ('81a', 'cutout has no full size on the flat pattern', 'draw its curve as arcs, or accept that the 3D model gives it', REVIEW),
 }
 NOT_GATED = {
+    'head_first_screws': "rows whose 'head_first' says the screw is dropped in head first; each was checked to back out point first (25b)",
     'typed_scales': 'the scales a person typed; one that does not fit is in typed_scale_problems (44b)',
     'material_notes': 'the owner, 2026-12-26: "model by default. User may overwrite in drawing editor"; a person\'s typed material prints and is only noted (42)',
     'view_follow_warnings': 'the view is drawn as its parent is; only the setting was not used (14)',

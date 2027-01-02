@@ -854,12 +854,13 @@ def size_checks(sheets,tol=None):
     the engineer typed; typed_decimals_differ: sizes typed twice with different decimals; added_tolerances: every tolerance beside
     a size. Each of those must be the engineer's own word (DRAWING-RULES 50a, 58). leaders_not_bent, leader_crossings: see those functions (108a, 27a).
     callouts_on_part: the callouts whose words found no room off their view, a warning (108b)."""
-    texts=[]
+    texts=[]; names=[]      # names: the part numbers in the BOM, never read as a size with a tolerance
     for i,sh in enumerate(sheets,1):
-        f0,f1=getattr(sh,'frame_span',(0,0))
-        texts+=[(i,str(it[3])) for j,it in enumerate(sh.items) if it[0]=='tx' and not f0<=j<f1]
+        f0,f1=getattr(sh,'frame_span',(0,0)); pn=sh.pn_cells
+        for j,it in enumerate(sh.items):
+            if it[0]=='tx' and not f0<=j<f1: (names if j in pn else texts).append((i,str(it[3])))
     rows={len(m[1].partition('.')[2]) for m in re.finditer(r'(?<![\w.])(X?\.X+|X)(?![\w.°])',str(tol or ''))}
-    on=lambda s:sorted({i for i,t in texts if re.search(r'(?<![\d.(:/#A-QS-Z-])'+re.escape(s)+r'(?![\d)°:/X]|\.\d)',t)})       # not a count (2X), a scale or a tag
+    on=lambda s:sorted({i for i,t in texts+names if re.search(r'(?<![\d.(:/#A-QS-Z-])'+re.escape(s)+r'(?![\d)°:/X]|\.\d)',t)})       # not a count (2X), a scale or a tag
     listed=lambda sizes:[dict(sheet=i,size=s) for i,s in sorted((i,s) for s in sizes for i in on(s))]
     no_row=listed(s for s,n in PRINTED.items() if rows and n not in rows)
     added=[dict(sheet=i,text=t.replace('\n',' ')[:80]) for i,t in texts if added_tolerance(t) and 'MATERIAL:' not in t and not _STOCK_TOL.search(t)]
@@ -952,10 +953,11 @@ def leader_crossings(sheets):
     return out
 
 class Sheet:
-    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.table_items=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.on_part=[]; s.anch=dict(balloon={},bom={},note={},view={})
+    def __init__(s): s.items=[]; s.rects=[]; s.tables=[]; s.table_items=[]; s.leaders=[]; s.exts=[]; s.ord_runs=[]; s.covered_unchecked=[]; s.on_part=[]; s.pn_cells=set(); s.anch=dict(balloon={},bom={},note={},view={})
     # anch: where things are, for revmarks; tables: outer rects of tables (BOM, cut list, bend / weld tables) - solid
     # keep-outs for revision triangles, empty cell space included (DRAWING-RULES 33); leaders: a Lead for every
     # annotation leader drawn with Sheet.leader, for the checks (DRAWING-RULES 108, 108a)
+    # pn_cells: numbers (in items) of the BOM's part number cells, which are no sizes (DRAWING-RULES 58)
     # on_part: the callouts whose words found no room off their view and stand on the part (DRAWING-RULES 108b)
     def pl(s,pts,sty='thin',closed=False): s.items.append(('pl',np.asarray(pts,float),sty,closed))
     def line(s,a,b,sty='thin'): s.pl([a,b],sty)

@@ -726,10 +726,10 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         sp=spec if ov is None else _sheet_spec(spec,ov,no)
         sp['_labels']=labels; sp['_ord_on']=ord_on
         got=_part_sheet(sp,no,n,info,revrows if no==1 else None,proc)
-        hwant={k for q in got[0].holes_far for k in q['want'][-1:]}-set(got[1]); want=sorted(hwant|({r['want'] for r in got[0].radii_far+got[0].chamfers_far}-set(got[1])))
-        if want and i==0 and not extra and not spec.get('hide_views'):      # holes, radii or chamfers no view here shows: the view that looks at them, on this sheet when it stays readable
+        hwant={k for q in got[0].holes_far for k in q['want'][-1:]}-set(got[1]); want=sorted(hwant|({r['want'] for r in got[0].radii_far+got[0].chamfers_far+got[0].posts_far}-set(got[1])))
+        if want and i==0 and not extra and not spec.get('hide_views'):      # holes, radii, chamfers or outside diameters no view here shows: the view that looks at them, on this sheet when it stays readable
             sp2=dict(sp,views=list(spec.get('views',['front','top','right']))+want); g2=_part_sheet(sp2,no,n,info,revrows,proc)
-            if g2[0].views_fit and g2[2]>=.6*got[2] and hwant<=g2[0].holes_on and not g2[0].radii_far+g2[0].chamfers_far: got=g2; sp['_hole_flags'],sp['_hole_unread'],sp['_hole_thin'],sp['_view_modes']=(sp2.get(k) for k in ('_hole_flags','_hole_unread','_hole_thin','_view_modes'))
+            if g2[0].views_fit and g2[2]>=.6*got[2] and hwant<=g2[0].holes_on and not g2[0].radii_far+g2[0].chamfers_far+g2[0].posts_far: got=g2; sp['_hole_flags'],sp['_hole_unread'],sp['_hole_thin'],sp['_view_modes']=(sp2.get(k) for k in ('_hole_flags','_hole_unread','_hole_thin','_view_modes'))
         sh,V,s,sinfo=got
         sheets.append(sh); drawn.append((sp,V)); flags+= [dict(f,sheet=no) if no>1 else f for f in sp.get('_hole_flags') or []]
         if s1 is None: s1=s; spec['_view_stats']={k:getattr(v,'stats',{}) for k,v in V.items()}
@@ -783,13 +783,14 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         if used==want: got[1](); todo=far_todo(); break
         want=used      # leave off the views that show none of them after all
     rfar={r['key']:r for s_ in sheets for r in s_.radii_far}; cfar={r['key']:r for s_ in sheets for r in s_.chamfers_far}
-    if rfar or cfar:      # radii and chamfers only the view from the other side shows, when sheet 1 had no room for it (rule 54)
-        rw=sorted({r['want'] for r in [*rfar.values(),*cfar.values()]}); up=[k for k in ('front','top','right') if k=='front' or k in rw or (k=='right' and 'back' in rw)]; got=None
+    pdone=set().union(*(s_.posts['done'] for s_ in sheets if s_.posts)); pfar={(r['key'],r['want']):r for s_ in sheets for r in s_.posts_far if s_.posts and any((r['key'],p_) not in pdone for p_ in s_.posts['all'][r['key']][1])}
+    if rfar or cfar or pfar:      # radii and chamfers only the view from the other side shows, when sheet 1 had no room for it (rule 54)
+        rw=sorted({r['want'] for r in [*rfar.values(),*cfar.values(),*pfar.values()]}); up=[k for k in ('front','top','right') if k=='front' or k in rw or (k=='right' and 'back' in rw)]; got=None
         try: got=more(dict(views=['front','top','right']+[k for k in rw if k not in up],hide_views=[k for k in ('top','right') if k not in up],hole_callouts=True,
-                           ordinates=False,chamfers=bool(cfar),radii=bool(rfar)),'radii and chamfers the views on sheet 1 do not show','54',_far_only=set(),_radii_only=set(rfar),_chamfers_only=set(cfar))
-        except RuntimeError as e: warned('54',f"no view for the radii and chamfers sheet 1 does not show: {e}",spec['pn'])
+                           ordinates=bool(pfar) and ord_on,chamfers=bool(cfar),radii=bool(rfar)),'radii, chamfers and outside diameters the views on sheet 1 do not show','54',_far_only=set(),_posts_only=set(pfar),_radii_only=set(rfar),_chamfers_only=set(cfar))
+        except RuntimeError as e: warned('54',f"no view for the radii, chamfers and outside diameters sheet 1 does not show: {e}",spec['pn'])
         ok=lambda q,on:not q or (got and {r['want'] for r in q.values()}<=on)
-        if got and ok(rfar,got[0].radii_on) and ok(cfar,got[0].chamfers_on): got[1]()
+        if got and ok(rfar,got[0].radii_on) and ok(cfar,got[0].chamfers_on) and not got[0].posts_far: got[1]()
         else:      # no room for the view anywhere: listed, so a person gives them one
             sheets[0].radii_not_shown+=[dict(view=OPPOSITE[r['want']],radius=r['radius'],count=r['count']) for r in rfar.values()]
             import draftcheck
@@ -911,7 +912,7 @@ def _make_part(spec,out_pdf,out_dxf=None,png_prefix=None):
         want=[it['item'] for it in spec['stage_items'] if it.get('shapes') and not it.get('no_balloon')]
         extra_ck['not_ballooned']=[i for i in want if i not in log.ballooned]
         import steps as _ST
-        extra_ck.update(_EX.report(spec['pn'],exp))
+        extra_ck.update(_EX.report(spec['pn'],exp,items=stg['stage_items'],vs=_EX.views(dict(stage_sheets=groups))))
         extra_ck.update(circuit_boards=bds,**_ST.report(spec['pn'],groups,spec.get('stage_items')))      # each step against what earlier steps fitted (DRAWING-RULES 31a)
     notes=list(spec.get('notes',[]))
     import revcompare as _RC
@@ -1322,10 +1323,10 @@ def _part_sheet(spec,sheet_no,n_sheets,info0,revrows,proc):
                               for s_ in slots for e in s_['own'])
     rgroups={k:q for k,ii in rgroups.items() if (q:=[i for i in ii if not slot_end(i,k[0])])}
     # round posts and outside diameters, with the chamfer round their end (DRAWING-RULES 49a)
-    sh.posts=None
-    if sized and not spec.get('sheet_metal') and spec.get('outsides',True) is not False and not spec.get('_radii_only') and not spec.get('_chamfers_only') and not spec.get('_aux_only'):
+    sh.posts=None; sh.posts_far=[]; ponly=spec.get('_posts_only')
+    if (sized or ponly) and not spec.get('sheet_metal') and spec.get('outsides',True) is not False and ponly!=set() and not spec.get('_aux_only'):
         said_=[str(it[3]) for it in sh.items if it[0]=='tx']+[str(q[2]) for q in pending]+_words([spec.get('dims'),spec.get('extra_sheets'),spec.get('notes')])
-        sh.posts=posts.draw(sh,V,solid,spec,occ,side_pos,said_,skip=('iso',secslot))
+        sh.posts=posts.draw(sh,V,solid,spec,said_,skip=('iso',secslot),probe=lambda k:_probe(spec,solid,k),covered=lambda p,c:_covered(spec,solid,p,c),section=secslot,only=ponly); sh.posts_far=sh.posts['far']
         pending+=sh.posts['pending']; elsewhere=defaultdict(list,{k:list(q) for k,q in sh.size_cover.items()})
         if ord_on:
             along=lambda vn_,i_:'XYZ'[int(np.argmax(np.abs((V[vn_].r,V[vn_].u)[i_])))]

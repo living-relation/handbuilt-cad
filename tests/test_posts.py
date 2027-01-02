@@ -1,6 +1,7 @@
 """Round posts, outside diameters and the chamfer round their end are sized, each once (DRAWING-RULES 49a, 50b; the owner, 2026-12-30:
 "what are these other features not annotated?")."""
 import json
+import math
 import os
 import sys
 
@@ -36,6 +37,17 @@ def hub():
     return chamfer(b.edges().sort_by(Axis.Z)[-1], 1.5)
 
 
+def callout_view(sh, V, words, r):
+    """the view on whose circle (radius r, about the view's own middle) the leader of this callout ends."""
+    for vn in ('top', 'bottom', 'right', 'left', 'front', 'back'):
+        if vn not in V: continue
+        v = V[vn]; x0, y0, x1, y1 = v.bbox(); c = ((x0 + x1) / 2, (y0 + y1) / 2)
+        if any(str(it[3]) == words for it in sh.items if it[0] == 'tx') and any(
+                abs(math.hypot(p[0] - c[0], p[1] - c[1]) - r * v.scale) < .2 and len(it[1]) in (2, 3) for it in sh.items if it[0] == 'pl' for p in (it[1][0], it[1][-1])):
+            return vn
+    return None
+
+
 def shaft():
     s = Cylinder(20, 30, align=UP) + Pos(0, 0, 30) * Cylinder(12, 40, align=UP)
     return Rot(0, 90, 0) * chamfer(s.edges().sort_by(Axis.Z)[-1], 1)
@@ -46,8 +58,7 @@ def test_a_post_its_chamfer_and_both_its_ends_are_sized(make):
     assert words.count('⌀30') == 1 and words.count('1.5 X 45°') == 1
     assert {'12', '32'} <= set(words) and ck['sizes_missing'] == []
     sh, V, *_ = seen[0]
-    x, y = next(it[1:3] for it in sh.items if it[0] == 'tx' and it[3] == '⌀30')
-    assert V['front'].bbox()[3] < y < V['top'].bbox()[1]      # beside the view that shows the post from the side
+    assert callout_view(sh, V, '⌀30', 15) == 'top'      # on the circle, never in a side view (the owner, 2027-01-01)
 
 
 def test_the_place_where_a_chamfer_ends_is_no_size_of_its_own(make):
@@ -80,15 +91,30 @@ def test_a_size_the_engineer_typed_is_not_said_twice(make):
     assert '⌀30 h7' in words and '⌀30' not in words
 
 
-def test_a_post_with_no_size_is_reported_and_holds_the_drawing(make):
+def test_a_post_only_the_view_from_below_shows_gets_that_view(make):
     b = Box(80, 60, 30, align=UP) - Pos(0, 0, 10) * Box(60, 40, 20, align=UP) + Pos(0, 0, 10) * Cylinder(8, 12, align=UP)
-    words, ck, _ = make(Rot(180, 0, 0) * b)      # open at the bottom: no view on the sheet shows it
-    assert '⌀16' not in words and any(m['text'] == '⌀16 outside diameter has no dimension' for m in ck['sizes_missing'])
+    words, ck, seen = make(Rot(180, 0, 0) * b)      # open at the bottom
+    assert '⌀16' in words and not any('outside diameter' in m['text'] for m in ck['sizes_missing'])
+    assert any('bottom' in V and any(it[0] == 'tx' and it[3] == '⌀16' for it in sh.items) for sh, V, *_ in seen)
+
+
+def neck():
+    return Cylinder(20, 20, align=UP) + Pos(0, 0, 20) * Cylinder(12, 20, align=UP) + Pos(0, 0, 40) * Cylinder(20, 20, align=UP)
+
+
+def test_two_lands_on_one_axis_are_one_circle_and_a_neck_no_end_view_shows_holds_the_drawing(make):
+    words, ck, _ = make(neck())
+    assert words.count('⌀40') == 1 and '2X ⌀40' not in words and '⌀24' not in words      # never in the side view instead
+    assert [m['text'] for m in ck['sizes_missing'] if 'diameter' in m['text']] == ['⌀24 outside diameter has no dimension: no view shows its full circle; add a section across it']
     assert any('outside diameter' in i['text'] for i in ck['open_items'])
 
 
+def test_a_section_across_the_neck_gives_its_diameter(make):
+    words, ck, _ = make(neck(), section=dict(slot='top', origin=(0, 0, 30), label='A-A'))
+    assert '⌀24' in words and not any('diameter' in m['text'] for m in ck['sizes_missing'])
+
+
 def test_two_half_cylinders_are_one_post(monkeypatch):
-    import math
     import numpy as np
     import feat
     half = dict(concave=False, kind='cyl', axis='Z', d=np.array([0, 0, 1.]), base=np.zeros(3), r=5.0, t0=0.0, t1=9.0, span=math.pi, face=None, half=None, ends=None)

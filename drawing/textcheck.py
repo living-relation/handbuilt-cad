@@ -2,8 +2,10 @@
 stops the drawing at the gate (drawing/gate.py). Only typed words are read: what the engine writes itself is tested in tests/."""
 import re
 
-STANDARD = re.compile(r"(?<![A-Z0-9])((?:ASME|ANSI|ISO|DIN|EN|ASTM|SAE|AMS|AWS|BS|JIS|NFPA|IPC|UL|MIL|NAS|NASM|UNS)"
-                      r"(?:[ /-](?:ISO|EN|IEC|STD|DTL|PRF|A|B|C|D|H|HB|SPEC|TR|TS|QQ|S))*[ -]?[A-Z]{0,2}\d[A-Z0-9.:/-]*)", re.I)
+# a name of its own, not the end of a longer one (relay K-EPS-EN, terminal 30), with a number: two digits or more when nothing stands
+# between ("ISO2768"; "iso2" is a view of the template, "EN1" a pin). NF-, UNI-, NEN- and SS- are countries' own prints of an EN or ISO
+STANDARD = re.compile(r"(?<![A-Z0-9_-])(?:(?:NF|UNI|NEN|SS)-)?((?:ASME|ANSI|ISO|DIN|EN|ASTM|SAE|AMS|AWS|BS|JIS|NFPA|IPC|UL|MIL|NAS|NASM|UNS)"
+                      r"(?:[ /-](?:ISO|EN|IEC|STD|DTL|PRF|A|B|C|D|H|HB|SPEC|TR|TS|QQ|S))*(?:[ -][A-Z]{0,2}\d|[A-Z]{1,2}\d|\d{2})[A-Z0-9.:/-]*)", re.I)
 # keys whose words are the engineer's or the model's own data, not a claim about drawing practice (rules 76, 91, 104)
 DATA_KEYS = {'material', 'mat', 'material_spec', 'weld_quality', 'weld_process', 'process', 'items', 'stage_items', 'item', 'pn', 'desc',
              'title', 'file', 'source', 'stock', 'tol', 'sheet_metal', 'standards_read', 'accepted', 'finish_asked', 'naming_words_ok', 'engraved'}

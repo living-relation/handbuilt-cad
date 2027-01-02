@@ -1,8 +1,9 @@
 # Changelog
 
-## 2026-12-30: Round posts, outside diameters and the chamfer round their end are sized on every part drawing
+## 2027-01-01: Round posts, outside diameters and the chamfer round their end are sized on every part drawing
 
-- A round post, boss, disc or shaft gets its diameter and both its ends in the view that shows it from the side, and the chamfer round its end gets its note there. Before, none of these printed.
+- A round post, boss, disc or shaft gets its diameter on a leader to its circle, only in the view that shows the full circle. Its two ends and the chamfer round its end are sized in the side view. Before, none of these printed.
+- A circle that only shows from the other side gets that view. A neck that no end view shows holds the drawing until a section across it is added.
 - A turned part says `⌀40` once instead of an overall width of 40.
 - The check that lists missing sizes now also lists an outside diameter or its chamfer.
 - The overall height no longer prints a loose number for the place where a chamfer ends.
@@ -19,6 +20,23 @@
 - Say a part is a press brake punch or die (the tool itself) and its drawing gets the machined metal tolerances plus one line, `GROUND SURFACES ±.0008` (±0.02 mm), for the surfaces the notes call ground.
 - The build says when the notes leave out the hardness, the ground surfaces or the largest load. It never fills one in.
 - Parts bent on a press brake keep their own block.
+
+## 2027-01-01: One parts list row can hold bolts that go in both ways
+
+- The note that a bolt is dropped in head first can name single bolts of a row by their place; the others are still checked to back out head side first.
+- A place where the row has no bolt is held as an open item. No drawing looks different.
+
+## 2027-01-01: The drawing check also looks at screws drawn in their place in an install step
+
+- A screw that no view pulls out is checked for a clear way in. When a part behind its head closes that side, the drawing is held until its parts list row says it is dropped in head first, and why.
+- A person can accept such an item as it is. No drawing looks different.
+
+## 2027-01-01: The drawing check no longer holds a clean assembly drawing for its relay and part names
+
+- A name that only ends like a standard (relay K-EPS-EN, terminal 30) is not read as one, and neither is a view name.
+- A part number such as ST185-FB-115/-116 in the parts list is not read as a size with a tolerance.
+- Exploded views: every copy of a screw is checked for the way it backs out, also one that moves along with another part.
+- A bolt that is dropped in head first can say so in its parts list row; it then has to back out point first.
 
 ## 2026-12-29: The mm tolerance block matches what other shops publish
 
